@@ -574,6 +574,9 @@ const CS_RN_MOTIVOS = {
     sem_evidencia: 'Sessões válidas: nada a renovar', tentativa_consumida: 'Tentativa automática deste episódio já usada',
     evidencia_nao_fresca: 'Expiração ainda não confirmada por verificação recente', aguardando_executor: 'Aguardando o executor',
     estado_ilegivel: 'Estado da renovação ilegível: intervenção necessária',
+    aguardando_repeticao: 'Aguardando a próxima tentativa automática',
+    confirmando_recuperacao: 'Confirmando a recuperação da sessão',
+    orcamento_esgotado: 'Tentativas automáticas esgotadas',
 };
 const CS_RN_ESTADOS = {
     desativada: ['Desativada', 't-neutral'],
@@ -613,6 +616,13 @@ const CS_RN_ERROS = {
     prazo_excedido: 'O prazo da renovação foi excedido.',
     saida_inesperada: 'O executor terminou de forma inesperada.',
     desconhecido: 'Falha sem causa classificada.',
+    tela_desconhecida: 'O login parou numa tela não reconhecida.',
+    desafio_expirado: 'O desafio de login expirou.',
+    transacao_invalida: 'A transação de login ficou inválida.',
+    credencial_rejeitada: 'A senha foi recusada.',
+    conta_bloqueada: 'A conta está bloqueada.',
+    codigo_rejeitado: 'O código de verificação foi recusado.',
+    solicitacao_negada: 'A solicitação de login foi negada.',
 };
 const CS_RN_ACOES = {
     nenhuma: 'Nenhuma ação necessária.',
@@ -627,6 +637,15 @@ const CS_RN_BLOQUEIOS = {
     falha_execucao: 'execução falhou', resultado_incerto: 'resultado incerto',
     execucao_interrompida: 'execução interrompida', cancelamentos_repetidos: 'cancelamentos repetidos',
     nao_executado: 'não executado (a execução parou antes)',
+    orcamento_esgotado: 'tentativas automáticas esgotadas',
+};
+// Visão por módulo (API com episodio.modulos_visao). Sem o campo (API antiga), a tabela antiga.
+const CS_RN_VISAO = {
+    resolvido: ['Resolvido', 't-ok'],
+    confirmando_recuperacao: ['Confirmando recuperação', 't-warn'],
+    aguardando_tentativa: ['Aguardando nova tentativa automática', 't-warn'],
+    aguardando_primeira_tentativa: ['Aguardando renovação', 't-warn'],
+    acao_manual: ['Ação manual necessária', 't-bad'],
 };
 const CS_RN_GATILHOS = { sessao_expirada: 'Sessão expirada', manual: 'Pedido manual' };
 // Renovação seletiva (aditivo): resultado da execução e situação por módulo.
@@ -813,6 +832,48 @@ function csRnExecucaoHtml(e, titulo) {
 }
 
 // Estado por módulo do episódio (renovação seletiva): bloqueio, resolução e tentativas de cada um.
+function csRnTentativasTexto(t) {
+    if (!t) return '—';
+    if (t.compartilhado) return t.usadas + ' de ' + t.limite + ' usadas · ' + t.restantes + ' restante(s) (orçamento do episódio)';
+    return t.usadas ? 'Tentativa automática usada' : 'Tentativa automática disponível';
+}
+
+function csRnProximaTexto(v) {
+    const partes = [];
+    if (v.proxima_tentativa) partes.push('Tentativa (login): ' + csEsc(csData(v.proxima_tentativa, true)));
+    if (v.proxima_verificacao) {
+        const motivo = v.proxima_verificacao.motivo === 'indisponibilidade' ? 'SIAA indisponível' : 'pings espaçados';
+        partes.push('Verificação (ping): ' + csEsc(csData(v.proxima_verificacao.em, true)) + ' (' + motivo + ')');
+    }
+    return partes.length ? partes.join('<br>') : '<span class="cs-muted">Verificação no ritmo normal</span>';
+}
+
+function csRnVisaoModulos(visao) {
+    const linhas = CS_MODULOS_RENOVACAO.filter(function (mm) { return visao[mm[0]]; }).map(function (mm) {
+        const v = visao[mm[0]];
+        const rot = CS_RN_VISAO[v.estado] || [String(v.estado || '—').replace(/_/g, ' '), 't-warn'];
+        let sit = '<span class="cs-badge ' + rot[1] + '">' + csEsc(rot[0]) + '</span>';
+        if (v.motivo) sit += ' ' + csEsc(csRnLabel(CS_RN_BLOQUEIOS, v.motivo, ''));
+        const falha = v.ultima_falha ? csEsc(CS_RN_ERROS[v.ultima_falha] || String(v.ultima_falha).replace(/_/g, ' ')) : '—';
+        const prox = csRnProximaTexto(v);
+        return '<tr><td>' + csEsc(mm[1]) + '</td><td>' + sit + '</td><td>' + falha + '</td>' +
+            '<td>' + (v.estado === 'resolvido' ? '—' : prox) + '</td>' +
+            '<td>' + csEsc(csRnTentativasTexto(v.tentativas)) + '</td></tr>';
+    }).join('');
+    if (!linhas) return '';
+    return '<div class="cs-table-wrap"><table class="cs-table cs-rn-ep-modulos"><thead><tr>' +
+        '<th>Módulo</th><th>Situação</th><th>Última falha</th><th>Próxima</th><th>Tentativas</th></tr></thead><tbody>' +
+        linhas + '</tbody></table></div>';
+}
+
+function csRnRepeticaoTexto(ep) {
+    const r = ep && ep.repeticao;
+    if (!r) return '';
+    return '<dt>Repetição automática</dt><dd>' + (r.politica_ativa
+        ? 'Ativa · ' + csEsc(r.execucoes) + ' de ' + csEsc(r.limite) + ' tentativas usadas'
+        : 'Desativada <span class="cs-muted">(uma tentativa automática por módulo)</span>') + '</dd>';
+}
+
 function csRnEpisodioModulos(est) {
     const linhas = CS_MODULOS_RENOVACAO.filter(function (mm) { return est[mm[0]]; }).map(function (mm) {
         const x = est[mm[0]];
@@ -874,7 +935,10 @@ function csRenderRenov() {
             '<dt>Desde</dt><dd>' + csEsc(csData(ep.desde, true)) + '</dd>' +
             '<dt>Tentativas automáticas</dt><dd>' + csEsc(ep.tentativas_automaticas === null || ep.tentativas_automaticas === undefined ? '—' : ep.tentativas_automaticas) + '</dd>' +
             (bloq && !estMods ? '<dt>Bloqueio</dt><dd><span class="cs-badge t-bad">Bloqueado</span> ' + csEsc(csRnLabel(CS_RN_BLOQUEIOS, ep.bloqueio_motivo, '')) + '</dd>' : '') +
-            '</dl>' + (estMods ? csRnEpisodioModulos(estMods) : '');
+            csRnRepeticaoTexto(ep) +
+            '</dl>' + ((ep.modulos_visao && typeof ep.modulos_visao === 'object')
+                ? csRnVisaoModulos(ep.modulos_visao)
+                : (estMods ? csRnEpisodioModulos(estMods) : ''));
     }
 
     const atual = s.execucao_atual;
