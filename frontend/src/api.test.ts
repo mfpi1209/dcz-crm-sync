@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import { api, ErroApi, navegador, SEM_PERMISSAO } from "./api";
+import { api, apiResposta, ErroApi, navegador, SEM_PERMISSAO } from "./api";
 
 function resposta(status: number, corpo: unknown) {
   return new Response(JSON.stringify(corpo), {
@@ -53,5 +53,16 @@ describe("api", () => {
   it("erro sem JSON não quebra", async () => {
     vi.spyOn(globalThis, "fetch").mockResolvedValue(new Response("<html>", { status: 502 }));
     await expect(api("/api/x")).rejects.toMatchObject({ status: 502, message: "Erro 502" });
+  });
+});
+
+describe("apiResposta", () => {
+  it("devolve a Response (status 201 preservado) com as mesmas regras de erro", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(resposta(201, { ok: true }));
+    const r = await apiResposta("/api/x", { method: "POST" });
+    expect(r.status).toBe(201);
+    await expect(r.json()).resolves.toEqual({ ok: true });
+    vi.spyOn(globalThis, "fetch").mockResolvedValueOnce(resposta(409, { ok: false, error: "execucao_ativa" }));
+    await expect(apiResposta("/api/x")).rejects.toMatchObject({ status: 409, message: "execucao_ativa" });
   });
 });

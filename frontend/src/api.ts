@@ -35,6 +35,16 @@ async function mensagemDoErro(r: Response): Promise<string> {
 }
 
 export async function api<T>(caminho: string, init?: RequestInit): Promise<T> {
+  const r = await apiResposta(caminho, init);
+  return (await r.json()) as T;
+}
+
+/**
+ * Mesmas regras do `api()` (401, 403, erro com a mensagem do servidor), mas devolve a Response
+ * de um pedido bem-sucedido: para quem precisa do status (200 × 201) ou de um arquivo
+ * (blob + Content-Disposition).
+ */
+export async function apiResposta(caminho: string, init?: RequestInit): Promise<Response> {
   const r = await fetch(caminho, {
     ...init,
     credentials: "same-origin",
@@ -50,7 +60,7 @@ export async function api<T>(caminho: string, init?: RequestInit): Promise<T> {
   if (!r.ok) {
     throw new ErroApi(r.status, await mensagemDoErro(r));
   }
-  return (await r.json()) as T;
+  return r;
 }
 
 /**

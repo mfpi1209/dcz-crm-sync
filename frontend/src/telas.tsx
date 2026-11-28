@@ -9,6 +9,8 @@ import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 const Inadimplencia = lazy(() => import("./paginas/Inadimplencia").then((m) => ({ default: m.Inadimplencia })));
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
+// Tela grande (renovação, agenda, históricos): também sob demanda.
+const ConexaoSiaa = lazy(() => import("./paginas/ConexaoSiaa").then((m) => ({ default: m.ConexaoSiaa })));
 
 /**
  * Telas já migradas para o front novo: chave = mesmo nome da página no painel
@@ -28,6 +30,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   recomendacao_cursos: RecomendacaoCursos,
   localizacao_polos: LocalizacaoPolos,
   info_cursos: InfoCursos,
+  conexao_siaa: ConexaoSiaa, // 28/11: só admin; o link do menu antigo só troca depois da aprovação
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */
