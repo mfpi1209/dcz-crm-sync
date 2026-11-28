@@ -436,11 +436,36 @@ _R_EXEC = {
     "modulos_solicitados": _mods_opt, "resultado": _enum,
 }
 _R_CONFIG = {"ativa": _b, "suspensa": _b, "versao": _i, "atualizada_em": _iso}
+# Visão por módulo e resumo da repetição (API com a política, aditivo). Ausentes (API antiga)
+# continuam null: o painel cai na tabela antiga e não mostra a linha da repetição.
+_R_VISAO_MOD = {
+    "estado": _enum, "motivo": _enum, "ultima_falha": _enum, "proxima_tentativa": _iso,
+    "proxima_verificacao": _opt({"em": _iso, "motivo": _enum}),
+    "tentativas": _opt({"compartilhado": _b, "usadas": _i, "limite": _i, "restantes": _i}),
+    "repeticao_ativa": _b, "acao_manual": _b,
+}
+
+
+def _modulos_visao(v):
+    if not isinstance(v, dict):
+        return None
+    return {m: _pick(v[m], _R_VISAO_MOD) for m in _MODULOS if isinstance(v.get(m), dict)}
+
+
+_R_REPETICAO = {
+    "politica_ativa": _b, "limite": _i, "execucoes": _i, "saldo": _i, "proxima_tentativa_em": _iso,
+    "aguardando_repeticao": _mods_opt, "confirmando_recuperacao": _mods_opt,
+    "intervencao_necessaria": _b, "ultima_falha": _enum, "liberacoes": _i,
+}
 _R_EPISODIO = {
     "id": _id, "desde": _iso, "modulos": _mods, "motivo": _enum, "tentativas_automaticas": _i,
     "bloqueado": _b, "bloqueio_motivo": _enum, "liberado_em": _iso,
     "modulos_estado": _modulos_estado,
+    "modulos_visao": _modulos_visao,
+    "repeticao": _opt(_R_REPETICAO),
 }
+# Funções habilitadas (valores efetivos na API). Ausente = API antiga: o painel mostra "Não informado".
+_R_FUNCOES = {"repeticao_automatica": _b, "espacamento_pings": _b}
 _R_STATUS = {
     "gerado_em": _iso, "estado": _enum, "motivo_estado": _s,
     "config": _sub(_R_CONFIG),
@@ -450,6 +475,7 @@ _R_STATUS = {
     "ultima_execucao": _opt(_R_EXEC),
     "ultima_renovacao_ok": _iso, "proxima_acao": _enum,
     "alvos": _alvos,
+    "funcoes": _opt(_R_FUNCOES),
 }
 _MOTIVO_ESTADO_MAX = 120
 

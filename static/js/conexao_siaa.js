@@ -866,12 +866,35 @@ function csRnVisaoModulos(visao) {
         linhas + '</tbody></table></div>';
 }
 
+// Função habilitada (configuração) x atividade (episódio). Ausente = "Não informado", nunca "desativada".
+function csRnFuncaoTexto(funcoes, chave, nota) {
+    const v = funcoes && typeof funcoes === 'object' ? funcoes[chave] : undefined;
+    if (v === true) return 'Ativada <span class="cs-muted">(' + csEsc(nota) + ')</span>';
+    if (v === false) return 'Desativada';
+    return '<span class="cs-muted">Não informado</span>';
+}
+
+function csRnFuncoesKv(s) {
+    return '<dt>Repetição automática</dt><dd>' +
+        csRnFuncaoTexto(s.funcoes, 'repeticao_automatica', 'só age quando uma renovação automática falha') + '</dd>' +
+        '<dt>Espaçamento de pings em falhas</dt><dd>' +
+        csRnFuncaoTexto(s.funcoes, 'espacamento_pings', 'só espaça pings de módulo expirado ou bloqueado') + '</dd>';
+}
+
+// Atividade no episódio aberto (não a configuração).
 function csRnRepeticaoTexto(ep) {
     const r = ep && ep.repeticao;
     if (!r) return '';
-    return '<dt>Repetição automática</dt><dd>' + (r.politica_ativa
-        ? 'Ativa · ' + csEsc(r.execucoes) + ' de ' + csEsc(r.limite) + ' tentativas usadas'
-        : 'Desativada <span class="cs-muted">(uma tentativa automática por módulo)</span>') + '</dd>';
+    let txt;
+    if (r.politica_ativa) {
+        txt = csEsc(r.execucoes) + ' de ' + csEsc(r.limite) + ' usadas · ' + csEsc(r.saldo) + ' restante(s)';
+        txt += r.proxima_tentativa_em
+            ? ' · próxima tentativa ' + csEsc(csData(r.proxima_tentativa_em, true))
+            : ' <span class="cs-muted">(nenhuma tentativa agendada)</span>';
+    } else {
+        txt = 'Uma tentativa automática por módulo <span class="cs-muted">(repetição desativada)</span>';
+    }
+    return '<dt>Tentativas automáticas no episódio</dt><dd>' + txt + '</dd>';
 }
 
 function csRnEpisodioModulos(est) {
@@ -923,6 +946,7 @@ function csRenderRenov() {
         '<dt>Última renovação bem-sucedida</dt><dd>' + csEsc(csData(s.ultima_renovacao_ok, true)) + (s.ultima_renovacao_ok ? ' <span class="cs-muted">(' + csEsc(csHa(s.ultima_renovacao_ok)) + ')</span>' : '') + '</dd>' +
         '<dt>Executor</dt><dd>' + (s.executor && s.executor.visto_em ? 'Visto ' + csEsc(csHa(s.executor.visto_em)) + (s.executor.ocupado ? ' · ocupado' : '') : '<span class="cs-muted">Sem sinal</span>') + '</dd>' +
         '<dt>Próxima ação</dt><dd><strong>' + csEsc(csRnLabel(CS_RN_ACOES, s.proxima_acao)) + '</strong></dd>' +
+        csRnFuncoesKv(s) +
         (alvoAuto !== null ? '<dt>Renovação automática atingiria agora</dt><dd>' + csEsc(alvoAuto.length ? csRnNomesMods(alvoAuto) : 'Nenhum módulo elegível') + '</dd>' : '') +
         '</dl>';
 

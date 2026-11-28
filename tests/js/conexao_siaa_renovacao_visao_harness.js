@@ -113,7 +113,7 @@ const COMP = (u) => ({ compartilhado: true, usadas: u, limite: 3, restantes: 3 -
     assert(/Tentativa \(login\):/.test(l) && !/Verificação \(ping\)/.test(l), l);
     assert(/tela não reconhecida/.test(l));
     assert(/1 de 3 usadas · 2 restante/.test(l));
-    assert(/Repetição automática<\/dt><dd>Ativa · 1 de 3/.test(c));
+    assert(/Tentativas automáticas no episódio<\/dt><dd>1 de 3 usadas · 2 restante/.test(c));
     assert(/Aguardando a próxima tentativa automática/.test(c));
     ok('espera: próxima tentativa, saldo e repetição ativa');
 
@@ -129,7 +129,7 @@ const COMP = (u) => ({ compartilhado: true, usadas: u, limite: 3, restantes: 3 -
     assert(/Ação manual necessária/.test(l) && /falha de login/.test(l));
     assert(/Verificação \(ping\):/.test(l) && /pings espaçados/.test(l) && !/Tentativa \(login\)/.test(l));
     assert(/Tentativa automática usada/.test(l));
-    assert(/Repetição automática<\/dt><dd>Desativada/.test(c) && !/Ativa ·/.test(c), 'desativada nunca aparece ativa');
+    assert(/Tentativas automáticas no episódio<\/dt><dd>Uma tentativa automática por módulo/.test(c), 'desativada nunca aparece ativa');
     ok('bloqueio: ação manual e repetição desativada');
 
     // 3) recuperação parcial: acadêmico resolvido, financeiro aguardando
@@ -167,7 +167,8 @@ const COMP = (u) => ({ compartilhado: true, usadas: u, limite: 3, restantes: 3 -
     await carregar(status({ episodio: ep, estado: 'bloqueada' }));
     c = html('cs-renov-corpo');
     assert(/Situação no episódio/.test(c) && /Bloqueado/.test(linha(c, 'Financeiro')));
-    assert(!/Repetição automática/.test(c) && !/Última falha/.test(c));
+    assert(!/Tentativas automáticas no episódio/.test(c) && !/Última falha/.test(c));
+    assert(/Repetição automática<\/dt><dd><span class="cs-muted">Não informado/.test(c));
     ok('API antiga: tabela antiga, sem repetição');
 
     console.log('\n' + n + ' verificações passaram.');
