@@ -1,5 +1,5 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useRef, useState } from "react";
 import { api } from "../api";
 import { Indicador } from "./precos-bwipo/comum";
 import { CartaoDuplicatas } from "./precos-bwipo/Duplicatas";
@@ -28,14 +28,22 @@ export function PrecosBwipo() {
     queryKey: ["precos-bwipo", "painel", canal],
     queryFn: ({ signal }) =>
       api<Painel>("/api/bwipo-precos/painel" + (canal ? "?canal=" + encodeURIComponent(canal) : ""), { signal }),
-    placeholderData: keepPreviousData,
   });
+  // Sem dados da cota anterior enquanto a nova carrega (indicadores em "—" e "Carregando…");
+  // só as opções do seletor ficam, para ele não esvaziar.
   const painel = painelQ.isError ? undefined : painelQ.data;
-  const opcoes = opcoesHistorico(painel?.canais ?? []);
+  const ultimosCanais = useRef<Painel["canais"]>([]);
+  if (painel) ultimosCanais.current = painel.canais ?? [];
+  const opcoes = opcoesHistorico(ultimosCanais.current);
   const canalVisto =
     canal && opcoes.some((o) => o.canal === canal) ? canal : (opcoes.find((o) => ehBase(o.canal)) ?? opcoes[0])?.canal ?? canal;
 
-  const g = useGraduacao(logar, () => void painelQ.refetch());
+  const cliente = useQueryClient();
+  // Depois de gravar, relê com ?canal=<cota do seletor> (o bpPainel lia sel.value).
+  const g = useGraduacao(logar, () => {
+    if (canalVisto !== canal) setCanal(canalVisto);
+    void cliente.invalidateQueries({ queryKey: ["precos-bwipo", "painel", canalVisto], exact: true });
+  });
 
   const kpi = (n: number | undefined) => (n == null ? "—" : num(n));
 
@@ -57,7 +65,7 @@ export function PrecosBwipo() {
       <ResumoPlanilha g={g} canalHistorico={canalVisto} historico={painel?.linhas ?? []} />
       <CursosPlanilha g={g} />
       <CartaoDuplicatas logar={logar} />
-      <Historico painel={painel} erro={painelQ.error} carregando={painelQ.isFetching} canal={canalVisto} onCanal={setCanal} />
+      <Historico canais={ultimosCanais.current} painel={painel} erro={painelQ.error} carregando={painelQ.isFetching} canal={canalVisto} onCanal={setCanal} />
     </div>
   );
 }

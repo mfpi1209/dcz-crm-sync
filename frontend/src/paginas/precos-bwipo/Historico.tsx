@@ -21,12 +21,14 @@ const COLUNAS: { col: ColunaHist; rotulo: string }[] = [
 
 /** Histórico do painel (bpPainel + bpFiltrar + bpOrdenar). Filtro, busca e ordem não buscam nada. */
 export function Historico({
+  canais,
   painel,
   erro,
   carregando,
   canal,
   onCanal,
 }: {
+  canais: Painel["canais"];
   painel: Painel | undefined;
   erro: unknown;
   carregando: boolean;
@@ -36,7 +38,7 @@ export function Historico({
   const [filtro, setFiltro] = useState<FiltroHist>("");
   const [busca, setBusca] = useState("");
   const [ordem, setOrdem] = useState<Ordem>({ col: "final", dir: "desc" });
-  const opcoes = opcoesHistorico(painel?.canais ?? []);
+  const opcoes = opcoesHistorico(canais);
   const linhas = filtrarHistorico(painel?.linhas ?? [], busca, filtro, ordem);
 
   function ordenar(col: ColunaHist) {

@@ -267,7 +267,8 @@ function situacao() {
 }
 
 async function carregado() {
-  await waitFor(() => expect(cartao("Igual ao anterior").getByText("1.234")).toBeTruthy());
+  // A tela é lazy: a primeira abertura do arquivo pode passar de 1 s com a suíte em paralelo.
+  await waitFor(() => expect(cartao("Igual ao anterior").getByText("1.234")).toBeTruthy(), { timeout: 5000 });
 }
 
 async function comPlanilha(opcoes: Opcoes = {}) {
@@ -350,6 +351,33 @@ describe("Preços dos cursos: painel e histórico", () => {
     await carregado();
     fireEvent.change(screen.getByLabelText("Cota do histórico"), { target: { value: P30 } });
     await waitFor(() => expect(getsPainel()).toEqual(["/api/bwipo-precos/painel", "/api/bwipo-precos/painel?canal=PROMO%2030"]));
+  });
+
+  it("trocar a cota não mostra os números da anterior enquanto a nova carrega", async () => {
+    let soltar!: (r: Response) => void;
+    abrir({ painel: (url) => (url.includes("canal=") ? new Promise<Response>((ok) => (soltar = ok)) : json(PAINEL)) });
+    await carregado();
+    fireEvent.change(screen.getByLabelText("Cota do histórico"), { target: { value: P30 } });
+    await waitFor(() => expect(screen.getByText("Carregando…")).toBeTruthy());
+    expect(linhasHistorico()).toEqual([]);
+    expect(cartao("Igual ao anterior").getByText("—")).toBeTruthy();
+    expect((screen.getByLabelText("Cota do histórico") as HTMLSelectElement).value).toBe(P30);
+    soltar(json({ ...PAINEL, canal: P30, igual: 7, linhas: [PAINEL.linhas[0]] }));
+    await waitFor(() => expect(cartao("Igual ao anterior").getByText("7")).toBeTruthy());
+    expect(linhasHistorico().map((l) => l[0])).toEqual(["Administração"]);
+  });
+
+  it("depois de gravar com outra cota escolhida, relê o painel daquela cota", async () => {
+    abrir({ aplicar: ok({ ok: true, snapshot_id: 1, resumo: {}, resultados: [] }) });
+    await carregado();
+    fireEvent.change(screen.getByLabelText("Cota do histórico"), { target: { value: P30 } });
+    await waitFor(() => expect(getsPainel()).toHaveLength(2));
+    fireEvent.change(screen.getByLabelText("Planilha de Graduação"), { target: { files: [ARQ] } });
+    await waitFor(() => expect(screen.getByRole("button", { name: "Só gravar histórico" })).toHaveProperty("disabled", false));
+    confirmar();
+    fireEvent.click(screen.getByRole("button", { name: "Só gravar histórico" }));
+    await waitFor(() => expect(getsPainel()).toHaveLength(3));
+    expect(getsPainel()[2]).toBe("/api/bwipo-precos/painel?canal=PROMO%2030");
   });
 
   it("filtro, busca e ordenação ficam no navegador", async () => {
@@ -598,7 +626,9 @@ describe("Preços dos cursos: aplicar no CRM e histórico", () => {
       "erro|CRM|Direito — HTTP 500",
       "erro|CRM|Fechou. 2 ok, 1 erro, 1 pulados.",
     ]);
-    await waitFor(() => expect(getsPainel()).toEqual(["/api/bwipo-precos/painel", "/api/bwipo-precos/painel"]));
+    await waitFor(() =>
+      expect(getsPainel()).toEqual(["/api/bwipo-precos/painel", "/api/bwipo-precos/painel?canal=BALCAO%20ESTRATEGICO"]),
+    );
   });
 
   it("só gravar histórico: outra confirmação e somente_historico=1", async () => {
@@ -741,6 +771,18 @@ describe("Preços dos cursos: sites e IA", () => {
     expect(de("POST", "/api/atualizar_salesbot_canal")).toHaveLength(1);
   });
 
+  it("IA com 200 e corpo que não é JSON: segue como {} e roda o Salesbot, como a antiga", async () => {
+    await comPlanilha({
+      grad: () => new Response("<html>ok</html>", { status: 200, headers: { "Content-Type": "text/html" } }),
+      salesbot: ok({ atualizados: 2 }),
+    });
+    confirmar();
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar a IA" }));
+    await waitFor(() => expect(situacao()).toBe("Salesbot: 2 atualizados"));
+    expect(linhasLog()).toContain("ok|IA|Fechou. 0 atualizados.");
+    expect(de("POST", "/api/atualizar_salesbot_canal")).toHaveLength(1);
+  });
+
   it("IA sem canal: avisa e não grava", async () => {
     await comPlanilha();
     fireEvent.change(screen.getByLabelText("Canal da IA"), { target: { value: "" } });
@@ -773,6 +815,27 @@ describe("Preços dos cursos: Pós-Graduação", () => {
       "erro|Pós|Sem produto no CRM: SKU3",
       "info|Pós|Produto de Pós no CRM (ex.: MBA Gestão): nível POSTGRADUATE, cotas POS 40.",
     ]);
+  });
+
+  it("outra planilha de Pós volta os campos do site ao padrão (Mix desmarcado), mesmo com o cache", async () => {
+    await comPlanilhaPos();
+    const pos = secao("Pós-Graduação");
+    fireEvent.click(pos.getByLabelText("Valor"));
+    fireEvent.click(pos.getByLabelText("Mix"));
+    expect(pos.getByLabelText("Valor")).toHaveProperty("checked", false);
+    fireEvent.change(screen.getByLabelText("Planilha de Pós-Graduação"), { target: { files: [new File(["z"], "outra.xlsx")] } });
+    await waitFor(() => expect(de("POST", "/api/bwipo-precos/pos/preview")).toHaveLength(2));
+    await waitFor(() => expect(secao("Pós-Graduação").getByLabelText("Valor")).toHaveProperty("checked", true));
+    expect(secao("Pós-Graduação").getByLabelText("Mix")).toHaveProperty("checked", false);
+  });
+
+  it("sair da tela com a subida da Pós enviada não cancela o POST (sem signal)", async () => {
+    await comPlanilhaPos();
+    confirmar();
+    fireEvent.click(secao("Pós-Graduação").getByRole("button", { name: "Aplicar Pós no CRM" }));
+    await waitFor(() => expect(de("POST", "/api/bwipo-precos/pos/aplicar")).toHaveLength(1));
+    const init = vi.mocked(globalThis.fetch).mock.calls.find((c) => String(c[0]) === "/api/bwipo-precos/pos/aplicar")![1]!;
+    expect(init.signal).toBeUndefined();
   });
 
   it("erro na planilha de Pós aparece na nota e no log", async () => {

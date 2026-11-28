@@ -27,6 +27,8 @@ export function CartaoPos({ logar }: { logar: Logar }) {
   const [site, setSite] = useState<SitePos>("wix");
   const [canalSite, setCanalSite] = useState("");
   const [campos, setCampos] = useState<string[] | null>(null);
+  // Cada planilha lida volta os campos ao padrão (como o bpPosCampos da antiga), mesmo com o cache.
+  const [leitura, setLeitura] = useState(0);
   // Para o acompanhamento ao sair da tela.
   // Criado no efeito (o StrictMode monta duas vezes no desenvolvimento).
   const parar = useRef<AbortController | null>(null);
@@ -44,7 +46,7 @@ export function CartaoPos({ logar }: { logar: Logar }) {
   const listaCampos = Array.isArray(camposQ.data) ? camposQ.data : [];
   useEffect(() => {
     setCampos(camposQ.data ? (Array.isArray(camposQ.data) ? camposQ.data : []).filter((c) => c.key !== "mix").map((c) => c.key) : null);
-  }, [camposQ.data]);
+  }, [camposQ.data, leitura]);
 
   const ler = useMutation({
     mutationFn: async (f: File) => {
@@ -62,6 +64,7 @@ export function CartaoPos({ logar }: { logar: Logar }) {
         return;
       }
       setPreview(data);
+      setLeitura((n) => n + 1);
       setNota(`${data.cursos} cursos × duração. No CRM: ${data.atualizar} com produto, ${data.sem_produto} sem produto (não são criados).`);
       const canais = data.canais || [];
       setMarcadas(canais.map((c) => c.canal));
@@ -88,10 +91,10 @@ export function CartaoPos({ logar }: { logar: Logar }) {
       if (soSku) corpo.so_sku = soSku;
       let inicio: RespostaPosAplicar;
       try {
-        inicio = await api<RespostaPosAplicar>(P + "aplicar", { method: "POST", body: formulario(corpo), signal: sinal });
+        // Sem signal: sair da tela não cancela uma escrita já enviada (só o acompanhamento para).
+        inicio = await api<RespostaPosAplicar>(P + "aplicar", { method: "POST", body: formulario(corpo) });
         if (!inicio.ok) throw new Error(inicio.error || "");
       } catch (e) {
-        if (sinal.aborted) return;
         logar(A, mensagem(e) ?? `Falha ao aplicar (HTTP ${statusDe(e) || 200}).`, "erro");
         return;
       }

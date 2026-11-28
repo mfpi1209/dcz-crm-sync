@@ -5,11 +5,14 @@
 export const relogio = {
   esperar(ms: number, signal?: AbortSignal): Promise<void> {
     return new Promise((ok) => {
-      const t = setTimeout(ok, ms);
-      signal?.addEventListener("abort", () => {
+      if (signal?.aborted) return ok();
+      const fim = () => {
         clearTimeout(t);
+        signal?.removeEventListener("abort", fim);
         ok();
-      });
+      };
+      const t = setTimeout(fim, ms);
+      signal?.addEventListener("abort", fim, { once: true });
     });
   },
 };

@@ -186,8 +186,10 @@ export function useGraduacao(logar: Logar, aoAplicar: () => void) {
           data = await api<RespostaSite>(url, { method: "POST", body: corpo() });
           if (data.error) falha = data.error;
         } catch (e) {
-          if (!(e instanceof ErroApi)) throw e;
-          falha = mensagem(e) ?? "";
+          // 200 com corpo que não é JSON: a antiga seguia com {} (res.json().catch(() => ({}))).
+          if (e instanceof SyntaxError) data = {};
+          else if (!(e instanceof ErroApi)) throw e;
+          else falha = mensagem(e) ?? "";
         }
         if (falha !== null) {
           setStatus(`${quem}: ${falha || "falhou"}`);

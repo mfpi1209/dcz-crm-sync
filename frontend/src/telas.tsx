@@ -1,7 +1,6 @@
 import { type ComponentType, lazy } from "react";
 import { BwipoComercial } from "./paginas/BwipoComercial";
 import { CompararCursos, InfoCursos, LocalizacaoPolos, RecomendacaoCursos } from "./paginas/Ferramentas";
-import { PrecosBwipo } from "./paginas/PrecosBwipo";
 import { Repasse } from "./paginas/Repasse";
 import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 
@@ -9,6 +8,8 @@ import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 // do pacote principal. O App.tsx põe cada tela num Suspense e num ErroTela.
 const Inadimplencia = lazy(() => import("./paginas/Inadimplencia").then((m) => ({ default: m.Inadimplencia })));
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
+// Tela grande (muitos blocos de escrita): também sob demanda, fora do pacote principal.
+const PrecosBwipo = lazy(() => import("./paginas/PrecosBwipo").then((m) => ({ default: m.PrecosBwipo })));
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
 
 /**
