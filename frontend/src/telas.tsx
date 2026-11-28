@@ -1,6 +1,7 @@
 import { type ComponentType, lazy } from "react";
 import { BwipoComercial } from "./paginas/BwipoComercial";
 import { CompararCursos, InfoCursos, LocalizacaoPolos, RecomendacaoCursos } from "./paginas/Ferramentas";
+import { PrecosBwipo } from "./paginas/PrecosBwipo";
 import { Repasse } from "./paginas/Repasse";
 import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 
@@ -24,6 +25,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   minha_performance: MinhaPerformance, // 28/11: idem
   dashboard: Dashboard, // 28/11: idem (supervisores ainda abrem o painel atual)
   inadimplencia: Inadimplencia, // 28/11: idem, aguarda aprovação
+  precos_bwipo: PrecosBwipo, // 28/11: idem; grava no CRM, sites e IA só por clique
   comparar_cursos: CompararCursos, // 28/11: ferramentas em iframe (static/eduit/app.html)
   recomendacao_cursos: RecomendacaoCursos,
   localizacao_polos: LocalizacaoPolos,
