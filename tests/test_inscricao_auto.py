@@ -398,7 +398,7 @@ def test_aba_regua_carrega_antes_da_pagina_e_so_le_ao_abrir():
     index = (RAIZ / "templates/index.html").read_text(encoding="utf-8")
     assert index.index("js/inscricao_regua.js") < index.index("js/inscricao_automatica.js")
     rg = (RAIZ / "static/js/inscricao_regua.js").read_text(encoding="utf-8")
-    assert "window.insaRegua = {" in rg and "ligar(d)" in rg and "parar: pausar" in rg
+    assert "window.insaRegua = {" in rg and "ligar(d)" in rg and "parar: pararPlay" in rg
     # o ciclo de 5 s da página não recarrega a régua (a simulação não é interrompida)
     assert "if (abriu || !st.regua) await carregar();" in rg
     # gravação só pelo PUT do proxy (admin) e com confirmação
