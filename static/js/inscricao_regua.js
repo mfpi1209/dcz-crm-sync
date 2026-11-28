@@ -1,12 +1,12 @@
 // ---------------------------------------------------------------------------
 // Inscrição - Automática → aba "Régua" (simulação da régua de comunicação)
 //
-// "E se…": forma de ingresso, como foi a inscrição, quanto tempo o aluno leva para
-// abrir a prova e o resultado. Com isso a tela monta a linha do tempo em três faixas
-// (o que o aluno recebe, o que muda no card do crm1, o que o serviço faz), um
-// momento por coluna, com rótulos curtos; o detalhe (nota, mensagem) aparece ao
-// clicar. Os tempos saem da configuração do serviço (acompanhamento) e os textos,
-// tags e fases do GET orq/regua (notas geradas pelo código real do serviço).
+// "E se…": forma de ingresso, como foi a inscrição, quando o aluno abre a prova e o
+// resultado. A tela monta a trilha do aluno (uma parada por momento, com o que o
+// aluno recebe, o que muda no card do crm1 e o que o serviço faz) e um celular ao
+// lado com as mensagens chegando. "Comparar" põe dois cenários lado a lado.
+// Os tempos saem da configuração do serviço (acompanhamento) e os textos, tags e
+// fases do GET orq/regua (notas geradas pelo código real do serviço).
 //
 // Embaixo, "Regras e mensagens": uma linha por regra, com a gaveta de edição para
 // quem administra (PUT orq/regua).
@@ -24,7 +24,8 @@
             .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
     }
     const pill = (tom, texto) => `<span class="insa-pill t-${h(tom || 'neutro')}">${h(texto)}</span>`;
-    const ic = (nome) => `<span class="material-symbols-outlined" aria-hidden="true">${nome}</span>`;
+    const ic = (nome, classe = '') => `<span class="material-symbols-outlined${classe ? ` ${classe}` : ''}" aria-hidden="true">${nome}</span>`;
+    const semMovimento = () => window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches;
 
     let chamar = async () => ({ ok: false, erro: 'painel não ligado' });
     let confirmar = null;
@@ -53,25 +54,24 @@
     const DESFECHO_DO_EVENTO = { 'resultado.inscrito': 'inscrito', 'resultado.pendencia': 'pendencia', 'resultado.manual': 'manual', 'resultado.desligada': 'manual', 'resultado.revisao': 'revisao' };
     const DURACAO_PROVA_MIN = 60; // as duas provas dão 60 min (texto dos modelos)
     const JANELA_DIAS = 14; // acompanhamento.janelaDias (padrão do serviço)
-    const FAIXAS = [
-        { id: 'aluno', nome: 'Aluno', icone: 'smartphone' },
-        { id: 'crm', nome: 'Card no crm1', icone: 'view_kanban' },
-        { id: 'servico', nome: 'Serviço', icone: 'settings' },
-    ];
+    const ICONE_FAIXA = { aluno: 'smartphone', crm: 'view_kanban', servico: 'settings' };
+    const NOME_FAIXA = { aluno: 'Aluno', crm: 'Card no crm1', servico: 'Serviço' };
     const OPCOES = {
         inscricao: [['ok', 'Deu certo'], ['recusou', 'Loja recusou'], ['falhou', 'Falha técnica'], ['dados', 'Dados faltando'], ['jaInscrito', 'Já inscrito']],
         abre: [['30', '30 min'], ['60', '1 h'], ['360', '6 h'], ['2880', '2 dias'], ['nunca', 'Nunca abre']],
         resultado: [['aprovado', 'Aprovado'], ['reprovado', 'Reprovado']],
     };
+    const ROTULO_ABRE = { 30: 'abre em 30 min', 60: 'abre em 1 h', 360: 'abre em 6 h', 2880: 'abre em 2 dias', nunca: 'nunca abre' };
 
     const st = {
         regua: null,
         carregando: false,
-        op: { forma: '', inscricao: 'ok', abre: '60', resultado: 'aprovado' },
-        momentos: [],
-        visiveis: Infinity, // quantos momentos já apareceram (Infinity = tudo)
+        comparar: false,
+        ops: [{ forma: '', inscricao: 'ok', abre: '60', resultado: 'aprovado' }],
+        cenarios: [], // [{ op, momentos }]
+        tVis: Infinity, // momentos com t <= tVis aparecem (Infinity = tudo)
         timer: null,
-        sel: null, // { m, f, i } do evento aberto no detalhe
+        sel: null, // { c, m, f, k }
         edicao: null,
     };
 
@@ -96,6 +96,7 @@
     const formaDe = (chave) => (st.regua && st.regua.formas.find((f) => f.chave === chave)) || null;
     const nomeFase = (f) => (f ? f.nome || `fase ${String(f.id).slice(-6)}` : null);
     const acomp = () => (st.regua && st.regua.editavel && st.regua.editavel.acompanhamento) || {};
+    const temProva = (op) => { const f = formaDe(op.forma); return !!(f && f.linkTipo === 'prova'); };
     function servicoDe(ev, forma) {
         if (!ev) return null;
         if (ev.porForma && forma && ev.porForma[forma]) return ev.porForma[forma];
@@ -113,7 +114,8 @@
             const r = await chamar(renovar ? 'orq/regua?renovar=1' : 'orq/regua');
             if (!r.ok) return avisar(r.http === 404 ? 'O serviço de inscrição ainda não tem a régua (atualize o serviço).' : erroDe(r), 'erro');
             st.regua = r.regua;
-            if (!formaDe(st.op.forma)) st.op.forma = st.regua.formas[0] ? st.regua.formas[0].chave : '';
+            const primeira = st.regua.formas[0] ? st.regua.formas[0].chave : '';
+            st.ops.forEach((op) => { if (!formaDe(op.forma)) op.forma = primeira; });
             avisar(renovar ? 'crm1 relido.' : '', 'ok');
             desenharTudo();
         } finally {
@@ -137,40 +139,68 @@
     }
 
     // ── "e se…" ─────────────────────────────────────────────────────────────
-    const temProva = () => { const f = formaDe(st.op.forma); return !!(f && f.linkTipo === 'prova'); };
-    function chips(grupo, lista) {
-        return `<div class="rg-chips" role="group">${lista.map(([v, t]) => `<button type="button" class="rg-chip" data-rg-op="${grupo}" data-valor="${h(v)}" aria-pressed="${String(st.op[grupo] === v)}">${h(t)}</button>`).join('')}</div>`;
+    function chips(c, grupo, lista) {
+        const op = st.ops[c];
+        return `<div class="rg-chips" role="group">${lista.map(([v, t]) => `<button type="button" class="rg-chip" data-rg-op="${grupo}" data-c="${c}" data-valor="${h(v)}" aria-pressed="${String(op[grupo] === v)}">${h(t)}</button>`).join('')}</div>`;
+    }
+    function linhasOpcoes(c) {
+        const op = st.ops[c];
+        const linhas = [
+            ['Forma de ingresso', chips(c, 'forma', st.regua.formas.map((f) => [f.chave, f.nome.replace('Vestibular ', '')]))],
+            ['A inscrição', chips(c, 'inscricao', OPCOES.inscricao)],
+        ];
+        if (temProva(op) && op.inscricao === 'ok') {
+            linhas.push(['O aluno abre a prova', chips(c, 'abre', OPCOES.abre)]);
+            if (op.abre !== 'nunca') linhas.push(['Resultado', chips(c, 'resultado', OPCOES.resultado)]);
+        }
+        return linhas.map(([rot, html]) => `<div class="rg-ese-linha"><span>${h(rot)}</span>${html}</div>`).join('');
     }
     function desenharOpcoes() {
-        const r = st.regua;
-        const linhas = [
-            ['Forma de ingresso', chips('forma', r.formas.map((f) => [f.chave, f.nome.replace('Vestibular ', '')]))],
-            ['A inscrição', chips('inscricao', OPCOES.inscricao)],
-        ];
-        if (temProva() && st.op.inscricao === 'ok') {
-            linhas.push(['O aluno abre a prova', chips('abre', OPCOES.abre)]);
-            if (st.op.abre !== 'nunca') linhas.push(['Resultado', chips('resultado', OPCOES.resultado)]);
+        const box = $('insa-rg-ese');
+        box.classList.toggle('comparar', st.comparar);
+        box.innerHTML = st.comparar
+            ? st.ops.map((_, c) => `<div class="rg-ese-bloco"><b>Cenário ${c ? 'B' : 'A'}</b>${linhasOpcoes(c)}</div>`).join('')
+            : linhasOpcoes(0);
+        const b = $('insa-rg-comparar');
+        if (b) {
+            b.setAttribute('aria-pressed', String(st.comparar));
+            b.innerHTML = st.comparar ? `${ic('close')}Voltar a um cenário` : `${ic('compare_arrows')}Comparar dois cenários`;
         }
-        $('insa-rg-ese').innerHTML = linhas.map(([rot, html]) => `<div class="rg-ese-linha"><span>${h(rot)}</span>${html}</div>`).join('');
+    }
+    function nomeCenario(op) {
+        const f = formaDe(op.forma);
+        const partes = [f ? f.nome.replace('Vestibular ', '') : op.forma];
+        const insc = OPCOES.inscricao.find(([v]) => v === op.inscricao);
+        if (op.inscricao !== 'ok') partes.push(insc ? insc[1].toLowerCase() : op.inscricao);
+        else if (temProva(op)) {
+            partes.push(ROTULO_ABRE[op.abre] || op.abre);
+            if (op.abre !== 'nunca') partes.push(op.resultado);
+        }
+        return partes.join(' · ');
     }
 
-    // ── simulação: momentos (colunas) × faixas ──────────────────────────────
+    // ── simulação ───────────────────────────────────────────────────────────
     function simular() {
-        st.momentos = montarMomentos();
-        st.visiveis = Infinity;
+        st.cenarios = st.ops.map((op) => ({ op, momentos: montarMomentos(op) }));
+        st.tVis = Infinity;
         pararPlay();
         st.sel = null;
-        desenharLinha();
+        desenharPalco();
     }
-    /** Lista de momentos { t, faixas: { aluno: [ev], crm: [ev], servico: [ev] } }; ev = { rotulo, icone, tom, det }. */
-    function montarMomentos() {
+    /**
+     * Momentos { t, titulo, icone, faixas: { aluno: [ev], crm: [ev], servico: [ev] } } do cenário `op`;
+     * ev = { rotulo, icone, tom, det, recebe?, falta?, m? }.
+     */
+    function montarMomentos(op) {
         const mapa = new Map();
-        const add = (t, faixa, e) => {
-            if (!mapa.has(t)) mapa.set(t, { t, faixas: { aluno: [], crm: [], servico: [] } });
-            mapa.get(t).faixas[faixa].push(e);
+        const marco = (t, titulo, icone) => {
+            if (!mapa.has(t)) mapa.set(t, { t, titulo, icone, faixas: { aluno: [], crm: [], servico: [] } });
+            return mapa.get(t);
         };
+        const add = (t, faixa, e) => marco(t, e.rotulo, e.icone).faixas[faixa].push(e);
+        const fim = () => [...mapa.values()].sort((a, b) => a.t - b.t);
         const ac = acomp();
-        const forma = formaDe(st.op.forma) || {};
+        const forma = formaDe(op.forma) || {};
         const crm = (t, sv, { tom = 'info', titulo } = {}) => {
             if (!sv) return;
             const partes = [];
@@ -183,127 +213,177 @@
         const msg = (t, chave, ev) => {
             const m = ev && ev.mensagem;
             const nome = NOME_MENSAGEM[chave] || (ev ? ev.titulo : 'Mensagem');
-            if (!m || m.estado === 'falta') return add(t, 'aluno', { rotulo: `Não recebe nada (${nome.toLowerCase()})`, icone: 'notifications_off', tom: 'erro', falta: true, det: { titulo: nome, m, falta: true } });
-            if (m.estado === 'desligada') return add(t, 'aluno', { rotulo: `${nome}: automação desligada`, icone: 'pause_circle', tom: 'atencao', falta: true, det: { titulo: nome, m } });
-            if (m.estado === 'sem leitura') return add(t, 'aluno', { rotulo: `${nome} (crm1 não lido)`, icone: 'help', tom: 'neutro', det: { titulo: nome, m } });
-            add(t, 'aluno', { rotulo: `Recebe: ${nome}`, icone: 'chat', tom: 'ok', recebe: true, det: { titulo: nome, m } });
+            if (!m || m.estado === 'falta') return add(t, 'aluno', { rotulo: `Não recebe nada (${nome.toLowerCase()})`, icone: 'notifications_off', tom: 'erro', falta: true, m, nome, det: { titulo: nome, m } });
+            if (m.estado === 'desligada') return add(t, 'aluno', { rotulo: `${nome}: automação desligada`, icone: 'pause_circle', tom: 'atencao', falta: true, m, nome, det: { titulo: nome, m } });
+            if (m.estado === 'sem leitura') return add(t, 'aluno', { rotulo: `${nome} (crm1 não lido)`, icone: 'help', tom: 'neutro', m, nome, det: { titulo: nome, m } });
+            add(t, 'aluno', { rotulo: `Recebe: ${nome}`, icone: 'chat', tom: 'ok', recebe: true, m, nome, det: { titulo: nome, m } });
         };
         const sv = (t, rotulo, { icone = 'settings', tom = 'neutro', texto = '' } = {}) => add(t, 'servico', { rotulo, icone, tom, det: { titulo: rotulo, texto } });
 
+        marco(0, 'Formulário preenchido', 'edit_note');
         add(0, 'aluno', { rotulo: 'Preenche o formulário', icone: 'edit_note', tom: 'neutro', det: { titulo: 'Formulário de inscrição', texto: 'O atendente manda o formulário pelo WhatsApp (automação de formulário do crm1). Com ele preenchido, o card vai para a fase gatilho.' } });
+        marco(1, 'Dispara a inscrição', 'bolt');
         crm(1, (evento('entrada.gatilho') || {}).servico, { tom: 'neutro', titulo: 'Card vai para a fase gatilho' });
         sv(1, 'Recebe e põe na fila', { icone: 'inbox', texto: 'A automação do crm1 chama o serviço (webhook). A inscrição entra na fila e roda uma por vez, no motor HTTP (Playwright de contingência).' });
 
-        const insc = st.op.inscricao;
+        const insc = op.inscricao;
         if (insc === 'dados' || insc === 'jaInscrito') {
             const e = evento(insc === 'dados' ? 'naoIniciou.dados' : 'naoIniciou.duplicado');
-            sv(1, insc === 'dados' ? 'Não começa: falta dado' : 'Não começa: já inscrito', { icone: 'block', tom: 'erro', texto: e ? e.gatilho : '' });
+            const m = marco(1); m.titulo = insc === 'dados' ? 'Não começa: falta dado' : 'Não começa: já inscrito'; m.icone = 'block';
+            sv(1, m.titulo, { icone: 'block', tom: 'erro', texto: e ? e.gatilho : '' });
             crm(1, e && e.servico, { tom: 'erro', titulo: e ? e.titulo : 'Devolvido' });
             add(1, 'aluno', { rotulo: 'Nada (o atendente corrige)', icone: 'support_agent', tom: 'neutro', det: { titulo: 'O aluno não recebe nada', texto: 'O card volta com a nota do motivo; alguém corrige e dispara de novo.' } });
-            return [...mapa.values()].sort((a, b) => a.t - b.t);
+            return fim();
         }
         const T = 3; // ~2 min de fila e inscrição
         if (insc !== 'ok') {
             const e = evento(insc === 'recusou' ? 'resultado.pendencia' : 'resultado.manual');
+            marco(T, insc === 'recusou' ? 'Loja recusou' : 'Falha técnica', 'error');
             sv(T, insc === 'recusou' ? 'Loja recusa a inscrição' : 'Os dois motores falham', { icone: 'error', tom: 'erro', texto: e ? e.gatilho : '' });
             crm(T, e && e.servico, { tom: 'erro', titulo: e ? e.titulo : 'Devolvido' });
             add(T, 'aluno', { rotulo: 'Nada (o atendente assume)', icone: 'support_agent', tom: 'neutro', det: { titulo: 'O aluno não recebe nada', texto: 'A inscrição fica para o processo manual; a nota no card traz o log do erro.' } });
-            return [...mapa.values()].sort((a, b) => a.t - b.t);
+            return fim();
         }
-        const ins = evento('resultado.inscrito');
+        marco(T, 'Inscrito', 'task_alt');
         sv(T, 'Inscreve na loja e confere o SIAA', { icone: 'task_alt', tom: 'ok', texto: 'Pedido criado na loja com o nº de inscrição do SIAA conferido.' });
-        crm(T, servicoDe(ins, st.op.forma), { tom: 'ok', titulo: 'Inscrito' });
+        crm(T, servicoDe(evento('resultado.inscrito'), op.forma), { tom: 'ok', titulo: 'Inscrito' });
         if (forma.mensagem) {
             const e = evento(`link.${forma.mensagem}`);
             msg(T + ((e && e.mensagem && e.mensagem.atrasoMin) || 0), forma.mensagem, e);
         }
-        if (!temProva()) return [...mapa.values()].sort((a, b) => a.t - b.t);
+        if (!temProva(op)) return fim();
 
         const lembreteMin = (Number(ac.naoAbriuHoras) || 0) * 60;
-        const abre = st.op.abre === 'nunca' ? null : Number(st.op.abre);
+        const abre = op.abre === 'nunca' ? null : Number(op.abre);
         if (lembreteMin > 0 && (abre == null || abre >= lembreteMin)) {
             const t = T + lembreteMin;
-            sv(t, `${ac.naoAbriuHoras} h sem abrir`, { icone: 'schedule', tom: 'atencao', texto: 'O acompanhamento da prova vê que o link não foi aberto.' });
+            marco(t, `${ac.naoAbriuHoras} h sem abrir`, 'schedule');
+            sv(t, 'Vê que o link não foi aberto', { icone: 'schedule', tom: 'atencao', texto: 'O acompanhamento da prova vê que o link não foi aberto no prazo do lembrete.' });
             crm(t, (evento('prova.naoAbriu') || {}).servico, { tom: 'atencao', titulo: 'Não abriu a prova' });
             msg(t, 'naoAbriu', evento('prova.naoAbriu'));
         }
         if (abre == null) {
-            sv(T + JANELA_DIAS * 1440, `Para de acompanhar (${JANELA_DIAS} dias)`, { icone: 'stop_circle', texto: 'Sem prova feita no período, o serviço deixa de consultar a loja.' });
-            return [...mapa.values()].sort((a, b) => a.t - b.t);
+            const t = T + JANELA_DIAS * 1440;
+            marco(t, 'Para de acompanhar', 'stop_circle');
+            sv(t, `Para de consultar (${JANELA_DIAS} dias)`, { icone: 'stop_circle', texto: 'Sem prova feita no período, o serviço deixa de consultar a loja.' });
+            return fim();
         }
         const tA = T + abre;
         const rapido = Number(ac.intervaloRapidoMin) || Number(ac.intervaloMin) || 15;
-        add(tA, 'aluno', { rotulo: 'Abre a prova', icone: 'touch_app', tom: 'info', det: { titulo: 'Abre o link da prova', texto: `Tem ${DURACAO_PROVA_MIN} min para terminar.` } });
+        marco(tA, 'Abre a prova', 'touch_app');
+        add(tA, 'aluno', { rotulo: 'Abre o link da prova', icone: 'touch_app', tom: 'info', det: { titulo: 'Abre o link da prova', texto: `Tem ${DURACAO_PROVA_MIN} min para terminar.` } });
         crm(tA, (evento('prova.abriu') || {}).servico, { tom: 'info', titulo: 'Abriu a prova' });
-        sv(tA, `Consulta a loja a cada ${rapido} min`, { icone: 'manage_search', tom: 'info', texto: `Quem abriu o link entra na rodada rápida por até ${ac.rapidoAteHoras || 6} h (uma consulta para todos os alunos).` });
+        sv(tA, `Passa a consultar a cada ${rapido} min`, { icone: 'manage_search', tom: 'info', texto: `Quem abriu o link entra na rodada rápida por até ${ac.rapidoAteHoras || 6} h (uma consulta para todos os alunos).` });
         const tF = tA + DURACAO_PROVA_MIN;
-        add(tF, 'aluno', { rotulo: 'Termina a prova', icone: 'flag', tom: 'info', det: { titulo: 'Termina a prova', texto: 'A loja muda o status 1 a 2 min depois.' } });
+        marco(tF, 'Termina a prova', 'flag');
+        add(tF, 'aluno', { rotulo: 'Envia a prova', icone: 'flag', tom: 'info', det: { titulo: 'Termina a prova', texto: 'A loja muda o status 1 a 2 min depois.' } });
         const tR = tF + 2 + rapido;
-        const res = st.op.resultado;
+        const res = op.resultado;
         const er = evento(`prova.${res}`);
-        sv(tR, `Lê o resultado: ${res}`, { icone: res === 'aprovado' ? 'verified' : 'cancel', tom: res === 'aprovado' ? 'ok' : 'atencao', texto: `Até ${2 + rapido} min depois que o aluno termina.` });
+        marco(tR, res === 'aprovado' ? 'Aprovado' : 'Reprovado', res === 'aprovado' ? 'verified' : 'cancel');
+        sv(tR, `Lê o resultado na loja`, { icone: res === 'aprovado' ? 'verified' : 'cancel', tom: res === 'aprovado' ? 'ok' : 'atencao', texto: `Até ${2 + rapido} min depois que o aluno termina.` });
         crm(tR, er && er.servico, { tom: res === 'aprovado' ? 'ok' : 'atencao', titulo: er ? er.titulo : res });
         msg(tR, res, er);
-        if (st.op.forma === 'redacao' && Number(ac.redacaoRecheckDias) > 0) sv(tR + ac.redacaoRecheckDias * 1440, `Reconsulta por ${ac.redacaoRecheckDias} dias`, { icone: 'history', texto: 'A Redação é corrigida por pessoa e a nota pode mudar; se mudar, o card recebe o novo resultado.' });
-        return [...mapa.values()].sort((a, b) => a.t - b.t);
+        if (op.forma === 'redacao' && Number(ac.redacaoRecheckDias) > 0) {
+            const t = tR + ac.redacaoRecheckDias * 1440;
+            marco(t, 'Fim da reconsulta', 'history');
+            sv(t, `Deixa de reconsultar (${ac.redacaoRecheckDias} dias)`, { icone: 'history', texto: 'A Redação é corrigida por pessoa e a nota pode mudar; até aqui, se mudar, o card recebe o novo resultado.' });
+        }
+        return fim();
     }
 
-    function desenharLinha() {
-        const ms = st.momentos;
-        const n = ms.length;
-        const vis = Math.min(st.visiveis, n);
-        const grade = $('insa-rg-grade');
-        const estado = (i) => (i >= vis ? ' futuro' : st.visiveis !== Infinity && i === vis - 1 ? ' agora' : '');
-        // o tempo corre de cima para baixo; uma coluna por faixa
-        let html = `<div class="rg-cab"></div>${FAIXAS.map((f) => `<div class="rg-cab">${ic(f.icone)}${h(f.nome)}</div>`).join('')}`;
-        ms.forEach((m, i) => {
-            const antes = i ? m.t - ms[i - 1].t : 0;
-            html += `<div class="rg-hora${estado(i)}"><b>${i ? `+${h(tempo(m.t))}` : 'Início'}</b>${i && antes ? `<small>${h(tempo(antes))} depois</small>` : ''}</div>`;
-            html += FAIXAS.map((f) => `<div class="rg-celula${estado(i)}">${m.faixas[f.id].map((e, k) => {
-                const sel = st.sel && st.sel.m === i && st.sel.f === f.id && st.sel.k === k;
-                return `<button type="button" class="rg-ev t-${e.tom}" data-rg="ver" data-m="${i}" data-f="${f.id}" data-k="${k}" aria-pressed="${String(!!sel)}"${i >= vis ? ' tabindex="-1"' : ''}>${ic(e.icone)}<span>${h(e.rotulo)}</span></button>`;
-            }).join('')}</div>`).join('');
+    // ── desenho: trilha(s), celular e detalhe ───────────────────────────────
+    function tomDoMomento(m) {
+        if (m.faixas.aluno.some((e) => e.falta && e.tom === 'erro')) return 'erro';
+        if ([...m.faixas.servico, ...m.faixas.crm].some((e) => e.tom === 'erro')) return 'erro';
+        if (m.faixas.aluno.some((e) => e.falta)) return 'atencao';
+        if (m.faixas.aluno.some((e) => e.recebe)) return 'ok';
+        return '';
+    }
+    function trilhaHtml(c) {
+        const { op, momentos } = st.cenarios[c];
+        const vistos = momentos.filter((m) => m.t <= st.tVis);
+        const ultimo = vistos[vistos.length - 1];
+        let html = `<div class="rg-trilha-cab">${st.comparar ? `<b class="rg-nome">Cenário ${c ? 'B' : 'A'} · ${h(nomeCenario(op))}</b>` : ''}${vereditoHtml(c)}</div><div class="rg-trilha">`;
+        momentos.forEach((m, i) => {
+            const futuro = m.t > st.tVis ? ' futuro' : '';
+            const agora = st.tVis !== Infinity && m === ultimo ? ' agora' : '';
+            if (i) {
+                const espera = m.t - momentos[i - 1].t;
+                if (espera >= 30) html += `<div class="rg-espera${futuro}"><span>${ic('hourglass_top')}${h(tempo(espera))} de espera</span></div>`;
+            }
+            const itens = ['aluno', 'crm', 'servico'].flatMap((f) => m.faixas[f].map((e, k) => {
+                const sel = st.sel && st.sel.c === c && st.sel.m === i && st.sel.f === f && st.sel.k === k;
+                return `<button type="button" class="rg-ev t-${e.tom}" data-rg="ver" data-c="${c}" data-m="${i}" data-f="${f}" data-k="${k}" aria-pressed="${String(!!sel)}" title="${h(NOME_FAIXA[f])}"${futuro ? ' tabindex="-1"' : ''}>${ic(ICONE_FAIXA[f], 'rg-faixa-ic')}<span>${h(e.rotulo)}</span></button>`;
+            }));
+            html += `<div class="rg-parada${futuro}${agora}">
+                <div class="rg-t"><b>${i ? `+${h(tempo(m.t))}` : 'Início'}</b></div>
+                <div><div class="rg-no t-${tomDoMomento(m)}">${ic(m.icone)}</div></div>
+                <div class="rg-corpo"><h5>${h(m.titulo)}</h5><div class="rg-itens">${itens.join('')}</div>${st.sel && st.sel.c === c && st.sel.m === i ? `<div class="rg-detalhe mt-3">${detalheHtml()}</div>` : ''}</div>
+            </div>`;
         });
-        grade.innerHTML = html;
-        desenharVeredito(vis);
-        desenharDetalhe();
+        return `${html}</div>`;
+    }
+    function vereditoHtml(c) {
+        const { momentos } = st.cenarios[c];
+        const doAluno = momentos.filter((m) => m.t <= st.tVis).flatMap((m) => m.faixas.aluno);
+        const recebe = doAluno.filter((e) => e.recebe).length;
+        const faltas = doAluno.filter((e) => e.falta).map((e) => e.nome);
+        const fim = momentos.length ? momentos[momentos.length - 1].t : 0;
+        return `<div class="rg-veredito">
+            <span>${ic('smartphone')} Recebe <b>${recebe}</b> mensage${recebe === 1 ? 'm' : 'ns'}</span>
+            ${faltas.length ? `<span class="rg-falha">${ic('warning')} Sem mensagem: ${h(faltas.join(', '))}</span>` : ''}
+            <span class="insa-muted">${ic('schedule')} ${h(tempo(fim))} do formulário ao fim</span>
+        </div>`;
+    }
+    function balaoHtml(m, hora) {
+        return `<div class="rg-balao">${m.cabecalho ? `<b class="cab">${h(m.cabecalho)}</b>` : ''}<div class="txt">${h(m.previa || '(texto do modelo não guardado no serviço)')}</div>${hora ? `<span class="meta">${h(hora)}</span>` : ''}${m.botaoTexto || m.botao ? `<span class="bt">↗ ${h(m.botaoTexto || 'Abrir link')}</span>` : ''}</div>`;
+    }
+    function celularHtml() {
+        const { momentos } = st.cenarios[0];
+        const vistos = momentos.filter((m) => m.t <= st.tVis);
+        const agora = vistos.length ? vistos[vistos.length - 1].t : 0;
+        const msgs = vistos.flatMap((m) => m.faixas.aluno.filter((e) => e.m || e.falta).map((e) => ({ e, t: m.t })));
+        const corpo = msgs.length
+            ? msgs.map(({ e, t }) => {
+                const hora = `+${tempo(t)}`;
+                if (e.recebe) return balaoHtml(e.m, hora);
+                if (e.tom === 'erro') return `<div class="rg-aviso-cel t-erro">${h(`${hora} · ${e.nome}: nenhuma mensagem configurada`)}</div>`;
+                if (e.tom === 'atencao') return `<div class="rg-aviso-cel t-atencao">${h(`${hora} · ${e.nome}: automação desligada, não chega`)}</div>`;
+                return `<div class="rg-aviso-cel t-neutro">${h(`${hora} · ${e.nome}: crm1 não lido`)}</div>`;
+            }).join('')
+            : '<p class="rg-cel-vazio">As mensagens que o aluno recebe aparecem aqui.</p>';
+        return `<div class="rg-cel" role="region" aria-label="WhatsApp do aluno"><div class="rg-cel-tela">
+            <div class="rg-cel-topo"><span>${ic('account_circle')} Cruzeiro do Sul EAD</span><small>${st.tVis === Infinity ? 'tudo' : `+${h(tempo(agora))}`}</small></div>
+            <div class="rg-cel-msgs" id="insa-rg-cel">${corpo}</div>
+        </div></div>`;
+    }
+    function desenharPalco() {
+        const palco = $('insa-rg-palco');
+        palco.classList.toggle('comparar', st.comparar);
+        palco.innerHTML = st.comparar
+            ? st.cenarios.map((_, c) => `<div>${trilhaHtml(c)}</div>`).join('')
+            : `<div>${trilhaHtml(0)}</div><div>${celularHtml()}</div>`;
+        const cel = $('insa-rg-cel');
+        if (cel) cel.scrollTop = cel.scrollHeight;
         botaoPlay();
-        if (st.visiveis !== Infinity && vis) {
-            const linha = grade.querySelectorAll('.rg-hora')[vis - 1];
-            if (linha) linha.scrollIntoView({ block: 'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+        if (st.tVis !== Infinity) {
+            const agora = palco.querySelector('.rg-parada.agora');
+            if (agora) agora.scrollIntoView({ block: 'nearest', behavior: semMovimento() ? 'auto' : 'smooth' });
         }
     }
-    function desenharVeredito(vis) {
-        const ms = st.momentos.slice(0, vis);
-        const doAluno = ms.flatMap((m) => m.faixas.aluno);
-        const recebe = doAluno.filter((e) => e.recebe).length;
-        const faltas = doAluno.filter((e) => e.falta).map((e) => e.det.titulo);
-        const fim = st.momentos.length ? st.momentos[st.momentos.length - 1].t : 0;
-        const partes = [
-            `<span>${ic('smartphone')} O aluno recebe <b>${recebe}</b> mensage${recebe === 1 ? 'm' : 'ns'}</span>`,
-            faltas.length ? `<span class="rg-falha">${ic('warning')} Sem mensagem: ${h(faltas.join(', '))}</span>` : '',
-            `<span class="insa-muted">${ic('schedule')} Do formulário ao fim: ${h(tempo(fim))}</span>`,
-        ];
-        $('insa-rg-veredito').innerHTML = partes.filter(Boolean).join('');
-    }
-    function balao(m) {
-        if (!m) return '<div class="rg-wa"><div class="rg-wa-vazio">Nenhuma mensagem configurada aqui.</div></div>';
-        const corpo = m.previa
-            ? `<div class="rg-balao">${m.cabecalho ? `<b class="cab">${h(m.cabecalho)}</b>` : ''}<div class="txt">${h(m.previa)}</div>${m.botaoTexto || m.botao ? `<span class="bt">↗ ${h(m.botaoTexto || 'Abrir link')}</span>` : ''}</div>`
-            : '<div class="rg-wa-vazio">Nenhuma mensagem configurada aqui.</div>';
-        return `<div class="rg-wa">${corpo}</div>`;
-    }
-    function desenharDetalhe() {
-        const box = $('insa-rg-detalhe');
+    /** Detalhe do item aberto (nota, tags, mensagem), mostrado logo abaixo da parada clicada. */
+    function detalheHtml() {
         let e = null;
         if (st.sel) {
-            const m = st.momentos[st.sel.m];
+            const cen = st.cenarios[st.sel.c];
+            const m = cen && cen.momentos[st.sel.m];
             e = m && m.faixas[st.sel.f][st.sel.k];
         }
-        if (!e) { box.innerHTML = `<p class="insa-muted">${ic('touch_app')} Clique num item da linha do tempo para ver a nota, as tags ou a mensagem.</p>`; return; }
+        if (!e) return '';
         const d = e.det || {};
         const s = d.sv;
-        let esq = `<h4>${h(d.titulo)}</h4>`;
+        let esq = `<h4>${ic(ICONE_FAIXA[st.sel.f])} ${h(d.titulo)}</h4>`;
         if (d.texto) esq += `<p>${h(d.texto)}</p>`;
         if (s) {
             esq += `<p class="rg-rotulo">Fase</p><p>${h(s.fase ? nomeFase(s.fase) : 'não muda')}</p>`;
@@ -316,12 +396,13 @@
             const m = d.m;
             const est = ESTADO[(m && m.estado) || 'falta'] || ESTADO.falta;
             esq += `<p class="rg-rotulo">No crm1</p><p>${pill(est.tom, est.rotulo)} ${h(m && m.modelo ? `modelo ${m.modelo}` : 'sem modelo')}${m && m.automacao && m.automacao.nome ? ` · ${h(m.automacao.nome)}` : ''}</p>${m && m.motivo ? `<p>${h(m.motivo)}</p>` : ''}${m && m.tag ? `<p>Dispara com a tag <b>${h(m.tag)}</b>.</p>` : ''}`;
-            dir = `<div><p class="rg-rotulo" style="margin-top:0">WhatsApp do aluno</p>${balao(m)}</div>`;
+            dir = `<div><p class="rg-rotulo" style="margin-top:0">Texto da mensagem</p><div class="rg-wa">${m && m.previa ? balaoHtml(m) : '<div class="rg-wa-vazio">Nenhuma mensagem configurada aqui.</div>'}</div></div>`;
         }
-        box.innerHTML = `<div>${esq}</div>${dir}`;
+        return `<div>${esq}</div>${dir}`;
     }
 
-    // ── "ver acontecendo" ───────────────────────────────────────────────────
+    // ── "ver acontecendo": revela por tempo (os dois cenários juntos) ──────
+    const tempos = () => [...new Set(st.cenarios.flatMap((c) => c.momentos.map((m) => m.t)))].sort((a, b) => a - b);
     function pararPlay() {
         clearInterval(st.timer);
         st.timer = null;
@@ -332,23 +413,17 @@
         if (!b) return;
         b.innerHTML = st.timer ? `${ic('pause')}Pausar` : `${ic('play_arrow')}Ver acontecendo`;
     }
-    function selecionarUltimo() {
-        const vis = Math.min(st.visiveis, st.momentos.length);
-        const m = st.momentos[vis - 1];
-        if (!m) return;
-        const f = ['aluno', 'crm', 'servico'].find((x) => m.faixas[x].length);
-        st.sel = f ? { m: vis - 1, f, k: 0 } : null;
-    }
     function avancar() {
-        if (st.visiveis === Infinity || st.visiveis >= st.momentos.length) st.visiveis = 0;
-        st.visiveis++;
-        selecionarUltimo();
-        desenharLinha();
-        if (st.visiveis >= st.momentos.length) pararPlay();
+        const ts = tempos();
+        const prox = st.tVis === Infinity ? undefined : ts.find((t) => t > st.tVis);
+        st.tVis = prox === undefined ? ts[0] : prox;
+        st.sel = null;
+        desenharPalco();
+        if (st.tVis >= ts[ts.length - 1]) pararPlay();
     }
     function play() {
         if (st.timer) return pararPlay();
-        st.visiveis = 0;
+        st.tVis = Infinity;
         avancar();
         st.timer = setInterval(avancar, 1600);
         botaoPlay();
@@ -360,7 +435,7 @@
         const s = r.resumo || {};
         $('insa-rg-resumo').textContent = `Mensagens: ${s.ligada || 0} ligada(s) · ${s.desligada || 0} desligada(s) · ${s.falta || 0} faltando${s['sem leitura'] ? ` · ${s['sem leitura']} sem leitura` : ''}`;
         const linhas = eventos().filter((e) => e.servico || (e.mensagem && e.mensagem.chave)).filter((e) => e.id !== 'inscricao.fila').map((e) => {
-            const sv = servicoDe(e, st.op.forma);
+            const sv = servicoDe(e, st.ops[0].forma);
             const crm = sv ? [sv.fase ? `→ ${h(nomeFase(sv.fase))}` : '', sv.tags && sv.tags.length ? `<div class="rg-tags">${sv.tags.map((t) => `<span class="rg-tag">${h(t)}</span>`).join('')}</div>` : ''].filter(Boolean).join('') : '';
             const m = e.mensagem && e.mensagem.chave ? e.mensagem : null;
             const est = m ? ESTADO[m.estado] || ESTADO['sem leitura'] : null;
@@ -381,7 +456,7 @@
             c.push({ rotulo: `Tag${d === 'inscrito' ? ' do inscrito' : ' da falha'}`, caminho: ['crm1', 'retorno', 'tags', d], tipo: 'texto', max: 60 });
             c.push({ rotulo: 'Mover para a fase', caminho: ['crm1', 'retorno', 'etapas', d], tipo: 'fase', ajuda: 'Vazio: o card fica onde está.' });
         }
-        if (ev.id === 'resultado.inscrito' && st.op.forma) c.push({ rotulo: `Tag da forma (${(formaDe(st.op.forma) || {}).nome || st.op.forma})`, caminho: ['crm1', 'retorno', 'tagsForma', st.op.forma], tipo: 'texto', max: 60 });
+        if (ev.id === 'resultado.inscrito' && st.ops[0].forma) c.push({ rotulo: `Tag da forma (${(formaDe(st.ops[0].forma) || {}).nome || st.ops[0].forma})`, caminho: ['crm1', 'retorno', 'tagsForma', st.ops[0].forma], tipo: 'texto', max: 60 });
         if (ev.id.startsWith('naoIniciou.')) {
             c.push({ rotulo: 'Tag quando não inicia', caminho: ['crm1', 'retorno', 'tags', 'naoIniciou'], tipo: 'texto', max: 60 });
             c.push({ rotulo: 'Devolver para a fase', caminho: ['crm1', 'retorno', 'etapas', 'naoIniciou'], tipo: 'fase', ajuda: 'Vale para dados faltando e fila cheia.' });
@@ -491,10 +566,10 @@
         const clique = (ev) => {
             const op = ev.target.closest('[data-rg-op]');
             if (op) {
-                st.op[op.dataset.rgOp] = op.dataset.valor;
+                st.ops[Number(op.dataset.c) || 0][op.dataset.rgOp] = op.dataset.valor;
                 desenharOpcoes();
                 simular();
-                if (op.dataset.rgOp === 'forma') desenharRegras();
+                if (op.dataset.rgOp === 'forma' && op.dataset.c === '0') desenharRegras();
                 return;
             }
             const b = ev.target.closest('[data-rg]');
@@ -503,8 +578,23 @@
             if (a === 'renovar') carregar({ renovar: true });
             else if (a === 'play') play();
             else if (a === 'passo') { pararPlay(); avancar(); }
-            else if (a === 'tudo') { pararPlay(); st.visiveis = Infinity; desenharLinha(); }
-            else if (a === 'ver') { st.sel = { m: Number(b.dataset.m), f: b.dataset.f, k: Number(b.dataset.k) }; desenharLinha(); }
+            else if (a === 'tudo') { pararPlay(); st.tVis = Infinity; desenharPalco(); }
+            else if (a === 'comparar') {
+                st.comparar = !st.comparar;
+                // o cenário B começa igual ao A, mudando a abertura da prova, para a diferença aparecer já
+                if (st.comparar) st.ops[1] = { ...st.ops[0], abre: st.ops[0].abre === 'nunca' ? '60' : 'nunca' };
+                else st.ops = [st.ops[0]];
+                desenharOpcoes();
+                simular();
+            }
+            else if (a === 'ver') {
+                const sel = { c: Number(b.dataset.c), m: Number(b.dataset.m), f: b.dataset.f, k: Number(b.dataset.k) };
+                const igual = st.sel && ['c', 'm', 'f', 'k'].every((k) => st.sel[k] === sel[k]);
+                st.sel = igual ? null : sel;
+                desenharPalco();
+                const aberto = st.sel && $('insa-rg-palco').querySelector('.rg-detalhe');
+                if (aberto) aberto.scrollIntoView({ block: 'nearest', behavior: semMovimento() ? 'auto' : 'smooth' });
+            }
             else if (a === 'editar') abrirEdicao(b.dataset.evento);
             else if (a === 'dlg-fechar') dlg.close();
             else if (a === 'dlg-salvar') salvarEdicao();
