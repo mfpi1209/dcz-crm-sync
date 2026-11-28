@@ -101,10 +101,22 @@ export function LinhaAviso({ colunas, texto, erro = false }: { colunas: number; 
   );
 }
 
-/** Mensagem de um erro: a do servidor; sem resposta, a da antiga (`csFetch`). */
+export const RESPOSTA_INESPERADA = "Resposta inesperada do painel.";
+export const SEM_CONEXAO = "Sem conexão com o painel.";
+
+/** Erro sem JSON: o `api()` devolve "Erro NNN" (o servidor desta tela sempre manda `error` no JSON). */
+function semJson(e: ErroApi) {
+  return /^Erro \d+$/.test(e.message);
+}
+
+/**
+ * Mensagem de um erro, como o `csFetch` da antiga: a do servidor; resposta sem JSON (erro, ou 200
+ * com corpo que não é JSON) → "Resposta inesperada do painel."; sem resposta → "Sem conexão com o painel.".
+ */
 export function mensagem(e: unknown, padrao: string): string {
-  if (e instanceof ErroApi) return /^Erro \d+$/.test(e.message) ? padrao : e.message;
-  return "Sem conexão com o painel.";
+  if (e instanceof ErroApi) return semJson(e) ? RESPOSTA_INESPERADA : e.message || padrao;
+  if (e instanceof SyntaxError) return RESPOSTA_INESPERADA;
+  return SEM_CONEXAO;
 }
 
 export interface RespostaEscrita {
@@ -127,15 +139,13 @@ export async function escrever(method: "PUT" | "POST", caminho: string, corpo: u
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify(corpo),
     });
-    let dados: Record<string, unknown> | null = null;
     try {
-      dados = (await r.json()) as Record<string, unknown>;
+      return { status: r.status, dados: (await r.json()) as Record<string, unknown>, erro: null };
     } catch {
-      dados = null;
+      return { status: r.status, dados: null, erro: RESPOSTA_INESPERADA };
     }
-    return { status: r.status, dados, erro: null };
   } catch (e) {
-    if (e instanceof ErroApi) return { status: e.status, dados: null, erro: /^Erro \d+$/.test(e.message) ? null : e.message };
-    return { status: 0, dados: null, erro: "Sem conexão com o painel." };
+    if (e instanceof ErroApi) return { status: e.status, dados: null, erro: semJson(e) ? RESPOSTA_INESPERADA : e.message };
+    return { status: 0, dados: null, erro: SEM_CONEXAO };
   }
 }

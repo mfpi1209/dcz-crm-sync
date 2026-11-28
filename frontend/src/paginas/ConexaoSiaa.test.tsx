@@ -742,3 +742,55 @@ describe("Conexão SIAA: regras de formato (iguais às da antiga)", () => {
     expect(rnParcialTexto(execucao())).toBe("Renovado: Acadêmico · não renovado: Financeiro");
   });
 });
+
+describe("Conexão SIAA: respostas fora do formato e clique duplo", () => {
+  it("leitura com corpo que não é JSON mostra a mensagem da antiga", async () => {
+    abrir({ rotas: { "GET /status": () => new Response("<html>oops</html>", { status: 200 }) } });
+    expect(await screen.findByText("Resposta inesperada do painel.")).toBeTruthy();
+  });
+
+  it("erro sem JSON numa escrita mostra a mensagem da antiga", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    abrir({ rotas: { "POST /pausa-manual": () => new Response("<html>Bad Gateway</html>", { status: 502 }) } });
+    await carregada();
+    fireEvent.click(cartao("Pausa manual").getByRole("button", { name: "Ativar pausa manual" }));
+    expect(await cartao("Pausa manual").findByText("Resposta inesperada do painel.")).toBeTruthy();
+  });
+
+  it("escrita com 200 e corpo que não é JSON mostra a mensagem da antiga", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    abrir({ rotas: { "PUT /renovacao/config": () => new Response("ok", { status: 200 }) } });
+    await carregada();
+    const rn = cartao("Renovação automática");
+    fireEvent.click(rn.getByRole("button", { name: "Desativar renovação automática" }));
+    expect(await rn.findByText("Resposta inesperada do painel.")).toBeTruthy();
+  });
+
+  it("diagnóstico com erro sem JSON mostra a mensagem da antiga", async () => {
+    abrir({ rotas: { "GET /diagnostico": () => new Response("<html>", { status: 504 }) } });
+    await carregada();
+    const dg = cartao("Diagnóstico");
+    fireEvent.click(dg.getByRole("button", { name: /Exportar diagnóstico/ }));
+    expect(await dg.findByText("Resposta inesperada do painel.")).toBeTruthy();
+  });
+
+  it("clique duplo no Renovar agora durante o envio não gera segunda chamada", async () => {
+    const confirmar = vi.spyOn(window, "confirm").mockReturnValue(true);
+    let soltar: (r: Response) => void = () => {};
+    abrir({ rotas: { "POST /renovacao/solicitar": () => new Promise<Response>((ok) => (soltar = ok)) } });
+    await carregada();
+    const rn = cartao("Renovação automática");
+    const botao = rn.getByRole("button", { name: "Renovar agora" });
+    fireEvent.click(botao);
+    fireEvent.click(botao);
+    await waitFor(() => expect(escritas()).toHaveLength(1));
+    fireEvent.click(rn.getByRole("button", { name: "Enviando…" }));
+    expect(confirmar).toHaveBeenCalledTimes(1);
+    expect(escritas()).toHaveLength(1);
+    await act(async () => {
+      soltar(json({ ok: true, execucao: {} }, 201));
+    });
+    expect(await rn.findByText("Renovação solicitada. O executor assume em instantes.")).toBeTruthy();
+    expect(escritas()).toHaveLength(1);
+  });
+});

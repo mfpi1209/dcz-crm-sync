@@ -61,13 +61,32 @@ function usePaginado<T>(chave: unknown[], url: (antes: string | null) => string)
   });
 }
 
-function Painel() {
-  const cliente = useQueryClient();
+/**
+ * Bolinha + "Atualizado há…": o único texto que anda de 1 em 1 s (o csRenderFresh da antiga).
+ * Fica isolado para o relógio não re-renderizar as tabelas da tela.
+ */
+function Frescor({ okEm, erro }: { okEm: number; erro: boolean }) {
   const [agora, setAgora] = useState(() => Date.now());
   useEffect(() => {
     const t = setInterval(() => setAgora(Date.now()), 1000);
     return () => clearInterval(t);
   }, []);
+  let texto: string;
+  if (!okEm) texto = erro ? "Sem leitura" : "Carregando…";
+  else texto = (erro ? "Falha na última leitura. Última boa: " : "Atualizado ") + ha(new Date(okEm).toISOString(), agora);
+  const cor = erro ? "var(--danger)" : okEm ? "var(--positivo)" : "var(--text-muted)";
+  return (
+    <>
+      <span className="w-2 h-2 rounded-full" style={{ background: cor }} aria-hidden />
+      <span>{texto}</span>
+    </>
+  );
+}
+
+function Painel() {
+  const cliente = useQueryClient();
+  // Os demais "há …" usam a hora da renderização: andam a cada releitura (polling), como na antiga.
+  const agora = Date.now();
 
   const statusQ = useQuery({
     queryKey: [CHAVE, "status"],
@@ -147,14 +166,6 @@ function Painel() {
     await statusQ.refetch();
   }
 
-  // ── Frescor da leitura (bolinha + "Atualizado há…") ──
-  const okEm = statusQ.dataUpdatedAt;
-  const erroStatus = statusQ.isError;
-  let fresco: string;
-  if (!okEm) fresco = erroStatus ? "Sem leitura" : "Carregando…";
-  else fresco = (erroStatus ? "Falha na última leitura. Última boa: " : "Atualizado ") + ha(new Date(okEm).toISOString(), agora);
-  const corBolinha = erroStatus ? "var(--danger)" : okEm ? "var(--positivo)" : "var(--text-muted)";
-
   const st = statusQ.data;
   const hist = histQ.data?.pages.flatMap((p) => p.itens) ?? [];
   const execs = execQ.data?.pages.flatMap((p) => p.itens) ?? [];
@@ -166,8 +177,7 @@ function Painel() {
           Estado da sessão do SIAA como o keepalive a registrou. Esta página só lê o que já foi registrado: não dispara consulta ao SIAA.
         </Dica>
         <div className="flex items-center gap-2 text-xs ml-auto" style={{ color: "var(--text-muted)" }}>
-          <span className="w-2 h-2 rounded-full" style={{ background: corBolinha }} aria-hidden />
-          <span>{fresco}</span>
+          <Frescor okEm={statusQ.dataUpdatedAt} erro={statusQ.isError} />
           <button type="button" className="controle" title="Reler o estado registrado" onClick={atualizar}>
             <span className="material-symbols-outlined text-[18px]" aria-hidden>
               refresh

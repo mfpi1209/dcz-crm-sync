@@ -326,12 +326,16 @@ export function Renovacao({
   const [msg, setMsg] = useState<{ texto: string; tom: TomMsg } | null>(null);
   // Um pedido_id por confirmação; reaproveitado por até 2 min se a tentativa anterior ficou sem resposta definitiva.
   const pedido = useRef<{ id: string; em: number } | null>(null);
+  // Trava síncrona contra clique duplo: o estado `enviando` só chega ao botão na próxima renderização.
+  const emEnvio = useRef(false);
 
   async function enviar(method: "PUT" | "POST", caminho: string, corpo: unknown): Promise<RespostaEscrita> {
+    emEnvio.current = true;
     setEnviando(true);
     try {
       return await escrever(method, caminho, corpo);
     } finally {
+      emEnvio.current = false;
       setEnviando(false);
     }
   }
@@ -351,7 +355,7 @@ export function Renovacao({
   }
 
   async function ativar(liga: boolean) {
-    if (!s || enviando) return;
+    if (!s || enviando || emEnvio.current) return;
     const texto = liga
       ? "Ativar a renovação automática? Quando o SIAA confirmar que a sessão expirou, dentro da agenda, o sistema fará login no SIAA (enviando credenciais) e substituirá as sessões servidas pela API. Pode haver uma tentativa automática por episódio."
       : "Desativar a renovação automática? Nenhuma nova renovação automática será iniciada. Uma execução em andamento não é interrompida.";
@@ -364,7 +368,7 @@ export function Renovacao({
   }
 
   async function suspender(suspende: boolean) {
-    if (!s || enviando) return;
+    if (!s || enviando || emEnvio.current) return;
     const texto = suspende
       ? "Suspender novas renovações? Isso não interrompe uma execução em andamento; apenas impede que novas comecem."
       : "Retomar as novas renovações?";
@@ -377,7 +381,7 @@ export function Renovacao({
   }
 
   async function solicitar() {
-    if (!s || enviando || renovAtiva(s)) return;
+    if (!s || enviando || emEnvio.current || renovAtiva(s)) return;
     const texto =
       "Renovar agora? O sistema fará login no SIAA, ENVIANDO as credenciais, e as sessões servidas pela API serão SUBSTITUÍDAS pelas novas. " +
       "Módulos atingidos: " +
@@ -408,7 +412,7 @@ export function Renovacao({
   }
 
   async function liberar() {
-    if (!s || enviando || !rnPodeLiberar(s) || !s.episodio) return;
+    if (!s || enviando || emEnvio.current || !rnPodeLiberar(s) || !s.episodio) return;
     const alvo = rnAlvo(s, "liberar");
     const texto =
       alvo === null
