@@ -4,6 +4,20 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-28 — Inscrição - Automática: aba "Régua" (régua de comunicação viva e simulada)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** uma página na Inscrição - Automática que mostre, passo a passo, toda a comunicação com o aluno (fases do crm1, notas, tags, mensagens do WhatsApp e tempos), editável e "viva" numa simulação.
+- **Dados:** `GET orq/regua` do serviço de inscrição (repo `inscricao-completa`, `packages/orquestrador/src/regua.js`): fases e eventos com as notas **geradas pelo código real** do serviço, tags, fase do crm1 de cada desfecho, mensagens ao aluno (modelo, texto, botão) e o estado de cada automação no crm1 (ligada / desligada / falta / sem leitura), cenários `{evento, min}` com os prazos da configuração. `?renovar=1` relê o crm1 (cache de 60 s no serviço).
+- **Proxy (`routes/inscricao_auto.py`):** `GET orq/regua` para operar; `PUT orq/regua` só admin (tags, fases, prazos e `regua.mensagens`; o serviço valida e registra no histórico da configuração).
+- **Tela:** nova aba de cima "Régua" (grupo `regua`, 7 abas agora), seção `insa-sec-regua` em `_inscricao_automatica.html`, JS em arquivo próprio `static/js/inscricao_regua.js` (`window.insaRegua`), carregado antes de `inscricao_automatica.js`, que o registra em `PAINEIS` e chama `ligar({ chamar, confirmar, ehAdmin, erroDe })`.
+  - topo: totais das mensagens e aviso quando o crm1 não foi lido;
+  - simulação só no navegador: cenário + forma, Simular/Pausar, Próximo passo (pula a espera), Reiniciar, velocidade (1 min a 10 h por segundo); passos à esquerda, card do negócio (fase, tags novas destacadas, campos, notas) e celular com os balões; etapa sem mensagem mostra "o aluno não recebe nada aqui"; automação desligada ou sem leitura aparece apagada com o aviso;
+  - régua por fase em raias com rolagem horizontal; filtro por forma (o "Inscrito" e o link mudam por forma);
+  - gaveta de edição (`<dialog>` lateral) só para admin, por evento: tag, fase (lista do crm1, ou id quando não lido), prazo do lembrete e o vínculo da mensagem (automação, modelo, cabeçalho, texto, botão, atraso). Salvar manda só o que mudou e confirma pelo `confirmar` da página.
+  - a régua carrega só ao abrir a aba (o ciclo de 5 s não recarrega, para não interromper a simulação); `inscricaoAutoSair` para o relógio; animação de entrada só sem `prefers-reduced-motion`.
+- **Não faz (próxima entrega):** criar/editar a automação e o modelo da Meta pelo painel; depende das rotas de integração do crm1 (`/api/integrations/inscricao/regua/*`, PR caiovpinheiro/backend_crm1#326).
+- **Testes:** `tests/test_inscricao_auto.py` (62): rotas novas por papel, 7 grupos e `PAINEIS`, rotas chamadas pelos dois JS liberadas, ordem dos scripts e carga só ao abrir.
+
 ### 2026-11-28 — Fase 4: Dashboard Comercial Bwipo no front novo (`/app/bwipo_comercial`)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** migrar o dashboard comercial oficial (`_bwipo_comercial.html` + `bwipo_comercial.js`) para o front novo, com os mesmos números. As rotas `/api/bwipo/painel*` de `routes/bwipo_sync.py` não mudam; venda, dono da venda, evasão e conflitos continuam no servidor.

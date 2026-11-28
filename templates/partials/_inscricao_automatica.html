@@ -138,6 +138,90 @@
 #insa-dlg .insa-dlg-botoes { display: flex; justify-content: flex-end; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 #insa-dlg .insa-dlg-status { font-size: 13px; color: #dc2626; margin: 8px 0 0; }
 #insa-dlg .insa-dlg-status:empty { display: none; }
+/* ── Régua de comunicação (inscricao_regua.js) ── */
+#page-inscricao_automatica {
+    --rg-wa-fundo: #efe7de; --rg-wa-balao: #ffffff; --rg-wa-texto: #111b21; --rg-wa-meta: #667781; --rg-wa-link: #027eb5; --rg-wa-topo: #008069;
+}
+.dark #page-inscricao_automatica {
+    --rg-wa-fundo: #0b141a; --rg-wa-balao: #202c33; --rg-wa-texto: #e9edef; --rg-wa-meta: #8696a0; --rg-wa-link: #53bdeb; --rg-wa-topo: #202c33;
+}
+#page-inscricao_automatica .rg-kpi { padding: 12px 14px; border-radius: 12px; border: 1px solid var(--border); background: var(--bg-elevated); }
+#page-inscricao_automatica .rg-kpi b { display: block; font-size: 22px; font-weight: 800; font-variant-numeric: tabular-nums; color: var(--text-primary); line-height: 1.1; }
+#page-inscricao_automatica .rg-kpi span { font-size: 12px; color: var(--text-secondary); }
+#page-inscricao_automatica .rg-kpi.t-ok b { color: var(--insa-ok); }
+#page-inscricao_automatica .rg-kpi.t-atencao b { color: var(--insa-warn); }
+#page-inscricao_automatica .rg-kpi.t-erro b { color: var(--insa-err); }
+#page-inscricao_automatica .rg-sim { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.15fr) 300px; gap: 16px; align-items: start; }
+@media (max-width: 1200px) { #page-inscricao_automatica .rg-sim { grid-template-columns: minmax(0, 1fr) 300px; } #page-inscricao_automatica .rg-sim > .rg-passos { grid-column: 1 / -1; order: 3; } }
+@media (max-width: 720px) { #page-inscricao_automatica .rg-sim { grid-template-columns: 1fr; } }
+#page-inscricao_automatica .rg-relogio { font-variant-numeric: tabular-nums; font-weight: 800; font-size: 20px; color: var(--text-primary); min-width: 9ch; }
+#page-inscricao_automatica .rg-barra { height: 6px; border-radius: 9999px; background: var(--insa-neutral-bg); overflow: hidden; margin-top: 10px; }
+#page-inscricao_automatica .rg-barra i { display: block; height: 100%; width: 0; background: var(--primary); border-radius: 9999px; transition: width .2s linear; }
+#page-inscricao_automatica .rg-passos { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 2px; }
+#page-inscricao_automatica .rg-passos li { display: grid; grid-template-columns: 7.5ch 18px minmax(0, 1fr); gap: 8px; align-items: start; padding: 6px 8px; border-radius: 8px; font-size: 13px; color: var(--text-muted); }
+#page-inscricao_automatica .rg-passos li .rg-t { font-variant-numeric: tabular-nums; font-size: 12px; text-align: right; padding-top: 1px; }
+#page-inscricao_automatica .rg-passos li .rg-pt { width: 10px; height: 10px; margin-top: 4px; border-radius: 50%; border: 2px solid currentColor; }
+#page-inscricao_automatica .rg-passos li.feito { color: var(--text-primary); }
+#page-inscricao_automatica .rg-passos li.feito .rg-pt { background: var(--primary); border-color: var(--primary); }
+#page-inscricao_automatica .rg-passos li.atual { background: var(--bg-elevated); color: var(--text-primary); font-weight: 600; }
+#page-inscricao_automatica .rg-passos li small { display: block; font-weight: 400; color: var(--text-muted); font-size: 12px; }
+#page-inscricao_automatica .rg-negocio { border: 1px solid var(--border); border-radius: 14px; padding: 14px; background: var(--bg-elevated); }
+#page-inscricao_automatica .rg-negocio h4 { font-size: 15px; font-weight: 700; color: var(--text-primary); margin: 0; }
+#page-inscricao_automatica .rg-rotulo { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); margin: 12px 0 6px; }
+#page-inscricao_automatica .rg-tags { display: flex; flex-wrap: wrap; gap: 6px; }
+#page-inscricao_automatica .rg-tag { font-size: 12px; padding: 2px 8px; border-radius: 6px; background: var(--insa-info-bg); color: var(--insa-info); font-weight: 600; }
+#page-inscricao_automatica .rg-tag.nova { outline: 2px solid currentColor; outline-offset: 1px; }
+#page-inscricao_automatica .rg-notas { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 8px; max-height: 340px; overflow-y: auto; }
+#page-inscricao_automatica .rg-nota { white-space: pre-wrap; word-break: break-word; font-size: 12.5px; line-height: 1.45; padding: 8px 10px; border-radius: 10px; background: var(--bg-card); border: 1px solid var(--border-subtle); color: var(--text-primary); }
+#page-inscricao_automatica .rg-nota small { display: block; color: var(--text-muted); font-size: 11px; margin-bottom: 2px; }
+#page-inscricao_automatica .rg-cel { border-radius: 28px; padding: 10px; background: #111827; box-shadow: var(--shadow-xl); }
+#page-inscricao_automatica .rg-cel-tela { border-radius: 20px; overflow: hidden; background: var(--rg-wa-fundo); display: flex; flex-direction: column; height: 520px; }
+#page-inscricao_automatica .rg-cel-topo { background: var(--rg-wa-topo); color: #fff; padding: 10px 14px; font-size: 14px; font-weight: 600; display: flex; justify-content: space-between; align-items: center; }
+#page-inscricao_automatica .rg-cel-topo small { font-weight: 400; opacity: .85; font-variant-numeric: tabular-nums; }
+#page-inscricao_automatica .rg-cel-msgs { flex: 1; overflow-y: auto; padding: 12px 10px; display: flex; flex-direction: column; gap: 8px; }
+#page-inscricao_automatica .rg-balao { align-self: flex-start; max-width: 92%; background: var(--rg-wa-balao); color: var(--rg-wa-texto); border-radius: 0 10px 10px 10px; padding: 6px 9px 4px; font-size: 13px; line-height: 1.4; box-shadow: 0 1px .5px rgba(11, 20, 26, .13); }
+#page-inscricao_automatica .rg-balao b.cab { display: block; margin-bottom: 4px; }
+#page-inscricao_automatica .rg-balao .txt { white-space: pre-wrap; word-break: break-word; }
+#page-inscricao_automatica .rg-balao .meta { display: block; text-align: right; font-size: 11px; color: var(--rg-wa-meta); margin-top: 2px; }
+#page-inscricao_automatica .rg-balao .bt { display: block; text-align: center; color: var(--rg-wa-link); font-weight: 600; border-top: 1px solid rgba(134, 150, 160, .25); margin: 6px -9px 0; padding: 7px 0 3px; }
+#page-inscricao_automatica .rg-balao.apagado { opacity: .55; }
+#page-inscricao_automatica .rg-aviso-cel { align-self: center; max-width: 95%; text-align: center; font-size: 12px; padding: 6px 10px; border-radius: 8px; font-weight: 600; }
+#page-inscricao_automatica .rg-aviso-cel.t-erro { background: var(--insa-err-bg); color: var(--insa-err); }
+#page-inscricao_automatica .rg-aviso-cel.t-atencao { background: var(--insa-warn-bg); color: var(--insa-warn); }
+#page-inscricao_automatica .rg-aviso-cel.t-neutro { background: var(--insa-neutral-bg); color: var(--insa-neutral); }
+#page-inscricao_automatica .rg-cel-vazio { margin: auto; text-align: center; color: var(--rg-wa-meta); font-size: 12px; padding: 0 20px; }
+@media (prefers-reduced-motion: no-preference) {
+    #page-inscricao_automatica .rg-entra { animation: rg-entra .25s ease-out; }
+    @keyframes rg-entra { from { opacity: .35; transform: translateY(6px); } to { opacity: 1; transform: none; } }
+}
+#page-inscricao_automatica .rg-raias { display: flex; gap: 14px; overflow-x: auto; padding-bottom: 8px; -webkit-overflow-scrolling: touch; scroll-snap-type: x proximity; }
+#page-inscricao_automatica .rg-raia { flex: 0 0 300px; scroll-snap-align: start; display: flex; flex-direction: column; gap: 10px; }
+#page-inscricao_automatica .rg-raia-cab { display: flex; align-items: center; gap: 8px; font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: .06em; color: var(--text-secondary); padding: 0 2px; }
+#page-inscricao_automatica .rg-raia-cab i { font-style: normal; width: 22px; height: 22px; border-radius: 50%; display: inline-grid; place-items: center; background: var(--primary); color: #fff; font-size: 11px; }
+#page-inscricao_automatica .rg-raia-cab .material-symbols-outlined { margin-left: auto; font-size: 18px; color: var(--text-muted); }
+#page-inscricao_automatica .rg-ev { border: 1px solid var(--border); border-radius: 12px; padding: 12px; background: var(--bg-elevated); display: flex; flex-direction: column; gap: 6px; font-size: 13px; color: var(--text-primary); }
+#page-inscricao_automatica .rg-ev.apagado { opacity: .5; }
+#page-inscricao_automatica .rg-ev h5 { font-size: 14px; font-weight: 700; margin: 0; display: flex; gap: 8px; align-items: flex-start; justify-content: space-between; }
+#page-inscricao_automatica .rg-ev .rg-linha { font-size: 12px; color: var(--text-secondary); }
+#page-inscricao_automatica .rg-ev .rg-linha b { color: var(--text-primary); font-weight: 600; }
+#page-inscricao_automatica .rg-ev details summary { cursor: pointer; font-size: 12px; color: var(--text-secondary); }
+#page-inscricao_automatica .rg-ev details .rg-nota { margin-top: 6px; }
+#page-inscricao_automatica .rg-msg { border-radius: 10px; padding: 8px 10px; background: var(--rg-wa-fundo); }
+#page-inscricao_automatica .rg-msg .rg-balao { max-width: 100%; font-size: 12px; }
+#page-inscricao_automatica .rg-msg .rg-balao .txt { display: -webkit-box; -webkit-line-clamp: 4; -webkit-box-orient: vertical; overflow: hidden; }
+#page-inscricao_automatica .rg-msg-cab { display: flex; justify-content: space-between; align-items: center; gap: 6px; margin-bottom: 6px; font-size: 11px; color: var(--rg-wa-meta); }
+#insa-rg-dlg { margin: 0 0 0 auto; height: 100vh; max-height: 100vh; width: min(480px, 100vw); border: 0; border-left: 1px solid var(--border); padding: 20px; background: var(--bg-card); color: var(--text-primary); box-shadow: var(--shadow-xl); overflow-y: auto; }
+#insa-rg-dlg::backdrop { background: rgba(15, 23, 42, .45); }
+#insa-rg-dlg h4 { font-size: 16px; font-weight: 700; margin: 0 0 4px; }
+#insa-rg-dlg .rg-campos { display: flex; flex-direction: column; gap: 12px; margin-top: 14px; }
+#insa-rg-dlg .rg-campos label { display: flex; flex-direction: column; gap: 4px; }
+#insa-rg-dlg .rg-campos label > span { font-size: 11px; font-weight: 600; text-transform: uppercase; letter-spacing: .04em; color: var(--text-secondary); }
+#insa-rg-dlg .rg-campos small { font-size: 11px; color: var(--text-muted); }
+#insa-rg-dlg .rg-campos textarea { min-height: 160px; resize: vertical; font-family: inherit; }
+#insa-rg-dlg .rg-campos h5 { font-size: 11px; font-weight: 700; text-transform: uppercase; letter-spacing: .08em; color: var(--text-secondary); margin: 6px 0 0; padding-top: 10px; border-top: 1px solid var(--border-subtle); }
+#insa-rg-dlg .insa-dlg-botoes { position: sticky; bottom: -20px; background: var(--bg-card); padding: 12px 0; display: flex; justify-content: flex-end; gap: 8px; }
+#insa-rg-dlg .insa-dlg-status { font-size: 13px; color: var(--insa-err); margin: 8px 0 0; }
+#insa-rg-dlg .insa-dlg-status:empty { display: none; }
 </style>
 
     <div class="px-4 md:px-8 py-6 md:py-8 space-y-6">
@@ -168,7 +252,7 @@
         </div>
         <p id="insa-status" class="insa-status" role="status" aria-live="polite"></p>
 
-        <!-- Abas: 6 grupos numa linha; grupos com mais de uma seção ganham sub-abas (montadas no JS) -->
+        <!-- Abas: 7 grupos numa linha; grupos com mais de uma seção ganham sub-abas (montadas no JS) -->
         <div class="insa-tabs-wrap">
             <div class="ds-segment" role="tablist" aria-label="Inscrição - Automática">
                 <button type="button" role="tab" id="insa-tab-visao" data-grupo="visao" class="ds-segment__btn ds-segment__btn--active flex items-center gap-2">
@@ -179,6 +263,9 @@
                 </button>
                 <button type="button" role="tab" id="insa-tab-nova" data-grupo="nova" class="ds-segment__btn ds-segment__btn--inactive flex items-center gap-2">
                     <span class="material-symbols-outlined text-[18px]">person_add</span>Nova inscrição
+                </button>
+                <button type="button" role="tab" id="insa-tab-regua" data-grupo="regua" class="ds-segment__btn ds-segment__btn--inactive flex items-center gap-2">
+                    <span class="material-symbols-outlined text-[18px]">campaign</span>Régua
                 </button>
                 <button type="button" role="tab" id="insa-tab-relatorios" data-grupo="relatorios" class="ds-segment__btn ds-segment__btn--inactive flex items-center gap-2">
                     <span class="material-symbols-outlined text-[18px]">monitoring</span>Relatórios
@@ -599,6 +686,68 @@
             </div>
         </section>
 
+        <!-- ── Régua de comunicação (inscricao_regua.js) ── -->
+        <section id="insa-sec-regua" class="space-y-6 hidden" role="tabpanel" aria-labelledby="insa-tab-regua">
+            <div class="glass-card p-5 md:p-6">
+                <div class="insa-cab">
+                    <h3 class="insa-h3">Régua de comunicação</h3>
+                    <div class="insa-row">
+                        <span id="insa-rg-crm1" class="insa-pill t-neutro">crm1: …</span>
+                        <button type="button" class="btn-secondary insa-btn mini" data-rg="renovar"><span class="material-symbols-outlined">sync</span>Reler o crm1</button>
+                    </div>
+                </div>
+                <p class="insa-desc">O que acontece com o negócio e o que o aluno recebe em cada fase, do formulário ao resultado da prova. Notas e tags são as reais do serviço; as mensagens vêm das automações do crm1.</p>
+                <p id="insa-rg-status" class="insa-status" role="status" aria-live="polite"></p>
+                <div id="insa-rg-kpis" class="insa-kpis"></div>
+            </div>
+
+            <div class="glass-card p-5 md:p-6">
+                <div class="insa-cab"><h3 class="insa-h3">Simulação passo a passo</h3><span class="insa-muted">Só no navegador: nada vai para o crm1, a loja ou o WhatsApp.</span></div>
+                <div class="insa-row-end mb-3">
+                    <label class="insa-field"><span>Cenário</span><select id="insa-rg-cenario" class="input-glass px-3 py-2 text-sm"></select></label>
+                    <label class="insa-field"><span>Forma de ingresso</span><select id="insa-rg-forma" class="input-glass px-3 py-2 text-sm"></select></label>
+                    <label class="insa-field"><span>Velocidade</span>
+                        <select id="insa-rg-vel" class="input-glass px-3 py-2 text-sm">
+                            <option value="1">1 min = 1 s</option><option value="10" selected>10 min = 1 s</option><option value="60">1 h = 1 s</option><option value="600">10 h = 1 s</option>
+                        </select>
+                    </label>
+                    <div class="insa-row">
+                        <button type="button" id="insa-rg-play" class="btn-primary insa-btn" data-rg="play"><span class="material-symbols-outlined">play_arrow</span>Simular</button>
+                        <button type="button" class="btn-secondary insa-btn" data-rg="passo" title="Pula a espera e vai para o próximo passo"><span class="material-symbols-outlined">skip_next</span>Próximo passo</button>
+                        <button type="button" class="btn-secondary insa-btn" data-rg="reiniciar"><span class="material-symbols-outlined">replay</span>Reiniciar</button>
+                    </div>
+                    <div class="ml-auto text-right">
+                        <small class="insa-muted block">Tempo desde o formulário</small>
+                        <span id="insa-rg-relogio" class="rg-relogio" aria-live="off">0 min</span>
+                    </div>
+                </div>
+                <div class="rg-barra" aria-hidden="true"><i id="insa-rg-progresso"></i></div>
+                <div class="rg-sim mt-4">
+                    <div><p class="rg-rotulo" style="margin-top:0">Passos</p><ol id="insa-rg-passos" class="rg-passos"></ol></div>
+                    <div id="insa-rg-negocio" class="rg-negocio" aria-live="polite"></div>
+                    <div>
+                        <p class="rg-rotulo" style="margin-top:0">WhatsApp do aluno</p>
+                        <div class="rg-cel" role="img" aria-label="Celular do aluno com as mensagens recebidas">
+                            <div class="rg-cel-tela">
+                                <div class="rg-cel-topo"><span>Cruzeiro do Sul EAD</span><small id="insa-rg-cel-hora"></small></div>
+                                <div id="insa-rg-cel" class="rg-cel-msgs" aria-live="polite"></div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+
+            <div class="glass-card p-5 md:p-6">
+                <div class="insa-cab">
+                    <h3 class="insa-h3">Régua por fase</h3>
+                    <label class="insa-row text-sm"><span class="insa-muted">Mostrar a forma</span>
+                        <select id="insa-rg-filtro" class="input-glass px-3 py-2 text-sm" aria-label="Forma de ingresso mostrada na régua"></select>
+                    </label>
+                </div>
+                <div id="insa-rg-raias" class="rg-raias"><p class="insa-muted">Carregando…</p></div>
+            </div>
+        </section>
+
         <!-- ── Configuração (admin) ── -->
         <section id="insa-sec-config" class="space-y-6 hidden" role="tabpanel" aria-labelledby="insa-sub-config" data-so-admin>
             <div class="glass-card p-5 md:p-6">
@@ -665,6 +814,16 @@
         <div class="insa-dlg-botoes">
             <button type="button" id="insa-dlg-voltar" class="btn-secondary insa-btn">Voltar</button>
             <button type="button" id="insa-dlg-ok" class="btn-primary insa-btn">Confirmar</button>
+        </div>
+    </dialog>
+    <dialog id="insa-rg-dlg" aria-labelledby="insa-rg-dlg-titulo">
+        <h4 id="insa-rg-dlg-titulo"></h4>
+        <p id="insa-rg-dlg-sub" class="insa-muted"></p>
+        <form id="insa-rg-dlg-form" class="rg-campos" onsubmit="return false"></form>
+        <p id="insa-rg-dlg-status" class="insa-dlg-status" role="status" aria-live="polite"></p>
+        <div class="insa-dlg-botoes">
+            <button type="button" class="btn-secondary insa-btn" data-rg="dlg-fechar">Fechar</button>
+            <button type="button" id="insa-rg-dlg-salvar" class="btn-primary insa-btn" data-rg="dlg-salvar">Salvar</button>
         </div>
     </dialog>
 </div>
