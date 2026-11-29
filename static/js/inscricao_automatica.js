@@ -195,12 +195,13 @@
         secaoDoGrupo: {}, // última sub-aba vista em cada grupo
     };
     const ehAdmin = () => st.papel === 'admin';
-    const ABAS = ['visao', 'fila', 'nova', 'painel', 'cadastros', 'afiliados', 'siaa', 'agente', 'manutencao', 'config', 'eventos', 'simulacao'];
+    const ABAS = ['visao', 'fila', 'nova', 'regua', 'painel', 'cadastros', 'afiliados', 'siaa', 'agente', 'manutencao', 'config', 'eventos', 'simulacao'];
     // Abas de cima (grupos) → seções. Grupo com mais de uma seção mostra sub-abas.
     const GRUPOS = {
         visao: ['visao'],
         fila: ['fila'],
         nova: ['nova'],
+        regua: ['regua'],
         relatorios: ['painel', 'siaa'],
         manutencao: ['manutencao', 'agente', 'eventos', 'simulacao'],
         config: ['config', 'cadastros', 'afiliados'],
@@ -1714,7 +1715,9 @@
     // =======================================================================
     // Abas, ciclo de atualização e visibilidade
     // =======================================================================
-    const PAINEIS = { visao, fila, nova, painel, cadastros, afiliados, siaa, agente, manutencao, config, eventos, simulacao };
+    // Régua de comunicação: painel em inscricao_regua.js (window.insaRegua), carregado antes deste arquivo
+    const regua = { atualizar: (o) => (window.insaRegua ? window.insaRegua.atualizar(o) : undefined) };
+    const PAINEIS = { visao, fila, nova, regua, painel, cadastros, afiliados, siaa, agente, manutencao, config, eventos, simulacao };
 
     function abaPermitida(nome) {
         if (!PAINEIS[nome]) return false;
@@ -2092,6 +2095,7 @@
         st.iniciado = true;
         aplicarPapel();
         ligarEventos();
+        if (window.insaRegua) window.insaRegua.ligar({ chamar, confirmar, ehAdmin, erroDe });
         const lembrada = lerLS('insa.aba');
         st.aba = lembrada && lembrada !== 'simulacao' && PAINEIS[lembrada] ? lembrada : 'visao';
         if (!abaPermitida(st.aba)) st.aba = 'visao';
@@ -2118,6 +2122,7 @@
         st.timer = null;
         if (nova.poll) { clearInterval(nova.poll); nova.poll = null; }
         if (manutencao.poll) { clearInterval(manutencao.poll); manutencao.poll = null; }
+        if (window.insaRegua) window.insaRegua.parar();
         const dlg = $('insa-dlg');
         if (dlg && dlg.open && !dlgOcupado) dlg.close();
     };

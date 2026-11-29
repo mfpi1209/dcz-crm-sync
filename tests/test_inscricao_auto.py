@@ -151,6 +151,7 @@ def test_sub_permissao_admin_administra(ambiente):
     ("POST", "orq/crm1/retorno/devolver/J000001"),
     ("PUT", "orq/simulacao"),
     ("POST", "orq/inscricao/simulada"),
+    ("PUT", "orq/regua"),
 ])
 def test_operar_nao_chama_rota_de_admin(ambiente, metodo, rota):
     app, chamadas, _, paginas = ambiente
@@ -175,6 +176,8 @@ def test_operar_nao_chama_rota_de_admin(ambiente, metodo, rota):
     ("GET", "afiliados"),
     ("GET", "manutencao"),
     ("GET", "manutencao/diagnosticos/0f8fad5b-d9cb-469f-a165-70867728950e"),
+    # aba Régua: leitura e simulação (no navegador) são de quem opera
+    ("GET", "orq/regua"),
 ])
 def test_operar_pode(ambiente, metodo, rota):
     app, chamadas, _, paginas = ambiente
@@ -340,15 +343,15 @@ def test_pagina_registrada_em_todos_os_lugares():
 
 
 def test_abas_agrupadas_numa_linha_e_secoes_na_pagina():
-    """6 abas (grupos) numa linha; cada seção da interface do serviço fica num grupo (sub-aba)."""
+    """7 abas (grupos) numa linha; cada seção da interface do serviço fica num grupo (sub-aba)."""
     import re as _re
     partial = (RAIZ / "templates/partials/_inscricao_automatica.html").read_text(encoding="utf-8")
     grupos = _re.findall(r'id="insa-tab-([a-z]+)" data-grupo=', partial)
-    assert grupos == ["visao", "fila", "nova", "relatorios", "manutencao", "config"]
+    assert grupos == ["visao", "fila", "nova", "regua", "relatorios", "manutencao", "config"]
     js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
-    secoes = ["visao", "fila", "nova", "painel", "cadastros", "afiliados", "siaa",
+    secoes = ["visao", "fila", "nova", "regua", "painel", "cadastros", "afiliados", "siaa",
               "agente", "manutencao", "config", "eventos", "simulacao"]
-    assert "const PAINEIS = { visao, fila, nova, painel, cadastros, afiliados, siaa, agente, manutencao, config, eventos, simulacao };" in js
+    assert "const PAINEIS = { visao, fila, nova, regua, painel, cadastros, afiliados, siaa, agente, manutencao, config, eventos, simulacao };" in js
     bloco = js[js.index("const GRUPOS = {"):js.index("};", js.index("const GRUPOS = {"))]
     for sec in secoes:
         assert f'id="insa-sec-{sec}"' in partial, sec
@@ -361,6 +364,7 @@ def test_todas_as_rotas_que_a_tela_chama_estao_liberadas():
     """Cada chamar('<rota>') da página bate com alguma regra de ROTAS (sem a query)."""
     import re as _re
     js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    js += (RAIZ / "static/js/inscricao_regua.js").read_text(encoding="utf-8")
     brutas = _re.findall(r"chamar\(['`]([^'`?]+)", js)
     # interpolações viram exemplos reais: ${id} de job (J000001), de execução/diagnóstico (uuid), motor
     exemplos = {"id": "J000001", "encodeURIComponent(b.dataset.motor)": "api"}
@@ -382,7 +386,23 @@ def test_todas_as_rotas_que_a_tela_chama_estao_liberadas():
         else:
             rotas.add(_re.sub(r"\$\{([^}]*)\}", trocar, b))
     assert {"painel", "afiliados", "afiliados/chave", "manutencao",
-            "manutencao/diagnosticos", "manutencao/aplicar", "manutencao/ia", "orq/conferencia/siaa"} <= rotas
+            "manutencao/diagnosticos", "manutencao/aplicar", "manutencao/ia", "orq/conferencia/siaa",
+            "orq/regua"} <= rotas
     metodos = ["GET", "POST", "PUT", "DELETE"]
     for rota in rotas:
         assert any(ia.achar_rota(m, rota) for m in metodos), rota
+
+
+def test_aba_regua_carrega_antes_da_pagina_e_so_le_ao_abrir():
+    """inscricao_regua.js entra antes de inscricao_automatica.js (defer mantém a ordem) e expõe window.insaRegua."""
+    index = (RAIZ / "templates/index.html").read_text(encoding="utf-8")
+    assert index.index("js/inscricao_regua.js") < index.index("js/inscricao_automatica.js")
+    rg = (RAIZ / "static/js/inscricao_regua.js").read_text(encoding="utf-8")
+    assert "window.insaRegua = {" in rg and "ligar(d)" in rg and "parar: pararPlay" in rg
+    # o ciclo de 5 s da página não recarrega a régua (a simulação não é interrompida)
+    assert "if (abriu || !st.regua) await carregar();" in rg
+    # gravação só pelo PUT do proxy (admin) e com confirmação
+    assert rg.count("method: 'PUT'") == 1 and "confirmar({" in rg
+    js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    assert "window.insaRegua.ligar({ chamar, confirmar, ehAdmin, erroDe })" in js
+    assert "window.insaRegua.parar()" in js

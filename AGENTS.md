@@ -4,6 +4,23 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-28 — Inscrição - Automática: aba "Régua" (régua de comunicação viva e simulada)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** uma página na Inscrição - Automática que mostre, passo a passo, toda a comunicação com o aluno (fases do crm1, notas, tags, mensagens do WhatsApp e tempos), editável e "viva" numa simulação.
+- **Dados:** `GET orq/regua` do serviço de inscrição (repo `inscricao-completa`, `packages/orquestrador/src/regua.js`): fases e eventos com as notas **geradas pelo código real** do serviço, tags, fase do crm1 de cada desfecho, mensagens ao aluno (modelo, texto, botão) e o estado de cada automação no crm1 (ligada / desligada / falta / sem leitura), cenários `{evento, min}` com os prazos da configuração. `?renovar=1` relê o crm1 (cache de 60 s no serviço).
+- **Proxy (`routes/inscricao_auto.py`):** `GET orq/regua` para operar; `PUT orq/regua` só admin (tags, fases, prazos e `regua.mensagens`; o serviço valida e registra no histórico da configuração).
+- **Tela:** nova aba de cima "Régua" (grupo `regua`, 7 abas agora), seção `insa-sec-regua` em `_inscricao_automatica.html`, JS em arquivo próprio `static/js/inscricao_regua.js` (`window.insaRegua`), carregado antes de `inscricao_automatica.js`, que o registra em `PAINEIS` e chama `ligar({ chamar, confirmar, ehAdmin, erroDe })`.
+  - **Simulação "e se…"** (refeita a pedido: a 1ª versão, com cenários fixos, raias por fase e texto demais, ficou confusa): botões para forma de ingresso, como foi a inscrição (deu certo, loja recusou, falha técnica, dados faltando, já inscrito), quando o aluno abre a prova (30 min, 1 h, 6 h, 2 dias, nunca) e o resultado. A linha do tempo é calculada no navegador com os prazos da configuração (`acompanhamento`: lembrete, rodada rápida, reconsulta da Redação; prova de 60 min; janela de 14 dias) e os textos/tags/fases do `GET orq/regua`.
+  - **trilha do aluno** (estilo mapa de metrô, 3ª rodada a pedido): uma parada por momento, com o tempo à esquerda ("+1 h 3 min"), uma bolinha com ícone (verde = o aluno recebe mensagem, vermelho = devia receber e não recebe, amarelo = automação desligada) e o título curto ("Inscrito", "Abre a prova", "Aprovado"); embaixo do título, os itens com o ícone da faixa (celular = aluno, quadro = card no crm1, engrenagem = serviço). Esperas de 30 min ou mais aparecem como trecho tracejado ("1 d de espera"). Clicar num item abre o detalhe (fase, tags, Situação, nota, texto da mensagem) logo abaixo da parada;
+  - **celular ao vivo** à direita (fixo na rolagem): balões das mensagens que chegam e avisos das que não chegam, acompanhando o "ver acontecendo";
+  - **comparar dois cenários**: dois blocos de "e se…" (o B começa igual ao A, trocando a abertura da prova) e duas trilhas lado a lado com o resumo de cada uma; o "ver acontecendo" anda nas duas pelo mesmo relógio. No modo comparar o celular sai;
+  - resumo por trilha: quantas mensagens o aluno recebe, quais faltam e o tempo do formulário ao fim;
+  - "Ver acontecendo" revela um momento a cada 1,6 s; "Próximo momento" e "Ver tudo";
+  - "Regras e mensagens": tabela (quando, o que muda no card, mensagem com estado) com "Editar" só para admin: gaveta lateral (`<dialog>`) com tag, fase (lista do crm1, ou id quando não lido), prazo do lembrete e o vínculo da mensagem (automação, modelo, cabeçalho, texto, botão, atraso). Salvar manda só o que mudou e confirma pelo `confirmar` da página;
+  - a régua carrega só ao abrir a aba (o ciclo de 5 s não recarrega); `inscricaoAutoSair` para o "ver acontecendo".
+- **Não faz (próxima entrega):** criar/editar a automação e o modelo da Meta pelo painel; depende das rotas de integração do crm1 (`/api/integrations/inscricao/regua/*`, PR caiovpinheiro/backend_crm1#326).
+- **Testes:** `tests/test_inscricao_auto.py` (62): rotas novas por papel, 7 grupos e `PAINEIS`, rotas chamadas pelos dois JS liberadas, ordem dos scripts e carga só ao abrir.
+
 ### 2026-11-28 — Fase 4: Dashboard Comercial Bwipo no front novo (`/app/bwipo_comercial`)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** migrar o dashboard comercial oficial (`_bwipo_comercial.html` + `bwipo_comercial.js`) para o front novo, com os mesmos números. As rotas `/api/bwipo/painel*` de `routes/bwipo_sync.py` não mudam; venda, dono da venda, evasão e conflitos continuam no servidor.
