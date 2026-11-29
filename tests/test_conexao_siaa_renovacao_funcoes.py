@@ -49,12 +49,14 @@ class FuncoesProxyTest(unittest.TestCase):
         st["funcoes"] = {"repeticao_automatica": True, "espacamento_pings": False, "extra": COOKIE}
         d = self._get(st)
         self.assertIsNone(d["episodio"])
-        self.assertEqual(d["funcoes"], {"repeticao_automatica": True, "espacamento_pings": False})
+        self.assertEqual(d["funcoes"], {"repeticao_automatica": True, "espacamento_pings": False,
+                                        "renovacao_inscricoes": None})
 
     def test_valores_nao_booleanos_viram_null(self):
         st = _status()
         st["funcoes"] = {"repeticao_automatica": "1", "espacamento_pings": 1}
-        self.assertEqual(self._get(st)["funcoes"], {"repeticao_automatica": None, "espacamento_pings": None})
+        self.assertEqual(self._get(st)["funcoes"], {"repeticao_automatica": None, "espacamento_pings": None,
+                                                    "renovacao_inscricoes": None})
 
     def test_episodio_aberto_repassa_visao_e_repeticao(self):
         st = _status()
@@ -72,7 +74,8 @@ class FuncoesProxyTest(unittest.TestCase):
         r = ep["repeticao"]
         self.assertEqual((r["execucoes"], r["saldo"], r["aguardando_repeticao"]), (1, 2, ["financeiro"]))
         self.assertNotIn("segredo", r)
-        self.assertEqual(d["funcoes"], {"repeticao_automatica": True, "espacamento_pings": True})
+        self.assertEqual(d["funcoes"], {"repeticao_automatica": True, "espacamento_pings": True,
+                                        "renovacao_inscricoes": None})
 
     def test_api_antiga_fica_null_sem_assumir_desligado(self):
         d = self._get(_status())  # sem funcoes, modulos_visao nem repeticao
