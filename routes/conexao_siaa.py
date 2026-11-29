@@ -47,9 +47,7 @@ conexao_siaa_bp = Blueprint("conexao_siaa_bp", __name__)
 # (conexão, leitura) em segundos: curto, o painel atualiza a cada ~30 s.
 _TIMEOUT = (3, 8)
 # Renovação automática: só acadêmico e financeiro.
-# Inscrições entra na renovação só com SIAA_RENOVACAO_INSCRICOES=1 na API; ausente continua ausente.
-_MODULOS = ("academico", "financeiro", "inscricoes")
-_MODULOS_PADRAO = ("academico", "financeiro")
+_MODULOS = ("academico", "financeiro")
 # Estado/histórico/diagnóstico da conexão: inclui o módulo manual de inscrições.
 _MODULOS_STATUS = ("academico", "financeiro", "inscricoes")
 _ISO_Z = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$")
@@ -433,8 +431,7 @@ _R_EXEC = {
     "criada_em": _iso, "inicio": _iso, "fim": _iso, "duracao_ms": _i,
     "ultimo_progresso": _opt({"etapa": _enum, "em": _iso}),
     "janela_fechou_durante": _b, "login": _enum,
-    # Acadêmico e Financeiro sempre vêm; Inscrições só quando a API relata (senão null).
-    "modulos": _sub({m: (_sub(_R_MOD) if m in _MODULOS_PADRAO else _opt(_R_MOD)) for m in _MODULOS}),
+    "modulos": _sub({m: _sub(_R_MOD) for m in _MODULOS}),
     "erro": _enum, "proxima_acao": _enum,
     "modulos_solicitados": _mods_opt, "resultado": _enum,
 }
@@ -468,7 +465,7 @@ _R_EPISODIO = {
     "repeticao": _opt(_R_REPETICAO),
 }
 # Funções habilitadas (valores efetivos na API). Ausente = API antiga: o painel mostra "Não informado".
-_R_FUNCOES = {"repeticao_automatica": _b, "espacamento_pings": _b, "renovacao_inscricoes": _b}
+_R_FUNCOES = {"repeticao_automatica": _b, "espacamento_pings": _b}
 _R_STATUS = {
     "gerado_em": _iso, "estado": _enum, "motivo_estado": _s,
     "config": _sub(_R_CONFIG),
@@ -539,7 +536,7 @@ def _com_modulos_confirmados(d, saida):
     v = d.get("modulos")
     if (not isinstance(v, list) or not v or len(v) > len(_MODULOS) or len(set(map(str, v))) != len(v)
             or any(m not in _MODULOS for m in v)):
-        return None, "modulos: lista de módulos da renovação sem repetição"
+        return None, "modulos: lista de academico/financeiro sem repetição"
     saida["modulos"] = [m for m in _MODULOS if m in v]
     return saida, None
 

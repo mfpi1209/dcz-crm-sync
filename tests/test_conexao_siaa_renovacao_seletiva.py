@@ -57,11 +57,11 @@ def _status(**extra):
                            "financeiro": {"tentativas_automaticas": 1, "bloqueado": True,
                                           "bloqueio_motivo": "falha_execucao", "resolvido": False,
                                           "resolvido_em": None, "liberado_em": None},
-                           "vestibular": {"bloqueado": True},
+                           "inscricoes": {"bloqueado": True},
                        }},
           "execucao_atual": None, "ultima_execucao": _execucao(),
           "ultima_renovacao_ok": None, "proxima_acao": "revisar_e_liberar",
-          "alvos": {"renovar_agora": ["financeiro"], "liberar": ["financeiro", "vestibular", "financeiro"],
+          "alvos": {"renovar_agora": ["financeiro"], "liberar": ["financeiro", "inscricoes", "financeiro"],
                     "automatica": [], "extra": ["academico"]}}
     st.update(extra)
     return st
@@ -119,7 +119,7 @@ class RenovacaoSeletivaTest(unittest.TestCase):
         mest["academico"].update(tentativas_automaticas="1", bloqueado="sim", resolvido=1,
                                  resolvido_em="ontem", bloqueio_motivo=COOKIE, liberado_em="2026-11-19")
         mest["financeiro"] = "bloqueado"
-        st["ultima_execucao"] = _execucao(resultado=COOKIE, modulos_solicitados=["vestibular", COOKIE])
+        st["ultima_execucao"] = _execucao(resultado=COOKIE, modulos_solicitados=["inscricoes", COOKIE])
         st["ultima_execucao"]["modulos"]["academico"]["situacao"] = "OK Total"
         r = self._get_status(st)
         self.assertNotIn("abc123", r.get_data(as_text=True))
@@ -175,7 +175,7 @@ class RenovacaoSeletivaTest(unittest.TestCase):
     def test_liberar_repassa_modulos_liberados_e_corpo_igual(self):
         resp = {"episodio": {"id": "ep-1", "bloqueado": False, "modulos_estado": {
                     "financeiro": {"bloqueado": False, "tentativas_automaticas": 0, "resolvido": False}}},
-                "modulos_liberados": ["financeiro", "vestibular"], "x": COOKIE}
+                "modulos_liberados": ["financeiro", "inscricoes"], "x": COOKIE}
         with patch("routes.conexao_siaa.requests.request", return_value=_Resp(200, resp)) as m:
             r = self.client.post(BASE + "/liberar", json={"episodio_id": "ep-1", "versao": 4,
                                                           "modulos": ["academico"]})
