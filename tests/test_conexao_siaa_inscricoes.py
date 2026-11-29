@@ -129,17 +129,17 @@ class DiagnosticoTest(Base):
         self.assertNotIn("jsid-ficticio", r.get_data(as_text=True))
 
 
-class RenovacaoSemInscricoesTest(Base):
+class RenovacaoModuloDesconhecidoTest(Base):
     def _exec(self):
         mod = {"coleta": "ok", "http": 200, "publicacao": "ok", "vinculo": None, "sessao_validada": True}
         return {"id": "rn-1", "tipo": "automatica", "estado": "concluida",
-                "gatilho": {"modulos": ["academico", "inscricoes"], "motivo": "sessao_expirada"},
+                "gatilho": {"modulos": ["academico", "vestibular"], "motivo": "sessao_expirada"},
                 "criada_em": "2026-11-16T10:00:00Z", "login": "ok",
-                "modulos": {"academico": mod, "financeiro": mod, "inscricoes": mod}}
+                "modulos": {"academico": mod, "financeiro": mod, "vestibular": mod}}
 
-    def test_status_da_renovacao_descarta_inscricoes(self):
+    def test_status_da_renovacao_descarta_desconhecido(self):
         st = {"gerado_em": "2026-11-16T10:05:00Z", "estado": "monitorando",
-              "episodio": {"id": "ep-1", "desde": "2026-11-16T10:00:00Z", "modulos": ["academico", "inscricoes"],
+              "episodio": {"id": "ep-1", "desde": "2026-11-16T10:00:00Z", "modulos": ["academico", "vestibular"],
                            "motivo": "sessao_expirada", "tentativas_automaticas": 0, "bloqueado": False},
               "ultima_execucao": self._exec()}
         with self._api(_Resp(200, st)):
@@ -149,26 +149,27 @@ class RenovacaoSemInscricoesTest(Base):
         self.assertEqual(d["episodio"]["modulos"], ["academico"])
         ex = d["ultima_execucao"]
         self.assertEqual(ex["gatilho"]["modulos"], ["academico"])
-        self.assertEqual(set(ex["modulos"]), {"academico", "financeiro"})
-        self.assertNotIn("inscricoes", r.get_data(as_text=True))
+        self.assertEqual({m for m, v in ex["modulos"].items() if v}, {"academico", "financeiro"})
+        self.assertNotIn("vestibular", ex["modulos"])
+        self.assertNotIn("vestibular", r.get_data(as_text=True))
 
-    def test_execucoes_descartam_inscricoes(self):
+    def test_execucoes_descartam_desconhecido(self):
         with self._api(_Resp(200, {"itens": [self._exec()], "proximo_antes": None})):
             r = self.client.get(BASE + "/renovacao/execucoes")
         self.assertEqual(r.status_code, 200)
-        self.assertNotIn("inscricoes", r.get_data(as_text=True))
+        self.assertNotIn("vestibular", r.get_data(as_text=True))
 
-    def test_diagnostico_renovacoes_e_episodio_descartam_inscricoes(self):
+    def test_diagnostico_renovacoes_e_episodio_descartam_desconhecido(self):
         corpo = {"formato": "conexao-siaa-diagnostico", "versao_formato": 1,
                  "renovacao": {"estado": "monitorando",
-                               "episodio": {"desde": "2026-11-16T10:00:00Z", "modulos": ["academico", "inscricoes"],
+                               "episodio": {"desde": "2026-11-16T10:00:00Z", "modulos": ["academico", "vestibular"],
                                             "motivo": "sessao_expirada"}},
                  "renovacoes": [
                      {"criada_em": "2026-11-16T10:00:00Z", "tipo": "automatica", "estado": "concluida",
-                      "gatilho": {"modulos": ["academico", "inscricoes"], "motivo": "sessao_expirada"},
-                      "modulos": {"academico": {"coleta": "ok"}, "inscricoes": {"coleta": "ok"}}},
+                      "gatilho": {"modulos": ["academico", "vestibular"], "motivo": "sessao_expirada"},
+                      "modulos": {"academico": {"coleta": "ok"}, "vestibular": {"coleta": "ok"}}},
                      {"criada_em": "2026-11-16T09:00:00Z", "tipo": "automatica", "estado": "concluida",
-                      "gatilho": "sessao_expirada", "modulos": ["academico", "inscricoes"]}]}
+                      "gatilho": "sessao_expirada", "modulos": ["academico", "vestibular"]}]}
         with self._api(_Resp(200, corpo)):
             r = self.client.get(BASE + "/diagnostico")
         self.assertEqual(r.status_code, 200)
@@ -177,14 +178,54 @@ class RenovacaoSemInscricoesTest(Base):
         self.assertEqual(d["renovacoes"][0]["gatilho"]["modulos"], ["academico"])
         self.assertEqual(list(d["renovacoes"][0]["modulos"]), ["academico"])
         self.assertEqual(d["renovacoes"][1]["modulos"], ["academico"])
-        self.assertNotIn("inscricoes", json.dumps(d["renovacao"]) + json.dumps(d["renovacoes"]))
+        self.assertNotIn("vestibular", json.dumps(d["renovacao"]) + json.dumps(d["renovacoes"]))
 
     def test_helpers_diretos(self):
         from routes.conexao_siaa import _d_modulos_ren, _mods
-        self.assertEqual(_mods(["academico", "inscricoes", "financeiro"]), ["academico", "financeiro"])
-        self.assertEqual(_mods(["inscricoes"]), [])
-        self.assertEqual(_d_modulos_ren({"inscricoes": {"coleta": "ok"}}), {})
-        self.assertEqual(_d_modulos_ren(["academico", "inscricoes"]), ["academico"])
+        self.assertEqual(_mods(["academico", "vestibular", "financeiro"]), ["academico", "financeiro"])
+        self.assertEqual(_mods(["vestibular"]), [])
+        self.assertEqual(_d_modulos_ren({"vestibular": {"coleta": "ok"}}), {})
+        self.assertEqual(_d_modulos_ren(["academico", "vestibular"]), ["academico"])
+
+
+class RenovacaoComInscricoesTest(Base):
+    """API com SIAA_RENOVACAO_INSCRICOES=1: Inscrições passa pelo proxy; ausente continua ausente."""
+
+    def test_status_e_execucao_repassam_inscricoes(self):
+        mod = {"coleta": "ok", "http": 200, "publicacao": "ok", "vinculo": None, "sessao_validada": True}
+        ex = {"id": "rn-1", "tipo": "automatica", "estado": "concluida",
+              "gatilho": {"modulos": ["inscricoes"], "motivo": "sessao_expirada"},
+              "criada_em": "2026-11-16T10:00:00Z", "login": "ok", "modulos_solicitados": ["inscricoes"],
+              "modulos": {"academico": dict(mod, publicacao="nao_executada"), "financeiro": mod, "inscricoes": mod}}
+        st = {"gerado_em": "2026-11-16T10:05:00Z", "estado": "monitorando",
+              "episodio": {"id": "ep-1", "desde": "2026-11-16T10:00:00Z", "modulos": ["inscricoes"],
+                           "motivo": "sessao_expirada", "tentativas_automaticas": 1, "bloqueado": False,
+                           "modulos_visao": {"inscricoes": {"estado": "aguardando_tentativa", "acao_manual": False}}},
+              "ultima_execucao": ex,
+              "funcoes": {"repeticao_automatica": True, "espacamento_pings": True, "renovacao_inscricoes": True}}
+        with self._api(_Resp(200, st)):
+            d = self.client.get(BASE + "/renovacao/status").get_json()
+        self.assertEqual(d["episodio"]["modulos"], ["inscricoes"])
+        self.assertEqual(d["episodio"]["modulos_visao"]["inscricoes"]["estado"], "aguardando_tentativa")
+        self.assertEqual(d["ultima_execucao"]["modulos_solicitados"], ["inscricoes"])
+        self.assertEqual(d["ultima_execucao"]["modulos"]["inscricoes"]["publicacao"], "ok")
+        self.assertIs(d["funcoes"]["renovacao_inscricoes"], True)
+
+    def test_execucao_sem_inscricoes_nao_ganha_inscricoes(self):
+        mod = {"coleta": "ok", "http": 200, "publicacao": "ok", "vinculo": None, "sessao_validada": True}
+        ex = {"id": "rn-2", "tipo": "automatica", "estado": "concluida",
+              "gatilho": {"modulos": ["financeiro"], "motivo": "sessao_expirada"},
+              "criada_em": "2026-11-16T10:00:00Z", "login": "ok", "modulos": {"academico": mod, "financeiro": mod}}
+        with self._api(_Resp(200, {"itens": [ex], "proximo_antes": None})):
+            d = self.client.get(BASE + "/renovacao/execucoes").get_json()
+        self.assertIsNone(d["itens"][0]["modulos"]["inscricoes"])
+
+    def test_solicitar_aceita_inscricoes(self):
+        from routes.conexao_siaa import _com_modulos_confirmados, _mods
+        self.assertEqual(_mods(["inscricoes", "academico"]), ["inscricoes", "academico"])
+        saida, erro = _com_modulos_confirmados({"modulos": ["inscricoes", "academico"]}, {})
+        self.assertIsNone(erro)
+        self.assertEqual(saida["modulos"], ["academico", "inscricoes"])
 
 
 if __name__ == "__main__":

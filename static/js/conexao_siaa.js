@@ -9,7 +9,9 @@ const CS_POLL_MS = 30000;
 const CS_DIAS = ['Seg', 'Ter', 'Qua', 'Qui', 'Sex', 'Sáb', 'Dom'];
 const CS_MODULOS = [['academico', 'Acadêmico', 'school'], ['financeiro', 'Financeiro', 'payments'], ['inscricoes', 'Inscrições', 'how_to_reg']];
 // A renovação automática cobre só acadêmico e financeiro; inscrições é atualizada à mão (cURL).
-const CS_MODULOS_RENOVACAO = CS_MODULOS.slice(0, 2);
+// Inscrições aparece na renovação quando a API a relata (SIAA_RENOVACAO_INSCRICOES=1).
+const CS_MODULOS_RENOVACAO = CS_MODULOS;
+const CS_MODULOS_PADRAO = CS_MODULOS.slice(0, 2);
 const CS_MODULOS_MANUAIS = ['inscricoes'];
 
 const CS_ESTADOS = {
@@ -597,7 +599,7 @@ const CS_RN_TIPOS = { manual: 'Manual', automatica: 'Automática' };
 const CS_RN_ETAPAS = {
     preparacao: 'Preparação', navegador: 'Abrindo o navegador', login_local: 'Login local',
     login_remoto: 'Login remoto', credenciais_enviadas: 'Credenciais enviadas', autenticado: 'Autenticado no SIAA',
-    coleta_academico: 'Coleta do Acadêmico', coleta_financeiro: 'Coleta do Financeiro',
+    coleta_academico: 'Coleta do Acadêmico', coleta_financeiro: 'Coleta do Financeiro', coleta_inscricoes: 'Coleta de Inscrições',
     publicacao: 'Publicação das sessões', finalizando: 'Finalizando',
 };
 const CS_RN_ERROS = {
@@ -725,7 +727,7 @@ function csRnValidos(lista) {
 // Execução antiga sem `modulos_solicitados` = os dois módulos.
 function csRnSolicitados(e) {
     const l = csRnValidos(e && e.modulos_solicitados);
-    return l === null ? CS_MODULOS_RENOVACAO.map(function (mm) { return mm[0]; }) : l;
+    return l === null ? CS_MODULOS_PADRAO.map(function (mm) { return mm[0]; }) : l;
 }
 // Situação de um módulo na execução: a da API; sem ela (backend antigo), derivada sem inventar falha.
 function csRnSituacao(e, m) {
@@ -791,8 +793,14 @@ function csRnMsg(texto, tipo) {
     el.className = 'cs-alert ' + (tipo === 'ok' ? 'cs-alert-ok' : (tipo === 'warn' ? 'cs-alert-warn' : 'cs-alert-err')) + (texto ? '' : ' hidden');
 }
 
+// Módulos mostrados numa execução: os dois de sempre e Inscrições só se a execução a tem.
+function csRnModulosDaExecucao(e) {
+    return CS_MODULOS_RENOVACAO.filter(function (mm) {
+        return CS_MODULOS_PADRAO.some(function (p) { return p[0] === mm[0]; }) || !!(e && e.modulos && e.modulos[mm[0]]);
+    });
+}
 function csRnModulosTabela(e) {
-    const linhas = CS_MODULOS_RENOVACAO.map(function (mm) {
+    const linhas = csRnModulosDaExecucao(e).map(function (mm) {
         const sit = csRnSituacao(e, mm[0]);
         const sitHtml = csRnSituacaoHtml(e, mm[0], sit);
         if (sit === 'nao_solicitado' || sit === 'nao_executado') {
@@ -878,7 +886,9 @@ function csRnFuncoesKv(s) {
     return '<dt>Repetição automática</dt><dd>' +
         csRnFuncaoTexto(s.funcoes, 'repeticao_automatica', 'só age quando uma renovação automática falha') + '</dd>' +
         '<dt>Espaçamento de pings em falhas</dt><dd>' +
-        csRnFuncaoTexto(s.funcoes, 'espacamento_pings', 'só espaça pings de módulo expirado ou bloqueado') + '</dd>';
+        csRnFuncaoTexto(s.funcoes, 'espacamento_pings', 'só espaça pings de módulo expirado ou bloqueado') + '</dd>' +
+        '<dt>Renovação automática de Inscrições</dt><dd>' +
+        csRnFuncaoTexto(s.funcoes, 'renovacao_inscricoes', 'só renova Inscrições quando a sessão dela expira') + '</dd>';
 }
 
 // Atividade no episódio aberto (não a configuração).
@@ -1137,6 +1147,7 @@ function csRnLinha(e) {
         '<td style="white-space:nowrap">' + csEsc(csRnDuracao(e)) + '</td>' +
         '<td>' + csEsc(csRnLabel(CS_RN_LOGIN, e.login)) + '</td>' +
         '<td>' + csRnModCelula(e, 'academico') + '</td><td>' + csRnModCelula(e, 'financeiro') + '</td>' +
+        '<td>' + (e.modulos && e.modulos.inscricoes ? csRnModCelula(e, 'inscricoes') : '<span class="cs-muted">—</span>') + '</td>' +
         '<td>' + (e.erro ? csEsc(csRnLabel(CS_RN_ERROS, e.erro)) : '—') + '</td></tr>';
 }
 function csRenderExecucoes() {
@@ -1144,7 +1155,7 @@ function csRenderExecucoes() {
     const body = csEl('cs-rn-body');
     if (!body) return;
     body.innerHTML = h.itens.length ? h.itens.map(csRnLinha).join('')
-        : '<tr><td colspan="9" class="cs-empty">' + (h.carregando ? 'Carregando…' : 'Nenhuma renovação registrada.') + '</td></tr>';
+        : '<tr><td colspan="10" class="cs-empty">' + (h.carregando ? 'Carregando…' : 'Nenhuma renovação registrada.') + '</td></tr>';
     csEl('cs-rn-mais').style.display = h.proximo ? '' : 'none';
     csEl('cs-rn-mais').disabled = h.carregando;
     csEl('cs-rn-info').textContent = h.itens.length ? h.itens.length + ' execuções exibidas' + (h.proximo ? '' : ' (fim do histórico)') : '';
