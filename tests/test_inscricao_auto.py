@@ -415,6 +415,9 @@ def test_aba_regua_carrega_antes_da_pagina_e_so_le_ao_abrir():
     assert "Criar automação (desligada)" in rg
     # sem ler o estado no crm1 (automação vinculada), não oferece atualizar
     assert "const podeSinc = !ligada && !semLeitura &&" in rg
+    # simulação: sem ler o crm1, o celular mostra o texto do modelo marcado "não confirmado" e não conta como recebida
+    assert "incerto: true" in rg and "if (e.incerto && e.m.previa) return balaoHtml(e.m, hora, 'Não confirmado" in rg
+    assert "const recebe = doAluno.filter((e) => e.recebe).length;" in rg
     js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
     assert "window.insaRegua.ligar({ chamar, confirmar, ehAdmin, erroDe })" in js
     assert "window.insaRegua.parar()" in js

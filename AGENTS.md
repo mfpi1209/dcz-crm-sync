@@ -26,6 +26,7 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Travas:** no serviço (`regua-crm1.js`) a automação nova nasce desligada e **automação ligada não é alterada** (409); no painel cada ação passa por `confirmar` com o efeito por extenso, e sincronizar fica bloqueado se o número de `{{n}}` do texto não bate com as variáveis no envio.
 - **Proxy:** `GET orq/regua/modelos` (operar, lenta); `POST orq/regua/modelos` e `POST orq/regua/(sincronizar|estado)/<mensagem>` (admin, lentas).
 - **Depende de:** rotas de integração do crm1 (`/api/integrations/inscricao/regua/*`, caiovpinheiro/backend_crm1#326) e da versão do serviço com `regua-crm1.js`. Sem elas, as ações devolvem o erro do serviço (404/502) e nada muda.
+- **Simulação sem ler o crm1:** mensagem com estado `sem leitura` (automação vinculada, mas o crm1 não respondeu) aparece no celular como balão com o texto do modelo, tracejado e marcado "Não confirmado: o painel não leu o crm1"; o veredito a conta à parte ("+ N sem confirmar"), nunca em "Recebe N mensagens".
 - **Testes:** `tests/test_inscricao_auto.py` (rotas novas e papel; varredura das rotas lê também `executar('<rota>')`; as ações no crm1 só saem por `confirmar`).
 - **Correção junto:** o `close` da gaveta só limpa a edição se ela não foi reaberta (o evento chega depois e apagava a edição nova).
 
