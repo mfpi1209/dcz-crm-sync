@@ -90,7 +90,7 @@ describe("Inscrição - Automática (casca)", () => {
   });
 
   it("abas ainda não migradas apontam para a tela atual", async () => {
-    abrir({ caminho: "/inscricao_automatica/relatorios" });
+    abrir({ caminho: "/inscricao_automatica/regua" });
     expect(await screen.findByText("Esta aba ainda está na tela atual")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Abrir na tela atual" }).getAttribute("href")).toBe("/#inscricao_automatica");
   });
@@ -137,7 +137,7 @@ describe("Inscrição - Automática (casca)", () => {
 
   it("Atualizar consulta a API de novo", async () => {
     // Numa aba ainda não migrada: só as duas consultas da casca.
-    abrir({ caminho: "/inscricao_automatica/relatorios" });
+    abrir({ caminho: "/inscricao_automatica/regua" });
     await screen.findByText("Automação CRM Bwipo: ligada · modo real");
     const antes = chamadas.length;
     expect(antes).toBe(2); // sem remontar ao redirecionar do índice para a primeira aba
