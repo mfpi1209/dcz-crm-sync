@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Logs / Relatórios no front novo (`/app/logs`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar Logs / Relatórios (`_logs.html` + `loadLogFiles`/`viewLogFile` em `static/js/config.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/Logs.tsx`, registrada em `TELAS_NOVAS` (`logs`). Lista `GET /api/logs`. Abre o arquivo em `GET /api/logs/view/<pasta>/<arquivo>?tail=<n>` (100, 200, 500, 1000 ou 0 = todas; começa em 200). "Baixar" abre `/api/logs/download/<pasta>/<arquivo>` em outra aba. A tela só lê; não grava nada.
+- **Diferenças de propósito:** erro do servidor aparece na tela (lista e painel do arquivo). Os cartões "Estado da Sincronização" e "Últimos Negócios" são fixos, como na antiga (o JS antigo nunca os preenchia).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Logs.test.tsx` (8) e `test_logs_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Agendamento no front novo (`/app/schedule`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela Agendamento (`_schedule.html` + `loadSchedules` em `static/js/config.js`) para o front novo, com a mesma API e as mesmas regras.

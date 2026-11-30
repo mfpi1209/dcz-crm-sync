@@ -2,6 +2,7 @@ import { type ComponentType, lazy } from "react";
 import { AgendamentoTela } from "./paginas/Agendamento";
 import { BwipoComercial } from "./paginas/BwipoComercial";
 import { CompararCursos, InfoCursos, LocalizacaoPolos, RecomendacaoCursos } from "./paginas/Ferramentas";
+import { Logs } from "./paginas/Logs";
 import { Repasse } from "./paginas/Repasse";
 import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 
@@ -30,6 +31,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   localizacao_polos: LocalizacaoPolos,
   info_cursos: InfoCursos,
   schedule: AgendamentoTela, // 30/11: aguarda aprovação
+  logs: Logs, // 30/11: aguarda aprovação
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */
