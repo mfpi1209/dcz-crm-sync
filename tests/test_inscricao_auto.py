@@ -438,6 +438,7 @@ def test_config_e_regua_usam_seletores_por_nome_com_reserva_no_id():
     """Etapas e automações do crm1 aparecem pelo nome (orq/regua: fasesCrm1/automacoesCrm1); sem a lista, volta o campo de id."""
     js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
     assert "chamar('orq/regua')" in js and "this.opcoes = {" in js
+    assert "const rv = rg.ok ? rg.regua || rg : {};" in js  # a resposta vem em { ok, regua: {...} }
     for caminho in ("crm1.retorno.etapas.${k}", "crm1.retorno.etapaGatilho", "prova.etapaFalha"):
         assert f"cfFase(" in js and caminho in js, caminho
     assert "cfAutomacoes('Automações da inscrição', 'crm1.automacaoIds'" in js
