@@ -722,7 +722,7 @@ describe("Dashboard: quem vê o quê", () => {
     abrir({ me: me({ categoria: "academico" }, ["dashboard"]) });
     expect(await screen.findByText("Bem-vindo(a) Ana!")).toBeTruthy();
     expect(screen.getByRole("link", { name: /Distribuição Acadêmica/ }).getAttribute("href")).toBe("/#distribuicao");
-    expect(screen.getByRole("link", { name: /Recadastros/ }).getAttribute("href")).toBe("/#recadastros");
+    expect(screen.getByRole("link", { name: /Recadastros/ }).getAttribute("href")).toBe("/app/recadastros");
     expect(ir).not.toHaveBeenCalled();
     expect(chamadas.filter((u) => u.startsWith("/api/dashboard"))).toEqual([]);
   });
