@@ -1,5 +1,5 @@
 import { ArcElement, Chart, DoughnutController, Legend, Tooltip } from "chart.js";
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, useState } from "react";
 
 Chart.register(DoughnutController, ArcElement, Tooltip, Legend);
 
@@ -19,14 +19,27 @@ export const CORES = [
 const rgba = (c: number[], a: number) => `rgba(${c[0]}, ${c[1]}, ${c[2]}, ${a})`;
 const pct = (v: number, total: number) => ((v / total) * 100).toFixed(1);
 
+/** Tema atual; muda quando a casca troca a classe do <html> (o gráfico se redesenha com as cores novas). */
+function useTema(): string {
+  const ler = () => (document.documentElement.classList.contains("dark") ? "dark" : "light");
+  const [tema, setTema] = useState(ler);
+  useEffect(() => {
+    const obs = new MutationObserver(() => setTema(ler()));
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, []);
+  return tema;
+}
+
 /** Rosca da participação de cada origem, com o percentual na legenda e na dica. */
 export function GraficoRosca({ rotulos, valores, descricao }: { rotulos: string[]; valores: number[]; descricao: string }) {
   const tela = useRef<HTMLCanvasElement>(null);
+  const tema = useTema();
   useEffect(() => {
     if (!tela.current) return;
     const total = valores.reduce((a, b) => a + b, 0);
     const cores = valores.map((_, i) => CORES[i % CORES.length]);
-    const texto = getComputedStyle(document.documentElement).getPropertyValue("--text-secondary").trim() || "#64748b";
+    const texto = getComputedStyle(document.documentElement).getPropertyValue("--grafico-texto").trim() || "#64748b";
     const grafico = new Chart(tela.current, {
       type: "doughnut",
       data: {
@@ -52,6 +65,7 @@ export function GraficoRosca({ rotulos, valores, descricao }: { rotulos: string[
                   text: `${String(l)} (${pct(Number(ds.data[i]), total)}%)`,
                   fillStyle: cores[i] ? rgba(cores[i], 0.85) : undefined,
                   strokeStyle: cores[i] ? rgba(cores[i], 1) : undefined,
+                  fontColor: texto,
                   lineWidth: 2,
                   hidden: false,
                   index: i,
@@ -66,6 +80,6 @@ export function GraficoRosca({ rotulos, valores, descricao }: { rotulos: string[
       },
     });
     return () => grafico.destroy();
-  }, [rotulos, valores]);
+  }, [rotulos, valores, tema]);
   return <canvas ref={tela} role="img" aria-label={descricao} />;
 }

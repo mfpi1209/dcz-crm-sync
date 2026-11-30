@@ -55,6 +55,21 @@ describe("Recadastros", () => {
     expect(graficos[0].config.data.datasets[0].data).toEqual([30, 10]);
   });
 
+  it("legenda usa a cor de texto dos gráficos e redesenha ao trocar o tema", async () => {
+    document.documentElement.style.setProperty("--grafico-texto", "#9aabc3");
+    abrir(() => json(DADOS));
+    await waitFor(() => expect(graficos).toHaveLength(1));
+    const labels = graficos[0].config.options.plugins.legend.labels;
+    const itens = labels.generateLabels({ data: graficos[0].config.data });
+    expect(itens.map((i: any) => i.fontColor)).toEqual(["#9aabc3", "#9aabc3"]);
+    expect(itens.map((i: any) => i.text)).toEqual(["site <b>x</b> (75.0%)", "app (25.0%)"]);
+    document.documentElement.classList.toggle("dark");
+    await waitFor(() => expect(graficos).toHaveLength(2));
+    expect(graficos[0].destruido).toBe(true);
+    document.documentElement.classList.toggle("dark");
+    document.documentElement.style.removeProperty("--grafico-texto");
+  });
+
   it("Atualizar com novo período refaz a chamada com from e to", async () => {
     const ch = abrir((c) => (c.url.startsWith("/api/recadastros") ? json(DADOS) : undefined));
     await screen.findByRole("cell", { name: "app" });
