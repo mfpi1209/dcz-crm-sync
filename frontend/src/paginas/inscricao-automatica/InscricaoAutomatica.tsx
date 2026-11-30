@@ -1,8 +1,11 @@
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { ComponentType } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { useMe } from "../../me";
 import { type Automacao, type Saude, chamar } from "./api";
 import { chaves } from "./chaves";
+import { Manutencao } from "./manutencao/Manutencao";
+import { NovaInscricao } from "./nova/NovaInscricao";
 import { Selo } from "./Selo";
 
 const ABAS = [
@@ -19,6 +22,12 @@ const ABAS = [
 const RAIZ_ROTA = "/inscricao_automatica";
 const PAPEL_ADMIN = "inscricao_automatica_admin";
 const INTERVALO_MS = 10_000;
+
+/** Abas já migradas; as demais caem em `AindaNaTelaAtual`. */
+const TELAS: Partial<Record<(typeof ABAS)[number]["rota"], ComponentType>> = {
+  "nova-inscricao": NovaInscricao,
+  manutencao: Manutencao,
+};
 
 /** Enquanto a aba não é migrada, leva para a tela atual do painel. */
 function AindaNaTelaAtual({ nome }: { nome: string }) {
@@ -122,9 +131,10 @@ export function InscricaoAutomatica() {
 
       <Routes>
         <Route index element={<Navigate to={`${RAIZ_ROTA}/visao-geral`} replace />} />
-        {ABAS.map((aba) => (
-          <Route key={aba.rota} path={`${aba.rota}/*`} element={<AindaNaTelaAtual nome={aba.nome} />} />
-        ))}
+        {ABAS.map((aba) => {
+          const Tela = TELAS[aba.rota];
+          return <Route key={aba.rota} path={`${aba.rota}/*`} element={Tela ? <Tela /> : <AindaNaTelaAtual nome={aba.nome} />} />;
+        })}
         <Route path="*" element={<Navigate to={`${RAIZ_ROTA}/visao-geral`} replace />} />
       </Routes>
     </div>
