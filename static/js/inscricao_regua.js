@@ -477,7 +477,7 @@
         if (m) {
             if (TAG_DA_MENSAGEM[m]) c.push({ rotulo: 'Tag que dispara a mensagem', caminho: TAG_DA_MENSAGEM[m], tipo: 'texto', max: 60, secao: 'Mensagem ao aluno' });
             const base = ['regua', 'mensagens', m];
-            c.push({ rotulo: 'Automação no crm1 (id)', caminho: [...base, 'automacaoId'], tipo: 'texto', max: 64, ajuda: 'A automação "tag → template do WhatsApp" que envia esta mensagem.' });
+            c.push({ rotulo: 'Automação no crm1', caminho: [...base, 'automacaoId'], tipo: 'automacao', max: 64, ajuda: 'A automação "tag → template do WhatsApp" que envia esta mensagem. Vazio: o botão abaixo cria uma, desligada.' });
             c.push({ rotulo: 'Canal do WhatsApp (id no crm1)', caminho: ['regua', 'canalId'], tipo: 'texto', max: 64, ajuda: 'Das automações e modelos criados aqui. Vazio: todos os canais, como a "Prova liberada". Vale para todas as mensagens.' });
             c.push({ rotulo: 'Modelo da Meta', caminho: [...base, 'modelo'], tipo: 'texto', max: 512, ajuda: 'Nome do template aprovado (minúsculas, números e _).' });
             c.push({ rotulo: 'Cabeçalho', caminho: [...base, 'cabecalho'], tipo: 'texto', max: 60 });
@@ -506,6 +506,11 @@
                 const desconhecida = v && !fases.some((f) => f.id === v) ? `<option value="${h(v)}" selected>${h(`id ${v} (não achei no crm1)`)}</option>` : '';
                 input = `<select id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm"><option value="">— não muda —</option>${desconhecida}${opts}</select>`;
             } else input = `<input id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm" value="${h(v || '')}" maxlength="64" placeholder="id da fase no crm1">`;
+        } else if (c.tipo === 'automacao' && Array.isArray(st.regua.automacoesCrm1)) {
+            const lista = st.regua.automacoesCrm1;
+            const perdida = v && !lista.some((a) => a.id === v) ? `<option value="${h(v)}" selected>${h(`Não encontrada no crm1 (id ${v})`)}</option>` : '';
+            const opts = lista.map((a) => `<option value="${h(a.id)}"${a.id === v ? ' selected' : ''}>${h(`${a.nome}${a.ativa ? ' · ligada' : ' · desligada'}`)}</option>`).join('');
+            input = `<select id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm"><option value="">— nenhuma —</option>${perdida}${opts}</select>`;
         } else if (c.tipo === 'lista') input = `<textarea id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm rg-lista" rows="3">${h((v || []).join('\n'))}</textarea>`;
         else if (c.tipo === 'area') input = `<textarea id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm" maxlength="${c.max}">${h(v || '')}</textarea>`;
         else if (c.tipo === 'numero') input = `<input id="${id}" data-caminho="${dc}" type="number" inputmode="numeric" class="input-glass px-3 py-2 text-sm" value="${h(v ?? 0)}" min="${c.min}" max="${c.max}">`;
