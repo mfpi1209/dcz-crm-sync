@@ -246,7 +246,14 @@ _provedor: Any = None
 def provedor():
     global _provedor
     if _provedor is None:
-        _provedor = ProvedorSimulado() if get_config().llm_provider == "fake" else ProvedorOpenAI()
+        if get_config().llm_provider == "fake":
+            import os
+
+            # teste de carga: latência simulada por pedaço (sem custo, sem rede)
+            _provedor = ProvedorSimulado(atraso_s=float(os.environ.get("AI_FAKE_DELAY_S") or 0),
+                                         pedacos=int(os.environ.get("AI_FAKE_CHUNKS") or 5))
+        else:
+            _provedor = ProvedorOpenAI()
     return _provedor
 
 

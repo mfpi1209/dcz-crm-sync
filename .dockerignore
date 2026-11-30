@@ -12,3 +12,5 @@ static/**/*.gz
 static/**/*.br
 frontend/node_modules
 frontend/dist
+# Assistente IA: serviço com imagem própria (ai_service/Dockerfile, contexto ai_service/).
+ai_service/

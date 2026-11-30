@@ -104,13 +104,14 @@ async def alterar(integ_id: int, dados: Integracao, request: Request, u: perm.Us
 
 
 @router.delete("/{integ_id}")
-async def apagar(integ_id: int, u: perm.Usuario = Depends(exige_admin)):
+async def apagar(integ_id: int, request: Request, u: perm.Usuario = Depends(exige_admin)):
     async with db.pool().acquire() as conn:
         r = await conn.execute("DELETE FROM ai_integrations WHERE id = $1", integ_id)
     if r.endswith(" 0"):
         raise HTTPException(404, "Integração não encontrada.")
     await audit.registrar("integracao_alterada", ator_id=u.id, ator_nome=u.username, alvo_tipo="integracao",
-                          alvo_id=integ_id, detalhes={"apagada": True})
+                          alvo_id=integ_id, detalhes={"apagada": True},
+                          ip=request.client.host if request.client else None)
     return {"ok": True}
 
 

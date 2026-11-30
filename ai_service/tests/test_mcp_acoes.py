@@ -397,3 +397,12 @@ async def test_expiracao_marca_lista(ambiente):
         n = await conn.fetchval("SELECT COUNT(*) FROM ai_pending_actions WHERE expires_at < $1",
                                 dt.datetime.now(dt.timezone.utc))
     assert n == 0
+
+
+async def test_autenticacao_none_apaga_credencial_e_header_exige_nome(cliente, ambiente, mcp):
+    _usuarios(ambiente["painel"])
+    integ = await _integrar(cliente, mcp)
+    r = await cliente.patch(f"/api/admin/integracoes/{integ}", headers=cab(1), json={"auth_type": "header"})
+    assert r.status_code == 400 and "cabeçalho" in r.json()["erro"]
+    r = await cliente.patch(f"/api/admin/integracoes/{integ}", headers=cab(1), json={"auth_type": "none"})
+    assert r.status_code == 200 and r.json()["tem_credencial"] is False

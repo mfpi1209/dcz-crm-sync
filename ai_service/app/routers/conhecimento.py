@@ -198,9 +198,11 @@ async def alterar(doc_id: int, d: Metadados, u: perm.Usuario = Depends(usuario_a
             if pares is not None:
                 await _gravar_perms(conn, doc_id, pares)
         r = await conn.fetchrow("SELECT * FROM ai_knowledge_documents WHERE id = $1", doc_id)
+        perms = [{"kind": p["kind"], "value": p["value"]} for p in await conn.fetch(
+            "SELECT kind, value FROM ai_knowledge_permissions WHERE doc_id = $1", doc_id)]
     await audit.registrar("conhecimento_alterado", ator_id=u.id, ator_nome=u.username, alvo_tipo="documento",
                           alvo_id=doc_id, detalhes=d.model_dump(exclude_none=True))
-    return _doc(r)
+    return _doc(r, perms)
 
 
 @router.post("/docs/{doc_id}/versao")
@@ -210,7 +212,8 @@ async def nova_versao(doc_id: int, tipo: str = Form("texto"), texto: str | None 
     g = await _gestao(u)
     async with db.pool().acquire() as conn:
         atual = await _carregar(conn, doc_id, g)
-    if atual["source_type"] == "link" and tipo != "link":
+    tem_arquivo = arquivo is not None and bool(arquivo.filename)
+    if atual["source_type"] == "link" and tipo != "link" and not tem_arquivo and not (texto or "").strip():
         tipo = "link"
     tipo_final, corpo, bruto, meta = await _conteudo(tipo, texto, link or atual["source_ref"], arquivo)
     h = chunking.hash_texto(corpo)

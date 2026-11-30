@@ -28,7 +28,7 @@ _pool: asyncpg.Pool | None = None
 async def _init_conexao(conn: asyncpg.Connection) -> None:
     await conn.set_type_codec("jsonb", encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
     await conn.set_type_codec("json", encoder=json.dumps, decoder=json.loads, schema="pg_catalog")
-    await conn.execute("SET application_name = 'dcz-ai'")
+
 
 
 async def abrir_pool(dsn: str | None = None, max_size: int | None = None) -> asyncpg.Pool:
@@ -43,6 +43,8 @@ async def abrir_pool(dsn: str | None = None, max_size: int | None = None) -> asy
             timeout=cfg.db_timeout_s,
             max_inactive_connection_lifetime=120,
             init=_init_conexao,
+            # server_settings (e não SET): o pool faz RESET ALL ao devolver a conexão
+            server_settings={"application_name": "dcz-ai"},
         )
     return _pool
 
@@ -69,12 +71,13 @@ def set_pool(p: asyncpg.Pool | None) -> None:
 async def migrar(conn: asyncpg.Connection) -> list[str]:
     """Aplica as migrations pendentes. Devolve a lista aplicada nesta chamada."""
     aplicadas: list[str] = []
-    await conn.execute(
-        """CREATE TABLE IF NOT EXISTS ai_schema_migrations (
-               version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""
-    )
+    # O lock vem ANTES de tudo: dois processos subindo juntos disputariam até o CREATE TABLE IF NOT EXISTS.
     await conn.execute("SELECT pg_advisory_lock($1)", _LOCK_MIGRATIONS)
     try:
+        await conn.execute(
+            """CREATE TABLE IF NOT EXISTS ai_schema_migrations (
+                   version TEXT PRIMARY KEY, applied_at TIMESTAMPTZ NOT NULL DEFAULT NOW())"""
+        )
         feitas = {r["version"] for r in await conn.fetch("SELECT version FROM ai_schema_migrations")}
         for arq in sorted(MIGRATIONS.glob("*.sql")):
             versao = arq.stem

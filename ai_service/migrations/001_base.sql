@@ -257,7 +257,7 @@ CREATE TABLE IF NOT EXISTS ai_usage (
     conversation_id      BIGINT,
     message_id           BIGINT,
     run_id               UUID,
-    kind                 TEXT NOT NULL CHECK (kind IN ('resposta', 'resumo', 'titulo', 'embedding_busca', 'embedding_indexacao')),
+    kind                 TEXT NOT NULL CHECK (kind IN ('resposta', 'resumo', 'titulo', 'teste_modelo', 'embedding_busca', 'embedding_indexacao')),
     model                TEXT NOT NULL,
     input_tokens         INTEGER NOT NULL DEFAULT 0,
     cached_input_tokens  INTEGER NOT NULL DEFAULT 0,

@@ -1,7 +1,8 @@
 """Redis compartilhado: todas as chaves do assistente levam o prefixo `AI_REDIS_PREFIX` (dczai:).
 
 Nunca usar FLUSHDB/FLUSHALL/KEYS: o Redis é de outras aplicações também. Toda chave
-criada aqui tem TTL, menos os contadores de consumo do mês (expiram em 40 dias).
+criada aqui tem TTL, menos os dois contadores de versão (`perm:versao`, `settings:versao`),
+que são um número cada e servem para os processos recarregarem permissões e configurações.
 """
 from __future__ import annotations
 

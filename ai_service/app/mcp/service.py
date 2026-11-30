@@ -92,6 +92,10 @@ async def validar_cadastro(dados: dict) -> dict:
         out["deal_url_template"] = t or None
     if "credencial" in dados and dados["credencial"]:
         out["credentials_enc"] = crypto.cifrar(str(dados["credencial"]))
+    if out.get("auth_type") == "none":
+        out["credentials_enc"] = None  # sem autenticação: a credencial guardada é apagada
+    if out.get("auth_type") == "header" and not out.get("auth_header_name"):
+        raise ValueError("Com autenticação por cabeçalho, informe o nome do cabeçalho.")
     return out
 
 
@@ -105,7 +109,9 @@ def _headers(row) -> dict:
     cred = crypto.decifrar(row["credentials_enc"])
     if row["auth_type"] == "bearer":
         return {"Authorization": f"Bearer {cred}"}
-    return {row["auth_header_name"] or "Authorization": cred}
+    if not row["auth_header_name"]:
+        raise crypto.CredencialIndisponivel("integração sem o nome do cabeçalho de autenticação")
+    return {row["auth_header_name"]: cred}
 
 
 _transporte_teste: httpx.AsyncBaseTransport | None = None  # testes: MCP simulado em memória

@@ -97,7 +97,7 @@ async def testar_modelo(dados: TesteModelo, u: perm.Usuario = Depends(exige_admi
         texto, uso = await provedor().completar(p)
     except ErroModelo as e:
         return {"ok": False, "erro": e.mensagem}
-    await budget.registrar_uso(user_id=u.id, equipe=None, kind="titulo", model=dados.model, uso=uso)
+    await budget.registrar_uso(user_id=u.id, equipe=None, kind="teste_modelo", model=dados.model, uso=uso)
     return {"ok": True, "resposta": texto[:200], "latencia_ms": int((time.monotonic() - inicio) * 1000),
             "uso": uso.__dict__}
 
@@ -296,6 +296,8 @@ async def gravar_limite(d: Limite, u: perm.Usuario = Depends(exige_admin)):
     sid = "" if d.scope == "global" else d.scope_id.strip()
     if d.scope == "usuario" and not sid.isdigit():
         raise HTTPException(400, "Informe o id do usuário.")
+    if d.scope == "equipe" and not sid:
+        raise HTTPException(400, "Informe o nome da equipe.")
     vazio = all(v is None for v in (d.monthly_budget_usd, d.daily_budget_usd, d.monthly_requests,
                                      d.daily_requests, d.monthly_tokens))
     async with db.pool().acquire() as conn:
@@ -552,6 +554,8 @@ async def apagar_conversa(conversa_id: int, request: Request, u: perm.Usuario = 
 
 @supervisao.get("/lacunas")
 async def lacunas(status: str = "aberta", u: perm.Usuario = Depends(usuario_atual)):
+    if status not in ("aberta", "resolvida", "ignorada"):
+        raise HTTPException(400, "Status inválido.")
     esc = await _alvos_supervisao(u)
     args: list = [status]
     filtro = ""
@@ -580,8 +584,10 @@ async def mudar_lacuna(lacuna_id: int, d: MudancaLacuna, u: perm.Usuario = Depen
         g = await conn.fetchrow("SELECT user_id FROM ai_knowledge_gaps WHERE id = $1", lacuna_id)
         if not g or (esc.nivel != "total" and g["user_id"] not in esc.app_user_ids):
             raise HTTPException(404, "Lacuna não encontrada.")
+        aberta = d.status == "aberta"
         await conn.execute("UPDATE ai_knowledge_gaps SET status = $2, resolved_by = $3, resolved_doc_id = $4 "
-                           "WHERE id = $1", lacuna_id, d.status, u.id, d.doc_id)
+                           "WHERE id = $1", lacuna_id, d.status, None if aberta else u.id,
+                           None if aberta else d.doc_id)
     await audit.registrar("lacuna_alterada", ator_id=u.id, ator_nome=u.username, alvo_tipo="lacuna",
                           alvo_id=lacuna_id, detalhes=d.model_dump())
     return {"ok": True}
