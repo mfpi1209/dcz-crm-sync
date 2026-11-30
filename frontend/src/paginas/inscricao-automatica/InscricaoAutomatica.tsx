@@ -4,6 +4,8 @@ import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { useMe } from "../../me";
 import { type Automacao, type Saude, chamar } from "./api";
 import { chaves } from "./chaves";
+import { Manutencao } from "./manutencao/Manutencao";
+import { NovaInscricao } from "./nova/NovaInscricao";
 import { Selo } from "./Selo";
 import { Fila } from "./fila/Fila";
 import { VisaoGeral } from "./visao/VisaoGeral";
@@ -31,6 +33,8 @@ const TELAS: Partial<Record<(typeof ABAS)[number]["rota"], ComponentType>> = {
   "visao-geral": VisaoGeral,
   fila: Fila,
   relatorios: Relatorios,
+  "nova-inscricao": NovaInscricao,
+  manutencao: Manutencao,
 };
 
 /** Enquanto a aba não é migrada, leva para a tela atual do painel. */
