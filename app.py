@@ -311,6 +311,7 @@ from db import (
     _ensure_engagement_tables,
     _ensure_avisos_tables,
     _ensure_siaa_incidentes_table,
+    _ensure_inscricao_alerta_table,
     _ensure_page_views_table,
     _ensure_nav_fixadas_table,
     _ensure_funnel_log_table,
@@ -345,6 +346,7 @@ _ensure_xl_snapshots_table()
 _ensure_engagement_tables()
 _ensure_avisos_tables()
 _ensure_siaa_incidentes_table()
+_ensure_inscricao_alerta_table()
 _ensure_page_views_table()
 _ensure_nav_fixadas_table()
 _ensure_funnel_log_table()
@@ -408,6 +410,9 @@ register_conversao_backfill_job(scheduler)
 # Incidentes SIAA -> Avisos (so age com SIAA_AVISOS_INCIDENTES=1; ver siaa_avisos.py)
 from siaa_avisos import register_siaa_avisos_job
 register_siaa_avisos_job(scheduler)
+# Inscrição - Automática desligada/religada -> Avisos (INSCRICAO_AVISOS=0 desliga; ver inscricao_avisos.py)
+from inscricao_avisos import register_inscricao_avisos_job
+register_inscricao_avisos_job(scheduler)
 # Cache da rota de alunos da home (~30 s sem cache): aquece por processo do site.
 from routes.dashboard import register_alunos_warm_job
 register_alunos_warm_job(scheduler, app)
