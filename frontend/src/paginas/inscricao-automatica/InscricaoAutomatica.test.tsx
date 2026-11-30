@@ -86,9 +86,13 @@ describe("Inscrição - Automática (casca)", () => {
     for (const nome of NOMES_ABAS) expect(within(nav).getByRole("link", { name: new RegExp(nome) })).toBeTruthy();
     await waitFor(() => expect(screen.getByTestId("local").textContent).toBe("/inscricao_automatica/visao-geral"));
     expect(within(nav).getByRole("link", { name: /Visão geral/ }).getAttribute("aria-current")).toBe("page");
-    expect(screen.getByText("Esta aba ainda está na tela atual")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Abrir na tela atual" }).getAttribute("href")).toBe("/#inscricao_automatica");
     expect(screen.getByText("Leads do CRM Bwipo inscritos na loja com vínculo no SIAA.")).toBeTruthy();
+  });
+
+  it("abas ainda não migradas apontam para a tela atual", async () => {
+    abrir({ caminho: "/inscricao_automatica/relatorios" });
+    expect(await screen.findByText("Esta aba ainda está na tela atual")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Abrir na tela atual" }).getAttribute("href")).toBe("/#inscricao_automatica");
   });
 
   it("deep link com sub-rota marca a aba certa e mantém título da página", async () => {
@@ -132,7 +136,8 @@ describe("Inscrição - Automática (casca)", () => {
   });
 
   it("Atualizar consulta a API de novo", async () => {
-    abrir();
+    // Numa aba ainda não migrada: só as duas consultas da casca.
+    abrir({ caminho: "/inscricao_automatica/relatorios" });
     await screen.findByText("Automação CRM Bwipo: ligada · modo real");
     const antes = chamadas.length;
     expect(antes).toBe(2); // sem remontar ao redirecionar do índice para a primeira aba
