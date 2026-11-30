@@ -1155,7 +1155,8 @@
             if (!r.ok) return setStatus('insa-cf-status', erroDe(r), 'erro');
             if (this.edit && this.alteradas().length) return;
             // nomes das etapas e automações do crm1; sem eles, os campos voltam a pedir o id
-            this.opcoes = { fases: (rg.ok && rg.fasesCrm1) || [], automacoes: (rg.ok && Array.isArray(rg.automacoesCrm1)) ? rg.automacoesCrm1 : null };
+            const rv = rg.ok ? rg.regua || rg : {}; // GET orq/regua devolve { ok, regua: { fasesCrm1, automacoesCrm1, … } }
+            this.opcoes = { fases: rv.fasesCrm1 || [], automacoes: Array.isArray(rv.automacoesCrm1) ? rv.automacoesCrm1 : null };
             this.original = clone(r.config);
             this.edit = clone(r.config);
             this.segredos = r.segredos || {};
