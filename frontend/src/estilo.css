@@ -927,3 +927,13 @@ h1, h2, h3 {
   --insa-info: #93c5fd; --insa-info-bg: rgba(59, 130, 246, .16);
   --insa-neutral: #cbd5e1; --insa-neutral-bg: rgba(148, 163, 184, .16);
 }
+
+/* Régua (Inscrição - Automática): cores do celular do WhatsApp, só do componente CelularWhatsApp. */
+:root {
+  --rg-wa-fundo: #efe7de; --rg-wa-balao: #ffffff; --rg-wa-texto: #111b21; --rg-wa-meta: #667781; --rg-wa-link: #027eb5;
+  --rg-wa-topo: #008069; --rg-wa-aparelho: #111827;
+}
+.dark {
+  --rg-wa-fundo: #0b141a; --rg-wa-balao: #202c33; --rg-wa-texto: #e9edef; --rg-wa-meta: #8696a0; --rg-wa-link: #53bdeb;
+  --rg-wa-topo: #202c33;
+}

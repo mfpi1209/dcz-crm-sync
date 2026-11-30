@@ -1,0 +1,92 @@
+/** Formato de `GET orq/regua` (notas geradas pelo código real do serviço). */
+export type EstadoMensagem = "ligada" | "desligada" | "falta" | "sem leitura" | "informativo";
+
+export interface FaseRef {
+  id: string;
+  nome?: string;
+}
+
+export interface ServicoCard {
+  fase?: FaseRef | null;
+  tags?: string[];
+  situacao?: string;
+  nota?: string;
+}
+
+export interface MensagemRegua {
+  chave: string;
+  estado: EstadoMensagem;
+  modelo?: string;
+  previa?: string;
+  cabecalho?: string;
+  botaoTexto?: string;
+  botao?: string;
+  atrasoMin?: number;
+  tag?: string;
+  motivo?: string;
+  automacao?: { id?: string; nome?: string; ultimoEnvio?: { executedAt?: string } | null } | null;
+}
+
+export interface EventoRegua {
+  id: string;
+  titulo: string;
+  quando: string;
+  gatilho: string;
+  servico?: ServicoCard | null;
+  porForma?: Record<string, ServicoCard>;
+  mensagem?: MensagemRegua | null;
+}
+
+export interface FormaRegua {
+  chave: string;
+  nome: string;
+  linkTipo?: string;
+  mensagem?: string;
+}
+
+export interface FaseCrm {
+  id: string;
+  nome: string;
+  funil?: string;
+}
+
+export interface AutomacaoCrm {
+  id: string;
+  nome: string;
+  ativa: boolean;
+}
+
+export type Editavel = Record<string, unknown>;
+
+export interface Regua {
+  geradoEm?: string;
+  crm1?: { ok: boolean; motivo?: string };
+  fases: { id?: string; nome?: string; eventos: EventoRegua[] }[];
+  formas: FormaRegua[];
+  cenarios?: unknown;
+  editavel: Editavel;
+  resumo?: Partial<Record<EstadoMensagem, number>>;
+  fasesCrm1?: FaseCrm[];
+  automacoesCrm1?: AutomacaoCrm[];
+}
+
+export interface RespostaRegua {
+  ok: boolean;
+  regua: Regua;
+}
+
+export interface ModeloMeta {
+  nome: string;
+  status?: string;
+  cabecalho?: string;
+  corpo?: string;
+  botaoTexto?: string;
+  motivoRecusa?: string;
+}
+
+export interface Op {
+  forma: string;
+  inscricao: string;
+  abre: string;
+  resultado: string;
+}
