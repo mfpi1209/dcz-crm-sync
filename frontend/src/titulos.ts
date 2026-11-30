@@ -28,7 +28,6 @@ export const TITULOS: Record<string, string> = {
   "logs": "Logs / Relatórios",
   "config": "Configurações",
   "schedule": "Agendamento",
-  "inscricao": "Inscrições",
   "inscricao_automatica": "Inscrição - Automática",
   "avisos": "Avisos",
   "kommo_dispatcher": "Kommo Dispatcher",

@@ -29,8 +29,9 @@ const INTERVALO_MS = 10_000;
 const Relatorios = lazy(() => import("./relatorios/Relatorios").then((m) => ({ default: m.Relatorios })));
 
 const Regua = lazy(() => import("./regua/Regua").then((m) => ({ default: m.Regua })));
+const Configuracao = lazy(() => import("./config/Configuracao").then((m) => ({ default: m.Configuracao })));
 
-/** Abas já migradas; as demais ainda mostram `AindaNaTelaAtual`. */
+/** As 7 abas migradas. `AindaNaTelaAtual` fica só como reserva para uma aba nova sem tela. */
 const TELAS: Partial<Record<(typeof ABAS)[number]["rota"], ComponentType>> = {
   "visao-geral": VisaoGeral,
   fila: Fila,
@@ -38,6 +39,7 @@ const TELAS: Partial<Record<(typeof ABAS)[number]["rota"], ComponentType>> = {
   regua: Regua,
   "nova-inscricao": NovaInscricao,
   manutencao: Manutencao,
+  configuracao: Configuracao,
 };
 
 /** Enquanto a aba não é migrada, leva para a tela atual do painel. */
