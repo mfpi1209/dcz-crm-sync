@@ -1156,6 +1156,19 @@ def _ensure_siaa_incidentes_table():
         logger.warning("Could not ensure siaa_incidente_aviso table: %s", e)
 
 
+def _ensure_inscricao_alerta_table():
+    """Vinculo desligamento da Inscrição - Automática -> aviso (inscricao_avisos.py). Depende de `avisos`."""
+    try:
+        from inscricao_avisos import garantir_tabela
+        conn = get_conn()
+        try:
+            garantir_tabela(conn)
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.warning("Could not ensure inscricao_alerta_aviso table: %s", e)
+
+
 def _ensure_dist_comercial_schedule_tables():
     """Cria as tabelas do agendamento de troca de turno (Dia/Noite) do dist_comercial.
 

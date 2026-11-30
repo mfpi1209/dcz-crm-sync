@@ -4,6 +4,20 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Inscrição - Automática desligada/religada vira Aviso do painel
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o alerta aos gestores (que o serviço manda por WhatsApp quando a inscrição automática se desliga sozinha) também deve aparecer nos Avisos do painel.
+- **Como:** `inscricao_avisos.py`, no mesmo molde de `siaa_avisos.py`. O job `inscricao_avisos` (worker, a cada 60 s) lê `GET {INSCRICAO_API_URL}/api/orq/eventos` com `X-Painel-Token`, papel operar e só leitura, e transforma cada evento `automacao_desligada` em um aviso **urgente**. O corpo junta o motivo, quem desligou, os últimos códigos de erro, o resultado da regra no crm1 e o do WhatsApp aos gestores.
+- **Religada:** quando chega o `automacao_ligada` seguinte, o mesmo aviso é reescrito como "religada", com prioridade normal, expiração em 7 dias e o resultado de reativar a regra no crm1. A leitura de cada pessoa é mantida.
+- **Travas:**
+  - chave `em#id` do evento + `pg_advisory_xact_lock`, para não duplicar;
+  - só desligamentos das últimas 24 h viram aviso novo, para não despejar histórico;
+  - destinatários exclusivos: por padrão os mesmos do SIAA (`INSCRICAO_AVISOS_DESTINATARIOS`, separados por vírgula, troca a lista). Lista vazia nunca vira aviso para todos;
+  - serviço fora do ar ou resposta inesperada: nada muda;
+  - textos escapados e lista branca de campos.
+- **Liga/desliga:** ligado por padrão; `INSCRICAO_AVISOS=0` desliga. Não depende da trava `ALERTA_GESTORES` do serviço nem do crm1.
+- **Testes:** `tests/test_inscricao_avisos.py`. A conferência foi feita com eventos gerados pelo código real do serviço (`automacao.js` + `alertas.js`).
+
 ### 2026-11-30 — Crédito de venda: rematrícula de Pós série 1 com Ganho no Bwipo conta como venda
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** o RGM 50861140 (Rahi Costa, Bwipo #116846, Ganho, matrícula 25/11) aparecia com dono no Dashboard Bwipo, mas fora do ranking e da Minha Performance. O SIAA marca como **REMATRICULA** o curso novo de Pós de quem já tinha RGM, e a venda só contava NOVA MATRICULA, RECOMPRA e RETORNO. O usuário aprovou passar a contar esse caso.
