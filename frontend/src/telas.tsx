@@ -5,6 +5,7 @@ import { CompararCursos, InfoCursos, LocalizacaoPolos, RecomendacaoCursos } from
 import { Logs } from "./paginas/Logs";
 import { Pipeline } from "./paginas/Pipeline";
 import { Repasse } from "./paginas/Repasse";
+import { Sync } from "./paginas/Sync";
 import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 
 // Telas com gráfico carregam sob demanda: levam o chart.js, que fica num pedaço separado
@@ -34,6 +35,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   schedule: AgendamentoTela, // 30/11: aguarda aprovação
   logs: Logs, // 30/11: aguarda aprovação
   pipeline: Pipeline, // 30/11: aguarda aprovação
+  sync: Sync, // 30/11: aguarda aprovação
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */

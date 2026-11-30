@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Sync/Delta CRM Acadêmico (aviso) no front novo (`/app/sync`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `sync`, que hoje é só o aviso de descontinuado (`_sync.html`).
+- **Tela nova:** `frontend/src/paginas/Sync.tsx`, registrada em `TELAS_NOVAS`. Mesmo texto e mesmo botão "Ir para Sync/Delta CRM Comercial". Não chama API.
+- **Diferenças de propósito:** o botão é um link para `/#kommo_sync` (o Sync Comercial ainda está no painel atual), no lugar do `navigate('kommo_sync')`. Trocar para `/app/kommo_sync` quando essa tela migrar.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Sync.test.tsx` (2) e `test_sync_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Atualização CRM Acadêmico (aviso) no front novo (`/app/pipeline`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `pipeline`, que hoje é só o aviso de descontinuado (`_pipeline.html`).
