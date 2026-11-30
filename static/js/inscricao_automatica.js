@@ -133,9 +133,10 @@
     const sub = (texto) => (texto ? `<small>${h(texto)}</small>` : '');
     const alerta = (tom, html) => `<div class="insa-alert t-${tom}"${tom === 'erro' ? ' role="alert"' : ''}>${html}</div>`;
     const icone = (nome) => `<span class="material-symbols-outlined">${nome}</span>`;
-    function botao(texto, { acao, classe = 'btn-secondary', mini = true, dados = {}, desab = false, titulo = '' } = {}) {
+    function botao(texto, { acao, classe = 'btn-secondary', mini = true, dados = {}, desab = false, titulo = '', icone = '' } = {}) {
         const attrs = Object.entries(dados).map(([k, v]) => ` data-${k}="${h(v)}"`).join('');
-        return `<button type="button" class="${classe} insa-btn${mini ? ' mini' : ''}" data-acao="${h(acao)}"${attrs}${desab ? ' disabled' : ''}${titulo ? ` title="${h(titulo)}"` : ''}>${h(texto)}</button>`;
+        const ic = icone ? `<span class="material-symbols-outlined" aria-hidden="true">${h(icone)}</span>` : '';
+        return `<button type="button" class="${classe} insa-btn${mini ? ' mini' : ''}${texto ? '' : ' so-icone'}" data-acao="${h(acao)}"${attrs}${desab ? ' disabled' : ''}${titulo ? ` title="${h(titulo)}" aria-label="${h(titulo)}"` : ''}>${ic}${h(texto)}</button>`;
     }
     function tabela(colunas, linhasHtml, vazio) {
         const corpo = linhasHtml && linhasHtml.length
@@ -260,7 +261,8 @@
             if (!a) { p.className = 'insa-pill t-neutro'; p.textContent = 'Automação: —'; }
             else {
                 p.className = `insa-pill t-${a.ligada ? 'ok' : 'erro'}`;
-                p.textContent = `Automação ${a.ligada ? 'ligada' : 'desligada'}${st.saude ? ` · modo ${st.saude.simulacao ? 'simulação' : st.saude.modo}` : ''}`;
+                p.textContent = `Automação CRM Bwipo: ${a.ligada ? 'ligada' : 'desligada'}${st.saude ? ` · modo ${st.saude.simulacao ? 'simulação' : st.saude.modo}` : ''}`;
+                p.title = 'Inscrições que chegam sozinhas do CRM Bwipo. O formulário da aba Nova inscrição tem modo próprio.';
             }
         }
     }
@@ -366,7 +368,8 @@
         const r = j.resumo || {};
         const res = j.resultado || {};
         const s = j.code === 'ENSAIO_OK' ? { rotulo: 'Ensaio OK (sem pedido)', tom: 'ok' } : STATUS_JOB[j.status] || { rotulo: j.status, tom: 'neutro' };
-        const polo = res.polo && res.polo !== r.polo ? `${r.polo || ''} → ${res.polo}` : r.polo || '';
+        const poloFinal = res.polo || r.polo || '';
+        const poloTitulo = res.polo && r.polo && res.polo !== r.polo ? `Pedido: ${r.polo} · usado: ${res.polo}` : poloFinal;
         let situacao = pill(s.tom, s.rotulo);
         if (j.modo === 'ensaio' && j.code !== 'ENSAIO_OK') situacao += sub('ensaio');
         // andamento da inscrição em execução (o motor anuncia as etapas: login, cadastro, pedido, nº SIAA)
@@ -383,7 +386,7 @@
         let tr = `<tr>
             <td class="num">${h(fmt.quando(j.criadoEm))}${sub(`${j.id}, via ${ORIGEM[j.origem] || j.origem || '—'}`)}</td>
             <td>${h(r.primeiroNome || '—')}${sub(r.cpf || '')}</td>
-            <td>${h(r.curso || '—')}${sub(polo)}</td>
+            <td>${h(r.curso || '—')}${poloFinal ? `<span class="insa-chip" title="${h(poloTitulo)}">${h(poloFinal)}</span>` : ''}</td>
             <td>${h(FORMA_CURTA[r.forma] || r.forma || '—')}</td>
             <td>${situacao}</td>
             <td>${resultado}</td>
@@ -396,11 +399,11 @@
         if (acoes) {
             const b = [];
             if (['manual', 'falhou', 'revisao'].includes(j.status) && j.temPayload) {
-                b.push(botao('Inscrever de novo', { acao: 'job-reprocessar', classe: j.status === 'revisao' ? 'btn-danger' : 'btn-secondary', dados: { job: j.id } }));
+                b.push(botao('', { acao: 'job-reprocessar', classe: j.status === 'revisao' ? 'btn-danger' : 'btn-secondary', dados: { job: j.id }, icone: 'replay', titulo: `Inscrever ${j.id} de novo` }));
             }
-            if (['na_fila', 'manual'].includes(j.status)) b.push(botao('Cancelar', { acao: 'job-cancelar', dados: { job: j.id } }));
+            if (['na_fila', 'manual'].includes(j.status)) b.push(botao('', { acao: 'job-cancelar', dados: { job: j.id }, icone: 'close', titulo: `Cancelar ${j.id}` }));
             if (ehAdmin() && j.origem === 'crm1' && j.dealId && !['na_fila', 'executando'].includes(j.status)) {
-                b.push(botao('Devolver ao CRM Bwipo', { acao: 'job-devolver', dados: { job: j.id } }));
+                b.push(botao('', { acao: 'job-devolver', dados: { job: j.id }, icone: 'undo', titulo: `Devolver ${j.id} ao CRM Bwipo` }));
             }
             tr += `<td class="acoes">${b.join('')}</td>`;
         }
@@ -633,9 +636,9 @@
         const loja = s.loja || { producao: true };
         const partes = [];
         if (!loja.producao) partes.push(`Loja ${loja.conta || '?'} (não é a produção)`);
-        partes.push(m.real ? 'Inscrição REAL ligada no serviço' : m.ensaio ? 'Ensaio ligado · real desligado' : 'Só validação (seguro): ensaio e real estão desligados no serviço');
+        partes.push(m.real ? 'Formulário manual: inscrição REAL liberada' : m.ensaio ? 'Formulário manual: ensaio liberado, real travado' : 'Formulário manual: só validação (seguro), ensaio e real travados no servidor');
         const tom = m.real ? 'erro' : m.ensaio || !loja.producao ? 'atencao' : 'info';
-        let texto = `<strong>${h(partes.join(' · '))}.</strong>`;
+        let texto = `<strong>${h(partes.join(' · '))}.</strong> Vale só para esta aba; a automação do CRM Bwipo, no topo, tem modo próprio.`;
         if (m.real && !ehAdmin()) texto += ' A inscrição real é só de quem administra; você pode validar e ensaiar.';
         if (s.operador === false) texto += ' Falta cadastrar o atendente (aba Cadastros).';
         $('insa-nv-modos').innerHTML = alerta(tom, texto);
@@ -1557,11 +1560,14 @@
                 afValor = ap ? fmtN(ap.afiliados) : '—';
                 afDet = `${ap ? `de ${fmtN(ap.inscricoes)} inscrições · ` : ''}indicação em ${af.valor == null ? '?' : af.valor}% · total ${fmtN(af.totalIndicados)}`;
             }
+            const afConectado = !!(af.ok && af.chave);
             const kpis = [
                 { title: 'Tempo médio', value: hms(p.tempoMedioS), subtitle: p.tempoMedioS != null ? `${p.tempoMedioS} s por inscrição` : 'sem execuções no período', variant: 'primary' },
                 { title: 'Registros', value: fmtN(p.total), subtitle: `${fmtN(p.sucesso)} ok · ${fmtN(p.falha)} erro · ${fmtN(p.real)} real · ${fmtN(p.ensaio)} ensaio` },
-                { title: 'Afiliados', value: afValor, subtitle: afDet },
+                ...(afConectado ? [{ title: 'Afiliados', value: afValor, subtitle: afDet }] : []),
             ];
+            // sem a integração, nada de card vazio: só um aviso discreto na linha do período
+            if (!afConectado) $('insa-pn-periodo').textContent += ' · Afiliados: integração não configurada (Configuração → Afiliados)';
             if (mudou('pn-kpis', kpis)) $('insa-pn-kpis').innerHTML = kpis.map((k) => kpiCard(k)).join('');
             if (!mudou('pn-dados', [pedido, p])) return;
             barras('insa-pn-lista-erros', p.erros);

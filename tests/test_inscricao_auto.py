@@ -466,3 +466,16 @@ def test_tabela_de_inscricoes_mostra_forma_e_resultado_da_prova():
         assert rotulo in js, rotulo
     from routes.inscricao_auto import papel_exigido
     assert papel_exigido("GET", "orq/acompanhamento", {}) == "operar"
+
+
+def test_correcoes_rapidas_de_ux_da_inscricao_automatica():
+    """Etapa 0 da migração: ações da fila compactas e fixas à direita, modo do formulário manual explícito,
+    cabeçalho nomeando a automação do CRM Bwipo e card de Afiliados só quando a integração existe."""
+    js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    html = (RAIZ / "templates/partials/_inscricao_automatica.html").read_text(encoding="utf-8")
+    assert "icone: 'undo', titulo: `Devolver ${j.id} ao CRM Bwipo`" in js and "' so-icone'" in js
+    assert "td.acoes { white-space: nowrap; text-align: right; position: sticky; right: 0;" in html
+    assert "class=\"insa-chip\"" in js and ".insa-chip {" in html
+    assert "Automação CRM Bwipo: " in js
+    assert "Formulário manual: só validação (seguro)" in js
+    assert "...(afConectado ? [{ title: 'Afiliados'" in js
