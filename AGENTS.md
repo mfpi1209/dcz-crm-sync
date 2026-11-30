@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Ajustes de Matrícula no front novo (`/app/ajustes_matricula`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `ajustes_matricula` (`_ajustes_matricula.html` + `static/js/ajustes_matricula.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/AjustesMatricula.tsx`, registrada em `TELAS_NOVAS`. Lista `GET /api/ajustes-matricula[?status=<s>]` (filtro por status; os totais contam a lista filtrada, como na antiga). Salvar a revisão é `PUT /api/ajustes-matricula/<id>` com `{status, resposta_admin}`. Rotas e permissões do servidor não mudam (só admin).
+- **Permissão:** só admin vê status e resposta e o botão Salvar. Quem não é admin vê o detalhe sem os campos.
+- **Diferenças de propósito:** erro do servidor aparece na tela (lista e diálogo; o diálogo não fecha ao falhar). Os `alert()` de "Aprovado..." viraram toast.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/AjustesMatricula.test.tsx` (8) e `test_ajustes_matricula_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Sync/Delta CRM Acadêmico (aviso) no front novo (`/app/sync`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `sync`, que hoje é só o aviso de descontinuado (`_sync.html`).

@@ -1,5 +1,6 @@
 import { type ComponentType, lazy } from "react";
 import { AgendamentoTela } from "./paginas/Agendamento";
+import { AjustesMatricula } from "./paginas/AjustesMatricula";
 import { BwipoComercial } from "./paginas/BwipoComercial";
 import { CompararCursos, InfoCursos, LocalizacaoPolos, RecomendacaoCursos } from "./paginas/Ferramentas";
 import { Logs } from "./paginas/Logs";
@@ -36,6 +37,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   logs: Logs, // 30/11: aguarda aprovação
   pipeline: Pipeline, // 30/11: aguarda aprovação
   sync: Sync, // 30/11: aguarda aprovação
+  ajustes_matricula: AjustesMatricula, // 30/11: aguarda aprovação
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */
