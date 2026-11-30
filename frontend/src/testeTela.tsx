@@ -42,6 +42,7 @@ export function abrirTela(
   resposta: (c: Chamada) => Response | undefined,
   admin = true,
   paginasDoUsuario?: string[],
+  extraMe?: Partial<Me>,
 ) {
   const chamadas: Chamada[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (entrada, init) => {
@@ -51,7 +52,7 @@ export function abrirTela(
       corpo: typeof init?.body === "string" ? init.body : null,
     };
     chamadas.push(c);
-    if (c.url === "/api/me") return json(usuario(pagina, admin, paginasDoUsuario));
+    if (c.url === "/api/me") return json({ ...usuario(pagina, admin, paginasDoUsuario), ...extraMe });
     if (c.url === "/api/me/fixadas") return json({ fixadas: [], mais_usadas: [] });
     if (c.url === "/api/avisos/nao-lidos") return json({ count: 0 });
     return resposta(c) ?? json({}, 404);

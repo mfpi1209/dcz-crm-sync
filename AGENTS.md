@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Leads em Inscrição Automática no front novo (`/app/leads_inscricao`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `leads_inscricao` (`_leads_inscricao.html` + `static/js/leads_inscricao.js`).
+- **Tela nova:** `frontend/src/paginas/LeadsInscricao.tsx`, registrada em `TELAS_NOVAS`. Como na antiga, o navegador chama direto o webhook do n8n (`POST`, corpo `{origem, consultor_nome, responsible_user_id}`); não passa pelo Flask. Mesma lista fixa de consultores. Pré-seleciona o consultor pelo `kommo_user_id` do `/api/me` (sem listar sozinha). Links dos leads vão ao Kommo em outra aba.
+- **Diferenças de propósito:** "Atualizar lista" usa o `/api/me` em cache (a antiga buscava de novo). A mensagem de erro não manda mais olhar o console. Cores e ícones seguem o front novo.
+- **Apoio de teste:** `abrirTela` ganhou o 5º parâmetro opcional `extraMe` (campos a somar ao `/api/me` falso).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/LeadsInscricao.test.tsx` (6) e `test_leads_inscricao_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Meus chamados (TI e Marketing) no front novo (`/app/meus_chamados_ti`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `meus_chamados_ti` (`_meus_chamados_ti.html` + `static/js/meus_chamados_ti.js`) com a mesma API.
