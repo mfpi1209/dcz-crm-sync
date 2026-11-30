@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Crédito de venda: rematrícula de Pós série 1 com Ganho no Bwipo conta como venda
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o RGM 50861140 (Rahi Costa, Bwipo #116846, Ganho, matrícula 25/11) aparecia com dono no Dashboard Bwipo, mas fora do ranking e da Minha Performance. O SIAA marca como **REMATRICULA** o curso novo de Pós de quem já tinha RGM, e a venda só contava NOVA MATRICULA, RECOMPRA e RETORNO. O usuário aprovou passar a contar esse caso.
+- **Regra:** conta como venda, além dos três tipos, a linha com `tipo_matricula = REMATRICULA` **e** `serie = 1` **e** negócio/nível de Pós **e** RGM com negócio **Ganho no Pipeline Principal** do Bwipo (`bwipo_deals` + `bwipo_stages.is_won`, sem excluídos).
+- **Não muda:** rematrícula de graduação continua fora (em novembro eram 41, todas da série 2 em diante e nenhuma com Ganho). Dono da venda, evasão e corte do repasse seguem as regras de sempre.
+- **Onde:** `routes/comercial_rgm.py` → `_tipo_venda_sql(alias)` (fragmento SQL único, sem `%` nem chaves) usado em `_crgm_periodo_data` (base do ranking, `bwipo_painel_base` e Matrículas Oficiais), `_crgm_ciclo_dominant_prefix`, `_count_snap` e no card do RGM (`crgm_rgm_atribuicao`); `routes/minha_performance.py` no caminho de reserva (Kommo) de `_fetch_agent_matriculas`. Ficam como estavam os filtros das tabelas antigas do Kommo (`comercial_rgm_atual`, `mm_matriculados`) e o Match & Merge.
+- **Conferência com dados reais (só leitura):** 01–30/11 passou de 1.386 para 1.390 RGMs (os 4 casos de Pós série 1 com Ganho, incluindo o 50861140; nenhum perdido); 01–18/10 ficou idêntico (928), então o caso de referência da Sabrina não muda.
+- **Testes:** `tests/test_venda_rematricula_pos.py`.
+
 ### 2026-11-30 — Inscrição - Automática: régua cria automação e modelo no crm1 (gaveta "No crm1 e na Meta")
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** entrega 5 da régua: criar e editar as automações do crm1 e os modelos da Meta pela própria régua, "por enquanto só em teste".
