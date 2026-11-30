@@ -14,6 +14,7 @@ export const TITULOS: Record<string, string> = {
   "match_merge": "Match & Merge",
   "comercial_rgm": "Dashboard Comercial",
   "dist_comercial": "Distribuição Comercial",
+  "inscricao": "Inscrições",
   "distribuicao": "Distribuição",
   "ativacoes": "Ativações Acadêmicas",
   "intelligence": "Análises",
