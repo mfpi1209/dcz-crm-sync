@@ -1,16 +1,16 @@
-import { type Ref, useState } from "react";
+import { type Ref, useEffect, useState } from "react";
 import { useAvisosNaoLidos } from "../avisos";
 import { MAX_FIXADAS, useFixadas } from "../fixadas";
 import { Toast } from "./Toast";
 
 type Tema = "dark" | "light";
 
-function temaAtual(): Tema {
+export function temaAtual(): Tema {
   return document.documentElement.classList.contains("dark") ? "dark" : "light";
 }
 
 /** Mesma chave do painel atual (eduit-theme), para o tema valer nos dois. */
-function aplicarTema(novo: Tema) {
+export function aplicarTema(novo: Tema) {
   const html = document.documentElement;
   html.classList.remove("dark", "light");
   html.classList.add(novo);
@@ -65,6 +65,12 @@ function Sino() {
 
 function BotaoTema() {
   const [tema, setTema] = useState<Tema>(temaAtual);
+  // Outra tela (Meu Perfil) também troca o tema: acompanha a classe do <html>.
+  useEffect(() => {
+    const obs = new MutationObserver(() => setTema(temaAtual()));
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, []);
   const proximo: Tema = tema === "dark" ? "light" : "dark";
   return (
     <button

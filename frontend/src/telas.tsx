@@ -4,6 +4,7 @@ import { AjustesMatricula } from "./paginas/AjustesMatricula";
 import { BwipoComercial } from "./paginas/BwipoComercial";
 import { CompararCursos, InfoCursos, LocalizacaoPolos, RecomendacaoCursos } from "./paginas/Ferramentas";
 import { Logs } from "./paginas/Logs";
+import { Perfil } from "./paginas/Perfil";
 import { Pipeline } from "./paginas/Pipeline";
 import { Repasse } from "./paginas/Repasse";
 import { Sync } from "./paginas/Sync";
@@ -38,6 +39,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   pipeline: Pipeline, // 30/11: aguarda aprovação
   sync: Sync, // 30/11: aguarda aprovação
   ajustes_matricula: AjustesMatricula, // 30/11: aguarda aprovação
+  profile: Perfil, // 30/11: aguarda aprovação
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */

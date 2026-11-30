@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Meu Perfil no front novo (`/app/profile`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `profile` (`_profile.html` + `static/js/profile.js`).
+- **Tela nova:** `frontend/src/paginas/Perfil.tsx`, registrada em `TELAS_NOVAS`. Só leitura, com os dados do `GET /api/me` (usuário, função, ID, Kommo, categoria). Não tem troca de senha própria: "Trocar minha senha" e "Sair da conta" são links para `/trocar-senha` e `/logout`, como na antiga. Não grava nada no servidor.
+- **Tema:** os botões claro/escuro usam a mesma chave `eduit-theme` do painel atual (`aplicarTema`, agora exportado de `BarraTopo.tsx`). O botão de tema da barra de cima passou a acompanhar a classe do `<html>`, para não ficar com o ícone velho.
+- **Diferenças de propósito:** se o `/api/me` falhar, a tela mostra o erro (a antiga abria um perfil vazio de "viewer"). Os cartões "Conta ativa" e "Status da conta" (texto fixo) não foram repetidos.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Perfil.test.tsx` (6) e `test_profile_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Ajustes de Matrícula no front novo (`/app/ajustes_matricula`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `ajustes_matricula` (`_ajustes_matricula.html` + `static/js/ajustes_matricula.js`) com a mesma API.
