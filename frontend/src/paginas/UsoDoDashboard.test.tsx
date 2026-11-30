@@ -158,12 +158,12 @@ describe("Uso do Dashboard", () => {
   it("datas livres só valem ao clicar em Aplicar", async () => {
     abrir();
     await screen.findByText("1.234");
-    fireEvent.change(screen.getByLabelText("De"), { target: { value: "2026-11-01" } });
-    fireEvent.change(screen.getByLabelText("Até"), { target: { value: "2026-11-10" } });
-    expect(urlsStats().some((u) => u.includes("2026-11-01"))).toBe(false);
+    fireEvent.change(screen.getByLabelText("De"), { target: { value: "2020-01-01" } });
+    fireEvent.change(screen.getByLabelText("Até"), { target: { value: "2020-01-10" } });
+    expect(urlsStats().some((u) => u.includes("2020-01-01"))).toBe(false);
     fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
     await waitFor(() =>
-      expect(urlsStats()).toContain("/api/page-views/stats?start_date=2026-11-01&end_date=2026-11-10"),
+      expect(urlsStats()).toContain("/api/page-views/stats?start_date=2020-01-01&end_date=2020-01-10"),
     );
     expect(screen.getByRole("button", { name: "30 dias" }).getAttribute("aria-pressed")).toBe("false");
   });

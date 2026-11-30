@@ -9,7 +9,10 @@
 // fases do GET orq/regua (notas geradas pelo código real do serviço).
 //
 // Embaixo, "Regras e mensagens": uma linha por regra, com a gaveta de edição para
-// quem administra (PUT orq/regua).
+// quem administra (PUT orq/regua). Na gaveta de uma mensagem, o bloco "No crm1 e na
+// Meta": status da automação e do modelo, usar um modelo aprovado, criar modelo novo
+// (vai para a aprovação da Meta), criar/atualizar a automação no crm1 (sempre
+// desligada) e ligar/desligar, tudo com confirmação (POST orq/regua/...).
 //
 // A página principal (inscricao_automatica.js) registra este painel em PAINEIS e
 // chama window.insaRegua.ligar({ chamar, confirmar, ehAdmin, erroDe }) uma vez.
@@ -73,6 +76,8 @@
         timer: null,
         sel: null, // { c, m, f, k }
         edicao: null,
+        modelos: { lista: null, carregando: false, erro: '' }, // modelos da Meta (lidos ao abrir a gaveta de uma mensagem)
+        modeloNovo: false,
     };
 
     // ── utilidades ──────────────────────────────────────────────────────────
@@ -468,9 +473,11 @@
             if (TAG_DA_MENSAGEM[m]) c.push({ rotulo: 'Tag que dispara a mensagem', caminho: TAG_DA_MENSAGEM[m], tipo: 'texto', max: 60, secao: 'Mensagem ao aluno' });
             const base = ['regua', 'mensagens', m];
             c.push({ rotulo: 'Automação no crm1 (id)', caminho: [...base, 'automacaoId'], tipo: 'texto', max: 64, ajuda: 'A automação "tag → template do WhatsApp" que envia esta mensagem.' });
+            c.push({ rotulo: 'Canal do WhatsApp (id no crm1)', caminho: ['regua', 'canalId'], tipo: 'texto', max: 64, ajuda: 'Das automações e modelos criados aqui. Vazio: todos os canais, como a "Prova liberada". Vale para todas as mensagens.' });
             c.push({ rotulo: 'Modelo da Meta', caminho: [...base, 'modelo'], tipo: 'texto', max: 512, ajuda: 'Nome do template aprovado (minúsculas, números e _).' });
             c.push({ rotulo: 'Cabeçalho', caminho: [...base, 'cabecalho'], tipo: 'texto', max: 60 });
             c.push({ rotulo: 'Texto (prévia)', caminho: [...base, 'previa'], tipo: 'area', max: 1024, ajuda: 'Cópia do texto do modelo para a simulação; não muda o template na Meta.' });
+            c.push({ rotulo: 'Variáveis no envio', caminho: [...base, 'variaveis'], tipo: 'lista', max: 10, ajuda: 'Uma por linha, na ordem {{1}}, {{2}}… do texto. Ex.: {{contact.name | first}}' });
             c.push({ rotulo: 'Texto do botão', caminho: [...base, 'botaoTexto'], tipo: 'texto', max: 25 });
             c.push({ rotulo: 'Variável do botão', caminho: [...base, 'botao'], tipo: 'texto', max: 200, ajuda: 'Ex.: {{dealCustomFields.codigodolinkdaprova}}' });
             c.push({ rotulo: 'Atraso', caminho: [...base, 'atrasoMin'], tipo: 'numero', min: 0, max: 10080, ajuda: 'Minutos depois do gatilho (só para a simulação, por enquanto).' });
@@ -480,6 +487,7 @@
     function campoHtml(c, i) {
         const v = ler(st.regua.editavel, c.caminho);
         const id = `insa-rg-c${i}`;
+        const dc = h(c.caminho.join('.'));
         const titulo = c.secao ? `<h5>${h(c.secao)}</h5>` : '';
         let input;
         if (c.tipo === 'fase') {
@@ -491,12 +499,17 @@
                     return fu ? `<optgroup label="${h(fu)}">${itens}</optgroup>` : itens;
                 }).join('');
                 const desconhecida = v && !fases.some((f) => f.id === v) ? `<option value="${h(v)}" selected>${h(`id ${v} (não achei no crm1)`)}</option>` : '';
-                input = `<select id="${id}" class="input-glass px-3 py-2 text-sm"><option value="">— não muda —</option>${desconhecida}${opts}</select>`;
-            } else input = `<input id="${id}" class="input-glass px-3 py-2 text-sm" value="${h(v || '')}" maxlength="64" placeholder="id da fase no crm1">`;
-        } else if (c.tipo === 'area') input = `<textarea id="${id}" class="input-glass px-3 py-2 text-sm" maxlength="${c.max}">${h(v || '')}</textarea>`;
-        else if (c.tipo === 'numero') input = `<input id="${id}" type="number" inputmode="numeric" class="input-glass px-3 py-2 text-sm" value="${h(v ?? 0)}" min="${c.min}" max="${c.max}">`;
-        else input = `<input id="${id}" class="input-glass px-3 py-2 text-sm" value="${h(v || '')}" maxlength="${c.max || 200}" autocomplete="off">`;
+                input = `<select id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm"><option value="">— não muda —</option>${desconhecida}${opts}</select>`;
+            } else input = `<input id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm" value="${h(v || '')}" maxlength="64" placeholder="id da fase no crm1">`;
+        } else if (c.tipo === 'lista') input = `<textarea id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm rg-lista" rows="3">${h((v || []).join('\n'))}</textarea>`;
+        else if (c.tipo === 'area') input = `<textarea id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm" maxlength="${c.max}">${h(v || '')}</textarea>`;
+        else if (c.tipo === 'numero') input = `<input id="${id}" data-caminho="${dc}" type="number" inputmode="numeric" class="input-glass px-3 py-2 text-sm" value="${h(v ?? 0)}" min="${c.min}" max="${c.max}">`;
+        else input = `<input id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm" value="${h(v || '')}" maxlength="${c.max || 200}" autocomplete="off">`;
         return `${titulo}<label for="${id}"><span>${h(c.rotulo)}</span>${input}${c.ajuda ? `<small>${h(c.ajuda)}</small>` : ''}</label>`;
+    }
+    function formularioHtml(campos, ev) {
+        const crm1 = ev.mensagem && ev.mensagem.chave ? '<div id="insa-rg-dlg-crm1" class="rg-crm1"></div><div id="insa-rg-dlg-mnovo"></div>' : '';
+        return crm1 + campos.map(campoHtml).join('');
     }
     function abrirEdicao(id) {
         const ev = evento(id);
@@ -506,10 +519,14 @@
         $('insa-rg-dlg-titulo').textContent = `Editar · ${ev.titulo}`;
         $('insa-rg-dlg-sub').textContent = `${ev.quando} · gatilho: ${ev.gatilho}`;
         $('insa-rg-dlg-status').textContent = '';
-        $('insa-rg-dlg-form').innerHTML = campos.map(campoHtml).join('');
+        st.modeloNovo = false;
+        $('insa-rg-dlg-form').innerHTML = formularioHtml(campos, ev);
+        desenharCrm1();
+        if (chaveDaEdicao()) carregarModelos();
         const dlg = $('insa-rg-dlg');
         if (typeof dlg.showModal === 'function') dlg.showModal();
         else dlg.setAttribute('open', '');
+        dlg.scrollTop = 0;
         const primeiro = dlg.querySelector('input, select, textarea');
         if (primeiro) primeiro.focus();
     }
@@ -520,9 +537,9 @@
             const el = $(`insa-rg-c${i}`);
             if (!el) return;
             const antes = ler(st.regua.editavel, c.caminho);
-            const valor = c.tipo === 'numero' ? Number(el.value) : el.value.trim();
+            const valor = c.tipo === 'numero' ? Number(el.value) : c.tipo === 'lista' ? el.value.split('\n').map((x) => x.trim()).filter(Boolean).slice(0, c.max) : el.value.trim();
             if (c.tipo === 'numero' && !Number.isFinite(valor)) return;
-            if ((antes ?? (c.tipo === 'numero' ? 0 : '')) === valor) return;
+            if (c.tipo === 'lista' ? JSON.stringify(antes || []) === JSON.stringify(valor) : (antes ?? (c.tipo === 'numero' ? 0 : '')) === valor) return;
             gravar(patch, c.caminho, valor);
             mudancas.push(c.rotulo);
         });
@@ -557,6 +574,214 @@
         });
     }
 
+    // ── crm1 e Meta: automação e modelo da mensagem (só admin; tudo com confirmação) ──
+    // Travas no serviço (regua-crm1.js): automação nova nasce DESLIGADA e automação ligada não é alterada.
+    const STATUS_MODELO = {
+        APPROVED: ['ok', 'Aprovado na Meta'],
+        PENDING: ['atencao', 'Em análise na Meta'],
+        IN_APPEAL: ['atencao', 'Em recurso na Meta'],
+        PAUSED: ['atencao', 'Pausado pela Meta'],
+        REJECTED: ['erro', 'Recusado pela Meta'],
+        DISABLED: ['erro', 'Desativado pela Meta'],
+    };
+    const dataCurta = (iso) => { const d = new Date(iso); return Number.isNaN(d.getTime()) ? '' : d.toLocaleString('pt-BR', { dateStyle: 'short', timeStyle: 'short' }); };
+    const chaveDaEdicao = () => { const e = st.edicao && st.edicao.ev; return e && e.mensagem && e.mensagem.chave ? e.mensagem.chave : null; };
+    const vinculo = (chave) => ler(st.regua.editavel, ['regua', 'mensagens', chave]) || {};
+    const tagDe = (chave) => (ler(st.regua.editavel, TAG_DA_MENSAGEM[chave]) || '').trim();
+    const placeholders = (t) => [...new Set([...String(t || '').matchAll(/\{\{\s*(\d+)\s*\}\}/g)].map((x) => x[1]))].sort((a, b) => a - b);
+
+    async function carregarModelos(forcar) {
+        if (st.modelos.carregando || (st.modelos.lista && !forcar)) return;
+        st.modelos.carregando = true;
+        st.modelos.erro = '';
+        desenharCrm1();
+        const r = await chamar('orq/regua/modelos');
+        st.modelos.carregando = false;
+        if (r.ok) st.modelos.lista = r.modelos || [];
+        else st.modelos.erro = `Não consegui ler os modelos: ${erroDe(r)}`;
+        desenharCrm1();
+    }
+    function desenharCrm1() {
+        const box = $('insa-rg-dlg-crm1');
+        const chave = chaveDaEdicao();
+        if (!box || !chave) return;
+        const ev = evento(st.edicao.ev.id) || st.edicao.ev;
+        const m = ev.mensagem;
+        const est = ESTADO[m.estado] || ESTADO['sem leitura'];
+        const v = vinculo(chave);
+        const tag = tagDe(chave);
+        const ligada = m.estado === 'ligada';
+        const lista = st.modelos.lista || [];
+        const atual = lista.find((t) => t.nome === v.modelo);
+        let stModelo = '';
+        if (!v.modelo) stModelo = pill('erro', 'Sem modelo');
+        else if (st.modelos.carregando) stModelo = pill('neutro', 'Lendo a Meta…');
+        else if (atual) stModelo = pill(...(STATUS_MODELO[atual.status] || ['neutro', atual.status || '?']));
+        else if (st.modelos.lista) stModelo = pill('erro', 'Não achei na Meta');
+        const motivo = atual && atual.motivoRecusa ? `<small class="rg-erro">Motivo da recusa: ${h(atual.motivoRecusa)}</small>` : '';
+        const aprovados = lista.filter((t) => t.status === 'APPROVED');
+        const escolha = aprovados.length
+            ? `<label for="insa-rg-m-escolha"><span>Usar um modelo aprovado</span><select id="insa-rg-m-escolha" class="input-glass px-3 py-2 text-sm"><option value="">— escolher —</option>${aprovados.map((t) => `<option value="${h(t.nome)}"${t.nome === v.modelo ? ' selected' : ''}>${h(t.nome)}</option>`).join('')}</select><small>Preenche modelo, cabeçalho, texto e botão abaixo. Depois é só Salvar.</small></label>`
+            : '';
+        const auto = m.automacao
+            ? `${h(m.automacao.nome || '')} · ${m.automacao.ultimoEnvio ? `último envio ${h(dataCurta(m.automacao.ultimoEnvio.executedAt))}` : 'nunca enviou'}`
+            : v.automacaoId ? `id ${h(v.automacaoId)}` : 'nenhuma ainda';
+        const nVars = placeholders(v.previa).length;
+        const faltaVars = nVars !== (v.variaveis || []).length;
+        const podeSinc = !ligada && !!v.modelo && !!tag && !faltaVars;
+        const porque = ligada ? 'Está ligada: o painel não altera automação ligada. Desligue antes.'
+            : !tag ? 'Falta a tag que dispara a mensagem (campo abaixo).'
+                : !v.modelo ? 'Falta o modelo da Meta.'
+                : faltaVars ? `O texto tem ${nVars} variável(is) e a régua diz o que vai em ${(v.variaveis || []).length}: ajuste "Variáveis no envio" e salve.`
+                    : v.automacaoId ? 'Grava tag, modelo e botão na automação. O estado dela não muda.'
+                        : 'Cria "tag → modelo → fim" desligada. Nenhum aluno recebe nada até alguém ligar.';
+        let estadoBtn = '';
+        if (v.automacaoId && m.estado === 'ligada') estadoBtn = '<button type="button" class="btn-secondary insa-btn mini" data-rg="m-estado" data-ativa="0">Desligar</button>';
+        else if (v.automacaoId && m.estado === 'desligada') {
+            // só liga com o modelo aprovado na Meta (modelo pendente ou recusado não sai)
+            const aprovado = atual && atual.status === 'APPROVED';
+            estadoBtn = `<button type="button" class="btn-secondary insa-btn mini" data-rg="m-estado" data-ativa="1"${aprovado ? '' : ' disabled title="O modelo precisa estar aprovado na Meta"'}>Ligar…</button>`;
+        }
+        box.innerHTML = `<h5>No crm1 e na Meta</h5>
+            <div class="rg-crm1-linha"><span>Automação</span><div>${pill(est.tom, est.rotulo)}<small>${auto}</small></div></div>
+            <div class="rg-crm1-linha"><span>Modelo</span><div>${v.modelo ? `<code>${h(v.modelo)}</code>` : ''}${stModelo}${motivo}</div></div>
+            ${st.modelos.erro ? `<p class="insa-status t-erro">${h(st.modelos.erro)}</p>` : ''}
+            ${escolha}
+            <div class="rg-crm1-acoes">
+                <button type="button" class="btn-secondary insa-btn mini" data-rg="m-novo" aria-expanded="${st.modeloNovo ? 'true' : 'false'}">${st.modeloNovo ? 'Fechar modelo novo' : 'Criar modelo novo'}</button>
+                <button type="button" class="btn-secondary insa-btn mini" data-rg="m-sinc"${podeSinc ? '' : ' disabled'}>${v.automacaoId ? 'Atualizar automação no crm1' : 'Criar automação (desligada)'}</button>
+                ${estadoBtn}
+            </div>
+            <small>${h(porque)}</small>`;
+    }
+    /** Formulário do modelo novo, num container à parte (a releitura dos modelos não apaga o que foi digitado). */
+    function desenharModeloNovo() {
+        const box = $('insa-rg-dlg-mnovo');
+        const chave = chaveDaEdicao();
+        if (box) box.innerHTML = st.modeloNovo && chave ? formModeloHtml(chave, vinculo(chave)) : '';
+    }
+    function formModeloHtml(chave, v) {
+        const nome = `regua_${chave.toLowerCase()}_v1`;
+        const campo = (id, rotulo, html, ajuda) => `<label for="${id}"><span>${h(rotulo)}</span>${html}${ajuda ? `<small>${h(ajuda)}</small>` : ''}</label>`;
+        const inp = (id, valor, max, ph) => `<input id="${id}" class="input-glass px-3 py-2 text-sm" value="${h(valor || '')}" maxlength="${max}" autocomplete="off"${ph ? ` placeholder="${h(ph)}"` : ''}>`;
+        return `<div class="rg-modelo-novo">
+            <h5>Modelo novo para a Meta</h5>
+            ${campo('insa-rg-mn-nome', 'Nome do modelo', inp('insa-rg-mn-nome', nome, 512), 'Minúsculas, números e _. Não dá para reaproveitar nome de modelo apagado.')}
+            ${campo('insa-rg-mn-cat', 'Categoria', '<select id="insa-rg-mn-cat" class="input-glass px-3 py-2 text-sm"><option value="UTILITY">Utilidade (aviso sobre a inscrição)</option><option value="MARKETING">Marketing</option></select>')}
+            ${campo('insa-rg-mn-cab', 'Cabeçalho (opcional)', inp('insa-rg-mn-cab', v.cabecalho, 60))}
+            ${campo('insa-rg-mn-corpo', 'Texto', `<textarea id="insa-rg-mn-corpo" class="input-glass px-3 py-2 text-sm" maxlength="1024">${h(v.previa || '')}</textarea>`, 'Use {{1}}, {{2}}… para o que muda por aluno, sempre com texto em volta.')}
+            <div id="insa-rg-mn-vars">${varsHtml(v.previa, v.variaveis)}</div>
+            ${campo('insa-rg-mn-rodape', 'Rodapé (opcional)', inp('insa-rg-mn-rodape', '', 60))}
+            ${campo('insa-rg-mn-btexto', 'Botão com link: texto (opcional)', inp('insa-rg-mn-btexto', v.botaoTexto, 25))}
+            ${campo('insa-rg-mn-burl', 'Link do botão', inp('insa-rg-mn-burl', '', 2000, 'https://…/{{1}}'), 'Para mudar por aluno, termine o link com {{1}}.')}
+            ${campo('insa-rg-mn-bex', 'Link de exemplo (com {{1}})', inp('insa-rg-mn-bex', '', 2000, 'https://…/abc123'))}
+            ${campo('insa-rg-mn-bparam', 'No envio, o {{1}} do link vira', inp('insa-rg-mn-bparam', v.botao, 200, '{{dealCustomFields.codigodolinkdaprova}}'))}
+            <div class="rg-crm1-acoes"><button type="button" class="btn-primary insa-btn mini" data-rg="m-enviar">Enviar para a Meta…</button></div>
+        </div>`;
+    }
+    function varsHtml(corpo, envio, antes) {
+        const ks = placeholders(corpo);
+        if (!ks.length) return '';
+        return ks.map((k, i) => {
+            const ex = antes && antes.ex[k] != null ? antes.ex[k] : '';
+            const va = antes && antes.va[k] != null ? antes.va[k] : (envio && envio[i]) || '';
+            return `<div class="rg-var"><b>{{${h(k)}}}</b>
+                <input id="insa-rg-mn-ex-${h(k)}" class="input-glass px-3 py-2 text-sm" value="${h(ex)}" maxlength="200" placeholder="exemplo para a Meta (ex.: Ana)" aria-label="Exemplo de {{${h(k)}}} para a Meta">
+                <input id="insa-rg-mn-va-${h(k)}" class="input-glass px-3 py-2 text-sm" value="${h(va)}" maxlength="200" placeholder="no envio (ex.: {{contact.name | first}})" aria-label="O que vai em {{${h(k)}}} no envio"></div>`;
+        }).join('');
+    }
+    function redesenharVars() {
+        const box = $('insa-rg-mn-vars');
+        if (!box) return;
+        const antes = { ex: {}, va: {} };
+        box.querySelectorAll('input').forEach((el) => {
+            const mt = el.id.match(/^insa-rg-mn-(ex|va)-(\d+)$/);
+            if (mt) antes[mt[1]][mt[2]] = el.value;
+        });
+        box.innerHTML = varsHtml($('insa-rg-mn-corpo').value, null, antes);
+    }
+    function usarModelo(nome) {
+        const t = (st.modelos.lista || []).find((x) => x.nome === nome);
+        if (!t) return;
+        const campoDe = (k) => document.querySelector(`#insa-rg-dlg-form [data-caminho$=".${k}"][data-caminho^="regua.mensagens."]`);
+        const preencher = (k, valor) => { const el = campoDe(k); if (el) el.value = valor; };
+        preencher('modelo', t.nome);
+        preencher('cabecalho', t.cabecalho);
+        preencher('previa', t.corpo);
+        preencher('botaoTexto', t.botaoTexto);
+        const n = placeholders(t.corpo).length;
+        $('insa-rg-dlg-status').textContent = `Modelo ${t.nome} escolhido${n ? `: o texto tem ${n} variável(is), preencha "Variáveis no envio"` : ''}. Confira o botão e clique em Salvar.`;
+    }
+    /** Depois de uma ação no crm1: a régua nova chega na resposta; a gaveta continua aberta, com os valores novos. */
+    function aposAcao(r, aviso) {
+        st.regua = r.regua || st.regua;
+        desenharTudo();
+        if (!st.edicao) return;
+        const ev = evento(st.edicao.ev.id) || st.edicao.ev;
+        st.edicao = { ev, campos: camposDoEvento(ev) };
+        $('insa-rg-dlg-form').innerHTML = formularioHtml(st.edicao.campos, ev);
+        desenharCrm1();
+        desenharModeloNovo();
+        $('insa-rg-dlg-status').textContent = aviso;
+    }
+    function acaoCrm1(a, b) {
+        const chave = chaveDaEdicao();
+        if (!chave || !ehAdmin() || !confirmar) return;
+        const v = vinculo(chave);
+        const tag = tagDe(chave);
+        const nomeMsg = NOME_MENSAGEM[chave] || chave;
+        const executar = (rota, corpo, aviso) => async () => {
+            const r = await chamar(rota, { method: 'POST', corpo });
+            if (!r.ok) { const e = erroDe(r); $('insa-rg-dlg-status').textContent = e; return e; }
+            aposAcao(r, typeof aviso === 'function' ? aviso(r) : aviso);
+            return null;
+        };
+        if (a === 'm-sinc') {
+            confirmar({
+                titulo: v.automacaoId ? 'Atualizar a automação no crm1?' : 'Criar a automação no crm1?',
+                texto: v.automacaoId
+                    ? `Grava na automação: tag "${tag}" → modelo ${v.modelo} (com o botão e as variáveis da régua). Ela está desligada e continua desligada.`
+                    : `Cria no crm1 a automação "${nomeMsg}": tag "${tag}" → modelo ${v.modelo} → fim, DESLIGADA. Nenhum aluno recebe nada até alguém ligar.`,
+                acao: v.automacaoId ? 'Atualizar' : 'Criar desligada',
+                executar: executar(`orq/regua/sincronizar/${chave}`, {}, (r) => (r.acao === 'criada' ? 'Automação criada no crm1, desligada.' : 'Automação atualizada no crm1.')),
+            });
+        } else if (a === 'm-estado') {
+            const ativa = b.dataset.ativa === '1';
+            confirmar({
+                titulo: ativa ? `Ligar "${nomeMsg}" para valer?` : `Desligar "${nomeMsg}"?`,
+                texto: ativa
+                    ? `A partir de agora, todo aluno cujo card receber a tag "${tag}" recebe o modelo ${v.modelo} no WhatsApp. Ligue só depois de testar.`
+                    : `Para de enviar "${nomeMsg}" em até 10 s: alunos que receberem a tag "${tag}" deixam de receber a mensagem.`,
+                acao: ativa ? 'Ligar' : 'Desligar',
+                executar: executar(`orq/regua/estado/${chave}`, { ativa }, ativa ? 'Ligada: começa a enviar em até 45 s.' : 'Desligada.'),
+            });
+        } else if (a === 'm-enviar') {
+            const val = (id) => ($(id) ? $(id).value.trim() : '');
+            const corpo = val('insa-rg-mn-corpo');
+            const ks = placeholders(corpo);
+            const req = {
+                chave,
+                nome: val('insa-rg-mn-nome'),
+                categoria: val('insa-rg-mn-cat'),
+                corpo,
+                exemplos: Object.fromEntries(ks.map((k) => [k, val(`insa-rg-mn-ex-${k}`)])),
+                variaveis: ks.map((k) => val(`insa-rg-mn-va-${k}`)),
+                cabecalho: val('insa-rg-mn-cab'),
+                rodape: val('insa-rg-mn-rodape'),
+                botao: { texto: val('insa-rg-mn-btexto'), url: val('insa-rg-mn-burl'), exemplo: val('insa-rg-mn-bex'), parametro: val('insa-rg-mn-bparam') },
+            };
+            confirmar({
+                titulo: 'Enviar o modelo para a Meta?',
+                texto: `Cria o modelo ${req.nome} no WhatsApp da empresa e manda para a aprovação da Meta (de minutos a 1 dia). Já fica vinculado a "${nomeMsg}" na régua. Nenhum aluno recebe nada por isso.`,
+                acao: 'Enviar para a Meta',
+                executar: async () => {
+                    const erro = await executar('orq/regua/modelos', req, (r) => `Modelo ${r.modelo} enviado: ${r.status === 'APPROVED' ? 'aprovado' : 'em análise na Meta'}.`)();
+                    if (!erro) { st.modeloNovo = false; st.modelos.lista = null; desenharCrm1(); desenharModeloNovo(); carregarModelos(true); }
+                    return erro;
+                },
+            });
+        }
+    }
     // ── eventos da tela ─────────────────────────────────────────────────────
     function ligarEventosDaTela() {
         const sec = $('insa-sec-regua');
@@ -598,11 +823,16 @@
             else if (a === 'editar') abrirEdicao(b.dataset.evento);
             else if (a === 'dlg-fechar') dlg.close();
             else if (a === 'dlg-salvar') salvarEdicao();
+            else if (a === 'm-novo') { st.modeloNovo = !st.modeloNovo; desenharCrm1(); desenharModeloNovo(); }
+            else if (a === 'm-sinc' || a === 'm-estado' || a === 'm-enviar') acaoCrm1(a, b);
         };
         sec.addEventListener('click', clique);
         if (dlg) {
             dlg.addEventListener('click', clique);
-            dlg.addEventListener('close', () => { st.edicao = null; });
+            // o 'close' chega depois (tarefa à parte): se a gaveta já foi reaberta, não apaga a edição nova
+            dlg.addEventListener('close', () => { if (!dlg.open) { st.edicao = null; st.modeloNovo = false; } });
+            dlg.addEventListener('change', (ev) => { if (ev.target.id === 'insa-rg-m-escolha' && ev.target.value) usarModelo(ev.target.value); });
+            dlg.addEventListener('input', (ev) => { if (ev.target.id === 'insa-rg-mn-corpo') redesenharVars(); });
         }
     }
 
