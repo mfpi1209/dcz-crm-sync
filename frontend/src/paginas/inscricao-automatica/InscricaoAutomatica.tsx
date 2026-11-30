@@ -1,9 +1,14 @@
 import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type ComponentType, lazy, Suspense } from "react";
 import { Navigate, NavLink, Route, Routes } from "react-router-dom";
 import { useMe } from "../../me";
 import { type Automacao, type Saude, chamar } from "./api";
 import { chaves } from "./chaves";
+import { Manutencao } from "./manutencao/Manutencao";
+import { NovaInscricao } from "./nova/NovaInscricao";
 import { Selo } from "./Selo";
+import { Fila } from "./fila/Fila";
+import { VisaoGeral } from "./visao/VisaoGeral";
 
 const ABAS = [
   { rota: "visao-geral", nome: "Visão geral", icone: "dashboard" },
@@ -19,6 +24,18 @@ const ABAS = [
 const RAIZ_ROTA = "/inscricao_automatica";
 const PAPEL_ADMIN = "inscricao_automatica_admin";
 const INTERVALO_MS = 10_000;
+
+// Relatórios leva o chart.js: carrega só quando a aba é aberta.
+const Relatorios = lazy(() => import("./relatorios/Relatorios").then((m) => ({ default: m.Relatorios })));
+
+/** Abas já migradas; as demais ainda mostram `AindaNaTelaAtual`. */
+const TELAS: Partial<Record<(typeof ABAS)[number]["rota"], ComponentType>> = {
+  "visao-geral": VisaoGeral,
+  fila: Fila,
+  relatorios: Relatorios,
+  "nova-inscricao": NovaInscricao,
+  manutencao: Manutencao,
+};
 
 /** Enquanto a aba não é migrada, leva para a tela atual do painel. */
 function AindaNaTelaAtual({ nome }: { nome: string }) {
@@ -122,9 +139,24 @@ export function InscricaoAutomatica() {
 
       <Routes>
         <Route index element={<Navigate to={`${RAIZ_ROTA}/visao-geral`} replace />} />
-        {ABAS.map((aba) => (
-          <Route key={aba.rota} path={`${aba.rota}/*`} element={<AindaNaTelaAtual nome={aba.nome} />} />
-        ))}
+        {ABAS.map((aba) => {
+          const Tela = TELAS[aba.rota];
+          return (
+            <Route
+              key={aba.rota}
+              path={`${aba.rota}/*`}
+              element={
+                Tela ? (
+                  <Suspense fallback={<p role="status" className="text-sm">Carregando…</p>}>
+                    <Tela />
+                  </Suspense>
+                ) : (
+                  <AindaNaTelaAtual nome={aba.nome} />
+                )
+              }
+            />
+          );
+        })}
         <Route path="*" element={<Navigate to={`${RAIZ_ROTA}/visao-geral`} replace />} />
       </Routes>
     </div>
