@@ -4,6 +4,17 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Inscrição - Automática: configuração do link da prova (loja instável e short.io)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** configurar no painel o que acontece quando a loja falha no clique do aluno (inclusive mover o negócio de etapa) e o prazo de expiração e de exclusão dos links curtos, para não precisar limpar o short.io na mão.
+- **Onde:** Configuração da página "Inscrição - Automática" → bloco **Link da prova** (`static/js/inscricao_automatica.js`). Grava pelo mesmo `PUT orq/config` (só admin, com histórico). Campos:
+  - `prova.tentativas`, `prova.intervaloMs`, `prova.fallbackCrm1`, `prova.tagFalha` e `prova.etapaFalha` (nota, tag e etapa uma vez por inscrição);
+  - `shortio.vidaDias` (expira: o link continua existindo e contando na conta);
+  - `shortio.excluiDias` (`ttl`: o short.io apaga de vez; mínimo de 7 dias);
+  - `shortio.urlExpirada`.
+- **Compatível:** o bloco só aparece quando o serviço já devolve `shortio.excluiDias` (mfpi1209/inscricao-completa#33). Antes disso, a página fica como está.
+- **Links antigos:** não mudam. Para apagá-los, use `scripts/shortio-apagar.js` do serviço (ensaio por padrão).
+
 ### 2026-11-30 — Inscrição - Automática desligada/religada vira Aviso do painel
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** o alerta aos gestores (que o serviço manda por WhatsApp quando a inscrição automática se desliga sozinha) também deve aparecer nos Avisos do painel.
