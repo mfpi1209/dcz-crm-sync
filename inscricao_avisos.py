@@ -1,7 +1,7 @@
 """Inscrição - Automática desligada/religada -> Avisos do painel (mesma tabela, visibilidade e popup).
 
 É o mesmo alerta que o serviço manda aos gestores por WhatsApp (``alertas.js``), agora também no
-sino de Avisos. Não depende da trava ``ALERTA_GESTORES`` do serviço nem do crm1.
+sino de Avisos. Não depende da trava ``ALERTA_GESTORES`` do serviço nem do CRM Bwipo.
 
 Fonte: ``GET {INSCRICAO_API_URL}/api/orq/eventos`` (só leitura do registro de eventos do serviço,
 com ``X-Painel-Token``). Um job do APScheduler do painel (worker) chama ``executar_job`` a cada
@@ -10,7 +10,7 @@ com ``X-Painel-Token``). Um job do APScheduler do painel (worker) chama ``execut
 Regras:
 - Um aviso por desligamento (evento ``automacao_desligada``), chave ``em#id`` do evento: polling,
   reinício ou dois processos não duplicam (trava ``pg_advisory_xact_lock`` + chave primária).
-- O corpo junta o que veio depois do mesmo desligamento: o resultado da regra no crm1 (evento
+- O corpo junta o que veio depois do mesmo desligamento: o resultado da regra no CRM Bwipo (evento
   ``crm1`` com "regra") e do WhatsApp aos gestores (evento ``alerta``). Quando um deles chega num
   ciclo seguinte, o mesmo aviso é reescrito (a leitura de cada um é mantida).
 - Religada (``automacao_ligada`` posterior): o mesmo aviso vira "religada", prioridade normal,
@@ -145,7 +145,7 @@ def situacao_whatsapp(msg: str) -> str:
 
 def incidentes(eventos: list[dict]) -> list[dict]:
     """Um item por ``automacao_desligada``, com o que aconteceu depois dele até o próximo
-    desligamento: regra do crm1, WhatsApp aos gestores e a religada."""
+    desligamento: regra do CRM Bwipo, WhatsApp aos gestores e a religada."""
     out = []
     desl = [i for i, e in enumerate(eventos) if e["tipo"] == "automacao_desligada"]
     for n, i in enumerate(desl):
@@ -200,7 +200,7 @@ def aviso(inc: dict) -> tuple[str, str, str]:
         linhas.append(f"<b>Estava desligada desde:</b> {hora_brt(inc['desligada_em'])}.")
         linhas.append(f"<b>Motivo do desligamento:</b> {e(inc['motivo'] or 'sem detalhe')}")
         if inc.get("regra_religada"):
-            linhas.append(f"<b>Regra no crm1:</b> {e(inc['regra_religada']['texto'])}")
+            linhas.append(f"<b>Regra no CRM Bwipo:</b> {e(inc['regra_religada']['texto'])}")
         prioridade = "normal"
     else:
         titulo = "Inscrição automática DESLIGADA"
@@ -211,7 +211,7 @@ def aviso(inc: dict) -> tuple[str, str, str]:
             linhas.append(f"<b>Últimos erros:</b> {e(', '.join(inc['erros']))}")
         linhas.append("<b>O que fazer:</b> os candidatos novos vão para inscrição manual até alguém religar no painel.")
         if inc["regra"]:
-            linhas.append(f"<b>Regra no crm1:</b> {e(inc['regra']['texto'])}")
+            linhas.append(f"<b>Regra no CRM Bwipo:</b> {e(inc['regra']['texto'])}")
         if inc["whatsapp"]:
             linhas.append(f"<b>WhatsApp aos gestores:</b> {e(inc['whatsapp']['texto'])}")
         prioridade = "urgente"
