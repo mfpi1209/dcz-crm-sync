@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Régua: mensagem própria para ENEM sem nota
+- **Modelo usado:** Claude Sonnet.
+- **Pedido:** o aluno de ENEM sem nota (tag "Inscrito - ENEM sem nota") ficava sem mensagem, porque a régua ligava a forma à mensagem `enem` (tag "Inscrito - ENEM") e o gatilho `tag_added` do crm1 é por nome exato.
+- **Onde:** `static/js/inscricao_regua.js`: `enemSemNota` em `NOME_MENSAGEM` ("Confirmação do ENEM sem nota") e em `TAG_DA_MENSAGEM` (`crm1.retorno.tagsForma.enemSemNota`). A simulação e a lista seguem a `mensagem` que o serviço devolve por forma.
+- **Compatível:** com o serviço antigo (sem `enemSemNota` em `regua.mensagens`) nada muda nem gera erro: a forma continua apontando para `enem`. Serviço novo: mfpi1209/inscricao-completa#34.
+
 ### 2026-11-30 — Inscrição - Automática: configuração do link da prova (loja instável e short.io)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** configurar no painel o que acontece quando a loja falha no clique do aluno (inclusive mover o negócio de etapa) e o prazo de expiração e de exclusão dos links curtos, para não precisar limpar o short.io na mão.

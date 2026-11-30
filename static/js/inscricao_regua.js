@@ -49,11 +49,12 @@
         documentos: ['crm1', 'retorno', 'tagsLink', 'documentos'],
         pagamento: ['crm1', 'retorno', 'tagsLink', 'pagamento'],
         enem: ['crm1', 'retorno', 'tagsForma', 'enem'],
+        enemSemNota: ['crm1', 'retorno', 'tagsForma', 'enemSemNota'],
         naoAbriu: ['acompanhamento', 'tags', 'naoAbriu'],
         aprovado: ['acompanhamento', 'tags', 'aprovado'],
         reprovado: ['acompanhamento', 'tags', 'reprovado'],
     };
-    const NOME_MENSAGEM = { prova: 'Link da prova', provaRedacao: 'Link da redação', documentos: 'Pedido de documentos', pagamento: 'Link de pagamento', enem: 'Confirmação do ENEM', naoAbriu: 'Lembrete da prova', aprovado: 'Aviso de aprovado', reprovado: 'Aviso de reprovado' };
+    const NOME_MENSAGEM = { prova: 'Link da prova', provaRedacao: 'Link da redação', documentos: 'Pedido de documentos', pagamento: 'Link de pagamento', enem: 'Confirmação do ENEM', enemSemNota: 'Confirmação do ENEM sem nota', naoAbriu: 'Lembrete da prova', aprovado: 'Aviso de aprovado', reprovado: 'Aviso de reprovado' };
     const DESFECHO_DO_EVENTO = { 'resultado.inscrito': 'inscrito', 'resultado.pendencia': 'pendencia', 'resultado.manual': 'manual', 'resultado.desligada': 'manual', 'resultado.revisao': 'revisao' };
     const DURACAO_PROVA_MIN = 60; // as duas provas dão 60 min (texto dos modelos)
     const JANELA_DIAS = 14; // acompanhamento.janelaDias (padrão do serviço)
