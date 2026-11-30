@@ -911,3 +911,19 @@ h1, h2, h3 {
     transition-duration: 0.01ms !important;
   }
 }
+
+/* Inscrição - Automática: tons de status (mesmos valores da tela atual). */
+:root {
+  --insa-ok: #047857; --insa-ok-bg: #d1fae5;
+  --insa-err: #b91c1c; --insa-err-bg: #fee2e2;
+  --insa-warn: #92400e; --insa-warn-bg: #fef3c7;
+  --insa-info: #1d4ed8; --insa-info-bg: #dbeafe;
+  --insa-neutral: #475569; --insa-neutral-bg: #e2e8f0;
+}
+.dark {
+  --insa-ok: #6ee7b7; --insa-ok-bg: rgba(16, 185, 129, .16);
+  --insa-err: #fca5a5; --insa-err-bg: rgba(239, 68, 68, .16);
+  --insa-warn: #fcd34d; --insa-warn-bg: rgba(245, 158, 11, .16);
+  --insa-info: #93c5fd; --insa-info-bg: rgba(59, 130, 246, .16);
+  --insa-neutral: #cbd5e1; --insa-neutral-bg: rgba(148, 163, 184, .16);
+}

@@ -1,0 +1,132 @@
+import { useIsFetching, useQuery, useQueryClient } from "@tanstack/react-query";
+import { Navigate, NavLink, Route, Routes } from "react-router-dom";
+import { useMe } from "../../me";
+import { type Automacao, type Saude, chamar } from "./api";
+import { chaves } from "./chaves";
+import { Selo } from "./Selo";
+
+const ABAS = [
+  { rota: "visao-geral", nome: "Visão geral", icone: "dashboard" },
+  { rota: "fila", nome: "Fila", icone: "format_list_numbered" },
+  { rota: "nova-inscricao", nome: "Nova inscrição", icone: "person_add" },
+  { rota: "regua", nome: "Régua", icone: "campaign" },
+  { rota: "relatorios", nome: "Relatórios", icone: "monitoring" },
+  { rota: "manutencao", nome: "Manutenção", icone: "build" },
+  { rota: "configuracao", nome: "Configuração", icone: "tune" },
+] as const;
+
+/** Caminhos absolutos: dentro da rota com splat (`:pagina/*`) o link relativo herdaria a sub-rota atual. */
+const RAIZ_ROTA = "/inscricao_automatica";
+const PAPEL_ADMIN = "inscricao_automatica_admin";
+const INTERVALO_MS = 10_000;
+
+/** Enquanto a aba não é migrada, leva para a tela atual do painel. */
+function AindaNaTelaAtual({ nome }: { nome: string }) {
+  return (
+    <section className="cartao p-6 flex flex-col items-start gap-3 max-w-xl" aria-label={nome}>
+      <h2 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>
+        Esta aba ainda está na tela atual
+      </h2>
+      <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
+        {nome} continua funcionando na tela atual do painel enquanto a migração não chega aqui.
+      </p>
+      <a className="controle controle-primario" href="/#inscricao_automatica">
+        Abrir na tela atual
+      </a>
+    </section>
+  );
+}
+
+export function InscricaoAutomatica() {
+  const me = useMe();
+  const cliente = useQueryClient();
+  const admin = !!me.data?.nav.paginas.includes(PAPEL_ADMIN);
+
+  const automacao = useQuery({
+    queryKey: chaves.automacao,
+    queryFn: () => chamar<Automacao>("orq/automacao"),
+    refetchInterval: INTERVALO_MS,
+  });
+  const saude = useQuery({
+    queryKey: chaves.saude,
+    queryFn: () => chamar<Saude>("orq/health"),
+    refetchInterval: INTERVALO_MS,
+  });
+  const atualizando = useIsFetching({ queryKey: chaves.raiz }) > 0;
+
+  const a = automacao.data?.automacao;
+  const h = saude.data;
+  const modo = h ? ` · modo ${h.simulacao ? "simulação" : h.modo}` : "";
+  const erro = automacao.error ?? saude.error;
+
+  return (
+    <div className="flex flex-col gap-4 max-w-7xl">
+      <header className="flex items-start justify-between gap-3 flex-wrap">
+        <div>
+          <p className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: "var(--primary)" }}>
+            Comercial
+          </p>
+          <h2 className="text-2xl font-extrabold mt-1" style={{ color: "var(--text-primary)" }}>
+            Inscrição - Automática
+          </h2>
+          <p className="text-sm mt-1.5 max-w-3xl" style={{ color: "var(--text-secondary)" }}>
+            Leads do CRM Bwipo inscritos na loja com vínculo no SIAA.
+          </p>
+        </div>
+        <div className="flex items-center gap-2 flex-wrap">
+          {a ? (
+            <Selo
+              tom={a.ligada ? "ok" : "erro"}
+              title="Automação das inscrições que chegam sozinhas do CRM Bwipo. O formulário da aba Nova inscrição tem modo próprio."
+            >
+              Automação CRM Bwipo: {a.ligada ? "ligada" : "desligada"}
+              {modo}
+            </Selo>
+          ) : (
+            <Selo tom="neutro">Automação: —</Selo>
+          )}
+          <Selo tom={admin ? "ativo" : "neutro"}>{admin ? "Você administra" : "Você opera"}</Selo>
+          <button
+            type="button"
+            className="controle"
+            aria-busy={atualizando}
+            onClick={() => void cliente.invalidateQueries({ queryKey: chaves.raiz })}
+          >
+            <span className="material-symbols-outlined" aria-hidden>refresh</span>
+            Atualizar
+          </button>
+        </div>
+      </header>
+
+      {erro && (
+        <p role="status" className="text-xs" style={{ color: "var(--insa-err)" }}>
+          Não consegui consultar o serviço agora ({erro.message}). Tento de novo sozinho.
+        </p>
+      )}
+
+      <nav aria-label="Inscrição - Automática" className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
+        <ul className="flex gap-1.5 w-max min-w-full list-none p-0 m-0">
+          {ABAS.map((aba) => (
+            <li key={aba.rota}>
+              <NavLink
+                to={`${RAIZ_ROTA}/${aba.rota}`}
+                className={({ isActive }) => `controle whitespace-nowrap ${isActive ? "controle-primario" : ""}`}
+              >
+                <span className="material-symbols-outlined" aria-hidden>{aba.icone}</span>
+                {aba.nome}
+              </NavLink>
+            </li>
+          ))}
+        </ul>
+      </nav>
+
+      <Routes>
+        <Route index element={<Navigate to={`${RAIZ_ROTA}/visao-geral`} replace />} />
+        {ABAS.map((aba) => (
+          <Route key={aba.rota} path={`${aba.rota}/*`} element={<AindaNaTelaAtual nome={aba.nome} />} />
+        ))}
+        <Route path="*" element={<Navigate to={`${RAIZ_ROTA}/visao-geral`} replace />} />
+      </Routes>
+    </div>
+  );
+}
