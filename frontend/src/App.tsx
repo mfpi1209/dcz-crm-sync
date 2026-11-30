@@ -40,7 +40,7 @@ export function App() {
     <Routes>
       <Route element={<Estrutura />}>
         <Route index element={<Inicio />} />
-        <Route path=":pagina" element={<Tela />} />
+        <Route path=":pagina/*" element={<Tela />} />
         <Route path="*" element={<NaoEncontrada />} />
       </Route>
     </Routes>

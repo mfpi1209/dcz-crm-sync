@@ -9,6 +9,9 @@ import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 const Inadimplencia = lazy(() => import("./paginas/Inadimplencia").then((m) => ({ default: m.Inadimplencia })));
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
+const InscricaoAutomatica = lazy(() =>
+  import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
+);
 
 /**
  * Telas já migradas para o front novo: chave = mesmo nome da página no painel
@@ -28,6 +31,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   recomendacao_cursos: RecomendacaoCursos,
   localizacao_polos: LocalizacaoPolos,
   info_cursos: InfoCursos,
+  inscricao_automatica: InscricaoAutomatica, // etapa 1: casca e abas; o conteúdo ainda está na tela atual
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */
