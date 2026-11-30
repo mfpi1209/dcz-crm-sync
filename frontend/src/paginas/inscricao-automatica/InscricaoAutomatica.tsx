@@ -28,11 +28,14 @@ const INTERVALO_MS = 10_000;
 // Relatórios leva o chart.js: carrega só quando a aba é aberta.
 const Relatorios = lazy(() => import("./relatorios/Relatorios").then((m) => ({ default: m.Relatorios })));
 
+const Regua = lazy(() => import("./regua/Regua").then((m) => ({ default: m.Regua })));
+
 /** Abas já migradas; as demais ainda mostram `AindaNaTelaAtual`. */
 const TELAS: Partial<Record<(typeof ABAS)[number]["rota"], ComponentType>> = {
   "visao-geral": VisaoGeral,
   fila: Fila,
   relatorios: Relatorios,
+  regua: Regua,
   "nova-inscricao": NovaInscricao,
   manutencao: Manutencao,
 };
