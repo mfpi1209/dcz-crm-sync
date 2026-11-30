@@ -5,6 +5,7 @@ import { BwipoComercial } from "./paginas/BwipoComercial";
 import { Buscar } from "./paginas/Buscar";
 import { CompararCursos, InfoCursos, LocalizacaoPolos, RecomendacaoCursos } from "./paginas/Ferramentas";
 import { LeadsInscricao } from "./paginas/LeadsInscricao";
+import { LeadsParados } from "./paginas/LeadsParados";
 import { Logs } from "./paginas/Logs";
 import { MeusChamadosTi } from "./paginas/MeusChamadosTi";
 import { Perfil } from "./paginas/Perfil";
@@ -46,6 +47,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   meus_chamados_ti: MeusChamadosTi, // 30/11: aguarda aprovação
   leads_inscricao: LeadsInscricao, // 30/11: aguarda aprovação
   search: Buscar, // 30/11: aguarda aprovação
+  leads_parados: LeadsParados, // 30/11: aguarda aprovação
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */

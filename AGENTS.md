@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Leads parados no front novo (`/app/leads_parados`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `leads_parados` (`_leads_parados.html` + `static/js/leads_parados.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/LeadsParados.tsx`, registrada em `TELAS_NOVAS`. Lista `GET /api/leads-parados?horas=<1|2|3|4|6|12|24>` (começa em 1). O filtro de consultor é local (sem nova chamada), com tempo médio e total do que está na tela. "Distribuir" faz `POST /api/leads-parados/distribuir` com `{leads:[{lead_id, contact_id, responsible_user_id}]}` dos marcados. A antiga não pedia confirmação; a nova também não. Permissão só no servidor (página `leads_parados`).
+- **Diferenças de propósito:** o `alert()` virou mensagem na tela (sem seleção e erro ao distribuir; a seleção fica) e o sucesso virou toast "Concluído! (N leads)". A lista recarrega logo após o sucesso (a antiga esperava 4 s; o servidor só responde depois do n8n). Cores seguem o front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/LeadsParados.test.tsx` (9) e `test_leads_parados_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Buscar no front novo (`/app/search`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `search` (`_search.html` + `static/js/search.js`) com a mesma API.
