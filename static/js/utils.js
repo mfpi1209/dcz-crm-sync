@@ -83,6 +83,8 @@ function _dismissBootSplash() {
 
 function navigate(page, params) {
     if (page === 'comercial_rgm') page = 'bwipo_comercial';
+    // "Inscrições" saiu do menu (30/11/2026): a Inscrição - Automática substitui (relatórios e afiliados)
+    if (page === 'inscricao') page = 'inscricao_automatica';
     if (!isPageAllowed(page)) {
         const fallback = _initialPageFromBody();
         if (page !== fallback && isPageAllowed(fallback)) {
