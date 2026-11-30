@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Atualização CRM Acadêmico (aviso) no front novo (`/app/pipeline`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `pipeline`, que hoje é só o aviso de descontinuado (`_pipeline.html`).
+- **Tela nova:** `frontend/src/paginas/Pipeline.tsx` (com `paginas/descontinuadas/AvisoDescontinuado.tsx`, usado também pelo Sync), registrada em `TELAS_NOVAS`. Mesmo texto. Não chama API.
+- **Diferenças de propósito:** nenhuma. O ícone e o cartão seguem os tokens do front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Pipeline.test.tsx` (1) e `test_pipeline_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Logs / Relatórios no front novo (`/app/logs`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar Logs / Relatórios (`_logs.html` + `loadLogFiles`/`viewLogFile` em `static/js/config.js`) com a mesma API.
