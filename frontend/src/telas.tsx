@@ -14,6 +14,7 @@ import { Perfil } from "./paginas/Perfil";
 import { Pipeline } from "./paginas/Pipeline";
 import { Repasse } from "./paginas/Repasse";
 import { Sync } from "./paginas/Sync";
+import { TrackerTarefas } from "./paginas/TrackerTarefas";
 import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 
 // Telas com gráfico carregam sob demanda: levam o chart.js, que fica num pedaço separado
@@ -52,6 +53,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   leads_parados: LeadsParados, // 30/11: aguarda aprovação
   ativacoes: Ativacoes, // 30/11: aguarda aprovação
   kommo_dispatcher: KommoDispatcher, // 30/11: aguarda aprovação
+  tracker_tarefas: TrackerTarefas, // 30/11: aguarda aprovação
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */

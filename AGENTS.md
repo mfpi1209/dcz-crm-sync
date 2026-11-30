@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Tracker de Tarefas - TI no front novo (`/app/tracker_tarefas`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `tracker_tarefas` (`_tracker_tarefas.html` + `static/js/tracker_tarefas.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/TrackerTarefas.tsx`, registrada em `TELAS_NOVAS`. Lista `GET /api/tracker-tarefas` (ordenada pela data de início, mais nova primeiro). Cria com `POST`, edita com `PATCH /api/tracker-tarefas/<id>` (corpo: data_inicio, responsavel, descricao, mes, data_final, status, com trim) e exclui com `DELETE /api/tracker-tarefas/<id>`, com a confirmação "Excluir a tarefa #<id>?". Descrição é obrigatória. Filtros de mês e responsável são locais e refazem os totais. O servidor só aceita admin (403 para os demais).
+- **Diferenças de propósito:** erro do servidor aparece na tela e a edição fica aberta; sucesso vai para o toast (a antiga usava um aviso verde). Quem não é admin vê o aviso de sem permissão e "Nova tarefa" fica travado (a antiga abria a tela e só falhava ao gravar). Cores seguem o front novo.
+- **Testes:** `frontend/src/paginas/TrackerTarefas.test.tsx` (11) e `test_tracker_tarefas_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+
 ### 2026-11-30 — Fase 4: Kommo Dispatcher no front novo (`/app/kommo_dispatcher`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `kommo_dispatcher` (`_kommo_dispatcher.html` + `static/js/kommo_dispatcher.js`) com a mesma API.
