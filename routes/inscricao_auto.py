@@ -91,6 +91,7 @@ ROTAS = [
     ("GET", r"orq/config/historico", "operar", False),
     ("GET", r"orq/eventos", "operar", False),
     ("GET", r"orq/fila", "operar", False),
+    ("GET", r"orq/acompanhamento", "operar", False),
     ("GET", rf"orq/fila/{_J}", "operar", False),
     ("GET", r"orq/crm1/retorno", "operar", False),
     ("GET", r"orq/relatorio/inscricoes(\.csv)?", "operar", False),

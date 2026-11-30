@@ -455,3 +455,14 @@ def test_regua_enem_sem_nota_tem_mensagem_propria_e_tolera_servico_antigo():
     # serviço antigo: NOME_MENSAGEM[chave] || título do evento || 'Mensagem' (sem erro quando a chave não existe)
     assert "NOME_MENSAGEM[chave] || (ev ? ev.titulo : 'Mensagem')" in js
     assert "NOME_MENSAGEM[chave] || chave" in js
+
+
+def test_tabela_de_inscricoes_mostra_forma_e_resultado_da_prova():
+    """Últimas inscrições e Fila: colunas Forma de ingresso e Resultado da prova (de orq/acompanhamento, lido a cada 60 s)."""
+    js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    assert "'Forma de ingresso', 'Situação', 'Resultado da prova'" in js
+    assert "chamar('orq/acompanhamento')" in js and "Date.now() - acomp.em < 60000" in js
+    for rotulo in ("'Aprovado'", "'Reprovado'", "'Abriu a prova'", "'Não abriu'", "'Prova liberada'", "'Sem prova'", "'Regresso'"):
+        assert rotulo in js, rotulo
+    from routes.inscricao_auto import papel_exigido
+    assert papel_exigido("GET", "orq/acompanhamento", {}) == "operar"
