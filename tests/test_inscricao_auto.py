@@ -421,3 +421,14 @@ def test_aba_regua_carrega_antes_da_pagina_e_so_le_ao_abrir():
     js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
     assert "window.insaRegua.ligar({ chamar, confirmar, ehAdmin, erroDe })" in js
     assert "window.insaRegua.parar()" in js
+
+
+def test_config_bloco_link_da_prova_so_com_servico_atualizado():
+    """Bloco "Link da prova" (tentativas, aviso no crm1, etapa ao falhar, expiração e exclusão no short.io):
+    só aparece quando o serviço já devolve prova/shortio.excluiDias, e grava pelo mesmo PUT orq/config."""
+    js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    assert "const temLinkProva = !!(e.prova && e.shortio && 'excluiDias' in e.shortio);" in js
+    assert "temLinkProva ? cfBloco('Link da prova'" in js
+    for caminho in ("prova.tentativas", "prova.intervaloMs", "prova.fallbackCrm1", "prova.tagFalha", "prova.etapaFalha",
+                    "shortio.vidaDias", "shortio.excluiDias", "shortio.urlExpirada"):
+        assert f"'{caminho}'" in js, caminho

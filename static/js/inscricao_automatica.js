@@ -1240,6 +1240,8 @@
             ['polo', 'Campo do polo usado', 'Ex.: polo. O polo em que a inscrição foi feita (útil quando veio pelo CEP).'],
             ['cursoNaoEncontrado', 'Campo do curso não encontrado', 'Ex.: curso_nao_encontrado. Quando o curso não existe ou é ambíguo.'],
         ];
+        // bloco "Link da prova" só quando o serviço já tem prova/shortio na configuração (versão com o #33)
+        const temLinkProva = !!(e.prova && e.shortio && 'excluiDias' in e.shortio);
         if (temLinkAluno) camposDef.push(['linkAluno', 'Campo do link para o aluno', 'Ex.: link_do_aluno. Link da prova, do pagamento ou do envio de documentos, conforme a forma. Só no inscrito.']);
         const camposRetorno = camposDef.map(([k, rotulo, ajuda]) => cfCampo(rotulo, `crm1.retorno.campos.${k}`, 'txt', { placeholder: 'vazio = não preenche', ajuda }));
         const tagsRetorno = [
@@ -1305,6 +1307,21 @@
                 temLinkAluno ? '' : `<p class="insa-muted mb-3">O campo do link para o aluno aparece aqui quando o serviço de inscrição for atualizado.</p>`,
                 `<h3 class="insa-h3 mb-2 mt-2">Tags por resultado</h3>`,
                 cfGrade(...tagsRetorno)),
+            temLinkProva ? cfBloco('Link da prova', 'O link que o aluno recebe abre o nosso serviço, que pede à loja um acesso novo à prova (vale 30 min). Se a loja não responder, tenta de novo; se todas falharem, o aluno vê uma página de erro e o negócio pode voltar ao crm1 para alguém reenviar o link.',
+                cfGrade(
+                    cfCampo('Tentativas na loja', 'prova.tentativas', 'num', { min: 1, max: 3, ajuda: 'De 1 a 3, antes de mostrar a página de erro.' }),
+                    cfCampo('Pausa entre tentativas', 'prova.intervaloMs', 'seg', { min: 0, max: 30, sufixo: 'segundos' }),
+                    cfCampo('Avisar no crm1 se todas falharem', 'prova.fallbackCrm1', 'chk', { ajuda: 'Uma vez por inscrição: cliques repetidos não repetem.' }),
+                    cfCampo('Tag no crm1 ao falhar', 'prova.tagFalha', 'txtcru', { placeholder: 'vazio = nenhuma' }),
+                    cfCampo('Etapa no crm1 ao falhar', 'prova.etapaFalha', 'txt', { placeholder: 'id da etapa (vazio = não move)', ajuda: 'Não pode ser a etapa que dispara a automação.' }),
+                ),
+                `<h3 class="insa-h3 mb-2 mt-2">Link curto (short.io)</h3>`,
+                cfGrade(
+                    cfCampo('Expira em', 'shortio.vidaDias', 'num', { min: 0, max: 365, sufixo: 'dias', ajuda: '0 = não expira. Expirado, para de abrir a prova, mas continua contando na conta do short.io.' }),
+                    cfCampo('Apagado de vez em', 'shortio.excluiDias', 'num', { min: 0, max: 730, sufixo: 'dias', ajuda: '0 = nunca. De 7 em diante (mínimo do short.io); não pode ser menor que "Expira em". Vale para os links criados depois de salvar.' }),
+                    cfCampo('Endereço para link expirado', 'shortio.urlExpirada', 'txt', { inputType: 'url', placeholder: 'https://… (vazio = página do short.io)' }),
+                ),
+                `<p class="insa-muted mb-3">Links antigos não mudam. Para apagá-los de vez, use o script <code>scripts/shortio-apagar.js</code> do serviço (ensaio por padrão).</p>`) : '',
             cfBloco('Aviso aos gestores', 'Mensagem de WhatsApp com template aprovado na Meta, enviada pelo crm1 aos perfis escolhidos.',
                 cfGrade(
                     cfCampo('Template', 'alertas.template', 'txt', { ajuda: 'Variáveis: o que aconteceu, motivo, quando, link do painel.' }),
