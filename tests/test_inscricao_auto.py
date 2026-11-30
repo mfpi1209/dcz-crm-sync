@@ -152,6 +152,9 @@ def test_sub_permissao_admin_administra(ambiente):
     ("PUT", "orq/simulacao"),
     ("POST", "orq/inscricao/simulada"),
     ("PUT", "orq/regua"),
+    ("POST", "orq/regua/modelos"),
+    ("POST", "orq/regua/sincronizar/aprovado"),
+    ("POST", "orq/regua/estado/aprovado"),
 ])
 def test_operar_nao_chama_rota_de_admin(ambiente, metodo, rota):
     app, chamadas, _, paginas = ambiente
@@ -178,6 +181,7 @@ def test_operar_nao_chama_rota_de_admin(ambiente, metodo, rota):
     ("GET", "manutencao/diagnosticos/0f8fad5b-d9cb-469f-a165-70867728950e"),
     # aba Régua: leitura e simulação (no navegador) são de quem opera
     ("GET", "orq/regua"),
+    ("GET", "orq/regua/modelos"),
 ])
 def test_operar_pode(ambiente, metodo, rota):
     app, chamadas, _, paginas = ambiente
@@ -361,13 +365,14 @@ def test_abas_agrupadas_numa_linha_e_secoes_na_pagina():
 
 
 def test_todas_as_rotas_que_a_tela_chama_estao_liberadas():
-    """Cada chamar('<rota>') da página bate com alguma regra de ROTAS (sem a query)."""
+    """Cada chamar('<rota>') / executar('<rota>') da página bate com alguma regra de ROTAS (sem a query)."""
     import re as _re
     js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
     js += (RAIZ / "static/js/inscricao_regua.js").read_text(encoding="utf-8")
-    brutas = _re.findall(r"chamar\(['`]([^'`?]+)", js)
+    # chamar('<rota>') e, nas ações da régua no crm1, executar('<rota>', corpo, aviso)
+    brutas = _re.findall(r"(?:chamar|executar)\(['`]([^'`?]+)", js)
     # interpolações viram exemplos reais: ${id} de job (J000001), de execução/diagnóstico (uuid), motor
-    exemplos = {"id": "J000001", "encodeURIComponent(b.dataset.motor)": "api"}
+    exemplos = {"id": "J000001", "encodeURIComponent(b.dataset.motor)": "api", "chave": "aprovado"}
     uuid = "0f8fad5b-d9cb-469f-a165-70867728950e"
 
     def trocar(m):
@@ -387,7 +392,7 @@ def test_todas_as_rotas_que_a_tela_chama_estao_liberadas():
             rotas.add(_re.sub(r"\$\{([^}]*)\}", trocar, b))
     assert {"painel", "afiliados", "afiliados/chave", "manutencao",
             "manutencao/diagnosticos", "manutencao/aplicar", "manutencao/ia", "orq/conferencia/siaa",
-            "orq/regua"} <= rotas
+            "orq/regua", "orq/regua/modelos", "orq/regua/sincronizar/aprovado", "orq/regua/estado/aprovado"} <= rotas
     metodos = ["GET", "POST", "PUT", "DELETE"]
     for rota in rotas:
         assert any(ia.achar_rota(m, rota) for m in metodos), rota
@@ -403,6 +408,11 @@ def test_aba_regua_carrega_antes_da_pagina_e_so_le_ao_abrir():
     assert "if (abriu || !st.regua) await carregar();" in rg
     # gravação só pelo PUT do proxy (admin) e com confirmação
     assert rg.count("method: 'PUT'") == 1 and "confirmar({" in rg
+    # ações no crm1/Meta: só POST pelas rotas de admin, sempre dentro de confirmar (nunca direto no clique)
+    assert rg.count("method: 'POST'") == 1  # o único POST é o executar() de acaoCrm1
+    acoes = rg[rg.index("function acaoCrm1("):rg.index("// ── eventos da tela")]
+    assert acoes.count("confirmar({") == 3 and "if (!chave || !ehAdmin() || !confirmar) return;" in acoes
+    assert "Criar automação (desligada)" in rg
     js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
     assert "window.insaRegua.ligar({ chamar, confirmar, ehAdmin, erroDe })" in js
     assert "window.insaRegua.parar()" in js

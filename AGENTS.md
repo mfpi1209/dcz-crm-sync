@@ -4,6 +4,22 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Inscrição - Automática: régua cria automação e modelo no crm1 (gaveta "No crm1 e na Meta")
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** entrega 5 da régua: criar e editar as automações do crm1 e os modelos da Meta pela própria régua, "por enquanto só em teste".
+- **Onde:** gaveta de edição de cada mensagem (aba Régua → Regras e mensagens → Editar), bloco **No crm1 e na Meta**, só para admin:
+  - status da automação (ligada / desligada / falta, último envio) e do modelo na Meta (aprovado, em análise, recusado com o motivo);
+  - **Usar um modelo aprovado** preenche modelo, cabeçalho, texto e botão; o Salvar continua sendo o `PUT orq/regua`;
+  - **Criar modelo novo** → `POST orq/regua/modelos` (vai para a aprovação da Meta e já fica vinculado à mensagem), com exemplo e "o que vai no envio" para cada `{{n}}` e botão de link com `{{1}}`;
+  - **Criar automação (desligada)** / **Atualizar automação no crm1** → `POST orq/regua/sincronizar/<mensagem>`;
+  - **Ligar… / Desligar** → `POST orq/regua/estado/<mensagem>`; "Ligar" só com o modelo aprovado.
+  - campos novos: **Variáveis no envio** (uma por linha) e **Canal do WhatsApp** (`regua.canalId`; vazio = todos, como a "Prova liberada").
+- **Travas:** no serviço (`regua-crm1.js`) a automação nova nasce desligada e **automação ligada não é alterada** (409); no painel cada ação passa por `confirmar` com o efeito por extenso, e sincronizar fica bloqueado se o número de `{{n}}` do texto não bate com as variáveis no envio.
+- **Proxy:** `GET orq/regua/modelos` (operar, lenta); `POST orq/regua/modelos` e `POST orq/regua/(sincronizar|estado)/<mensagem>` (admin, lentas).
+- **Depende de:** rotas de integração do crm1 (`/api/integrations/inscricao/regua/*`, caiovpinheiro/backend_crm1#326) e da versão do serviço com `regua-crm1.js`. Sem elas, as ações devolvem o erro do serviço (404/502) e nada muda.
+- **Testes:** `tests/test_inscricao_auto.py` (rotas novas e papel; varredura das rotas lê também `executar('<rota>')`; as ações no crm1 só saem por `confirmar`).
+- **Correção junto:** o `close` da gaveta só limpa a edição se ela não foi reaberta (o evento chega depois e apagava a edição nova).
+
 ### 2026-11-28 — Inscrição - Automática: aba "Régua" (régua de comunicação viva e simulada)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** uma página na Inscrição - Automática que mostre, passo a passo, toda a comunicação com o aluno (fases do crm1, notas, tags, mensagens do WhatsApp e tempos), editável e "viva" numa simulação.
