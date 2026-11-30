@@ -628,8 +628,11 @@
             : v.automacaoId ? `id ${h(v.automacaoId)}` : 'nenhuma ainda';
         const nVars = placeholders(v.previa).length;
         const faltaVars = nVars !== (v.variaveis || []).length;
-        const podeSinc = !ligada && !!v.modelo && !!tag && !faltaVars;
+        // com vínculo e sem ler o estado no crm1 não dá para saber se está ligada: não oferece atualizar
+        const semLeitura = !!v.automacaoId && m.estado === 'sem leitura';
+        const podeSinc = !ligada && !semLeitura && !!v.modelo && !!tag && !faltaVars;
         const porque = ligada ? 'Está ligada: o painel não altera automação ligada. Desligue antes.'
+            : semLeitura ? 'Não deu para ler no crm1 se a automação está ligada. Atualizar fica bloqueado até ler.'
             : !tag ? 'Falta a tag que dispara a mensagem (campo abaixo).'
                 : !v.modelo ? 'Falta o modelo da Meta.'
                 : faltaVars ? `O texto tem ${nVars} variável(is) e a régua diz o que vai em ${(v.variaveis || []).length}: ajuste "Variáveis no envio" e salve.`

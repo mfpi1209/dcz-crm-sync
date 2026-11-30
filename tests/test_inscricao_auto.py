@@ -413,6 +413,8 @@ def test_aba_regua_carrega_antes_da_pagina_e_so_le_ao_abrir():
     acoes = rg[rg.index("function acaoCrm1("):rg.index("// ── eventos da tela")]
     assert acoes.count("confirmar({") == 3 and "if (!chave || !ehAdmin() || !confirmar) return;" in acoes
     assert "Criar automação (desligada)" in rg
+    # sem ler o estado no crm1 (automação vinculada), não oferece atualizar
+    assert "const podeSinc = !ligada && !semLeitura &&" in rg
     js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
     assert "window.insaRegua.ligar({ chamar, confirmar, ehAdmin, erroDe })" in js
     assert "window.insaRegua.parar()" in js
