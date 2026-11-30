@@ -147,6 +147,7 @@ def test_sub_permissao_admin_administra(ambiente):
     ("PUT", "orq/siaa/sessao"),
     ("POST", "orq/conferencia/siaa"),
     ("POST", "orq/agente/verificar"),
+    ("POST", "orq/manutencao/zerar-execucoes"),
     ("POST", "orq/crm1/retorno/reenviar"),
     ("POST", "orq/crm1/retorno/devolver/J000001"),
     ("PUT", "orq/simulacao"),

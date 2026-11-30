@@ -126,6 +126,7 @@ ROTAS = [
     ("PUT", r"orq/siaa/sessao", "admin", False),
     ("POST", r"orq/conferencia/siaa", "admin", False),  # 202 na hora; roda no serviço
     ("POST", r"orq/agente/verificar", "admin", True),
+    ("POST", r"orq/manutencao/zerar-execucoes", "admin", False),
     ("POST", rf"orq/crm1/retorno/(reenviar|devolver/{_J})", "admin", False),
     ("PUT", r"orq/simulacao", "admin", False),
     ("PUT", r"orq/regua", "admin", False),  # tags, fases, prazos e mensagens da régua
