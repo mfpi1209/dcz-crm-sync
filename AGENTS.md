@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Agendamento no front novo (`/app/schedule`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela Agendamento (`_schedule.html` + `loadSchedules` em `static/js/config.js`) para o front novo, com a mesma API e as mesmas regras.
+- **Tela nova:** `frontend/src/paginas/Agendamento.tsx`, registrada em `TELAS_NOVAS` (`schedule`). Lê `GET /api/schedules`. Ativar/desativar é `POST /api/schedules/<id>/toggle`. Excluir é `DELETE /api/schedules/<id>`, com a confirmação "Excluir este agendamento?". Rotas e permissões do servidor não mudam.
+- **Diferenças de propósito:** erro do servidor aparece na tela (a antiga só ia ao console no carregamento). Sucesso vai para o toast (a antiga não avisava). O formulário "Novo agendamento" segue travado, com o aviso de DataCrazy desativado.
+- **Menu antigo:** não mudou. A tela fica fora de `TELAS_APROVADAS` até o usuário aprovar.
+- **Testes:** `frontend/src/paginas/Agendamento.test.tsx` (8) e `test_schedule_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Inscrição - Automática: configuração do link da prova (loja instável e short.io)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** configurar no painel o que acontece quando a loja falha no clique do aluno (inclusive mover o negócio de etapa) e o prazo de expiração e de exclusão dos links curtos, para não precisar limpar o short.io na mão.
