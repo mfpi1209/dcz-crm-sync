@@ -202,6 +202,7 @@ from routes.inscricao import inscricao_bp
 from routes.inscricao_auto import inscricao_auto_bp
 from routes.tracker_tarefas import tracker_tarefas_bp
 from routes.conexao_siaa import conexao_siaa_bp
+from routes.assistente_ia import assistente_ia_bp
 from routes.dist_comercial_schedule import (
     dist_comercial_schedule_bp,
     register_dist_comercial_schedule_job,
@@ -231,6 +232,7 @@ app.register_blueprint(premiacoes_internas_bp)
 app.register_blueprint(inadimplencia_bp)
 app.register_blueprint(disparador_whatsapp_bp)
 app.register_blueprint(page_views_bp)
+app.register_blueprint(assistente_ia_bp)
 app.register_blueprint(solicitacoes_ti_bp)
 app.register_blueprint(captacao_bp)
 app.register_blueprint(siaa_bp)

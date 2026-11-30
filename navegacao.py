@@ -19,6 +19,13 @@ from db import get_conn
 from helpers import ALL_PAGES
 from helpers import can_access_subir_blog
 
+
+def assistente_ia_ligado() -> bool:
+    """Feature flag global do Assistente IA (ASSISTENTE_IA_ENABLED=1)."""
+    import os
+
+    return (os.environ.get("ASSISTENTE_IA_ENABLED") or "").strip() == "1"
+
 # Páginas pessoais — sempre visíveis (exceto regras específicas, ex: comercial sem dashboard)
 # Chamados NÃO entram aqui: `solicitacoes_ti` depende da categoria
 # (CHAMADOS_ABRIR_CATEGORIAS), `meus_chamados_ti` da categoria ou de já ter
@@ -40,7 +47,7 @@ GRUPOS: dict[str, tuple[str, ...]] = {
     ),
     "ferramentas": (
         "comparar_cursos", "recomendacao_cursos", "localizacao_polos", "info_cursos",
-        "leads_inscricao", "cadastro_leads", "subir_blog",
+        "leads_inscricao", "cadastro_leads", "subir_blog", "assistente_ia",
     ),
     "comercial": (
         "dist_consultor", "comercial_rgm", "bwipo_comercial", "dist_comercial",
@@ -139,6 +146,8 @@ class Menu:
         """A tela aparece no menu? (era o `nav_can` do Jinja)"""
         if page == "subir_blog":
             return can_access_subir_blog(self.role, self.username, self.pages)
+        if page == "assistente_ia" and not assistente_ia_ligado():
+            return False  # feature flag: desligado, ninguém vê (nem admin)
         if self.is_admin:
             return True
         if page in SO_ADMIN:

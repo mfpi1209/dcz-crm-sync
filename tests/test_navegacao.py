@@ -48,6 +48,9 @@ def _referencia(role, pages, categoria, username):
     def nav_can(page):
         if page == "subir_blog":
             return can_access_subir_blog(role, username, pages)
+        # 30/11/2026: tela nova Assistente IA, escondida sem a feature flag (navegacao.assistente_ia_ligado).
+        if page == "assistente_ia" and not navegacao.assistente_ia_ligado():
+            return False
         if is_admin:
             return True
         if page in _ADMIN_ONLY:
@@ -84,7 +87,7 @@ def _referencia(role, pages, categoria, username):
 # Expressões do _sidebar.html até 27/11 (variável -> seção nova).
 _SETS_ANTIGOS = {
     "academico": "nav_can('ativacoes') or nav_can('motor_ativacoes') or nav_can('distribuicao') or nav_can('intelligence') or nav_can('inadimplencia') or nav_can('feedback') or nav_can('macro_email') or nav_can('meus_atendimentos') or nav_can('rematricula') or nav_can('disparador_whatsapp') or nav_can('academico_interacoes') or nav_is_admin",
-    "ferramentas": "nav_can('comparar_cursos') or nav_can('recomendacao_cursos') or nav_can('localizacao_polos') or nav_can('info_cursos') or nav_can('leads_inscricao') or nav_can('cadastro_leads') or nav_can('subir_blog')",
+    "ferramentas": "nav_can('comparar_cursos') or nav_can('recomendacao_cursos') or nav_can('localizacao_polos') or nav_can('info_cursos') or nav_can('leads_inscricao') or nav_can('cadastro_leads') or nav_can('subir_blog') or nav_can('assistente_ia')",
     "minha_perf_no_comercial": "(not nav_is_comercial) and nav_can('minha_performance')",
     "comercial": "nav_can('dist_consultor') or nav_can('comercial_rgm') or nav_can('bwipo_comercial') or nav_can('dist_comercial') or nav_can('inscricao_automatica') or nav_can('recadastros') or nav_can('comercial_dashboard') or nav_can('auditoria_comercial') or nav_can('atualizar_preco') or nav_can('precos_bwipo') or nav_can('leads_parados') or ((not nav_is_comercial) and nav_can('minha_performance')) or nav_can('repasse') or nav_can('captacao') or nav_can('clicks') or nav_can('leads_promotores') or nav_can('premiacao_admin')",
     "vocacional": "nav_can('vocacional')",
@@ -313,7 +316,9 @@ def test_api_me_admin_de_emergencia():
     finally:
         _parar(patches)
     assert d["nav"]["is_admin"] is True
-    assert set(d["nav"]["paginas"]) == set(navegacao.CONHECIDAS)
+    # Assistente IA (30/11) só aparece com a feature flag ligada, nem para admin.
+    esperadas = {p for p in navegacao.CONHECIDAS if p != "assistente_ia" or navegacao.assistente_ia_ligado()}
+    assert set(d["nav"]["paginas"]) == esperadas
     assert d["nav"]["secoes"]["ti"] is True
 
 
