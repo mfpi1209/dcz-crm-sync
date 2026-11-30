@@ -442,7 +442,7 @@ def test_config_e_regua_usam_seletores_por_nome_com_reserva_no_id():
     for caminho in ("crm1.retorno.etapas.${k}", "crm1.retorno.etapaGatilho", "prova.etapaFalha"):
         assert f"cfFase(" in js and caminho in js, caminho
     assert "cfAutomacoes('Automações da inscrição', 'crm1.automacaoIds'" in js
-    assert "Lista do crm1 indisponível agora." in js  # reserva: campo de id
+    assert "Lista do CRM Bwipo indisponível agora." in js  # reserva: campo de id
     assert "t.dataset.cfAuto" in js  # marcar/desmarcar grava a lista
     rg = (RAIZ / "static/js/inscricao_regua.js").read_text(encoding="utf-8")
     assert "tipo: 'automacao'" in rg and "c.tipo === 'automacao' && Array.isArray(st.regua.automacoesCrm1)" in rg
