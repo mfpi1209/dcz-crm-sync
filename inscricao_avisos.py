@@ -45,8 +45,7 @@ TIPOS = {"automacao_desligada", "automacao_ligada", "crm1", "alerta"}
 _TOKENISH = re.compile(r"JSESSIONID|ViewState|Bearer|curl\s|cookie|eduit_[0-9a-f]|[A-Za-z0-9+/_=-]{40,}", re.I)
 _CODIGO = re.compile(r"^[\w.-]{1,40}$")
 _POR = re.compile(r"^[\w .@'-]{1,80}$")
-_LINK = ('<a href="#inscricao_automatica" onclick="var o=document.getElementById(\'avisos-popup-overlay\');'
-         'if(o)o.remove();" class="underline font-semibold">Abrir Inscrição - Automática</a>')
+_LINK = ('<a href="/app/inscricao_automatica/visao-geral" class="underline font-semibold">Abrir Inscrição - Automática</a>')
 
 DDL = """
 CREATE TABLE IF NOT EXISTS inscricao_alerta_aviso (

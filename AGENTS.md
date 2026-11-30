@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Inscrição - Automática passa a abrir no Front novo
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** etapa 6 da migração, aprovada pelo executivo. As 7 abas já estavam no Front novo (#185, #187, #189).
+- **Onde:** `_sidebar.html` leva a `/app/inscricao_automatica`, como a "Uso do Dashboard". O link do aviso de desligamento (`inscricao_avisos.py`) aponta para `/app/inscricao_automatica/visao-geral`.
+- **Volta atrás:** a tela antiga continua no código e abre em `/#inscricao_automatica`. Para voltar, basta restaurar o link do menu. A remoção definitiva fica para depois de um período de uso.
+
 ### 2026-11-30 — Inscrição - Automática: etapas e automações do crm1 escolhidas pelo nome
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** o executivo achou ruim configurar com CUID. Etapas (filas) e automações (mensagens) do crm1 passam a ser escolhidas pelo nome.
