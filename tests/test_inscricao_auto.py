@@ -432,3 +432,13 @@ def test_config_bloco_link_da_prova_so_com_servico_atualizado():
     for caminho in ("prova.tentativas", "prova.intervaloMs", "prova.fallbackCrm1", "prova.tagFalha", "prova.etapaFalha",
                     "shortio.vidaDias", "shortio.excluiDias", "shortio.urlExpirada"):
         assert f"'{caminho}'" in js, caminho
+
+
+def test_regua_enem_sem_nota_tem_mensagem_propria_e_tolera_servico_antigo():
+    """A forma ENEM sem nota usa a mensagem enemSemNota (tag própria); sem a chave no serviço, o painel cai nos nomes de sempre."""
+    js = (RAIZ / "static/js/inscricao_regua.js").read_text(encoding="utf-8")
+    assert "enemSemNota: ['crm1', 'retorno', 'tagsForma', 'enemSemNota']" in js
+    assert "enemSemNota: 'Confirmação do ENEM sem nota'" in js
+    # serviço antigo: NOME_MENSAGEM[chave] || título do evento || 'Mensagem' (sem erro quando a chave não existe)
+    assert "NOME_MENSAGEM[chave] || (ev ? ev.titulo : 'Mensagem')" in js
+    assert "NOME_MENSAGEM[chave] || chave" in js
