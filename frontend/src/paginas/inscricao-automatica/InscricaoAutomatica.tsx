@@ -28,13 +28,18 @@ const INTERVALO_MS = 10_000;
 // Relatórios leva o chart.js: carrega só quando a aba é aberta.
 const Relatorios = lazy(() => import("./relatorios/Relatorios").then((m) => ({ default: m.Relatorios })));
 
-/** Abas já migradas; as demais ainda mostram `AindaNaTelaAtual`. */
+const Regua = lazy(() => import("./regua/Regua").then((m) => ({ default: m.Regua })));
+const Configuracao = lazy(() => import("./config/Configuracao").then((m) => ({ default: m.Configuracao })));
+
+/** As 7 abas migradas. `AindaNaTelaAtual` fica só como reserva para uma aba nova sem tela. */
 const TELAS: Partial<Record<(typeof ABAS)[number]["rota"], ComponentType>> = {
   "visao-geral": VisaoGeral,
   fila: Fila,
   relatorios: Relatorios,
+  regua: Regua,
   "nova-inscricao": NovaInscricao,
   manutencao: Manutencao,
+  configuracao: Configuracao,
 };
 
 /** Enquanto a aba não é migrada, leva para a tela atual do painel. */

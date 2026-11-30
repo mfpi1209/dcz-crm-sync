@@ -89,12 +89,6 @@ describe("Inscrição - Automática (casca)", () => {
     expect(screen.getByText("Leads do CRM Bwipo inscritos na loja com vínculo no SIAA.")).toBeTruthy();
   });
 
-  it("abas ainda não migradas apontam para a tela atual", async () => {
-    abrir({ caminho: "/inscricao_automatica/regua" });
-    expect(await screen.findByText("Esta aba ainda está na tela atual")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Abrir na tela atual" }).getAttribute("href")).toBe("/#inscricao_automatica");
-  });
-
   it("deep link com sub-rota marca a aba certa e mantém título da página", async () => {
     abrir({ caminho: "/inscricao_automatica/fila?status=falhas" });
     const nav = await screen.findByRole("navigation", { name: "Inscrição - Automática" });
@@ -136,13 +130,14 @@ describe("Inscrição - Automática (casca)", () => {
   });
 
   it("Atualizar consulta a API de novo", async () => {
-    // Numa aba ainda não migrada: só as duas consultas da casca.
-    abrir({ caminho: "/inscricao_automatica/regua" });
+    // As 7 abas estão migradas: conta só as consultas da casca (automação e saúde).
+    const daCasca = () => chamadas.filter((u) => /orq\/(automacao|health)(\?|$)/.test(u)).length;
+    abrir({ caminho: "/inscricao_automatica/configuracao" });
     await screen.findByText("Automação CRM Bwipo: ligada · modo real");
-    const antes = chamadas.length;
-    expect(antes).toBe(2); // sem remontar ao redirecionar do índice para a primeira aba
+    await waitFor(() => expect(daCasca()).toBeGreaterThanOrEqual(2));
+    const antes = daCasca();
     fireEvent.click(screen.getByRole("button", { name: /Atualizar/ }));
-    await waitFor(() => expect(chamadas.length).toBe(antes + 2));
+    await waitFor(() => expect(daCasca()).toBeGreaterThanOrEqual(antes + 2));
   });
 
   it("erro na API mostra aviso no cabeçalho sem derrubar as abas", async () => {

@@ -69,7 +69,7 @@ function Linha({
         {polo && (
           <span
             title={poloTitulo}
-            className="ml-1.5 inline-block rounded-md px-1.5 py-0.5 text-[0.68rem] font-semibold"
+            className="mt-1 block w-fit max-w-[220px] truncate whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.68rem] font-semibold"
             style={{ background: "var(--insa-neutral-bg)", color: "var(--insa-neutral)" }}
           >
             {polo}
