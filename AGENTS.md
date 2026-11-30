@@ -12,6 +12,11 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
   - Gaveta da régua (`static/js/inscricao_regua.js`): campo `automacao`.
   - Fonte: `GET orq/regua` → `fasesCrm1` e `automacoesCrm1`. O serviço lê o crm1 com cache de 60 s; a lista de automações vem de `GET /api/integrations/inscricao/regua/automacoes?lista=1` (caiovpinheiro/backend_crm1#326).
 - **Reserva:** sem a lista (crm1 fora ou rota ainda não publicada), os campos voltam a pedir o id. Um id salvo que não existe mais aparece como "Não encontrada no crm1 (id …)" e não é apagado sozinho.
+### 2026-11-30 — Régua: mensagem própria para ENEM sem nota
+- **Modelo usado:** Claude Sonnet.
+- **Pedido:** o aluno de ENEM sem nota (tag "Inscrito - ENEM sem nota") ficava sem mensagem, porque a régua ligava a forma à mensagem `enem` (tag "Inscrito - ENEM") e o gatilho `tag_added` do crm1 é por nome exato.
+- **Onde:** `static/js/inscricao_regua.js`: `enemSemNota` em `NOME_MENSAGEM` ("Confirmação do ENEM sem nota") e em `TAG_DA_MENSAGEM` (`crm1.retorno.tagsForma.enemSemNota`). A simulação e a lista seguem a `mensagem` que o serviço devolve por forma.
+- **Compatível:** com o serviço antigo (sem `enemSemNota` em `regua.mensagens`) nada muda nem gera erro: a forma continua apontando para `enem`. Serviço novo: mfpi1209/inscricao-completa#34.
 
 ### 2026-11-30 — Inscrição - Automática: configuração do link da prova (loja instável e short.io)
 - **Modelo usado:** Claude Opus 5.5.
