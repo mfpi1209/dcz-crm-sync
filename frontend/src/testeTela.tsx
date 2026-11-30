@@ -7,7 +7,7 @@ import type { Me } from "./me";
 
 /** Apoio dos testes de tela: usuário falso, resposta JSON e a tela montada dentro do App. */
 
-export function usuario(pagina: string, admin = true): Me {
+export function usuario(pagina: string, admin = true, paginas: string[] = ["dashboard", pagina]): Me {
   return {
     user_id: 1,
     username: "adm",
@@ -19,7 +19,7 @@ export function usuario(pagina: string, admin = true): Me {
       is_comercial: false,
       is_suporte_comercial: false,
       pagina_inicial: "dashboard",
-      paginas: ["dashboard", pagina],
+      paginas,
       secoes: {},
       grupos: {},
     },
@@ -37,7 +37,12 @@ export interface Chamada {
 }
 
 /** Monta o App na rota da tela; `resposta` atende as APIs da tela (devolve undefined para 404). */
-export function abrirTela(pagina: string, resposta: (c: Chamada) => Response | undefined, admin = true) {
+export function abrirTela(
+  pagina: string,
+  resposta: (c: Chamada) => Response | undefined,
+  admin = true,
+  paginasDoUsuario?: string[],
+) {
   const chamadas: Chamada[] = [];
   vi.spyOn(globalThis, "fetch").mockImplementation(async (entrada, init) => {
     const c: Chamada = {
@@ -46,7 +51,7 @@ export function abrirTela(pagina: string, resposta: (c: Chamada) => Response | u
       corpo: typeof init?.body === "string" ? init.body : null,
     };
     chamadas.push(c);
-    if (c.url === "/api/me") return json(usuario(pagina, admin));
+    if (c.url === "/api/me") return json(usuario(pagina, admin, paginasDoUsuario));
     if (c.url === "/api/me/fixadas") return json({ fixadas: [], mais_usadas: [] });
     if (c.url === "/api/avisos/nao-lidos") return json({ count: 0 });
     return resposta(c) ?? json({}, 404);

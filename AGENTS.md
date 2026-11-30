@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Meus chamados (TI e Marketing) no front novo (`/app/meus_chamados_ti`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `meus_chamados_ti` (`_meus_chamados_ti.html` + `static/js/meus_chamados_ti.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/MeusChamadosTi.tsx`, registrada em `TELAS_NOVAS`. Lista `GET /api/solicitacoes_ti/meus?status=&q=&departamento=&limit=80` (abas Abertos, Todos, Concluídos; filtro de departamento; busca com espera de 250 ms). O detalhe é `GET /api/solicitacoes_ti/meus/<id>`, com andamento e, no Marketing, o briefing (mesmos rótulos do `solicitacoes_ti.js`). Só leitura: não grava nada. Quem vê o quê é decidido pelo servidor (só os chamados do usuário ou da fila que ele pode ver).
+- **Diferenças de propósito:** erro do servidor (lista e detalhe) aparece na tela; a antiga mandava um toast só no detalhe e ignorava erro na lista. "Abrir novo chamado" é link para `/#solicitacoes_ti` (a tela ainda está no painel atual); trocar para `/app/solicitacoes_ti` quando migrar. Os selos usam cores do front novo no lugar das classes `sti-*`.
+- **Apoio de teste:** `abrirTela` ganhou o 4º parâmetro opcional `paginasDoUsuario`, para testar a rota sem a página no `/api/me`.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/MeusChamadosTi.test.tsx` (8) e `test_meus_chamados_ti_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Meu Perfil no front novo (`/app/profile`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `profile` (`_profile.html` + `static/js/profile.js`).
