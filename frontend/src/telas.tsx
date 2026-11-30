@@ -9,6 +9,7 @@ import { CompararCursos, InfoCursos, LocalizacaoPolos, RecomendacaoCursos } from
 import { KommoDispatcher } from "./paginas/KommoDispatcher";
 import { LeadsInscricao } from "./paginas/LeadsInscricao";
 import { LeadsParados } from "./paginas/LeadsParados";
+import { LeadsPromotores } from "./paginas/LeadsPromotores";
 import { Logs } from "./paginas/Logs";
 import { MeusChamadosTi } from "./paginas/MeusChamadosTi";
 import { Perfil } from "./paginas/Perfil";
@@ -56,6 +57,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   kommo_dispatcher: KommoDispatcher, // 30/11: aguarda aprovação
   tracker_tarefas: TrackerTarefas, // 30/11: aguarda aprovação
   avisos: Avisos, // 30/11: aguarda aprovação
+  leads_promotores: LeadsPromotores, // 30/11: aguarda aprovação
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */

@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Leads · Promotores no front novo (`/app/leads_promotores`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `leads_promotores` (`_leads_promotores.html` + `static/js/leads_promotores.js`).
+- **Tela nova:** `frontend/src/paginas/LeadsPromotores.tsx`, registrada em `TELAS_NOVAS`. Como na antiga, o navegador chama direto o webhook do n8n (`POST`, corpo `{start_date, end_date}`); não passa pelo Flask. Consulta ao abrir (dia 1 do mês até hoje, hora de Brasília) e a cada "Buscar" (uma chamada por clique). Valida datas vazias e inicial maior que final sem chamar o webhook. O filtro de promotor é local e refaz os cartões e a tabela. Aceita as mesmas formas de resposta (lista, `json` do n8n, `data`, `result`, `rows`).
+- **Diferenças de propósito:** o erro do webhook (HTTP ou não-JSON) aparece na tela com a resposta recebida, como na antiga. Nomes vindos do webhook são escapados (a antiga usava innerHTML). Cores seguem o front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/LeadsPromotores.test.tsx` (9) e `test_leads_promotores_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Avisos no front novo (`/app/avisos`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `avisos` (`_avisos.html` + `static/js/avisos.js`) com a mesma API.
