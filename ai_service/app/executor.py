@@ -164,6 +164,8 @@ async def executar(ctx: Contexto, ferramentas: dict[str, base.Ferramenta], nome:
         texto = resultado.para_modelo()
         ctx.fontes += [x for x in resultado.fontes if x not in ctx.fontes]
         ctx.escopos.update(resultado.escopos)
+        if esc.nivel == "equipe":
+            ctx.escopos.update(f"equipe:{e}" for e in esc.equipes)
         if resultado.acao:
             ctx.acoes.append(resultado.acao)
         ms = int((time.monotonic() - inicio) * 1000)

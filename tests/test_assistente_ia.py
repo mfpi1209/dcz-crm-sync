@@ -301,6 +301,15 @@ def test_identidade(env):
     assert "pw_hash" not in d and "email" not in str(d).lower().replace("@eduit", "")
 
 
+def test_troca_de_senha_obrigatoria_bloqueia_o_gateway(env):
+    cli = _app().test_client()
+    preso = dict(USUARIOS[11], precisa_trocar_senha=True)
+    with patch.object(ai, "_usuario", return_value=preso):
+        r = cli.post("/api/assistente/interno/ferramentas/painel_metas", json={"args": {}},
+                     headers=_gw(11, {"recurso": "metas", "nivel": "total"}))
+    assert r.status_code == 403 and "senha" in r.get_json()["error"]
+
+
 def test_listas_so_admin(env):
     cli = _app().test_client()
     with patch.object(ai, "_usuario", side_effect=lambda u: USUARIOS.get(u)):

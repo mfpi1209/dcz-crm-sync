@@ -189,6 +189,10 @@ async def alterar_ferramenta(tool_id: int, d: MudancaFerramenta, request: Reques
             raise HTTPException(400, "Classificação inválida.")
         if atual["classification_auto"] == "comunicacao_externa" and mud["classification"] != "comunicacao_externa":
             raise HTTPException(400, "Ferramenta de comunicação com clientes não pode ser reclassificada.")
+        if (atual["classification_auto"] == "escrita" and mud["classification"] == "leitura"
+                and (atual["annotations"] or {}).get("readOnlyHint") is not True):
+            raise HTTPException(400, "Só dá para tratar como leitura uma ferramenta que o servidor MCP declara "
+                                     "como somente leitura (readOnlyHint).")
         sets["classification"] = mud["classification"]
     if "allowed_profiles" in mud:
         sets["allowed_profiles"] = sorted({p for p in mud["allowed_profiles"] if p in perm.PERFIS} | {"admin"})
@@ -206,6 +210,13 @@ async def alterar_ferramenta(tool_id: int, d: MudancaFerramenta, request: Reques
     for campo in ("owner_result_path", "items_path", "state_tool"):
         if campo in mud:
             sets[campo] = mud[campo].strip() or None
+    if sets.get("state_tool"):
+        async with db.pool().acquire() as conn:
+            leitura = await conn.fetchrow(
+                "SELECT classification, classification_auto FROM ai_integration_tools WHERE integration_id = $1 "
+                "AND name = $2 AND removed_at IS NULL", atual["integration_id"], sets["state_tool"])
+        if not leitura or leitura["classification"] != "leitura" or leitura["classification_auto"] == "comunicacao_externa":
+            raise HTTPException(400, "A ferramenta de leitura do negócio precisa existir no catálogo e ser de leitura.")
     if "no_comm_side_effects" in mud:
         sets["no_comm_side_effects"] = mud["no_comm_side_effects"]
     if "max_calls_per_run" in mud:

@@ -26,6 +26,8 @@ NOMES_BLOQUEADOS = {
     "instance-data", "instance-data.ec2.internal",
 }
 _REDE_CGNAT = ipaddress.ip_network("100.64.0.0/10")
+# NAT64, 6to4, Teredo e NAT64 local: podem embutir um IPv4 interno (ex.: 169.254.169.254).
+_REDES_TRANSICAO = [ipaddress.ip_network(n) for n in ("64:ff9b::/96", "64:ff9b:1::/48", "2002::/16", "2001::/32")]
 
 
 class UrlBloqueada(Exception):
@@ -46,6 +48,8 @@ def ip_publico(ip: str) -> bool:
     if isinstance(a, ipaddress.IPv6Address) and a.ipv4_mapped:
         a = a.ipv4_mapped
     if isinstance(a, ipaddress.IPv4Address) and a in _REDE_CGNAT:
+        return False
+    if isinstance(a, ipaddress.IPv6Address) and any(a in r for r in _REDES_TRANSICAO):
         return False
     return a.is_global and not (
         a.is_private or a.is_loopback or a.is_link_local or a.is_multicast

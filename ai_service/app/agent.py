@@ -79,19 +79,43 @@ async def _docs_visiveis(u: perm.Usuario, escopos: list[str]) -> bool:
     return True
 
 
+async def _outras_marcas(u: perm.Usuario, escopos: list[str], niveis: dict) -> bool:
+    """Equipe (o visor ainda coordena a equipe), integração ativa e conhecimento liberado."""
+    ids_integ = [int(t.split(":", 1)[1]) for t in escopos or [] if t.startswith("integracao:") and t[11:].isdigit()]
+    for tag in escopos or []:
+        if tag.startswith("equipe:") and u.perfil != "admin" and tag[7:] not in u.equipes:
+            return False
+        if tag.startswith("doc:") and niveis.get("conhecimento", "bloqueado") == "bloqueado":
+            return False
+    if ids_integ:
+        async with db.pool().acquire() as conn:
+            ativas = {r["id"] for r in await conn.fetch(
+                "SELECT id FROM ai_integrations WHERE id = ANY($1::bigint[]) AND active", ids_integ)}
+        if set(ids_integ) - ativas:
+            return False
+    return True
+
+
 async def visivel_para(u: perm.Usuario, escopos: list[str], niveis: dict | None = None) -> bool:
     niveis = niveis or await niveis_do(u)
-    return mensagem_visivel(escopos, niveis) and await _docs_visiveis(u, escopos)
+    return (mensagem_visivel(escopos, niveis) and await _outras_marcas(u, escopos, niveis)
+            and await _docs_visiveis(u, escopos))
 
 
 async def montar_contexto(u: perm.Usuario, conversa, ate_msg_id: int, s: dict, run_id: str) -> list[dict]:
+    niveis = await niveis_do(u)
+    if conversa["summary"] and not await visivel_para(u, conversa["summary_scopes"] or [], niveis):
+        # o resumo cobre dado que o usuário não pode mais ver: descarta e volta às mensagens originais
+        async with db.pool().acquire() as conn:
+            await conn.execute("UPDATE ai_conversations SET summary = NULL, summary_upto = NULL, "
+                               "summary_scopes = '[]'::jsonb WHERE id = $1", conversa["id"])
+            conversa = await conn.fetchrow("SELECT * FROM ai_conversations WHERE id = $1", conversa["id"])
     async with db.pool().acquire() as conn:
         linhas = await conn.fetch(
             """SELECT id, role, content, scopes FROM ai_messages
                WHERE conversation_id = $1 AND id < $2 AND status = 'ok' AND id > COALESCE($3, 0)
                ORDER BY id""", conversa["id"], ate_msg_id, conversa["summary_upto"])
         pergunta = await conn.fetchval("SELECT content FROM ai_messages WHERE id = $1", ate_msg_id)
-    niveis = await niveis_do(u)
     itens = []
     for m in linhas:
         if m["role"] == "assistant" and not await visivel_para(u, m["scopes"], niveis):
@@ -126,9 +150,10 @@ async def _resumir(u, conversa, resumo_anterior, antigos, s, run_id) -> str:
     novo, uso = await provedor().completar(p)
     await budget.registrar_uso(user_id=u.id, equipe=(u.equipes or u.equipes_membro or [None])[0], kind="resumo",
                                model=modelo, uso=uso, conversation_id=conversa["id"], run_id=run_id)
+    escopos = sorted({t for m in antigos for t in (m["scopes"] or [])} | set(conversa["summary_scopes"] or []))
     async with db.pool().acquire() as conn:
-        await conn.execute("UPDATE ai_conversations SET summary = $2, summary_upto = $3 WHERE id = $1",
-                           conversa["id"], novo, antigos[-1]["id"])
+        await conn.execute("UPDATE ai_conversations SET summary = $2, summary_upto = $3, summary_scopes = $4 "
+                           "WHERE id = $1", conversa["id"], novo, antigos[-1]["id"], escopos)
     return novo
 
 

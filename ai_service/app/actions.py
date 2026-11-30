@@ -162,7 +162,7 @@ async def confirmar(user_id: int, acao_id: str) -> dict:
     async with db.pool().acquire() as conn:
         pegou = await conn.fetchrow(
             """UPDATE ai_pending_actions SET status = 'executando', decided_at = NOW()
-               WHERE id = $1 AND status IN ('pendente','reconfirmar') RETURNING *""", aid)
+               WHERE id = $1 AND status IN ('pendente','reconfirmar') AND expires_at > NOW() RETURNING *""", aid)
     if not pegou:
         async with db.pool().acquire() as conn:
             return _publica(await conn.fetchrow("SELECT * FROM ai_pending_actions WHERE id = $1", aid))

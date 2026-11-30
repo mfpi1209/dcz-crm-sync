@@ -510,8 +510,9 @@ async def sup_listar(usuario: int | None = None, de: str | None = None, ate: str
         conds.append(f"c.user_id = ${len(args)}")
     if busca.strip():
         args.append(f"%{busca.strip()}%")
+        # só títulos e perguntas: respostas que o supervisor não pode ver não entram na busca
         conds.append(f"(c.title ILIKE ${len(args)} OR EXISTS (SELECT 1 FROM ai_messages m WHERE "
-                     f"m.conversation_id = c.id AND m.content ILIKE ${len(args)}))")
+                     f"m.conversation_id = c.id AND m.role = 'user' AND m.content ILIKE ${len(args)}))")
     async with db.pool().acquire() as conn:
         linhas = await conn.fetch(
             f"""SELECT c.id, c.user_id, c.title, c.created_at, c.updated_at, c.deleted_at,

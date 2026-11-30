@@ -98,11 +98,19 @@ def _usuario(uid: int) -> dict | None:
                 (uid,),
             )
             r = cur.fetchone()
+            trocar = False
+            if r:
+                try:  # troca de senha obrigatória (troca_senha.py): sem a coluna, segue como antes
+                    cur.execute("SELECT COALESCE(precisa_trocar_senha, FALSE) FROM app_users WHERE id = %s", (uid,))
+                    trocar = bool((cur.fetchone() or [False])[0])
+                except Exception:  # noqa: BLE001
+                    conn.rollback()
     finally:
         conn.close()
     if not r:
         return None
-    return {"id": r[0], "username": r[1] or "", "role": r[2] or "", "categoria": r[3] or "", "kommo_user_id": r[4]}
+    return {"id": r[0], "username": r[1] or "", "role": r[2] or "", "categoria": r[3] or "", "kommo_user_id": r[4],
+            "precisa_trocar_senha": trocar}
 
 
 def _rodar_como(u: dict, caminho: str, query: dict | None = None):
@@ -195,7 +203,8 @@ def api_interno_identidade():
         "bwipo_user_ids": bwipo,
         "equipes_membro": equipes,
         "paginas": menu.paginas_permitidas(),
-        "pode_assistente": ligado() and menu.pode(PAGINA),
+        # quem precisa trocar a senha não usa o painel; também não usa o assistente
+        "pode_assistente": ligado() and menu.pode(PAGINA) and not u.get("precisa_trocar_senha"),
     })
 
 
@@ -488,6 +497,8 @@ def api_interno_ferramenta(nome: str):
     u = _usuario(claims["_uid"])
     if not u:
         return jsonify({"error": "Usuário não existe"}), 404
+    if u.get("precisa_trocar_senha"):
+        return jsonify({"error": "Troque sua senha no painel antes de consultar dados."}), 403
     args = (request.get_json(silent=True) or {}).get("args") or {}
     if not isinstance(args, dict):
         return jsonify({"error": "Argumentos inválidos"}), 400

@@ -2,6 +2,7 @@
 mas fica no log. Detalhes passam pela redação de segredos antes de gravar."""
 from __future__ import annotations
 
+import contextvars
 import json
 import logging
 
@@ -9,6 +10,9 @@ from . import db
 from .security.redact import redigir
 
 log = logging.getLogger("ai.audit")
+# Admin que está "Entrando como" o usuário (vem do token do painel); vale para o pedido e para
+# as tarefas que ele cria (asyncio copia o contexto).
+impersonado_por: contextvars.ContextVar[int | None] = contextvars.ContextVar("impersonado_por", default=None)
 
 # Ações registradas (lista fechada ajuda os filtros da tela).
 ACOES = {
@@ -31,6 +35,9 @@ async def registrar(acao: str, *, ator_id: int | None, ator_nome: str = "", alvo
                     alvo_id: object = None, detalhes: dict | None = None, ip: str | None = None) -> None:
     if acao not in ACOES:
         log.warning("ação de auditoria desconhecida: %s", acao)
+    adm = impersonado_por.get()
+    if adm is not None:
+        detalhes = {**(detalhes or {}), "entrar_como_admin_id": adm}
     try:
         async with db.pool().acquire() as conn:
             await conn.execute(

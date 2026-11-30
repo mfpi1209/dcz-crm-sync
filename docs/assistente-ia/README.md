@@ -102,7 +102,22 @@ As migrations do assistente só criam tabelas no `dcz_ai`; não tocam nas tabela
 
 ## 8. Testes e resultados
 
-Ver a seção "Resultados" no relatório da entrega e os arquivos de teste:
+**Resultados em 30/11/2026 (máquina de dev, Windows, integrações simuladas):**
+- painel: 2372 passando, 30 pulados (antes: 2349/30; os novos são do assistente e do CI);
+- serviço: 81 passando (Postgres 16 real com pgvector, Redis simulado com Lua);
+- front: 452 passando em 36 arquivos (`--maxWorkers=2`; com todos os núcleos e o pytest rodando junto, 4 a 6 testes da Inscrição Automática e da Minha Performance estouram o tempo e passam isolados);
+- carga no serviço real (2 processos uvicorn, Redis TCP, OpenAI simulada a ~1,5 s por resposta, 1 consulta ao painel por pergunta):
+
+| Cenário | Respondidas | Latência total p50 / p95 | 1º pedaço p50 / p95 | CPU média / pico (1 núcleo = 100%) | RAM | Conexões PG |
+| --- | --- | --- | --- | --- | --- | --- |
+| ocioso | — | — | — | — | 173 MB (4 processos) | — |
+| 20 usuários | 20/20 | 2,8 s / 3,7 s | 1,2 s / 2,2 s | 0,2% / 3,1% | 173 MB | 2 |
+| 30 usuários | 30/30 | 3,4 s / 5,8 s | 1,9 s / 4,2 s | 0,4% / 6,0% | 173 MB | 2 |
+
+- em processo único (pytest), 35 usuários com limite 20 + fila 10 e resposta de ~1 s: 22 respondidas, 13 recusadas com "muitos pedidos", pico de 20 gerações, 15 sessões de streaming recusadas pelo limite de 30 que reconectaram depois;
+- **não medido:** a latência do painel real durante o uso (a bancada usa um painel simulado). Isso fica para a validação controlada em produção (seção 6, passo 9).
+
+Arquivos de teste:
 - painel: `tests/test_assistente_ia.py`, `tests/test_navegacao.py`, `tests/test_front_novo.py`;
 - serviço: `ai_service/tests/` (Postgres real com pgvector, Redis simulado, OpenAI/painel/MCP simulados);
 - front: `frontend/src/paginas/AssistenteIA.test.tsx`, `frontend/src/paginas/assistente/gestao/*.test.tsx`;
@@ -124,3 +139,7 @@ py -3.12 -m venv .venv
 - Modelos "Luna"/"Sol": a tela lista o que a conta realmente tem; não presumimos esses nomes.
 - Sem tarifa cadastrada, o custo fica "não calculado" e um orçamento em dinheiro bloqueia novas perguntas (de propósito).
 - Equipes vêm da Premiação (campanha mais recente com grupos); trocar a campanha muda as equipes.
+- Revisão de segurança independente (30/11): 12 achados; corrigidos e cobertos por `ai_service/tests/test_revisao_seguranca.py` e `tests/test_assistente_ia.py` (resumo com dado revogado, ocultação por equipe/integração/conhecimento, busca como oráculo, argumentos extras de comunicação, rebaixamento de escrita, `state_tool`, filtro por dono, dono em escrita, coordenador republicando documento da empresa, confirmação com o assistente desligado, "Entrar como" na auditoria, IPv6 de transição, troca de senha obrigatória). Ficam:
+  - em escritas, só o argumento de dono configurado é conferido; outros ids declarados no schema da ferramenta (ex.: "mesclar com") dependem da revisão do admin antes de ligar a ferramenta;
+  - o filtro das matrículas por consultor usa o nome do agente, como o próprio Dashboard Bwipo (dois consultores com o mesmo nome aparecem juntos lá e aqui);
+  - o token do navegador vale até 5 min depois do logout (não dá acesso a nada que a pessoa já não tinha; permissões e página são conferidas a cada pedido).

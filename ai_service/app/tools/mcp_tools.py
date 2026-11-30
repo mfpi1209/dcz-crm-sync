@@ -51,15 +51,14 @@ def filtrar_por_dono(dados: Any, items_path: str | None, owner_path: str, esc: p
         mantidos = [i for i in alvo if isinstance(i, dict) and esc.permite_bwipo(caminho(i, owner_path))]
         removidos = len(alvo) - len(mantidos)
         if items_path and isinstance(dados, dict):
-            novo = dict(dados)
+            # só a lista filtrada volta: chaves irmãs e totais podem ter dado de outros donos
+            novo: dict = {}
             pai = novo
             partes = items_path.split(".")
             for p in partes[:-1]:
-                pai[p] = dict(pai.get(p) or {})
+                pai[p] = {}
                 pai = pai[p]
             pai[partes[-1]] = mantidos
-            for k in ("total", "count", "totalCount"):
-                novo.pop(k, None)
             return novo, removidos
         return mantidos, removidos
     if isinstance(alvo, dict):
@@ -164,7 +163,8 @@ async def _executar_leitura(ctx, args: dict, esc: perm.Escopo, f: base.Ferrament
     except client.ErroMCP as e:
         raise base.ErroFerramenta(f"CRM indisponível: {e.mensagem}", "erro") from e
     if r.get("isError"):
-        raise base.ErroFerramenta("O CRM recusou a consulta: " + str(client.dados_do_resultado(r))[:300], "erro")
+        detalhe = str(client.dados_do_resultado(r))[:300] if esc.nivel == "total" else "sem detalhes"
+        raise base.ErroFerramenta("O CRM recusou a consulta: " + detalhe, "erro")
     dados = client.dados_do_resultado(r)
     removidos = 0
     if f.extra["politica"] == "por_dono":
@@ -181,6 +181,12 @@ async def _executar_leitura(ctx, args: dict, esc: perm.Escopo, f: base.Ferrament
 
 async def ler_estado(t: dict, esc: perm.Escopo, deal_id: str) -> dict:
     """Estado atual do negócio pela ferramenta de leitura configurada, conferindo o escopo."""
+    async with db.pool().acquire() as conn:
+        leitura = await conn.fetchrow(
+            "SELECT classification, classification_auto FROM ai_integration_tools WHERE integration_id = $1 "
+            "AND name = $2 AND removed_at IS NULL", t["integration_id"], t["state_tool"])
+    if not leitura or leitura["classification"] != "leitura" or leitura["classification_auto"] == "comunicacao_externa":
+        raise base.ErroFerramenta("A leitura do negócio não está configurada com uma ferramenta de leitura.", "bloqueado")
     integ = await _integ(t["integration_id"])
     try:
         r = await service.chamar(integ, t["state_tool"], {t["state_id_arg"]: deal_id})
@@ -202,8 +208,16 @@ async def _propor(ctx, args: dict, esc: perm.Escopo, f: base.Ferramenta) -> base
     from .. import actions
 
     t = f.extra["row"]
+    declarados = set(((t.get("input_schema") or {}).get("properties") or {}).keys())
+    extras = set(args) - declarados
+    if extras:
+        raise base.ErroFerramenta(f"Parâmetros não aceitos nesta alteração: {', '.join(sorted(extras))}.", "bloqueado")
     if classificar.args_parecem_comunicacao(args):
         raise base.ErroFerramenta("Alterações que enviam mensagem ao cliente são proibidas.", "bloqueado")
+    if t.get("owner_arg") and t["owner_arg"] in args and esc.nivel != "total":
+        valores = args[t["owner_arg"]] if isinstance(args[t["owner_arg"]], list) else [args[t["owner_arg"]]]
+        if not all(esc.permite_bwipo(v) for v in valores):
+            raise base.ErroFerramenta("Você não pode passar o negócio para fora do seu escopo.", "negado")
     deal_id = args.get(t["deal_id_arg"])
     if deal_id in (None, ""):
         raise base.ErroFerramenta(f"Informe o negócio ({t['deal_id_arg']}).", "erro")

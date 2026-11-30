@@ -35,6 +35,8 @@ async def usuario_atual(request: Request) -> perm.Usuario:
                               alvo_tipo="assistente", detalhes={"motivo": "sem a página assistente_ia"})
         raise HTTPException(403, "Você não tem acesso ao Assistente IA.")
     request.state.usuario = u
+    if claims.get("adm") is not None:
+        audit.impersonado_por.set(int(claims["adm"]))
     return u
 
 

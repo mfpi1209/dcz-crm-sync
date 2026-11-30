@@ -28,25 +28,37 @@ _ESCRITA = re.compile(
 _LEITURA = re.compile(r"^(get|list|search|find|read|fetch|query|count|describe|show|lookup|"
                       r"buscar|listar|consultar|obter|ler|pesquisar|contar|ver)[_\-a-z0-9]*$", re.I)
 
-# Nomes de argumento que indicam conteúdo de mensagem para alguém.
-ARGS_COMUNICACAO = re.compile(r"^(message|mensagem|text_message|body|html|sms|whatsapp|email_body|"
-                              r"subject|assunto|template|recipient|destinatario|to_phone|to_email)$", re.I)
+# Nomes de argumento que indicam mensagem, aviso ou envio para alguém (busca em qualquer parte do nome).
+ARGS_COMUNICACAO = re.compile(r"(message|mensag|text_message|body|html|sms|whats|e-?mail|mail|subject|assunto|"
+                              r"template|recipient|destinat|to_phone|notif|notify|send|enviar|envio|dispar|"
+                              r"broadcast|webhook|campaign|campanha|automac|automat|trigger|gatilho)", re.I)
 
 
 def _norm(s: str) -> str:
     return unicodedata.normalize("NFD", s or "").encode("ascii", "ignore").decode("ascii")
 
 
+_ENVIO = re.compile(r"(send|enviar|envia|envio|dispar|notif|broadcast|reply|respond|post_|publish|"
+                    r"campaign|campanha|trigger|gatilho|webhook|automac|automat)", re.I)
+
+
 def classificar(nome: str, descricao: str, anotacoes: dict | None, schema: dict | None) -> str:
     texto = _norm(f"{nome} {descricao}")
+    n = _norm(nome)
     props = list(((schema or {}).get("properties") or {}).keys())
-    if _COMUNICACAO.search(_norm(nome)) or any(ARGS_COMUNICACAO.match(p) for p in props):
-        return "comunicacao_externa"
     an = anotacoes or {}
     so_leitura = an.get("readOnlyHint") is True
-    if _COMUNICACAO.search(texto) and not so_leitura:
+    if _ENVIO.search(n):
         return "comunicacao_externa"
-    if so_leitura and not _ESCRITA.search(_norm(nome).split("_")[0]):
+    # Ler mensagens/atendimentos é permitido (analisar conversas): só com verbo de leitura no nome,
+    # sem verbo de escrita e com o servidor declarando somente leitura.
+    if so_leitura and _LEITURA.match(n) and not _ESCRITA.search(n):
+        return "leitura"
+    if _COMUNICACAO.search(n) or any(ARGS_COMUNICACAO.search(p) for p in props):
+        return "comunicacao_externa"
+    if _COMUNICACAO.search(texto):
+        return "comunicacao_externa"  # descrição fala em envio/mensagem: bloqueia mesmo com readOnlyHint
+    if so_leitura and not _ESCRITA.search(_norm(nome)):
         return "leitura"
     if _LEITURA.match(_norm(nome)) and not _ESCRITA.search(_norm(nome)) and an.get("destructiveHint") is not True:
         return "leitura"
@@ -64,4 +76,4 @@ def bloqueio(classificacao_auto: str, classificacao: str, escrita_sem_comunicaca
 
 
 def args_parecem_comunicacao(args: dict) -> bool:
-    return any(ARGS_COMUNICACAO.match(str(k)) for k in (args or {}))
+    return any(ARGS_COMUNICACAO.search(str(k)) for k in (args or {}))

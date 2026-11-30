@@ -86,7 +86,8 @@ async def listar(busca: str = Query("", max_length=200), limite: int = Query(50,
             linhas = await conn.fetch(
                 """SELECT c.id, c.title, c.created_at, c.updated_at FROM ai_conversations c
                    WHERE c.user_id = $1 AND c.deleted_at IS NULL AND (c.title ILIKE $2 OR EXISTS (
-                       SELECT 1 FROM ai_messages m WHERE m.conversation_id = c.id AND m.content ILIKE $2))
+                       SELECT 1 FROM ai_messages m WHERE m.conversation_id = c.id AND m.role = 'user'
+                       AND m.content ILIKE $2))
                    ORDER BY c.updated_at DESC LIMIT $3""", u.id, termo, limite)
         else:
             linhas = await conn.fetch(
@@ -300,7 +301,7 @@ async def avaliar(mensagem_id: int, dados: Avaliacao, u: perm.Usuario = Depends(
 
 
 @router.post("/acoes/{acao_id}/confirmar")
-async def confirmar_acao(acao_id: str, u: perm.Usuario = Depends(usuario_atual)):
+async def confirmar_acao(acao_id: str, u: perm.Usuario = Depends(usuario_com_assistente_ligado)):
     try:
         return {"acao": await actions.confirmar(u.id, acao_id)}
     except actions.AcaoErro as e:

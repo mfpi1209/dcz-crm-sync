@@ -16,6 +16,7 @@ CREATE TABLE IF NOT EXISTS ai_conversations (
     title         TEXT NOT NULL DEFAULT 'Nova conversa',
     summary       TEXT,
     summary_upto  BIGINT,
+    summary_scopes JSONB NOT NULL DEFAULT '[]'::jsonb,
     created_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     updated_at    TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     deleted_at    TIMESTAMPTZ,

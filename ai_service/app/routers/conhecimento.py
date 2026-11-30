@@ -42,6 +42,13 @@ async def _carregar(conn, doc_id: int, g: ks.Gestao):
     r = await conn.fetchrow("SELECT * FROM ai_knowledge_documents WHERE id = $1 AND deleted_at IS NULL", doc_id)
     if not r or not ks.pode_gerir_doc(g, r):
         raise HTTPException(404, "Documento não encontrado.")
+    if not g.total:
+        # documento com visibilidade além das equipes do coordenador é do admin (não republica para a empresa)
+        fora = await conn.fetchval(
+            "SELECT 1 FROM ai_knowledge_permissions WHERE doc_id = $1 AND NOT (kind = 'equipe' AND value = ANY($2::text[]))",
+            doc_id, g.equipes)
+        if fora:
+            raise HTTPException(404, "Documento não encontrado.")
     return r
 
 
@@ -53,8 +60,10 @@ async def listar(u: perm.Usuario = Depends(usuario_atual)):
             linhas = await conn.fetch("SELECT * FROM ai_knowledge_documents WHERE deleted_at IS NULL ORDER BY updated_at DESC")
         else:
             linhas = await conn.fetch(
-                "SELECT * FROM ai_knowledge_documents WHERE deleted_at IS NULL AND owner_team = ANY($1::text[]) "
-                "ORDER BY updated_at DESC", g.equipes)
+                """SELECT * FROM ai_knowledge_documents d WHERE d.deleted_at IS NULL AND d.owner_team = ANY($1::text[])
+                   AND NOT EXISTS (SELECT 1 FROM ai_knowledge_permissions p WHERE p.doc_id = d.id
+                                   AND NOT (p.kind = 'equipe' AND p.value = ANY($1::text[])))
+                   ORDER BY d.updated_at DESC""", g.equipes)
         perms: dict[int, list] = {}
         for p in await conn.fetch("SELECT doc_id, kind, value FROM ai_knowledge_permissions WHERE doc_id = ANY($1::bigint[])",
                                   [r["id"] for r in linhas]):
