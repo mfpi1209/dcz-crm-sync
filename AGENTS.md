@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Buscar no front novo (`/app/search`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `search` (`_search.html` + `static/js/search.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/Buscar.tsx`, registrada em `TELAS_NOVAS`. Só leitura. Ao abrir (e ao trocar o tipo) lê `GET /api/xl-snapshots[?tipo=]`. Ao enviar o formulário (nunca a cada tecla) chama `GET /api/search?cpf=&rgm=&telefone=` e a planilha: uma chamada `/api/search-xl` se houver tipo ou snapshot (com `snapshot_id` e `tipo`), senão três (matriculados, inadimplentes, concluintes). Mesmos campos, rótulos e cartões.
+- **Diferenças de propósito:** erro do servidor (CRM ou planilha, inclusive 500) aparece na tela e a busca não mostra resultado parcial (a antiga seguia com o que viesse). A lista de snapshots mantém a anterior enquanto a nova carrega. Cores dos selos seguem o front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Buscar.test.tsx` (7) e `test_search_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Leads em Inscrição Automática no front novo (`/app/leads_inscricao`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `leads_inscricao` (`_leads_inscricao.html` + `static/js/leads_inscricao.js`).
