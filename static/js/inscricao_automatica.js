@@ -334,6 +334,34 @@
     // =======================================================================
     // Tabela de inscrições (visão geral e fila)
     // =======================================================================
+    // acompanhamento da prova (GET orq/acompanhamento): resultado por inscrição; relido no máximo a cada 60 s
+    const acomp = { porJob: {}, em: 0, ok: false };
+    async function carregarAcomp() {
+        if (Date.now() - acomp.em < 60000) return;
+        acomp.em = Date.now();
+        const r = await chamar('orq/acompanhamento');
+        acomp.ok = !!(r.ok && r.acompanhamento);
+        acomp.porJob = acomp.ok ? Object.fromEntries((r.acompanhamento.lista || []).map((x) => [x.id, x])) : {};
+    }
+    const FORMA_CURTA = { 'Vestibular Múltipla Escolha': 'Múltipla Escolha', 'Vestibular Redação': 'Redação', 'Pós-Graduação': 'Pós', 'Pós Graduação': 'Pós' };
+    const SEM_PROVA = /ENEM|Segunda|Transfer|Pós|R2|Forma[cç][aã]o Pedag/i;
+    /** Resultado da prova para a tabela: [tom, rótulo, detalhe]. */
+    function resultadoProva(j) {
+        if (j.status !== 'sucesso' || j.modo === 'ensaio') return null;
+        const forma = (j.resumo && j.resumo.forma) || '';
+        const a = acomp.porJob[j.id];
+        if (a) {
+            if (a.regresso) return ['neutro', 'Regresso', 'sem prova'];
+            if (a.resultado === 'aprovado') return ['ok', 'Aprovado', ''];
+            if (a.resultado === 'reprovado') return ['erro', 'Reprovado', ''];
+            if (a.resultado) return ['neutro', String(a.resultado), ''];
+            if (a.abriu) return ['ativo', 'Abriu a prova', 'aguardando nota'];
+            if (a.naoAbriu) return ['atencao', 'Não abriu', 'lembrete enviado'];
+            return ['neutro', 'Prova liberada', 'ainda não abriu'];
+        }
+        if (SEM_PROVA.test(forma)) return ['neutro', 'Sem prova', ''];
+        return acomp.ok ? ['neutro', '—', 'fora do acompanhamento'] : null;
+    }
     function linhaJob(j, { compacta, acoes }) {
         const r = j.resumo || {};
         const res = j.resultado || {};
@@ -350,11 +378,15 @@
         if (j.code && j.status !== 'sucesso' && j.code !== 'ENSAIO_OK') situacao += sub(j.code);
         let motor = h(j.engine ? NOME_MOTOR[j.engine] || j.engine : '—');
         if (j.failoverUsado) motor += sub('após contingência');
+        const rp = resultadoProva(j);
+        const resultado = rp ? `${pill(rp[0], rp[1])}${rp[2] ? sub(rp[2]) : ''}` : '<span class="insa-muted">—</span>';
         let tr = `<tr>
             <td class="num">${h(fmt.quando(j.criadoEm))}${sub(`${j.id}, via ${ORIGEM[j.origem] || j.origem || '—'}`)}</td>
             <td>${h(r.primeiroNome || '—')}${sub(r.cpf || '')}</td>
             <td>${h(r.curso || '—')}${sub(polo)}</td>
+            <td>${h(FORMA_CURTA[r.forma] || r.forma || '—')}</td>
             <td>${situacao}</td>
+            <td>${resultado}</td>
             <td>${motor}</td>`;
         if (!compacta) {
             const link = linkSeguro(res.linkAluno);
@@ -375,7 +407,7 @@
         return tr + '</tr>';
     }
     function tabelaJobs(jobs, { compacta = false, acoes = false } = {}) {
-        const cols = ['Recebida', 'Candidato', 'Curso e polo', 'Situação', 'Motor'];
+        const cols = ['Recebida', 'Candidato', 'Curso e polo', 'Forma de ingresso', 'Situação', 'Resultado da prova', 'Motor'];
         if (!compacta) cols.push('Nº SIAA', 'Duração');
         if (acoes) cols.push('');
         return tabela(cols, (jobs || []).map((j) => linhaJob(j, { compacta, acoes })), 'Nenhuma inscrição por aqui ainda. Elas aparecem quando a regra do crm1 dispara.');
@@ -388,9 +420,9 @@
         async atualizar({ abriu, lento }) {
             desenharModo();
             desenharDisjuntor();
-            const pedidos = [chamar('orq/fila?limite=8')];
+            const pedidos = [chamar('orq/fila?limite=8'), carregarAcomp()];
             if (abriu || lento || !st.config) pedidos.push(chamar('orq/config'));
-            const [fila, cfg] = await Promise.all(pedidos);
+            const [fila, , cfg] = await Promise.all(pedidos);
             if (cfg && cfg.ok) st.config = cfg.config;
             const hh = st.saude || {};
             const ordem = (st.config && st.config.motores && st.config.motores.ordem) || ['api', 'browser'];
@@ -411,7 +443,7 @@
             ];
             if (mudou('ov-kpis', kpis)) $('insa-ov-kpis').innerHTML = kpis.map((k) => kpiCard(k)).join('');
             if (!fila.ok) return setStatus('insa-ov-status', erroDe(fila), 'erro');
-            if (mudou('ov-jobs', [fila.jobs, st.papel])) $('insa-ov-jobs').innerHTML = tabelaJobs(fila.jobs, { compacta: true });
+            if (mudou('ov-jobs', [fila.jobs, st.papel, acomp.porJob])) $('insa-ov-jobs').innerHTML = tabelaJobs(fila.jobs, { compacta: true });
         },
     };
     function cardMotor(nome, i, habilitado, s) {
@@ -450,13 +482,13 @@
         async atualizar() {
             if (!$('insa-fl-filtros').children.length) this.desenharFiltros();
             const pedido = this.filtro;
-            const [f, r] = await Promise.all([chamar(`orq/fila?limite=300${pedido ? `&status=${encodeURIComponent(pedido)}` : ''}`), chamar('orq/crm1/retorno')]);
+            const [f, r] = await Promise.all([chamar(`orq/fila?limite=300${pedido ? `&status=${encodeURIComponent(pedido)}` : ''}`), chamar('orq/crm1/retorno'), carregarAcomp()]);
             if (pedido !== this.filtro) return; // o filtro mudou enquanto a resposta vinha
             if (!f.ok) setStatus('insa-fl-status', erroDe(f), 'erro');
             else {
                 this.jobs = f.jobs || [];
                 this.retornoAtivo = !!(r.ok && r.retorno && r.retorno.ativo);
-                if (mudou('fl-jobs', [pedido, f.jobs, st.papel, this.retornoAtivo])) $('insa-fl-jobs').innerHTML = tabelaJobs(this.jobs, { acoes: true });
+                if (mudou('fl-jobs', [pedido, f.jobs, st.papel, this.retornoAtivo, acomp.porJob])) $('insa-fl-jobs').innerHTML = tabelaJobs(this.jobs, { acoes: true });
             }
             const ret = $('insa-ret');
             ret.classList.toggle('hidden', !r.ok || !r.retorno);
