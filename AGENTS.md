@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Ativações Acadêmicas no front novo (`/app/ativacoes`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `ativacoes` (`_ativacoes.html` + `static/js/ativacoes.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/Ativacoes.tsx`, registrada em `TELAS_NOVAS`. Só leitura. Ao abrir (hoje a amanhã) e em "Atualizar" lê `GET /api/ativacoes/dados?data_inicio=&data_fim=` e, depois, o mesmo para o período anterior de igual tamanho (2 chamadas, como na antiga; falha no anterior é ignorada). Mesmos totais, tabelas, selos de variação e comparativo. Permissão só no servidor (página `ativacoes`).
+- **Diferenças de propósito:** o erro mostra a mensagem do servidor (a antiga mostrava "HTTP 502"). Cores seguem o front novo.
+- **Testes:** `frontend/src/paginas/Ativacoes.test.tsx` (9) e `test_ativacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+
 ### 2026-11-30 — Fase 4: Leads parados no front novo (`/app/leads_parados`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `leads_parados` (`_leads_parados.html` + `static/js/leads_parados.js`) com a mesma API.
