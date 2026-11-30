@@ -116,7 +116,7 @@ def test_aviso_desligada_e_urgente_com_motivo_hora_brt_e_link():
     assert "desligamento automático" in corpo
     assert "TELA_MUDOU (api)" in corpo
     assert "Regra no CRM Bwipo:" in corpo and "WhatsApp aos gestores:" in corpo
-    assert 'href="#inscricao_automatica"' in corpo
+    assert 'href="/app/inscricao_automatica/visao-geral"' in corpo
     for s in SENSIVEIS:
         assert s not in corpo
 

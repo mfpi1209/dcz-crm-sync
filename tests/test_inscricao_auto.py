@@ -480,3 +480,10 @@ def test_correcoes_rapidas_de_ux_da_inscricao_automatica():
     assert "Automação CRM Bwipo: " in js
     assert "Formulário manual: só validação (seguro)" in js
     assert "...(afConectado ? [{ title: 'Afiliados'" in js
+
+
+def test_menu_abre_a_inscricao_automatica_no_front_novo():
+    """Etapa 6 (30/11/2026): o item do menu leva a /app/inscricao_automatica; a tela antiga segue em /#inscricao_automatica."""
+    side = (RAIZ / "templates/partials/_sidebar.html").read_text(encoding="utf-8")
+    assert '<a href="/app/inscricao_automatica" class="sidebar-link sidebar-sub" data-page="inscricao_automatica">' in side
+    assert "navigate('inscricao_automatica')" not in side
