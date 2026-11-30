@@ -327,3 +327,9 @@ def test_leads_promotores_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Leads · Promotores está no front novo; o menu antigo só troca após a aprovação."""
     assert "leads_promotores" in _telas_novas()
     assert "leads_promotores" not in TELAS_APROVADAS
+
+
+def test_recadastros_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Recadastros está no front novo; o menu antigo só troca após a aprovação."""
+    assert "recadastros" in _telas_novas()
+    assert "recadastros" not in TELAS_APROVADAS

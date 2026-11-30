@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Recadastros no front novo (`/app/recadastros`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `recadastros` (`_recadastros.html` + `static/js/recadastros.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/Recadastros.tsx` (carregada sob demanda, por causa do chart.js) e `paginas/recadastros/GraficoRosca.tsx`, registrada em `TELAS_NOVAS`. Só leitura. Lê `GET /api/recadastros?from=&to=` ao abrir (hoje a hoje) e a cada "Atualizar". Sem polling. Mesmos cartões (total, origens, maior origem), rosca com percentual na legenda e na dica, e tabela de detalhamento. `status` ERROR ou TIMEOUT do servidor aparece como erro na tela. Mesmas formas de resposta aceitas (`data`, `rows`, `result`, `results`).
+- **Diferenças de propósito:** "hoje" é a data de Brasília (a antiga usava a data UTC, que virava o dia seguinte à noite). Sem registros, o aviso aparece em texto simples (a antiga usava a caixa de erro). Nomes de origem são escapados. Cores seguem o front novo (a rosca mantém as cores antigas).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Recadastros.test.tsx` (7) e `test_recadastros_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Leads · Promotores no front novo (`/app/leads_promotores`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `leads_promotores` (`_leads_promotores.html` + `static/js/leads_promotores.js`).

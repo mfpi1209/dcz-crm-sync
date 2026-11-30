@@ -22,6 +22,7 @@ import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 // Telas com gráfico carregam sob demanda: levam o chart.js, que fica num pedaço separado
 // do pacote principal. O App.tsx põe cada tela num Suspense e num ErroTela.
 const Inadimplencia = lazy(() => import("./paginas/Inadimplencia").then((m) => ({ default: m.Inadimplencia })));
+const Recadastros = lazy(() => import("./paginas/Recadastros").then((m) => ({ default: m.Recadastros })));
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
 
@@ -58,6 +59,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   tracker_tarefas: TrackerTarefas, // 30/11: aguarda aprovação
   avisos: Avisos, // 30/11: aguarda aprovação
   leads_promotores: LeadsPromotores, // 30/11: aguarda aprovação
+  recadastros: Recadastros, // 30/11: aguarda aprovação
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */
