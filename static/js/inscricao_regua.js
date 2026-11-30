@@ -220,7 +220,8 @@
             const nome = NOME_MENSAGEM[chave] || (ev ? ev.titulo : 'Mensagem');
             if (!m || m.estado === 'falta') return add(t, 'aluno', { rotulo: `Não recebe nada (${nome.toLowerCase()})`, icone: 'notifications_off', tom: 'erro', falta: true, m, nome, det: { titulo: nome, m } });
             if (m.estado === 'desligada') return add(t, 'aluno', { rotulo: `${nome}: automação desligada`, icone: 'pause_circle', tom: 'atencao', falta: true, m, nome, det: { titulo: nome, m } });
-            if (m.estado === 'sem leitura') return add(t, 'aluno', { rotulo: `${nome} (crm1 não lido)`, icone: 'help', tom: 'neutro', m, nome, det: { titulo: nome, m } });
+            // sem ler o crm1 não dá para confirmar que sai, mas o texto do modelo é conhecido: o celular mostra o balão marcado
+            if (m.estado === 'sem leitura') return add(t, 'aluno', { rotulo: `${nome} (não confirmado: crm1 não lido)`, icone: 'help', tom: 'neutro', incerto: true, m, nome, det: { titulo: nome, m } });
             add(t, 'aluno', { rotulo: `Recebe: ${nome}`, icone: 'chat', tom: 'ok', recebe: true, m, nome, det: { titulo: nome, m } });
         };
         const sv = (t, rotulo, { icone = 'settings', tom = 'neutro', texto = '' } = {}) => add(t, 'servico', { rotulo, icone, tom, det: { titulo: rotulo, texto } });
@@ -333,16 +334,18 @@
         const { momentos } = st.cenarios[c];
         const doAluno = momentos.filter((m) => m.t <= st.tVis).flatMap((m) => m.faixas.aluno);
         const recebe = doAluno.filter((e) => e.recebe).length;
+        const incertos = doAluno.filter((e) => e.incerto).length;
         const faltas = doAluno.filter((e) => e.falta).map((e) => e.nome);
         const fim = momentos.length ? momentos[momentos.length - 1].t : 0;
         return `<div class="rg-veredito">
             <span>${ic('smartphone')} Recebe <b>${recebe}</b> mensage${recebe === 1 ? 'm' : 'ns'}</span>
+            ${incertos ? `<span class="insa-muted">${ic('help')} + ${incertos} sem confirmar (crm1 não lido)</span>` : ''}
             ${faltas.length ? `<span class="rg-falha">${ic('warning')} Sem mensagem: ${h(faltas.join(', '))}</span>` : ''}
             <span class="insa-muted">${ic('schedule')} ${h(tempo(fim))} do formulário ao fim</span>
         </div>`;
     }
-    function balaoHtml(m, hora) {
-        return `<div class="rg-balao">${m.cabecalho ? `<b class="cab">${h(m.cabecalho)}</b>` : ''}<div class="txt">${h(m.previa || '(texto do modelo não guardado no serviço)')}</div>${hora ? `<span class="meta">${h(hora)}</span>` : ''}${m.botaoTexto || m.botao ? `<span class="bt">↗ ${h(m.botaoTexto || 'Abrir link')}</span>` : ''}</div>`;
+    function balaoHtml(m, hora, aviso) {
+        return `<div class="rg-balao${aviso ? ' incerto' : ''}">${aviso ? `<span class="aviso">${ic('help')} ${h(aviso)}</span>` : ''}${m.cabecalho ? `<b class="cab">${h(m.cabecalho)}</b>` : ''}<div class="txt">${h(m.previa || '(texto do modelo não guardado no serviço)')}</div>${hora ? `<span class="meta">${h(hora)}</span>` : ''}${m.botaoTexto || m.botao ? `<span class="bt">↗ ${h(m.botaoTexto || 'Abrir link')}</span>` : ''}</div>`;
     }
     function celularHtml() {
         const { momentos } = st.cenarios[0];
@@ -353,6 +356,7 @@
             ? msgs.map(({ e, t }) => {
                 const hora = `+${tempo(t)}`;
                 if (e.recebe) return balaoHtml(e.m, hora);
+                if (e.incerto && e.m.previa) return balaoHtml(e.m, hora, 'Não confirmado: o painel não leu o crm1');
                 if (e.tom === 'erro') return `<div class="rg-aviso-cel t-erro">${h(`${hora} · ${e.nome}: nenhuma mensagem configurada`)}</div>`;
                 if (e.tom === 'atencao') return `<div class="rg-aviso-cel t-atencao">${h(`${hora} · ${e.nome}: automação desligada, não chega`)}</div>`;
                 return `<div class="rg-aviso-cel t-neutro">${h(`${hora} · ${e.nome}: crm1 não lido`)}</div>`;
