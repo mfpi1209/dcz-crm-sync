@@ -315,3 +315,9 @@ def test_menu_antigo_leva_as_telas_migradas_ao_front_novo():
         for a in links:
             assert f'href="/app/{tela}"' in a, a
             assert "onclick=" not in a, a   # sem o navigate() do painel antigo
+
+
+def test_avisos_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Avisos está no front novo; o menu antigo só troca após a aprovação."""
+    assert "avisos" in _telas_novas()
+    assert "avisos" not in TELAS_APROVADAS

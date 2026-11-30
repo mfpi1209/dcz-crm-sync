@@ -54,7 +54,7 @@ export function abrirTela(
     chamadas.push(c);
     if (c.url === "/api/me") return json({ ...usuario(pagina, admin, paginasDoUsuario), ...extraMe });
     if (c.url === "/api/me/fixadas") return json({ fixadas: [], mais_usadas: [] });
-    if (c.url === "/api/avisos/nao-lidos") return json({ count: 0 });
+    if (c.url === "/api/avisos/nao-lidos") return resposta(c) ?? json({ count: 0 });
     return resposta(c) ?? json({}, 404);
   });
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });

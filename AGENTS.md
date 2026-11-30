@@ -4,6 +4,16 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Avisos no front novo (`/app/avisos`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `avisos` (`_avisos.html` + `static/js/avisos.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/Avisos.tsx`, registrada em `TELAS_NOVAS`. Abas Não lidos (`GET /api/avisos/nao-lidos`), Todos (`GET /api/avisos`) e, só para admin, Gerenciar (`GET /api/avisos/admin` e `/api/avisos/usuarios`). "Marcar como lido" é `POST /api/avisos/<id>/lido` e "Marcar todos" é `POST /api/avisos/marcar-todos-lidos`. Admin cria (`POST /api/avisos`), edita (`PUT /api/avisos/<id>`) e desativa (`DELETE`, com a confirmação "Desativar este aviso?"). Corpo: titulo, corpo, prioridade, target_role "todos", target_user_ids, expires_at. Mesmas validações (título e corpo; ao menos um destinatário).
+- **Sino:** o sino da barra de cima agora leva a `/app/avisos` (link do React Router). A lista de não lidos usa a mesma query do sino (`avisos-nao-lidos`): uma chamada só, e marcar como lido atualiza a contagem do sino.
+- **Diferenças de propósito:** erros do servidor ficam na tela (a antiga usava toast); sucesso vai para o toast. "Editar" usa a lista já carregada (a antiga buscava `/api/avisos/admin` de novo). Textos do servidor não passam por innerHTML (a antiga montava HTML sem escapar). Cores seguem o front novo.
+- **Apoio de teste:** `abrirTela` deixa a tela responder `/api/avisos/nao-lidos` (antes era sempre `{count:0}`).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Avisos.test.tsx` (9), ajuste em `casca.test.tsx` (link do sino) e `test_avisos_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Tracker de Tarefas - TI no front novo (`/app/tracker_tarefas`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `tracker_tarefas` (`_tracker_tarefas.html` + `static/js/tracker_tarefas.js`) com a mesma API.

@@ -1,4 +1,5 @@
 import { type Ref, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useAvisosNaoLidos } from "../avisos";
 import { MAX_FIXADAS, useFixadas } from "../fixadas";
 import { Toast } from "./Toast";
@@ -47,19 +48,14 @@ function Estrela({ pagina }: { pagina: string }) {
 function Sino() {
   const n = useAvisosNaoLidos();
   return (
-    <a
-      href="/#avisos"
-      className="botao-icone"
-      aria-label={n ? `Avisos, ${n} não lidos` : "Avisos"}
-      title="Avisos (abre no painel atual)"
-    >
+    <Link to="/avisos" className="botao-icone" aria-label={n ? `Avisos, ${n} não lidos` : "Avisos"} title="Avisos">
       <span className="material-symbols-outlined" aria-hidden>notifications</span>
       {n > 0 && (
         <span data-bolinha className="bolinha" aria-hidden>
           {n > 99 ? "99+" : n}
         </span>
       )}
-    </a>
+    </Link>
   );
 }
 
