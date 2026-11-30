@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Sync Bwipo no front novo (`/app/bwipo_sync`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `bwipo_sync` (`_bwipo_sync.html` + `static/js/bwipo_sync.js`). A `bwipo_comercial` não foi tocada.
+- **Tela nova:** `frontend/src/paginas/BwipoSync.tsx`, registrada em `TELAS_NOVAS`. Ao abrir lê `GET /api/bwipo/status`, `/api/bwipo/funnel`, `/api/bwipo/recent-changes?hours=<6|24|48|168>` e `/api/bwipo/depara` (as mesmas 4 da antiga). "Atualizar" refaz as 4; trocar o período refaz só as mudanças recentes (a antiga refazia as 4). "Sync Incremental" e "Full Sync" fazem `POST /api/bwipo/sync` com `{mode}`; o Full pede a confirmação da antiga. Depois lê `GET /api/bwipo/task/<id>` na hora e a cada 1,5 s (mesmo intervalo), parando ao concluir, dar erro ou sair da tela (a antiga nunca parava de ler se o usuário saísse). "Cancelar" é `POST /api/bwipo/sync/cancel` com `{task_id}`. A busca do depara é `GET /api/bwipo/depara?q=` e "Vincular" é `POST /api/bwipo/depara` com `{kommo_lead_id, bwipo_deal_id, kommo_name}`, sem confirmação (como na antiga), repetindo a busca depois.
+- **Diferenças de propósito:** erros do servidor ficam na tela (a antiga usava toast, ou ignorava resposta com `ok: false`); sucesso vai para o toast. Textos do Bwipo e do Kommo são escapados. Cores seguem o front novo. A tarefa em andamento não é retomada ao reabrir a tela (a antiga também não).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/BwipoSync.test.tsx` (10) e `test_bwipo_sync_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Recadastros no front novo (`/app/recadastros`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `recadastros` (`_recadastros.html` + `static/js/recadastros.js`) com a mesma API.

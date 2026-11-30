@@ -333,3 +333,9 @@ def test_recadastros_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Recadastros está no front novo; o menu antigo só troca após a aprovação."""
     assert "recadastros" in _telas_novas()
     assert "recadastros" not in TELAS_APROVADAS
+
+
+def test_bwipo_sync_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Sync Bwipo está no front novo; o menu antigo só troca após a aprovação."""
+    assert "bwipo_sync" in _telas_novas()
+    assert "bwipo_sync" not in TELAS_APROVADAS

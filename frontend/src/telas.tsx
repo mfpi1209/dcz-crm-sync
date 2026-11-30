@@ -3,6 +3,7 @@ import { AgendamentoTela } from "./paginas/Agendamento";
 import { AjustesMatricula } from "./paginas/AjustesMatricula";
 import { Avisos } from "./paginas/Avisos";
 import { Ativacoes } from "./paginas/Ativacoes";
+import { BwipoSync } from "./paginas/BwipoSync";
 import { BwipoComercial } from "./paginas/BwipoComercial";
 import { Buscar } from "./paginas/Buscar";
 import { CompararCursos, InfoCursos, LocalizacaoPolos, RecomendacaoCursos } from "./paginas/Ferramentas";
@@ -60,6 +61,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   avisos: Avisos, // 30/11: aguarda aprovação
   leads_promotores: LeadsPromotores, // 30/11: aguarda aprovação
   recadastros: Recadastros, // 30/11: aguarda aprovação
+  bwipo_sync: BwipoSync, // 30/11: aguarda aprovação
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */
