@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Fase 4: Kommo Dispatcher no front novo (`/app/kommo_dispatcher`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `kommo_dispatcher` (`_kommo_dispatcher.html` + `static/js/kommo_dispatcher.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/KommoDispatcher.tsx`, registrada em `TELAS_NOVAS`. Só leitura. Lê `GET /api/kommo-dispatcher/stats` ao abrir e a cada 10 s (mesmo intervalo da antiga; o TanStack Query para ao sair da tela e pausa com a aba escondida). Mesmos cartões, fila n8n, token, rate limit, camadas de polling e tabelas (30 dispatches, 30 mensagens, 20 chats). Permissão só no servidor (página `kommo_dispatcher`).
+- **Diferenças de propósito:** com erro, o selo mostra o motivo e a tela guarda os últimos dados (como a antiga). Os textos vindos do Kommo agora são escapados (a antiga montava HTML sem escapar). Cores seguem o front novo.
+- **Testes:** `frontend/src/paginas/KommoDispatcher.test.tsx` (7) e `test_kommo_dispatcher_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+
 ### 2026-11-30 — Fase 4: Ativações Acadêmicas no front novo (`/app/ativacoes`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `ativacoes` (`_ativacoes.html` + `static/js/ativacoes.js`) com a mesma API.

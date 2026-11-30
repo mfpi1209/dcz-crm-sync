@@ -281,6 +281,12 @@ def test_ativacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     assert "ativacoes" not in TELAS_APROVADAS
 
 
+def test_kommo_dispatcher_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Kommo Dispatcher está no front novo; o menu antigo só troca após a aprovação."""
+    assert "kommo_dispatcher" in _telas_novas()
+    assert "kommo_dispatcher" not in TELAS_APROVADAS
+
+
 # Roteiro de cada tela (AGENTS.md, 28/11): 1) entra em TELAS_NOVAS e é publicada;
 # 2) o usuário compara em produção e aprova; 3) só então o item do _sidebar.html
 # passa a /app/<tela>. Por isso a regra do link vale só para as telas já

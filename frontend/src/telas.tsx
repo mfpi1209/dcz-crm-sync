@@ -5,6 +5,7 @@ import { Ativacoes } from "./paginas/Ativacoes";
 import { BwipoComercial } from "./paginas/BwipoComercial";
 import { Buscar } from "./paginas/Buscar";
 import { CompararCursos, InfoCursos, LocalizacaoPolos, RecomendacaoCursos } from "./paginas/Ferramentas";
+import { KommoDispatcher } from "./paginas/KommoDispatcher";
 import { LeadsInscricao } from "./paginas/LeadsInscricao";
 import { LeadsParados } from "./paginas/LeadsParados";
 import { Logs } from "./paginas/Logs";
@@ -50,6 +51,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   search: Buscar, // 30/11: aguarda aprovação
   leads_parados: LeadsParados, // 30/11: aguarda aprovação
   ativacoes: Ativacoes, // 30/11: aguarda aprovação
+  kommo_dispatcher: KommoDispatcher, // 30/11: aguarda aprovação
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */
