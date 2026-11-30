@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-11-30 — Inscrição - Automática: etapas e automações do crm1 escolhidas pelo nome
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o executivo achou ruim configurar com CUID. Etapas (filas) e automações (mensagens) do crm1 passam a ser escolhidas pelo nome.
+- **Onde:**
+  - Configuração (`static/js/inscricao_automatica.js`): `cfFase` (etapas de retorno, etapa gatilho e etapa ao falhar o link, agrupadas por funil) e `cfAutomacoes` (automações da inscrição, marcáveis, com "ligada/desligada").
+  - Gaveta da régua (`static/js/inscricao_regua.js`): campo `automacao`.
+  - Fonte: `GET orq/regua` → `fasesCrm1` e `automacoesCrm1`. O serviço lê o crm1 com cache de 60 s; a lista de automações vem de `GET /api/integrations/inscricao/regua/automacoes?lista=1` (caiovpinheiro/backend_crm1#326).
+- **Reserva:** sem a lista (crm1 fora ou rota ainda não publicada), os campos voltam a pedir o id. Um id salvo que não existe mais aparece como "Não encontrada no crm1 (id …)" e não é apagado sozinho.
+
 ### 2026-11-30 — Inscrição - Automática: configuração do link da prova (loja instável e short.io)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** configurar no painel o que acontece quando a loja falha no clique do aluno (inclusive mover o negócio de etapa) e o prazo de expiração e de exclusão dos links curtos, para não precisar limpar o short.io na mão.

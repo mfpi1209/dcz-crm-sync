@@ -432,3 +432,16 @@ def test_config_bloco_link_da_prova_so_com_servico_atualizado():
     for caminho in ("prova.tentativas", "prova.intervaloMs", "prova.fallbackCrm1", "prova.tagFalha", "prova.etapaFalha",
                     "shortio.vidaDias", "shortio.excluiDias", "shortio.urlExpirada"):
         assert f"'{caminho}'" in js, caminho
+
+
+def test_config_e_regua_usam_seletores_por_nome_com_reserva_no_id():
+    """Etapas e automações do crm1 aparecem pelo nome (orq/regua: fasesCrm1/automacoesCrm1); sem a lista, volta o campo de id."""
+    js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    assert "chamar('orq/regua')" in js and "this.opcoes = {" in js
+    for caminho in ("crm1.retorno.etapas.${k}", "crm1.retorno.etapaGatilho", "prova.etapaFalha"):
+        assert f"cfFase(" in js and caminho in js, caminho
+    assert "cfAutomacoes('Automações da inscrição', 'crm1.automacaoIds'" in js
+    assert "Lista do crm1 indisponível agora." in js  # reserva: campo de id
+    assert "t.dataset.cfAuto" in js  # marcar/desmarcar grava a lista
+    rg = (RAIZ / "static/js/inscricao_regua.js").read_text(encoding="utf-8")
+    assert "tipo: 'automacao'" in rg and "c.tipo === 'automacao' && Array.isArray(st.regua.automacoesCrm1)" in rg

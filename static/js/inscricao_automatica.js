@@ -1138,6 +1138,7 @@
         original: null,
         edit: null,
         segredos: {},
+        opcoes: { fases: [], automacoes: null }, // do GET orq/regua (crm1 lido pelo serviço, cache de 60 s)
         alteradas() {
             return this.edit && this.original ? Object.keys(this.edit).filter((k) => !igual(this.edit[k], this.original[k])) : [];
         },
@@ -1150,9 +1151,11 @@
             if (!abriu || !ehAdmin()) return; // não recarrega por cima do que está sendo editado
             carregarHistoricoConfig();
             if (this.edit && this.alteradas().length) return;
-            const r = await chamar('orq/config');
+            const [r, rg] = await Promise.all([chamar('orq/config'), chamar('orq/regua')]);
             if (!r.ok) return setStatus('insa-cf-status', erroDe(r), 'erro');
             if (this.edit && this.alteradas().length) return;
+            // nomes das etapas e automações do crm1; sem eles, os campos voltam a pedir o id
+            this.opcoes = { fases: (rg.ok && rg.fasesCrm1) || [], automacoes: (rg.ok && Array.isArray(rg.automacoesCrm1)) ? rg.automacoesCrm1 : null };
             this.original = clone(r.config);
             this.edit = clone(r.config);
             this.segredos = r.segredos || {};
@@ -1205,6 +1208,32 @@
         const v = lerCaminho(config.edit, caminho);
         return `<label class="insa-field"><span>${h(rotulo)}</span><select data-cf="${h(caminho)}" data-cf-tipo="txt" class="input-glass px-3 py-2 text-sm">${opcoes.map(([o, t]) => `<option value="${h(o)}"${o === v ? ' selected' : ''}>${h(t)}</option>`).join('')}</select></label>`;
     }
+    /** Etapa do crm1 por nome (agrupada por funil). Sem a lista do crm1, volta ao campo de id. */
+    function cfFase(rotulo, caminho, { ajuda, vazio = '— não move —' } = {}) {
+        const fases = config.opcoes.fases || [];
+        if (!fases.length) return cfCampo(rotulo, caminho, 'txt', { placeholder: 'id da etapa no crm1 (vazio = não move)', ajuda: `${ajuda ? ajuda + ' ' : ''}Lista do crm1 indisponível agora.` });
+        const v = lerCaminho(config.edit, caminho) || '';
+        const funis = [...new Set(fases.map((f) => f.funil || ''))];
+        const opts = funis.map((fu) => {
+            const itens = fases.filter((f) => (f.funil || '') === fu).map((f) => `<option value="${h(f.id)}"${f.id === v ? ' selected' : ''}>${h(f.nome)}</option>`).join('');
+            return fu ? `<optgroup label="${h(fu)}">${itens}</optgroup>` : itens;
+        }).join('');
+        const perdida = v && !fases.some((f) => f.id === v) ? `<option value="${h(v)}" selected>${h(`Etapa não encontrada no crm1 (id ${v})`)}</option>` : '';
+        return `<label class="insa-field"><span>${h(rotulo)}</span><select data-cf="${h(caminho)}" data-cf-tipo="txt" class="input-glass px-3 py-2 text-sm"><option value="">${h(vazio)}</option>${perdida}${opts}</select>${ajuda ? `<small>${h(ajuda)}</small>` : ''}</label>`;
+    }
+    /** Automações do crm1 por nome, marcáveis. Sem a lista do crm1, volta ao campo de ids. */
+    function cfAutomacoes(rotulo, caminho, ajuda) {
+        const lista = config.opcoes.automacoes;
+        if (!lista) return cfCampo(rotulo, caminho, 'lista', { placeholder: 'ids separados por vírgula', ajuda: `${ajuda} Lista do crm1 indisponível agora.` });
+        const marcadas = lerCaminho(config.edit, caminho) || [];
+        const perdidas = marcadas.filter((id) => !lista.some((a) => a.id === id));
+        const item = (id, nome, extra) => `<label class="insa-check"><input type="checkbox" data-cf-auto="${h(caminho)}" value="${h(id)}"${marcadas.includes(id) ? ' checked' : ''}> <span>${h(nome)}${extra ? ` <span class="insa-muted">${h(extra)}</span>` : ''}</span></label>`;
+        const linhas = [
+            ...perdidas.map((id) => item(id, `Não encontrada no crm1 (id ${id})`, '')),
+            ...lista.map((a) => item(a.id, a.nome, a.ativa ? '· ligada' : '· desligada')),
+        ].join('');
+        return `<div class="insa-field"><span>${h(rotulo)}</span><div class="insa-lista-marcar">${linhas || '<span class="insa-muted">Nenhuma automação no crm1.</span>'}</div>${ajuda ? `<small>${h(ajuda)}</small>` : ''}</div>`;
+    }
     const cfBloco = (titulo, descricao, ...filhos) => `<section class="insa-bloco"><h3 class="insa-h3 mb-1">${h(titulo)}</h3>${descricao ? `<p class="insa-desc">${h(descricao)}</p>` : ''}${filhos.join('')}</section>`;
     const cfGrade = (...filhos) => `<div class="insa-grid mb-3">${filhos.join('')}</div>`;
     const CAMPUS = [['18', '18, UNICID EAD'], ['16', '16, Cruzeiro do Sul EAD']];
@@ -1233,7 +1262,7 @@
             ['pendencia', 'Pendência', 'Regra da loja: já inscrito, CPF inválido, polo sem vaga.'],
             ['manual', 'Inscrição manual', 'Falha técnica ou automação desligada: o humano faz.'],
             ['revisao', 'Conferir inscrição', 'Pode ter pedido sem SIAA: conferir antes de refazer.'],
-        ].map(([k, rotulo, ajuda]) => cfCampo(`Etapa para "${rotulo}"`, `crm1.retorno.etapas.${k}`, 'txt', { placeholder: 'id da etapa no crm1 (vazio = não move)', ajuda }));
+        ].map(([k, rotulo, ajuda]) => cfFase(`Etapa para "${rotulo}"`, `crm1.retorno.etapas.${k}`, { ajuda }));
         const camposDef = [
             ['numeroInscricao', 'Campo do nº de inscrição SIAA', 'Ex.: nro_da_inscricao (Nro. da Inscrição). Só no inscrito.'],
             ['situacao', 'Campo da situação', "Ex.: situacao. Recebe 'Inscrito pela automação', 'Pendência: …', 'Inscrição manual: …' ou 'Conferir: …'."],
@@ -1294,13 +1323,13 @@
             cfBloco('crm1', 'A regra do crm1 chama este serviço; ao desligar, o serviço desativa essas automações no crm1.',
                 cfGrade(
                     cfCampo('Endereço do crm1', 'crm1.baseUrl', 'txt', { inputType: 'url', placeholder: 'https://crm1.suaempresa.com.br' }),
-                    cfCampo('Automações da inscrição', 'crm1.automacaoIds', 'lista', { placeholder: 'ids separados por vírgula' }),
+                    cfAutomacoes('Automações da inscrição', 'crm1.automacaoIds', 'As que o serviço desliga no crm1 quando a inscrição automática se desliga.'),
                     `<div class="insa-field"><span>Credenciais no servidor</span><div class="insa-row">${pill(seg.crm1Token ? 'ok' : 'atencao', seg.crm1Token ? 'Token do crm1 definido' : 'Falta CRM1_TOKEN')} ${pill(seg.webhookSegredo ? 'ok' : 'atencao', seg.webhookSegredo ? 'Segredo do webhook definido' : 'Falta WEBHOOK_SEGREDO')}</div><small>Ficam no .env do servidor, nunca no painel.</small></div>`,
                 )),
             cfBloco('Retorno ao crm1', 'Cada negócio que veio do crm1 volta para lá com o resultado: preenche os campos do negócio, ganha nota e tag e, se você configurar, muda de etapa. Usa rotas que já existem no crm1 (endereço da API pública + CRM1_TOKEN).',
                 cfGrade(cfCampo('Devolver os negócios ao crm1', 'crm1.retorno.ativo', 'chk', { ajuda: 'Desligado: o resultado fica só neste painel.' })),
                 cfGrade(...etapas,
-                    cfCampo('Etapa que dispara a automação', 'crm1.retorno.etapaGatilho', 'txt', { placeholder: 'id da etapa gatilho', ajuda: 'Nenhuma etapa de retorno pode ser esta: o negócio entraria em loop.' }),
+                    cfFase('Etapa que dispara a automação', 'crm1.retorno.etapaGatilho', { vazio: '— escolha a etapa —', ajuda: 'Nenhuma etapa de retorno pode ser esta: o negócio entraria em loop.' }),
                     cfCampo('Tag em todos os negócios devolvidos', 'crm1.retorno.tag', 'txtcru')),
                 `<h3 class="insa-h3 mb-2 mt-2">Campos do negócio</h3>`,
                 cfGrade(...camposRetorno),
@@ -1313,7 +1342,7 @@
                     cfCampo('Pausa entre tentativas', 'prova.intervaloMs', 'seg', { min: 0, max: 30, sufixo: 'segundos' }),
                     cfCampo('Avisar no crm1 se todas falharem', 'prova.fallbackCrm1', 'chk', { ajuda: 'Uma vez por inscrição: cliques repetidos não repetem.' }),
                     cfCampo('Tag no crm1 ao falhar', 'prova.tagFalha', 'txtcru', { placeholder: 'vazio = nenhuma' }),
-                    cfCampo('Etapa no crm1 ao falhar', 'prova.etapaFalha', 'txt', { placeholder: 'id da etapa (vazio = não move)', ajuda: 'Não pode ser a etapa que dispara a automação.' }),
+                    cfFase('Etapa no crm1 ao falhar', 'prova.etapaFalha', { ajuda: 'Não pode ser a etapa que dispara a automação.' }),
                 ),
                 `<h3 class="insa-h3 mb-2 mt-2">Link curto (short.io)</h3>`,
                 cfGrade(
@@ -2086,6 +2115,9 @@
             if (!config.edit) return;
             if (t.dataset.cf && (t.dataset.cfTipo === 'chk' || t.tagName === 'SELECT')) {
                 gravarCaminho(config.edit, t.dataset.cf, valorDaTela(t.dataset.cfTipo, t));
+            } else if (t.dataset.cfAuto) {
+                const atual = lerCaminho(config.edit, t.dataset.cfAuto) || [];
+                gravarCaminho(config.edit, t.dataset.cfAuto, t.checked ? [...new Set([...atual, t.value])] : atual.filter((x) => x !== t.value));
             } else if (t.dataset.cfMotor) {
                 const n = t.dataset.cfMotor;
                 const hab = config.edit.motores.habilitados;
