@@ -12,9 +12,6 @@ import { LeadsInscricao } from "./paginas/LeadsInscricao";
 import { LeadsParados } from "./paginas/LeadsParados";
 import { LeadsPromotores } from "./paginas/LeadsPromotores";
 import { Logs } from "./paginas/Logs";
-import { MatchInadimplentes } from "./paginas/MatchInadimplentes";
-import { MateriasAlunos } from "./paginas/MateriasAlunos";
-import { MotorAtivacoes } from "./paginas/MotorAtivacoes";
 import { MeusChamadosTi } from "./paginas/MeusChamadosTi";
 import { Perfil } from "./paginas/Perfil";
 import { Pipeline } from "./paginas/Pipeline";
@@ -26,6 +23,9 @@ import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 // Telas com gráfico carregam sob demanda: levam o chart.js, que fica num pedaço separado
 // do pacote principal. O App.tsx põe cada tela num Suspense e num ErroTela.
 const Inadimplencia = lazy(() => import("./paginas/Inadimplencia").then((m) => ({ default: m.Inadimplencia })));
+const MotorAtivacoes = lazy(() => import("./paginas/MotorAtivacoes").then((m) => ({ default: m.MotorAtivacoes })));
+const MateriasAlunos = lazy(() => import("./paginas/MateriasAlunos").then((m) => ({ default: m.MateriasAlunos })));
+const MatchInadimplentes = lazy(() => import("./paginas/MatchInadimplentes").then((m) => ({ default: m.MatchInadimplentes })));
 const Recadastros = lazy(() => import("./paginas/Recadastros").then((m) => ({ default: m.Recadastros })));
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
 const AssistenteIA = lazy(() => import("./paginas/AssistenteIA").then((m) => ({ default: m.AssistenteIA })));
