@@ -18,6 +18,7 @@ import { Pipeline } from "./paginas/Pipeline";
 import { Repasse } from "./paginas/Repasse";
 import { Sync } from "./paginas/Sync";
 import { TrackerTarefas } from "./paginas/TrackerTarefas";
+import { Clicks } from "./paginas/Clicks";
 import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 
 // Telas com gráfico carregam sob demanda: levam o chart.js, que fica num pedaço separado
@@ -47,7 +48,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   repasse: Repasse, // 28/11: no menu antigo, o link só troca depois da aprovação
   bwipo_comercial: BwipoComercial, // 28/11: idem, aguarda aprovação
   minha_performance: MinhaPerformance, // 28/11: idem
-  dashboard: Dashboard, // 28/11: idem (supervisores ainda abrem o painel atual)
+  dashboard: Dashboard, // 28/11: idem; supervisores (comercial e acadêmico) desde 01/12
   inadimplencia: Inadimplencia, // 28/11: idem, aguarda aprovação
   comparar_cursos: CompararCursos, // 28/11: ferramentas em iframe (static/eduit/app.html)
   recomendacao_cursos: RecomendacaoCursos,
@@ -73,6 +74,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   materias_alunos: MateriasAlunos, // 01/12: aguarda aprovação
   match_inadimplentes: MatchInadimplentes, // 01/12: aguarda aprovação
   disparador_whatsapp: DisparadorWhatsapp, // 01/12: aguarda aprovação
+  clicks: Clicks, // 01/12: aguarda aprovação
   motor_ativacoes: MotorAtivacoes, // 01/12: aguarda aprovação
   assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
   inscricao_automatica: InscricaoAutomatica, // etapa 1: casca e abas; o conteúdo ainda está na tela atual

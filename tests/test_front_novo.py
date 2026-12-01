@@ -363,3 +363,9 @@ def test_disparador_whatsapp_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Disparador WhatsApp está no front novo; o menu antigo só troca após a aprovação."""
     assert "disparador_whatsapp" in _telas_novas()
     assert "disparador_whatsapp" not in TELAS_APROVADAS
+
+
+def test_clicks_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Clicks (QR Codes) está no front novo; o menu antigo só troca após a aprovação."""
+    assert "clicks" in _telas_novas()
+    assert "clicks" not in TELAS_APROVADAS

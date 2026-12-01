@@ -4,6 +4,23 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Clicks (QR Codes) no front novo (`/app/clicks`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `clicks` (`_clicks.html` + `clicks.js`).
+- **Sem rota do Flask:** a antiga faz `POST` direto do navegador no webhook do n8n (`.../webhook/clicks_shortio`) com `{"start_date","end_date"}`. A nova faz o mesmo `fetch` (constante `CLICKS_WEBHOOK_URL`), sem o `api()` (que trataria 401/403 como sessão do painel). A permissão é só a página `clicks` no `/api/me`; o servidor não enforça nada aqui, como antes.
+- **Tela nova:** `frontend/src/paginas/Clicks.tsx`, em `TELAS_NOVAS`. Calendário em duas colunas (início e término), "Incluir hoje" marcado por padrão (preenche o que faltar com hoje), Aplicar/Cancelar. Mesmas validações (sem período; início maior que fim), sem chamada nesses casos. Resposta em lista, `data`, `result` ou `rows`; texto puro vira "Nenhum dado encontrado". Filtro por campanha, resumo e tabela só no navegador.
+- **Diferenças de propósito:** erros ficam na tela e o sucesso vai para o toast (a antiga usava a mesma caixa); nomes de campanha nunca passam por innerHTML (a antiga os injetava); Escape fecha o calendário; sair da tela cancela a consulta em andamento.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Clicks.test.tsx` (11) e `test_clicks_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: painéis do Supervisor Comercial e do Supervisor Acadêmico no Dashboard do front novo
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** trocar o aviso "painel não migrado" do `Dashboard.tsx` pelos dois painéis (`_dashboard_supervisor*.html` + `dashboard_supervisor*.js`), com a mesma regra de categoria do `loadDashboard` (`supervisor comercial` → Comercial; `supervisor acadêmico`/`academico` → Acadêmico). As demais categorias não mudaram.
+- **Componentes:** `frontend/src/paginas/dashboard-supervisor/` (`Comercial.tsx`, `Academico.tsx`, `GraficoBarras.tsx`, `tipos.ts`), carregados com `lazy()` só para essas categorias (pedaços próprios de ~14 kB; o `index` não cresce). `GraficoLinha` ganhou `tracejada`, `semPontos` e `maxRotulos`; o funil do Dashboard (`VisualFunil`) foi exportado e reaproveitado.
+- **Comercial:** `GET /api/dashboard/supervisor` e `GET /api/kommo/funnel-live` juntos ao abrir e a cada "Aplicar" (com `dt_ini`/`dt_fim`; sem datas na abertura, o servidor escolhe pela campanha). As datas dos campos passam a ser as do período devolvido. KPIs com variação, gráfico de leads e vendas com o comparativo de um ano atrás (tracejado), médias, funil, ranking, totais e atalhos. Sem atualização periódica.
+- **Acadêmico:** `ciclos-distinct` uma vez; depois `students`, `lista-alunos/latest`, `distribuicao` e `timeline` (mesmas URLs e ordem de parâmetros). Ciclo salvo em `localStorage["dsa_ciclo_v2"]` (vale se ainda existe, senão o mais recente). Trocar o ciclo aplica na hora; o nível só vale no "Aplicar" (como a antiga). A granularidade busca só a evolução.
+- **Diferenças de propósito:** erros do servidor aparecem na tela (a antiga só no console); funil "aquecendo" mostra aviso sem insistir (a antiga ficava em "Carregando funil..."); sem snapshot, o cabeçalho diz "Sem snapshot" (a antiga ficava em "Carregando..."); a tabela de polos do acadêmico não é clicável (na antiga o clique chamava um filtro que só existe na home); sem o preenchimento sob as linhas do gráfico; variações com vírgula (`+12,3%`); texto do servidor (nome do consultor etc.) nunca via innerHTML; cores vêm das variáveis `--grafico-*` e o gráfico redesenha ao trocar o tema. A evolução usa os totais de `novos` como "Calouros", como a antiga (sem somar regresso/recompra).
+- **Testes:** `frontend/src/paginas/DashboardSupervisor.test.tsx` (21) e os dois testes de "quem vê o quê" do `Dashboard.test.tsx` (agora conferem o painel certo e que a home não é chamada).
 ### 2026-12-01 — Fase 4: Disparador WhatsApp no front novo (`/app/disparador_whatsapp`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `disparador_whatsapp`, que é só um iframe para o app externo (`tool_whatsapp_alunos`).
