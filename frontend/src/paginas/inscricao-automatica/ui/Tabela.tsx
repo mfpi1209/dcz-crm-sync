@@ -55,7 +55,12 @@ export function Tabela({
                 className="py-8 text-center"
                 style={{ color: erro ? "var(--insa-err)" : "var(--text-muted)" }}
               >
-                {aviso}
+                <span className="insa-vazio">
+                  <span className="material-symbols-outlined" aria-hidden>
+                    {erro ? "error" : carregando ? "progress_activity" : "inbox"}
+                  </span>
+                  <span>{aviso}</span>
+                </span>
               </td>
             </tr>
           ) : (
