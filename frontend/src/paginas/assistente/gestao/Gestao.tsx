@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { retornoMcp } from "../retornoMcp";
 import { Auditoria } from "./Auditoria";
 import { Conhecimento } from "./Conhecimento";
 import { Consumo } from "./Consumo";
@@ -50,7 +51,7 @@ const ABAS: { id: IdAba; rotulo: string; icone: string; ve: (p: PodeGestao) => b
 
 export function Gestao({ pode }: { pode: PodeGestao }) {
   const visiveis = ABAS.filter((a) => a.ve(pode));
-  const [escolhida, setEscolhida] = useState<IdAba | null>(null);
+  const [escolhida, setEscolhida] = useState<IdAba | null>(() => (retornoMcp() ? "integracoes" : null));
   const atual = visiveis.find((a) => a.id === escolhida) ?? visiveis[0];
 
   if (!atual) {

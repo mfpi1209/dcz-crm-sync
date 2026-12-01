@@ -67,3 +67,14 @@ describe("Gestao: abas por permissão", () => {
     expect(screen.getByRole("alert").textContent).toContain("Você não tem acesso à gestão do assistente.");
   });
 });
+
+describe("Gestao: volta do login no CRM", () => {
+  it("abre direto em Integrações MCP", async () => {
+    rotas({ "GET /api/admin/integracoes": { integracoes: [] } });
+    window.history.replaceState(null, "", "/app/assistente_ia?mcp=conectado");
+    renderizar(<Gestao pode={{ configurar: true, supervisionar: true, gerir_conhecimento: true }} />);
+    expect(await screen.findByText(/Integração conectada ao CRM/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Integrações MCP/ }).getAttribute("aria-pressed")).toBe("true");
+    window.history.replaceState(null, "", "/");
+  });
+});
