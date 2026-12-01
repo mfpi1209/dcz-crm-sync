@@ -33,6 +33,7 @@ export function resultadoProva(j: Job, acomp: Acompanhamento): [Tom, string, str
     if (a.resultado === "aprovado") return ["ok", "Aprovado", ""];
     if (a.resultado === "reprovado") return ["erro", "Reprovado", ""];
     if (a.resultado) return ["neutro", String(a.resultado), ""];
+    if (a.abriu && a.abriuSemTerminar) return ["atencao", "Abriu e não concluiu", "atendente avisado"];
     if (a.abriu) return ["ativo", "Abriu a prova", "aguardando nota"];
     if (a.naoAbriu) return ["atencao", "Não abriu", "lembrete enviado"];
     return ["neutro", "Prova liberada", "ainda não abriu"];

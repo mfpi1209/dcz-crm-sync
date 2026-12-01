@@ -36,7 +36,7 @@ export const NOME_FAIXA: Record<Faixa, string> = { aluno: "Aluno", crm: "Card no
 export const OPCOES = {
   inscricao: [["ok", "Deu certo"], ["recusou", "Loja recusou"], ["falhou", "Falha técnica"], ["dados", "Dados faltando"], ["jaInscrito", "Já inscrito"]],
   abre: [["30", "30 min"], ["60", "1 h"], ["360", "6 h"], ["2880", "2 dias"], ["nunca", "Nunca abre"]],
-  resultado: [["aprovado", "Aprovado"], ["reprovado", "Reprovado"]],
+  resultado: [["aprovado", "Aprovado"], ["reprovado", "Reprovado"], ["naoConcluiu", "Não conclui"]],
 } as const;
 const ROTULO_ABRE: Record<string, string> = { "30": "abre em 30 min", "60": "abre em 1 h", "360": "abre em 6 h", "2880": "abre em 2 dias", nunca: "nunca abre" };
 
@@ -149,6 +149,19 @@ export function montarMomentos(r: Regua, op: Op): Momento[] {
   add(tA, "aluno", { rotulo: "Abre o link da prova", icone: "touch_app", tom: "info", det: { titulo: "Abre o link da prova", texto: `Tem ${DURACAO_PROVA_MIN} min para terminar.` } });
   crm(tA, ev("prova.abriu")?.servico, { tom: "info", titulo: "Abriu a prova" });
   sv(tA, `Passa a consultar a cada ${rapido} min`, { icone: "manage_search", tom: "info", texto: `Quem abriu o link entra na rodada rápida por até ${ac.rapidoAteHoras || 6} h (uma consulta para todos os alunos).` });
+  if (op.resultado === "naoConcluiu") {
+    // abriu e não terminou: passado o prazo desde o 1º clique, o atendente é avisado (o aluno não recebe nada)
+    const h = Number(ac.abriuSemTerminarHoras) || 0;
+    if (h > 0) {
+      const t = tA + h * 60;
+      const e = ev("prova.abriuSemTerminar");
+      marco(t, `${h} h sem concluir`, "hourglass_bottom");
+      sv(t, "Vê que a prova não foi concluída", { icone: "hourglass_bottom", tom: "atencao", texto: `Abriu o link há ${h} h e a loja segue sem resultado.` });
+      crm(t, e?.servico, { tom: "atencao", titulo: e?.titulo ?? "Abriu e não concluiu" });
+      add(t, "aluno", { rotulo: "Nada (o atendente fala com ele)", icone: "support_agent", tom: "neutro", det: { titulo: "O aluno não recebe mensagem automática", texto: "O card ganha a tag e a nota; o atendente chama o aluno." } });
+    }
+    return fim();
+  }
   const tF = tA + DURACAO_PROVA_MIN;
   marco(tF, "Termina a prova", "flag");
   add(tF, "aluno", { rotulo: "Envia a prova", icone: "flag", tom: "info", det: { titulo: "Termina a prova", texto: "A loja muda o status 1 a 2 min depois." } });
