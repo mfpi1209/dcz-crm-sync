@@ -453,3 +453,9 @@ def test_meta_campaigns_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Campanhas Meta (chave com hífen) está no front novo; o menu antigo só troca após a aprovação."""
     assert "meta-campaigns" in _telas_novas()
     assert "meta-campaigns" not in TELAS_APROVADAS
+
+
+def test_premiacoes_internas_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Premiações Internas (gestor) está no front novo; o menu antigo só troca após a aprovação."""
+    assert "premiacoes_internas" in _telas_novas()
+    assert "premiacoes_internas" not in TELAS_APROVADAS

@@ -40,6 +40,7 @@ const KommoSync = lazy(() => import("./paginas/KommoSync").then((m) => ({ defaul
 const MeusAtendimentos = lazy(() => import("./paginas/MeusAtendimentos").then((m) => ({ default: m.MeusAtendimentos })));
 const IaComercial = lazy(() => import("./paginas/IaComercial").then((m) => ({ default: m.IaComercial })));
 const CampanhasMeta = lazy(() => import("./paginas/CampanhasMeta").then((m) => ({ default: m.CampanhasMeta })));
+const PremiacoesInternas = lazy(() => import("./paginas/PremiacoesInternas").then((m) => ({ default: m.PremiacoesInternas })));
 const Update = lazy(() => import("./paginas/Update").then((m) => ({ default: m.Update })));
 const Rematricula = lazy(() => import("./paginas/Rematricula").then((m) => ({ default: m.Rematricula })));
 const Recadastros = lazy(() => import("./paginas/Recadastros").then((m) => ({ default: m.Recadastros })));
@@ -104,6 +105,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   meus_atendimentos: MeusAtendimentos, // 01/12: aguarda aprovação
   ia_comercial: IaComercial, // 01/12: aguarda aprovação
   "meta-campaigns": CampanhasMeta, // 01/12: aguarda aprovação
+  premiacoes_internas: PremiacoesInternas, // 01/12: aguarda aprovação
   assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
   inscricao_automatica: InscricaoAutomatica, // etapa 1: casca e abas; o conteúdo ainda está na tela atual
 };

@@ -4,6 +4,16 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Premiações Internas (gestor) no front novo (`/app/premiacoes_internas`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `premiacoes_internas` (`_premiacoes_internas.html` + `premiacoes_internas.js`), o lado do gestor. A decisão do aprovador já estava em `aprovacao_premiacoes`; a nova reaproveita `mesRotulo` dela.
+- **Mesmas rotas:** `GET /api/premiacoes-internas/lotes?mes&setor&status&q` (mês atual já preenchido ao abrir; busca com 350 ms de atraso), `GET .../lotes/<id>`, `POST .../lotes`, `PUT .../lotes/<id>`, `DELETE .../lotes/<id>` (só rascunho), `POST .../lotes/<id>/enviar` e `GET .../usuarios-disponiveis` (uma vez ao abrir a tela; se falhar, o combobox fica vazio). Sem polling. Permissões e validações continuam no Flask (gestor comum só vê os lotes dele, admin vê todos; auto-decisão e estados inválidos voltam 403/409); a tela só repassa a mensagem, inclusive a lista `detalhes` de validação.
+- **Regras mantidas:** editável só em `rascunho` e `ajuste_solicitado`; fora disso abre em leitura, com o aviso "não pode ser editado" e sem botões de gravar; ao digitar o nome de um usuário da lista, vincula `app_user_id`, email e sugere o cargo (a categoria do usuário) se estiver vazio; nome fora da lista fica sem vínculo e com aviso; "Auto-premiação" preenche com o gestor logado (`/api/me`); o setor do lote vale para colaboradores sem setor; enviar pede confirmação, cria o lote antes se ainda não existe e manda o corpo com `save_before_submit: true`; excluir pede confirmação.
+- **Pontos estranhos mantidos:** a coluna "Colaboradores" da lista mostra sempre "—" (a API da lista não traz a contagem); desmarcar Auto-premiação não limpa o que foi preenchido; o `PUT`/`POST` mandam `app_user_id` nulo para nome sem vínculo, e o servidor aceita; o cargo sugerido não é trocado se o gestor já digitou outro.
+- **Diferenças de propósito:** erros do servidor (salvar, enviar, carregar o lote) ficam dentro do modal e o modal não fecha (a antiga usava toast, e fechava ao falhar ao carregar o lote); sucesso vai para o toast; os botões ficam desabilitados enquanto grava (a antiga permitia clique duplo e criaria dois lotes); se o envio falha depois de criar o lote, o próximo clique reaproveita o lote criado (como a antiga, que guardava o id); excluir com erro mostra o texto na tela; o valor do colaborador é guardado como texto enquanto se digita e convertido para número ao gravar.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/PremiacoesInternas.test.tsx` (19) e `test_premiacoes_internas_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: Campanhas Meta no front novo (`/app/meta-campaigns`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `meta-campaigns` (Campaign Performance; `_meta_campaigns.html` + `meta_campaigns.js`). A chave tem hífen e é a mesma em `helpers.ALL_PAGES`, `navegacao.py`, `titulos.ts` e `TELAS_NOVAS` (entre aspas); o regex de `_telas_novas()` em `tests/test_front_novo.py` passou a aceitar chave entre aspas.
