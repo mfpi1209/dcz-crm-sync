@@ -26,6 +26,9 @@ const Inadimplencia = lazy(() => import("./paginas/Inadimplencia").then((m) => (
 const Recadastros = lazy(() => import("./paginas/Recadastros").then((m) => ({ default: m.Recadastros })));
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
+const InscricaoAutomatica = lazy(() =>
+  import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
+);
 
 /**
  * Telas já migradas para o front novo: chave = mesmo nome da página no painel
@@ -62,6 +65,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   leads_promotores: LeadsPromotores, // 30/11: aguarda aprovação
   recadastros: Recadastros, // 30/11: aguarda aprovação
   bwipo_sync: BwipoSync, // 30/11: aguarda aprovação
+  inscricao_automatica: InscricaoAutomatica, // etapa 1: casca e abas; o conteúdo ainda está na tela atual
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */

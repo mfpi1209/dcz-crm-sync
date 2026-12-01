@@ -146,6 +146,26 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Menu antigo:** não mudou. A tela fica fora de `TELAS_APROVADAS` até o usuário aprovar.
 - **Testes:** `frontend/src/paginas/Agendamento.test.tsx` (8) e `test_schedule_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
 
+### 2026-11-30 — Inscrição - Automática passa a abrir no Front novo
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** etapa 6 da migração, aprovada pelo executivo. As 7 abas já estavam no Front novo (#185, #187, #189).
+- **Onde:** `_sidebar.html` leva a `/app/inscricao_automatica`, como a "Uso do Dashboard". O link do aviso de desligamento (`inscricao_avisos.py`) aponta para `/app/inscricao_automatica/visao-geral`.
+- **Volta atrás:** a tela antiga continua no código e abre em `/#inscricao_automatica`. Para voltar, basta restaurar o link do menu. A remoção definitiva fica para depois de um período de uso.
+
+### 2026-11-30 — Inscrição - Automática: etapas e automações do crm1 escolhidas pelo nome
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o executivo achou ruim configurar com CUID. Etapas (filas) e automações (mensagens) do crm1 passam a ser escolhidas pelo nome.
+- **Onde:**
+  - Configuração (`static/js/inscricao_automatica.js`): `cfFase` (etapas de retorno, etapa gatilho e etapa ao falhar o link, agrupadas por funil) e `cfAutomacoes` (automações da inscrição, marcáveis, com "ligada/desligada").
+  - Gaveta da régua (`static/js/inscricao_regua.js`): campo `automacao`.
+  - Fonte: `GET orq/regua` → `fasesCrm1` e `automacoesCrm1`. O serviço lê o crm1 com cache de 60 s; a lista de automações vem de `GET /api/integrations/inscricao/regua/automacoes?lista=1` (caiovpinheiro/backend_crm1#326).
+- **Reserva:** sem a lista (crm1 fora ou rota ainda não publicada), os campos voltam a pedir o id. Um id salvo que não existe mais aparece como "Não encontrada no crm1 (id …)" e não é apagado sozinho.
+### 2026-11-30 — Régua: mensagem própria para ENEM sem nota
+- **Modelo usado:** Claude Sonnet.
+- **Pedido:** o aluno de ENEM sem nota (tag "Inscrito - ENEM sem nota") ficava sem mensagem, porque a régua ligava a forma à mensagem `enem` (tag "Inscrito - ENEM") e o gatilho `tag_added` do crm1 é por nome exato.
+- **Onde:** `static/js/inscricao_regua.js`: `enemSemNota` em `NOME_MENSAGEM` ("Confirmação do ENEM sem nota") e em `TAG_DA_MENSAGEM` (`crm1.retorno.tagsForma.enemSemNota`). A simulação e a lista seguem a `mensagem` que o serviço devolve por forma.
+- **Compatível:** com o serviço antigo (sem `enemSemNota` em `regua.mensagens`) nada muda nem gera erro: a forma continua apontando para `enem`. Serviço novo: mfpi1209/inscricao-completa#34.
+
 ### 2026-11-30 — Inscrição - Automática: configuração do link da prova (loja instável e short.io)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** configurar no painel o que acontece quando a loja falha no clique do aluno (inclusive mover o negócio de etapa) e o prazo de expiração e de exclusão dos links curtos, para não precisar limpar o short.io na mão.

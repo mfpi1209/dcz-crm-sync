@@ -91,6 +91,7 @@ ROTAS = [
     ("GET", r"orq/config/historico", "operar", False),
     ("GET", r"orq/eventos", "operar", False),
     ("GET", r"orq/fila", "operar", False),
+    ("GET", r"orq/acompanhamento", "operar", False),
     ("GET", rf"orq/fila/{_J}", "operar", False),
     ("GET", r"orq/crm1/retorno", "operar", False),
     ("GET", r"orq/relatorio/inscricoes(\.csv)?", "operar", False),
@@ -125,6 +126,7 @@ ROTAS = [
     ("PUT", r"orq/siaa/sessao", "admin", False),
     ("POST", r"orq/conferencia/siaa", "admin", False),  # 202 na hora; roda no serviço
     ("POST", r"orq/agente/verificar", "admin", True),
+    ("POST", r"orq/manutencao/zerar-execucoes", "admin", False),
     ("POST", rf"orq/crm1/retorno/(reenviar|devolver/{_J})", "admin", False),
     ("PUT", r"orq/simulacao", "admin", False),
     ("PUT", r"orq/regua", "admin", False),  # tags, fases, prazos e mensagens da régua

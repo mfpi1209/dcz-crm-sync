@@ -142,6 +142,16 @@ describe("casca nova", () => {
     expect(barra.getByText("TI")).toBeTruthy();
   });
 
+  it("sub-rota da tela (/<pagina>/algo) mantém título, grupo, menu e estrela", async () => {
+    abrir({ caminho: "/page_views/algo" });
+    const barra = within(await screen.findByRole("banner", { name: "Barra da tela" }));
+    expect(barra.getByRole("heading", { level: 1, name: "Uso do Dashboard" })).toBeTruthy();
+    expect(barra.getByText("TI")).toBeTruthy();
+    expect(barra.getByRole("button", { name: /Fixar/ })).toBeTruthy();
+    const menu = await menuPrincipal();
+    expect(within(menu.getByRole("list", { name: "TI" })).getByRole("link", { name: "Uso do Dashboard" }).getAttribute("aria-current")).toBe("page");
+  });
+
   it("início: título Início, sem estrela", async () => {
     abrir();
     const barra = within(await screen.findByRole("banner", { name: "Barra da tela" }));

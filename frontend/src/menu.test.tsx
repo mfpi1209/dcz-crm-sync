@@ -52,6 +52,12 @@ describe("montarMenu", () => {
     expect(m.avulsas.map((i) => i.pagina)).toEqual(["dashboard"]);
   });
 
+  it("tela retirada do menu (Inscrições) não cai nas avulsas, mesmo com permissão", () => {
+    const m = montarMenu(nav({ paginas: ["dashboard", "inscricao", "inscricao_automatica"], secoes: { comercial: true }, grupos: { comercial: ["inscricao_automatica"] } }), VAZIO);
+    expect(m.avulsas.map((i) => i.pagina)).toEqual(["dashboard"]);
+    expect(m.grupos[0].itens.map((i) => i.pagina)).toEqual(["inscricao_automatica"]);
+  });
+
   it("grupo escondido pelo servidor some com as telas dele", () => {
     const m = montarMenu(
       nav({

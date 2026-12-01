@@ -1,0 +1,178 @@
+import type { ReactNode } from "react";
+import { Selo } from "../Selo";
+import type { Job } from "../tipos";
+import { FORMA_CURTA, NOME_MOTOR, ORIGEM, STATUS_JOB, TIPO_LINK, duracao, linkSeguro, quando } from "./formato";
+import { type Acompanhamento, resultadoProva } from "./prova";
+import { type Coluna, Sub, Tabela } from "./Tabela";
+
+export type AcaoJob = "reprocessar" | "cancelar" | "devolver";
+
+const COLUNAS_BASE: Coluna[] = [
+  { chave: "recebida", titulo: "Recebida" },
+  { chave: "candidato", titulo: "Candidato" },
+  { chave: "curso", titulo: "Curso e polo" },
+  { chave: "forma", titulo: "Forma de ingresso" },
+  { chave: "situacao", titulo: "Situação" },
+  { chave: "prova", titulo: "Resultado da prova" },
+  { chave: "motor", titulo: "Motor" },
+];
+
+/** Quais ações cada inscrição aceita (mesmas regras da tela atual). */
+export function acoesDoJob(j: Job, admin: boolean): AcaoJob[] {
+  const a: AcaoJob[] = [];
+  if (["manual", "falhou", "revisao"].includes(j.status) && j.temPayload) a.push("reprocessar");
+  if (["na_fila", "manual"].includes(j.status)) a.push("cancelar");
+  if (admin && j.origem === "crm1" && j.dealId && !["na_fila", "executando"].includes(j.status)) a.push("devolver");
+  return a;
+}
+
+const ICONE: Record<AcaoJob, { icone: string; titulo: (id: string) => string }> = {
+  reprocessar: { icone: "replay", titulo: (id) => `Inscrever ${id} de novo` },
+  cancelar: { icone: "close", titulo: (id) => `Cancelar ${id}` },
+  devolver: { icone: "undo", titulo: (id) => `Devolver ${id} ao CRM Bwipo` },
+};
+
+function Linha({
+  j,
+  compacta,
+  acomp,
+  acoes,
+}: {
+  j: Job;
+  compacta: boolean;
+  acomp: Acompanhamento;
+  acoes?: { admin: boolean; onAcao: (a: AcaoJob, j: Job) => void };
+}) {
+  const r = j.resumo ?? {};
+  const res = j.resultado ?? {};
+  const s = j.code === "ENSAIO_OK" ? { rotulo: "Ensaio OK (sem pedido)", tom: "ok" as const } : (STATUS_JOB[j.status] ?? { rotulo: j.status, tom: "neutro" as const });
+  const polo = res.polo || r.polo || "";
+  const poloTitulo = res.polo && r.polo && res.polo !== r.polo ? `Pedido: ${r.polo} · usado: ${res.polo}` : polo;
+  const pct = Math.max(0, Math.min(100, Number(j.progresso?.pct) || 0));
+  const rp = resultadoProva(j, acomp);
+  const link = linkSeguro(res.linkAluno);
+  let motor: ReactNode = j.engine ? (NOME_MOTOR[j.engine] ?? j.engine) : "—";
+  if (j.failoverUsado) motor = <>{motor}<Sub>após contingência</Sub></>;
+
+  return (
+    <tr>
+      <td className="whitespace-nowrap tabular-nums">
+        {quando(j.criadoEm)}
+        <Sub>{`${j.id}, via ${(j.origem && ORIGEM[j.origem]) || j.origem || "—"}`}</Sub>
+      </td>
+      <td>
+        {r.primeiroNome || "—"}
+        {r.cpf && <Sub>{r.cpf}</Sub>}
+      </td>
+      <td>
+        {r.curso || "—"}
+        {polo && (
+          <span
+            title={poloTitulo}
+            className="mt-1 block w-fit max-w-[220px] truncate whitespace-nowrap rounded-md px-1.5 py-0.5 text-[0.68rem] font-semibold"
+            style={{ background: "var(--insa-neutral-bg)", color: "var(--insa-neutral)" }}
+          >
+            {polo}
+          </span>
+        )}
+      </td>
+      <td>{FORMA_CURTA[r.forma ?? ""] || r.forma || "—"}</td>
+      <td>
+        <Selo tom={s.tom}>{s.rotulo}</Selo>
+        {j.modo === "ensaio" && j.code !== "ENSAIO_OK" && <Sub>ensaio</Sub>}
+        {j.status === "executando" && j.progresso && (
+          <>
+            <div
+              role="progressbar"
+              aria-valuemin={0}
+              aria-valuemax={100}
+              aria-valuenow={pct}
+              aria-label={`Andamento: ${pct}%`}
+              className="mt-1 h-1.5 w-24 rounded-full overflow-hidden"
+              style={{ background: "var(--insa-neutral-bg)" }}
+            >
+              <span className="block h-full" style={{ width: `${pct}%`, background: "var(--insa-info)" }} />
+            </div>
+            <Sub>{`${pct}% · ${j.progresso.etapa || ""}`}</Sub>
+          </>
+        )}
+        {j.code && j.status !== "sucesso" && j.code !== "ENSAIO_OK" && <Sub>{j.code}</Sub>}
+      </td>
+      <td>
+        {rp ? (
+          <>
+            <Selo tom={rp[0]}>{rp[1]}</Selo>
+            {rp[2] && <Sub>{rp[2]}</Sub>}
+          </>
+        ) : (
+          <span style={{ color: "var(--text-muted)" }}>—</span>
+        )}
+      </td>
+      <td>{motor}</td>
+      {!compacta && (
+        <>
+          <td className="tabular-nums">
+            {res.inscricaoSIAA || res.numeroInscricao || "—"}
+            {link && (
+              <Sub>
+                <a href={link} target="_blank" rel="noopener noreferrer" className="underline" style={{ color: "var(--primary)" }}>
+                  {(res.linkTipo && TIPO_LINK[res.linkTipo]) || "Link do aluno"}
+                </a>
+              </Sub>
+            )}
+          </td>
+          <td className="tabular-nums">{duracao(j.ms)}</td>
+        </>
+      )}
+      {acoes && (
+        <td className="sticky right-0" style={{ background: "var(--bg-card)" }}>
+          <div className="flex gap-1 justify-end">
+            {acoesDoJob(j, acoes.admin).map((a) => (
+              <button
+                key={a}
+                type="button"
+                className="controle !px-0 w-9 justify-center"
+                title={ICONE[a].titulo(j.id)}
+                aria-label={ICONE[a].titulo(j.id)}
+                style={a === "reprocessar" && j.status === "revisao" ? { color: "var(--insa-err)", borderColor: "var(--insa-err)" } : undefined}
+                onClick={() => acoes.onAcao(a, j)}
+              >
+                <span className="material-symbols-outlined" aria-hidden>{ICONE[a].icone}</span>
+              </button>
+            ))}
+          </div>
+        </td>
+      )}
+    </tr>
+  );
+}
+
+/** Tabela de inscrições da Visão geral (compacta) e da Fila (completa, com ações). */
+export function TabelaJobs({
+  jobs,
+  compacta = false,
+  acomp,
+  acoes,
+  carregando,
+  erro,
+  vazio = "Nenhuma inscrição por aqui ainda. Elas aparecem quando a regra do CRM Bwipo dispara.",
+}: {
+  jobs: Job[];
+  compacta?: boolean;
+  acomp: Acompanhamento;
+  acoes?: { admin: boolean; onAcao: (a: AcaoJob, j: Job) => void };
+  carregando?: boolean;
+  erro?: string | null;
+  vazio?: string;
+}) {
+  const colunas: Coluna[] = [...COLUNAS_BASE];
+  if (!compacta) colunas.push({ chave: "siaa", titulo: "Nº SIAA" }, { chave: "duracao", titulo: "Duração" });
+  if (acoes) colunas.push({ chave: "acoes", titulo: "", rotuloSr: "Ações", fixa: true });
+  return (
+    <Tabela legenda="Inscrições" colunas={colunas} vazio={vazio} carregando={carregando} erro={erro}>
+      {jobs.map((j) => (
+        <Linha key={j.id} j={j} compacta={compacta} acomp={acomp} acoes={acoes} />
+      ))}
+    </Tabela>
+  );
+}

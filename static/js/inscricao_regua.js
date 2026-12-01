@@ -3,15 +3,15 @@
 //
 // "E se…": forma de ingresso, como foi a inscrição, quando o aluno abre a prova e o
 // resultado. A tela monta a trilha do aluno (uma parada por momento, com o que o
-// aluno recebe, o que muda no card do crm1 e o que o serviço faz) e um celular ao
+// aluno recebe, o que muda no card do CRM Bwipo e o que o serviço faz) e um celular ao
 // lado com as mensagens chegando. "Comparar" põe dois cenários lado a lado.
 // Os tempos saem da configuração do serviço (acompanhamento) e os textos, tags e
 // fases do GET orq/regua (notas geradas pelo código real do serviço).
 //
 // Embaixo, "Regras e mensagens": uma linha por regra, com a gaveta de edição para
-// quem administra (PUT orq/regua). Na gaveta de uma mensagem, o bloco "No crm1 e na
+// quem administra (PUT orq/regua). Na gaveta de uma mensagem, o bloco "No CRM Bwipo e na
 // Meta": status da automação e do modelo, usar um modelo aprovado, criar modelo novo
-// (vai para a aprovação da Meta), criar/atualizar a automação no crm1 (sempre
+// (vai para a aprovação da Meta), criar/atualizar a automação no CRM Bwipo (sempre
 // desligada) e ligar/desligar, tudo com confirmação (POST orq/regua/...).
 //
 // A página principal (inscricao_automatica.js) registra este painel em PAINEIS e
@@ -40,7 +40,7 @@
         desligada: { tom: 'atencao', rotulo: 'Desligada' },
         falta: { tom: 'erro', rotulo: 'Falta' },
         'sem leitura': { tom: 'neutro', rotulo: 'Sem leitura' },
-        informativo: { tom: 'ativo', rotulo: 'No crm1' },
+        informativo: { tom: 'ativo', rotulo: 'No CRM Bwipo' },
     };
     // de onde vem a tag que dispara cada mensagem (mesma tabela do serviço, regua.js → tagMensagem)
     const TAG_DA_MENSAGEM = {
@@ -49,16 +49,17 @@
         documentos: ['crm1', 'retorno', 'tagsLink', 'documentos'],
         pagamento: ['crm1', 'retorno', 'tagsLink', 'pagamento'],
         enem: ['crm1', 'retorno', 'tagsForma', 'enem'],
+        enemSemNota: ['crm1', 'retorno', 'tagsForma', 'enemSemNota'],
         naoAbriu: ['acompanhamento', 'tags', 'naoAbriu'],
         aprovado: ['acompanhamento', 'tags', 'aprovado'],
         reprovado: ['acompanhamento', 'tags', 'reprovado'],
     };
-    const NOME_MENSAGEM = { prova: 'Link da prova', provaRedacao: 'Link da redação', documentos: 'Pedido de documentos', pagamento: 'Link de pagamento', enem: 'Confirmação do ENEM', naoAbriu: 'Lembrete da prova', aprovado: 'Aviso de aprovado', reprovado: 'Aviso de reprovado' };
+    const NOME_MENSAGEM = { prova: 'Link da prova', provaRedacao: 'Link da redação', documentos: 'Pedido de documentos', pagamento: 'Link de pagamento', enem: 'Confirmação do ENEM', enemSemNota: 'Confirmação do ENEM sem nota', naoAbriu: 'Lembrete da prova', aprovado: 'Aviso de aprovado', reprovado: 'Aviso de reprovado' };
     const DESFECHO_DO_EVENTO = { 'resultado.inscrito': 'inscrito', 'resultado.pendencia': 'pendencia', 'resultado.manual': 'manual', 'resultado.desligada': 'manual', 'resultado.revisao': 'revisao' };
     const DURACAO_PROVA_MIN = 60; // as duas provas dão 60 min (texto dos modelos)
     const JANELA_DIAS = 14; // acompanhamento.janelaDias (padrão do serviço)
     const ICONE_FAIXA = { aluno: 'smartphone', crm: 'view_kanban', servico: 'settings' };
-    const NOME_FAIXA = { aluno: 'Aluno', crm: 'Card no crm1', servico: 'Serviço' };
+    const NOME_FAIXA = { aluno: 'Aluno', crm: 'Card no CRM Bwipo', servico: 'Serviço' };
     const OPCOES = {
         inscricao: [['ok', 'Deu certo'], ['recusou', 'Loja recusou'], ['falhou', 'Falha técnica'], ['dados', 'Dados faltando'], ['jaInscrito', 'Já inscrito']],
         abre: [['30', '30 min'], ['60', '1 h'], ['360', '6 h'], ['2880', '2 dias'], ['nunca', 'Nunca abre']],
@@ -121,7 +122,7 @@
             st.regua = r.regua;
             const primeira = st.regua.formas[0] ? st.regua.formas[0].chave : '';
             st.ops.forEach((op) => { if (!formaDe(op.forma)) op.forma = primeira; });
-            avisar(renovar ? 'crm1 relido.' : '', 'ok');
+            avisar(renovar ? 'CRM Bwipo relido.' : '', 'ok');
             desenharTudo();
         } finally {
             st.carregando = false;
@@ -139,7 +140,7 @@
         const p = $('insa-rg-crm1');
         if (!p) return;
         p.className = `insa-pill t-${c.ok ? 'ok' : 'atencao'}`;
-        p.textContent = c.ok ? 'crm1 lido' : 'crm1 sem leitura';
+        p.textContent = c.ok ? 'CRM Bwipo lido' : 'CRM Bwipo sem leitura';
         p.title = c.ok ? `Lido em ${new Date(r.geradoEm).toLocaleString('pt-BR')}` : c.motivo || '';
     }
 
@@ -213,24 +214,24 @@
             if (sv.tags && sv.tags.length) partes.push(sv.tags.length === 1 ? `tag ${sv.tags[0]}` : `+${sv.tags.length} tags`);
             if (!partes.length && sv.nota) partes.push('Nota no card');
             if (!partes.length) return;
-            add(t, 'crm', { rotulo: partes.join(' · '), icone: sv.fase ? 'move_down' : 'sell', tom, det: { titulo: titulo || 'Card no crm1', sv } });
+            add(t, 'crm', { rotulo: partes.join(' · '), icone: sv.fase ? 'move_down' : 'sell', tom, det: { titulo: titulo || 'Card no CRM Bwipo', sv } });
         };
         const msg = (t, chave, ev) => {
             const m = ev && ev.mensagem;
             const nome = NOME_MENSAGEM[chave] || (ev ? ev.titulo : 'Mensagem');
             if (!m || m.estado === 'falta') return add(t, 'aluno', { rotulo: `Não recebe nada (${nome.toLowerCase()})`, icone: 'notifications_off', tom: 'erro', falta: true, m, nome, det: { titulo: nome, m } });
             if (m.estado === 'desligada') return add(t, 'aluno', { rotulo: `${nome}: automação desligada`, icone: 'pause_circle', tom: 'atencao', falta: true, m, nome, det: { titulo: nome, m } });
-            // sem ler o crm1 não dá para confirmar que sai, mas o texto do modelo é conhecido: o celular mostra o balão marcado
-            if (m.estado === 'sem leitura') return add(t, 'aluno', { rotulo: `${nome} (não confirmado: crm1 não lido)`, icone: 'help', tom: 'neutro', incerto: true, m, nome, det: { titulo: nome, m } });
+            // sem ler o CRM Bwipo não dá para confirmar que sai, mas o texto do modelo é conhecido: o celular mostra o balão marcado
+            if (m.estado === 'sem leitura') return add(t, 'aluno', { rotulo: `${nome} (não confirmado: CRM Bwipo não lido)`, icone: 'help', tom: 'neutro', incerto: true, m, nome, det: { titulo: nome, m } });
             add(t, 'aluno', { rotulo: `Recebe: ${nome}`, icone: 'chat', tom: 'ok', recebe: true, m, nome, det: { titulo: nome, m } });
         };
         const sv = (t, rotulo, { icone = 'settings', tom = 'neutro', texto = '' } = {}) => add(t, 'servico', { rotulo, icone, tom, det: { titulo: rotulo, texto } });
 
         marco(0, 'Formulário preenchido', 'edit_note');
-        add(0, 'aluno', { rotulo: 'Preenche o formulário', icone: 'edit_note', tom: 'neutro', det: { titulo: 'Formulário de inscrição', texto: 'O atendente manda o formulário pelo WhatsApp (automação de formulário do crm1). Com ele preenchido, o card vai para a fase gatilho.' } });
+        add(0, 'aluno', { rotulo: 'Preenche o formulário', icone: 'edit_note', tom: 'neutro', det: { titulo: 'Formulário de inscrição', texto: 'O atendente manda o formulário pelo WhatsApp (automação de formulário do CRM Bwipo). Com ele preenchido, o card vai para a fase gatilho.' } });
         marco(1, 'Dispara a inscrição', 'bolt');
         crm(1, (evento('entrada.gatilho') || {}).servico, { tom: 'neutro', titulo: 'Card vai para a fase gatilho' });
-        sv(1, 'Recebe e põe na fila', { icone: 'inbox', texto: 'A automação do crm1 chama o serviço (webhook). A inscrição entra na fila e roda uma por vez, no motor HTTP (Playwright de contingência).' });
+        sv(1, 'Recebe e põe na fila', { icone: 'inbox', texto: 'A automação do CRM Bwipo chama o serviço (webhook). A inscrição entra na fila e roda uma por vez, no motor HTTP (Playwright de contingência).' });
 
         const insc = op.inscricao;
         if (insc === 'dados' || insc === 'jaInscrito') {
@@ -339,7 +340,7 @@
         const fim = momentos.length ? momentos[momentos.length - 1].t : 0;
         return `<div class="rg-veredito">
             <span>${ic('smartphone')} Recebe <b>${recebe}</b> mensage${recebe === 1 ? 'm' : 'ns'}</span>
-            ${incertos ? `<span class="insa-muted">${ic('help')} + ${incertos} sem confirmar (crm1 não lido)</span>` : ''}
+            ${incertos ? `<span class="insa-muted">${ic('help')} + ${incertos} sem confirmar (CRM Bwipo não lido)</span>` : ''}
             ${faltas.length ? `<span class="rg-falha">${ic('warning')} Sem mensagem: ${h(faltas.join(', '))}</span>` : ''}
             <span class="insa-muted">${ic('schedule')} ${h(tempo(fim))} do formulário ao fim</span>
         </div>`;
@@ -356,10 +357,10 @@
             ? msgs.map(({ e, t }) => {
                 const hora = `+${tempo(t)}`;
                 if (e.recebe) return balaoHtml(e.m, hora);
-                if (e.incerto && e.m.previa) return balaoHtml(e.m, hora, 'Não confirmado: o painel não leu o crm1');
+                if (e.incerto && e.m.previa) return balaoHtml(e.m, hora, 'Não confirmado: o painel não leu o CRM Bwipo');
                 if (e.tom === 'erro') return `<div class="rg-aviso-cel t-erro">${h(`${hora} · ${e.nome}: nenhuma mensagem configurada`)}</div>`;
                 if (e.tom === 'atencao') return `<div class="rg-aviso-cel t-atencao">${h(`${hora} · ${e.nome}: automação desligada, não chega`)}</div>`;
-                return `<div class="rg-aviso-cel t-neutro">${h(`${hora} · ${e.nome}: crm1 não lido`)}</div>`;
+                return `<div class="rg-aviso-cel t-neutro">${h(`${hora} · ${e.nome}: CRM Bwipo não lido`)}</div>`;
             }).join('')
             : '<p class="rg-cel-vazio">As mensagens que o aluno recebe aparecem aqui.</p>';
         return `<div class="rg-cel" role="region" aria-label="WhatsApp do aluno"><div class="rg-cel-tela">
@@ -404,7 +405,7 @@
         if ('m' in d) {
             const m = d.m;
             const est = ESTADO[(m && m.estado) || 'falta'] || ESTADO.falta;
-            esq += `<p class="rg-rotulo">No crm1</p><p>${pill(est.tom, est.rotulo)} ${h(m && m.modelo ? `modelo ${m.modelo}` : 'sem modelo')}${m && m.automacao && m.automacao.nome ? ` · ${h(m.automacao.nome)}` : ''}</p>${m && m.motivo ? `<p>${h(m.motivo)}</p>` : ''}${m && m.tag ? `<p>Dispara com a tag <b>${h(m.tag)}</b>.</p>` : ''}`;
+            esq += `<p class="rg-rotulo">No CRM Bwipo</p><p>${pill(est.tom, est.rotulo)} ${h(m && m.modelo ? `modelo ${m.modelo}` : 'sem modelo')}${m && m.automacao && m.automacao.nome ? ` · ${h(m.automacao.nome)}` : ''}</p>${m && m.motivo ? `<p>${h(m.motivo)}</p>` : ''}${m && m.tag ? `<p>Dispara com a tag <b>${h(m.tag)}</b>.</p>` : ''}`;
             dir = `<div><p class="rg-rotulo" style="margin-top:0">Texto da mensagem</p><div class="rg-wa">${m && m.previa ? balaoHtml(m) : '<div class="rg-wa-vazio">Nenhuma mensagem configurada aqui.</div>'}</div></div>`;
         }
         return `<div>${esq}</div>${dir}`;
@@ -452,7 +453,7 @@
             const editar = ehAdmin() && camposDoEvento(e).length ? `<button type="button" class="btn-secondary insa-btn mini" data-rg="editar" data-evento="${h(e.id)}">Editar</button>` : '';
             return `<tr><td><b>${h(e.titulo)}</b><small>${h(e.quando)}</small></td><td>${crm || '<span class="insa-muted">não muda</span>'}</td><td>${msgTd}</td><td class="acoes">${editar}</td></tr>`;
         });
-        $('insa-rg-regras').innerHTML = `<table class="insa-table"><thead><tr><th>Quando</th><th>No card do crm1</th><th>Mensagem ao aluno</th><th></th></tr></thead><tbody>${linhas.join('')}</tbody></table>`;
+        $('insa-rg-regras').innerHTML = `<table class="insa-table"><thead><tr><th>Quando</th><th>No card do CRM Bwipo</th><th>Mensagem ao aluno</th><th></th></tr></thead><tbody>${linhas.join('')}</tbody></table>`;
     }
     /** Campos editáveis do evento: { rotulo, caminho (em `editavel`), tipo, ajuda, max, min }. */
     function camposDoEvento(ev) {
@@ -460,7 +461,7 @@
         const c = [];
         const m = ev.mensagem && ev.mensagem.chave ? ev.mensagem.chave : null;
         const d = DESFECHO_DO_EVENTO[ev.id];
-        if (ev.id === 'entrada.gatilho') c.push({ rotulo: 'Fase gatilho no crm1', caminho: ['crm1', 'retorno', 'etapaGatilho'], tipo: 'fase', ajuda: 'O card que entra nesta fase dispara a inscrição (automação do crm1 → webhook).' });
+        if (ev.id === 'entrada.gatilho') c.push({ rotulo: 'Fase gatilho no CRM Bwipo', caminho: ['crm1', 'retorno', 'etapaGatilho'], tipo: 'fase', ajuda: 'O card que entra nesta fase dispara a inscrição (automação do CRM Bwipo → webhook).' });
         if (d) {
             c.push({ rotulo: `Tag${d === 'inscrito' ? ' do inscrito' : ' da falha'}`, caminho: ['crm1', 'retorno', 'tags', d], tipo: 'texto', max: 60 });
             c.push({ rotulo: 'Mover para a fase', caminho: ['crm1', 'retorno', 'etapas', d], tipo: 'fase', ajuda: 'Vazio: o card fica onde está.' });
@@ -476,8 +477,8 @@
         if (m) {
             if (TAG_DA_MENSAGEM[m]) c.push({ rotulo: 'Tag que dispara a mensagem', caminho: TAG_DA_MENSAGEM[m], tipo: 'texto', max: 60, secao: 'Mensagem ao aluno' });
             const base = ['regua', 'mensagens', m];
-            c.push({ rotulo: 'Automação no crm1 (id)', caminho: [...base, 'automacaoId'], tipo: 'texto', max: 64, ajuda: 'A automação "tag → template do WhatsApp" que envia esta mensagem.' });
-            c.push({ rotulo: 'Canal do WhatsApp (id no crm1)', caminho: ['regua', 'canalId'], tipo: 'texto', max: 64, ajuda: 'Das automações e modelos criados aqui. Vazio: todos os canais, como a "Prova liberada". Vale para todas as mensagens.' });
+            c.push({ rotulo: 'Automação no CRM Bwipo', caminho: [...base, 'automacaoId'], tipo: 'automacao', max: 64, ajuda: 'A automação "tag → template do WhatsApp" que envia esta mensagem. Vazio: o botão abaixo cria uma, desligada.' });
+            c.push({ rotulo: 'Canal do WhatsApp (id no CRM Bwipo)', caminho: ['regua', 'canalId'], tipo: 'texto', max: 64, ajuda: 'Das automações e modelos criados aqui. Vazio: todos os canais, como a "Prova liberada". Vale para todas as mensagens.' });
             c.push({ rotulo: 'Modelo da Meta', caminho: [...base, 'modelo'], tipo: 'texto', max: 512, ajuda: 'Nome do template aprovado (minúsculas, números e _).' });
             c.push({ rotulo: 'Cabeçalho', caminho: [...base, 'cabecalho'], tipo: 'texto', max: 60 });
             c.push({ rotulo: 'Texto (prévia)', caminho: [...base, 'previa'], tipo: 'area', max: 1024, ajuda: 'Cópia do texto do modelo para a simulação; não muda o template na Meta.' });
@@ -502,9 +503,14 @@
                     const itens = fases.filter((f) => (f.funil || '') === fu).map((f) => `<option value="${h(f.id)}"${f.id === v ? ' selected' : ''}>${h(f.nome)}</option>`).join('');
                     return fu ? `<optgroup label="${h(fu)}">${itens}</optgroup>` : itens;
                 }).join('');
-                const desconhecida = v && !fases.some((f) => f.id === v) ? `<option value="${h(v)}" selected>${h(`id ${v} (não achei no crm1)`)}</option>` : '';
+                const desconhecida = v && !fases.some((f) => f.id === v) ? `<option value="${h(v)}" selected>${h(`id ${v} (não achei no CRM Bwipo)`)}</option>` : '';
                 input = `<select id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm"><option value="">— não muda —</option>${desconhecida}${opts}</select>`;
-            } else input = `<input id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm" value="${h(v || '')}" maxlength="64" placeholder="id da fase no crm1">`;
+            } else input = `<input id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm" value="${h(v || '')}" maxlength="64" placeholder="id da fase no CRM Bwipo">`;
+        } else if (c.tipo === 'automacao' && Array.isArray(st.regua.automacoesCrm1)) {
+            const lista = st.regua.automacoesCrm1;
+            const perdida = v && !lista.some((a) => a.id === v) ? `<option value="${h(v)}" selected>${h(`Não encontrada no CRM Bwipo (id ${v})`)}</option>` : '';
+            const opts = lista.map((a) => `<option value="${h(a.id)}"${a.id === v ? ' selected' : ''}>${h(`${a.nome}${a.ativa ? ' · ligada' : ' · desligada'}`)}</option>`).join('');
+            input = `<select id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm"><option value="">— nenhuma —</option>${perdida}${opts}</select>`;
         } else if (c.tipo === 'lista') input = `<textarea id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm rg-lista" rows="3">${h((v || []).join('\n'))}</textarea>`;
         else if (c.tipo === 'area') input = `<textarea id="${id}" data-caminho="${dc}" class="input-glass px-3 py-2 text-sm" maxlength="${c.max}">${h(v || '')}</textarea>`;
         else if (c.tipo === 'numero') input = `<input id="${id}" data-caminho="${dc}" type="number" inputmode="numeric" class="input-glass px-3 py-2 text-sm" value="${h(v ?? 0)}" min="${c.min}" max="${c.max}">`;
@@ -568,7 +574,7 @@
         if (!confirmar) return salvar();
         confirmar({
             titulo: 'Salvar a régua?',
-            texto: `Muda ${mudancas.join(', ')}. Vale para as próximas inscrições e resultados de prova; tags e fases novas precisam existir no crm1 com o mesmo nome.`,
+            texto: `Muda ${mudancas.join(', ')}. Vale para as próximas inscrições e resultados de prova; tags e fases novas precisam existir no CRM Bwipo com o mesmo nome.`,
             acao: 'Salvar',
             executar: async () => {
                 const erro = await salvar();
@@ -578,7 +584,7 @@
         });
     }
 
-    // ── crm1 e Meta: automação e modelo da mensagem (só admin; tudo com confirmação) ──
+    // ── CRM Bwipo e Meta: automação e modelo da mensagem (só admin; tudo com confirmação) ──
     // Travas no serviço (regua-crm1.js): automação nova nasce DESLIGADA e automação ligada não é alterada.
     const STATUS_MODELO = {
         APPROVED: ['ok', 'Aprovado na Meta'],
@@ -632,11 +638,11 @@
             : v.automacaoId ? `id ${h(v.automacaoId)}` : 'nenhuma ainda';
         const nVars = placeholders(v.previa).length;
         const faltaVars = nVars !== (v.variaveis || []).length;
-        // com vínculo e sem ler o estado no crm1 não dá para saber se está ligada: não oferece atualizar
+        // com vínculo e sem ler o estado no CRM Bwipo não dá para saber se está ligada: não oferece atualizar
         const semLeitura = !!v.automacaoId && m.estado === 'sem leitura';
         const podeSinc = !ligada && !semLeitura && !!v.modelo && !!tag && !faltaVars;
         const porque = ligada ? 'Está ligada: o painel não altera automação ligada. Desligue antes.'
-            : semLeitura ? 'Não deu para ler no crm1 se a automação está ligada. Atualizar fica bloqueado até ler.'
+            : semLeitura ? 'Não deu para ler no CRM Bwipo se a automação está ligada. Atualizar fica bloqueado até ler.'
             : !tag ? 'Falta a tag que dispara a mensagem (campo abaixo).'
                 : !v.modelo ? 'Falta o modelo da Meta.'
                 : faltaVars ? `O texto tem ${nVars} variável(is) e a régua diz o que vai em ${(v.variaveis || []).length}: ajuste "Variáveis no envio" e salve.`
@@ -649,14 +655,14 @@
             const aprovado = atual && atual.status === 'APPROVED';
             estadoBtn = `<button type="button" class="btn-secondary insa-btn mini" data-rg="m-estado" data-ativa="1"${aprovado ? '' : ' disabled title="O modelo precisa estar aprovado na Meta"'}>Ligar…</button>`;
         }
-        box.innerHTML = `<h5>No crm1 e na Meta</h5>
+        box.innerHTML = `<h5>No CRM Bwipo e na Meta</h5>
             <div class="rg-crm1-linha"><span>Automação</span><div>${pill(est.tom, est.rotulo)}<small>${auto}</small></div></div>
             <div class="rg-crm1-linha"><span>Modelo</span><div>${v.modelo ? `<code>${h(v.modelo)}</code>` : ''}${stModelo}${motivo}</div></div>
             ${st.modelos.erro ? `<p class="insa-status t-erro">${h(st.modelos.erro)}</p>` : ''}
             ${escolha}
             <div class="rg-crm1-acoes">
                 <button type="button" class="btn-secondary insa-btn mini" data-rg="m-novo" aria-expanded="${st.modeloNovo ? 'true' : 'false'}">${st.modeloNovo ? 'Fechar modelo novo' : 'Criar modelo novo'}</button>
-                <button type="button" class="btn-secondary insa-btn mini" data-rg="m-sinc"${podeSinc ? '' : ' disabled'}>${v.automacaoId ? 'Atualizar automação no crm1' : 'Criar automação (desligada)'}</button>
+                <button type="button" class="btn-secondary insa-btn mini" data-rg="m-sinc"${podeSinc ? '' : ' disabled'}>${v.automacaoId ? 'Atualizar automação no CRM Bwipo' : 'Criar automação (desligada)'}</button>
                 ${estadoBtn}
             </div>
             <small>${h(porque)}</small>`;
@@ -719,7 +725,7 @@
         const n = placeholders(t.corpo).length;
         $('insa-rg-dlg-status').textContent = `Modelo ${t.nome} escolhido${n ? `: o texto tem ${n} variável(is), preencha "Variáveis no envio"` : ''}. Confira o botão e clique em Salvar.`;
     }
-    /** Depois de uma ação no crm1: a régua nova chega na resposta; a gaveta continua aberta, com os valores novos. */
+    /** Depois de uma ação no CRM Bwipo: a régua nova chega na resposta; a gaveta continua aberta, com os valores novos. */
     function aposAcao(r, aviso) {
         st.regua = r.regua || st.regua;
         desenharTudo();
@@ -745,12 +751,12 @@
         };
         if (a === 'm-sinc') {
             confirmar({
-                titulo: v.automacaoId ? 'Atualizar a automação no crm1?' : 'Criar a automação no crm1?',
+                titulo: v.automacaoId ? 'Atualizar a automação no CRM Bwipo?' : 'Criar a automação no CRM Bwipo?',
                 texto: v.automacaoId
                     ? `Grava na automação: tag "${tag}" → modelo ${v.modelo} (com o botão e as variáveis da régua). Ela está desligada e continua desligada.`
-                    : `Cria no crm1 a automação "${nomeMsg}": tag "${tag}" → modelo ${v.modelo} → fim, DESLIGADA. Nenhum aluno recebe nada até alguém ligar.`,
+                    : `Cria no CRM Bwipo a automação "${nomeMsg}": tag "${tag}" → modelo ${v.modelo} → fim, DESLIGADA. Nenhum aluno recebe nada até alguém ligar.`,
                 acao: v.automacaoId ? 'Atualizar' : 'Criar desligada',
-                executar: executar(`orq/regua/sincronizar/${chave}`, {}, (r) => (r.acao === 'criada' ? 'Automação criada no crm1, desligada.' : 'Automação atualizada no crm1.')),
+                executar: executar(`orq/regua/sincronizar/${chave}`, {}, (r) => (r.acao === 'criada' ? 'Automação criada no CRM Bwipo, desligada.' : 'Automação atualizada no CRM Bwipo.')),
             });
         } else if (a === 'm-estado') {
             const ativa = b.dataset.ativa === '1';

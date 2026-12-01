@@ -115,8 +115,8 @@ def test_aviso_desligada_e_urgente_com_motivo_hora_brt_e_link():
     assert "30/11/2026 11:00 (horário de Brasília)" in corpo
     assert "desligamento automático" in corpo
     assert "TELA_MUDOU (api)" in corpo
-    assert "Regra no crm1:" in corpo and "WhatsApp aos gestores:" in corpo
-    assert 'href="#inscricao_automatica"' in corpo
+    assert "Regra no CRM Bwipo:" in corpo and "WhatsApp aos gestores:" in corpo
+    assert 'href="/app/inscricao_automatica/visao-geral"' in corpo
     for s in SENSIVEIS:
         assert s not in corpo
 
@@ -222,10 +222,10 @@ def test_cria_um_aviso_e_nao_duplica(banco):
 
 def test_resultado_que_chega_depois_reescreve_o_mesmo_aviso(banco):
     sync(banco, desligada())
-    assert "Regra no crm1" not in banco.avisos[1]["corpo"]
+    assert "Regra no CRM Bwipo" not in banco.avisos[1]["corpo"]
     r = sync(banco, desligada(), REGRA_OK, ZAP_TRAVA)
     assert r["atualizados"] == 1 and len(banco.avisos) == 1
-    assert "Regra no crm1" in banco.avisos[1]["corpo"]
+    assert "Regra no CRM Bwipo" in banco.avisos[1]["corpo"]
 
 
 def test_religada_vira_normal_e_expira_em_7_dias(banco):

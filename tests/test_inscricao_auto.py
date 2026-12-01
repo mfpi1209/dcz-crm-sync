@@ -147,6 +147,7 @@ def test_sub_permissao_admin_administra(ambiente):
     ("PUT", "orq/siaa/sessao"),
     ("POST", "orq/conferencia/siaa"),
     ("POST", "orq/agente/verificar"),
+    ("POST", "orq/manutencao/zerar-execucoes"),
     ("POST", "orq/crm1/retorno/reenviar"),
     ("POST", "orq/crm1/retorno/devolver/J000001"),
     ("PUT", "orq/simulacao"),
@@ -432,3 +433,57 @@ def test_config_bloco_link_da_prova_so_com_servico_atualizado():
     for caminho in ("prova.tentativas", "prova.intervaloMs", "prova.fallbackCrm1", "prova.tagFalha", "prova.etapaFalha",
                     "shortio.vidaDias", "shortio.excluiDias", "shortio.urlExpirada"):
         assert f"'{caminho}'" in js, caminho
+
+
+def test_config_e_regua_usam_seletores_por_nome_com_reserva_no_id():
+    """Etapas e automações do crm1 aparecem pelo nome (orq/regua: fasesCrm1/automacoesCrm1); sem a lista, volta o campo de id."""
+    js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    assert "chamar('orq/regua')" in js and "this.opcoes = {" in js
+    assert "const rv = rg.ok ? rg.regua || rg : {};" in js  # a resposta vem em { ok, regua: {...} }
+    for caminho in ("crm1.retorno.etapas.${k}", "crm1.retorno.etapaGatilho", "prova.etapaFalha"):
+        assert f"cfFase(" in js and caminho in js, caminho
+    assert "cfAutomacoes('Automações da inscrição', 'crm1.automacaoIds'" in js
+    assert "Lista do CRM Bwipo indisponível agora." in js  # reserva: campo de id
+    assert "t.dataset.cfAuto" in js  # marcar/desmarcar grava a lista
+    rg = (RAIZ / "static/js/inscricao_regua.js").read_text(encoding="utf-8")
+    assert "tipo: 'automacao'" in rg and "c.tipo === 'automacao' && Array.isArray(st.regua.automacoesCrm1)" in rg
+
+def test_regua_enem_sem_nota_tem_mensagem_propria_e_tolera_servico_antigo():
+    """A forma ENEM sem nota usa a mensagem enemSemNota (tag própria); sem a chave no serviço, o painel cai nos nomes de sempre."""
+    js = (RAIZ / "static/js/inscricao_regua.js").read_text(encoding="utf-8")
+    assert "enemSemNota: ['crm1', 'retorno', 'tagsForma', 'enemSemNota']" in js
+    assert "enemSemNota: 'Confirmação do ENEM sem nota'" in js
+    # serviço antigo: NOME_MENSAGEM[chave] || título do evento || 'Mensagem' (sem erro quando a chave não existe)
+    assert "NOME_MENSAGEM[chave] || (ev ? ev.titulo : 'Mensagem')" in js
+    assert "NOME_MENSAGEM[chave] || chave" in js
+
+
+def test_tabela_de_inscricoes_mostra_forma_e_resultado_da_prova():
+    """Últimas inscrições e Fila: colunas Forma de ingresso e Resultado da prova (de orq/acompanhamento, lido a cada 60 s)."""
+    js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    assert "'Forma de ingresso', 'Situação', 'Resultado da prova'" in js
+    assert "chamar('orq/acompanhamento')" in js and "Date.now() - acomp.em < 60000" in js
+    for rotulo in ("'Aprovado'", "'Reprovado'", "'Abriu a prova'", "'Não abriu'", "'Prova liberada'", "'Sem prova'", "'Regresso'"):
+        assert rotulo in js, rotulo
+    from routes.inscricao_auto import papel_exigido
+    assert papel_exigido("GET", "orq/acompanhamento", {}) == "operar"
+
+
+def test_correcoes_rapidas_de_ux_da_inscricao_automatica():
+    """Etapa 0 da migração: ações da fila compactas e fixas à direita, modo do formulário manual explícito,
+    cabeçalho nomeando a automação do CRM Bwipo e card de Afiliados só quando a integração existe."""
+    js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    html = (RAIZ / "templates/partials/_inscricao_automatica.html").read_text(encoding="utf-8")
+    assert "icone: 'undo', titulo: `Devolver ${j.id} ao CRM Bwipo`" in js and "' so-icone'" in js
+    assert "td.acoes { white-space: nowrap; text-align: right; position: sticky; right: 0;" in html
+    assert "class=\"insa-chip\"" in js and ".insa-chip {" in html
+    assert "Automação CRM Bwipo: " in js
+    assert "Formulário manual: só validação (seguro)" in js
+    assert "...(afConectado ? [{ title: 'Afiliados'" in js
+
+
+def test_menu_abre_a_inscricao_automatica_no_front_novo():
+    """Etapa 6 (30/11/2026): o item do menu leva a /app/inscricao_automatica; a tela antiga segue em /#inscricao_automatica."""
+    side = (RAIZ / "templates/partials/_sidebar.html").read_text(encoding="utf-8")
+    assert '<a href="/app/inscricao_automatica" class="sidebar-link sidebar-sub" data-page="inscricao_automatica">' in side
+    assert "navigate('inscricao_automatica')" not in side

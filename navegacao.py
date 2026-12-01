@@ -43,7 +43,7 @@ GRUPOS: dict[str, tuple[str, ...]] = {
         "leads_inscricao", "cadastro_leads", "subir_blog",
     ),
     "comercial": (
-        "dist_consultor", "comercial_rgm", "bwipo_comercial", "dist_comercial", "inscricao",
+        "dist_consultor", "comercial_rgm", "bwipo_comercial", "dist_comercial",
         "inscricao_automatica", "recadastros", "comercial_dashboard", "auditoria_comercial",
         "atualizar_preco", "precos_bwipo", "leads_parados", "repasse", "captacao", "clicks",
         "leads_promotores", "premiacao_admin",

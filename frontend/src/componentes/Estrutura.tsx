@@ -19,7 +19,7 @@ export function Estrutura() {
   // useFixadas já descarta resposta fora do formato (dados = null).
   const { dados: fixadas } = useFixadas();
   const local = useLocation();
-  const pagina = useMatch("/:pagina")?.params.pagina ?? null;
+  const pagina = useMatch("/:pagina/*")?.params.pagina ?? null;
   const [gavetaAberta, setGavetaAberta] = useState(false);
   const [buscaAberta, setBuscaAberta] = useState(false);
   const botaoMenu = useRef<HTMLButtonElement>(null);
@@ -121,8 +121,8 @@ export function Estrutura() {
           refMenu={botaoMenu}
         />
         <main className={cheia ? "flex-1 min-w-0 min-h-0" : "flex-1 min-w-0 px-4 py-5 md:px-8 md:py-6"}>
-          {/* A chave pela rota refaz a animação de entrada a cada troca de tela. */}
-          <div key={local.pathname} className={`tela-entra ${cheia ? "h-full" : ""}`}>
+          {/* A chave pela tela (não pela sub-rota) refaz a animação a cada troca de tela, sem remontar ao mudar de aba. */}
+          <div key={pagina ?? local.pathname} className={`tela-entra ${cheia ? "h-full" : ""}`}>
             <Outlet />
           </div>
         </main>
