@@ -103,6 +103,7 @@
                         <div class="text-[11px] uppercase tracking-wider text-[var(--text-muted)] mb-2">Cotas da Pós no CRM</div>
                         <div class="flex flex-wrap items-center gap-2">
                             <div id="bp-pos-canais" class="flex flex-wrap items-center gap-3 text-sm"></div>
+                            <label class="inline-flex items-center gap-1 text-sm" title="Só o PREÇO SIAA vai para o produto. As cotas que já estão no CRM ficam com o canal e o desconto delas."><input type="checkbox" id="bp-pos-sem-cota" onchange="bpPosSemCota()"> Sem cota (só o Preço SIAA)</label>
                             <button type="button" id="bp-pos-btn-teste" onclick="bpPosAplicar(true)" class="btn-secondary text-sm px-4 py-2 rounded-xl" title="Atualiza só o primeiro produto com SKU no CRM, para conferir no Bwipo antes de subir todos" disabled>Testar em 1 produto</button>
                             <button type="button" id="bp-pos-btn-crm" onclick="bpPosAplicar(false)" class="btn-success text-white text-sm px-4 py-2 rounded-xl" disabled>Aplicar Pós no CRM</button>
                         </div>
@@ -151,6 +152,7 @@
         <div>
             <div class="text-[11px] uppercase tracking-wider text-[var(--text-muted)] mb-2">Cotas de todos os cursos</div>
             <div id="bp-canais" class="flex flex-wrap items-center gap-2"></div>
+            <label class="inline-flex items-center gap-1 text-sm mt-2" title="Só o PREÇO SIAA vai para o produto. As cotas que já estão no CRM ficam com o canal e o desconto delas. Curso que não existe no CRM não é criado."><input type="checkbox" id="bp-sem-cota" onchange="bpSemCota()"> Sem cota (só o Preço SIAA)</label>
         </div>
         <p id="bp-status" class="text-sm text-[var(--text-muted)]"></p>
     </div>
