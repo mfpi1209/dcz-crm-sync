@@ -106,6 +106,16 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
 - **Testes:** `frontend/src/paginas/CadastroLeads.test.tsx` (6) e `test_cadastro_leads_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
 
+### 2026-12-01 — Preços no CRM: opção "Sem cota (só o Preço SIAA)" na Graduação e na Pós
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** subir a base de preço no CRM sem mexer nas cotas, tanto na Graduação quanto na Pós.
+- **Regra:** com `sem_cota=1` (`/api/bwipo-precos/aplicar` e `/api/bwipo-precos/pos/aplicar`), o produto recebe só o PREÇO SIAA (`price`). As cotas que já estão no produto ficam com o canal e o desconto delas; só o `price` de cada uma acompanha o PREÇO SIAA (o mesmo que já acontecia com as cotas não escolhidas). `course.channel` e `course.discountPercent` ficam como estão no CRM. Nenhuma cota é criada.
+- **Produto que não existe:** sem cota não cria produto. Na Graduação, o curso novo vira "pulado"; na Pós, nada muda (a Pós nunca cria).
+- **Histórico:** a subida sem cota grava `canais_aplicados = ["Preço SIAA (sem cota)"]` (`SEM_COTA_ROTULO`) e o resumo leva `sem_cota: true`.
+- **Tela:** caixa "Sem cota (só o Preço SIAA)" abaixo de "Cotas de todos os cursos" (Graduação) e ao lado das cotas da Pós. Marcada, as cotas escolhidas são ignoradas.
+- **Não muda:** a subida com cota, "Testar em 1 produto", "Só gravar histórico", sites e IA.
+- **Testes:** `tests/test_bwipo_precos_sem_cota.py`.
+
 ### 2026-12-01 — Fase 4: Clicks (QR Codes) no front novo (`/app/clicks`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `clicks` (`_clicks.html` + `clicks.js`).
@@ -2387,3 +2397,10 @@ Caso Giulia Bonfante (#117659 Marketing / #76837 Publicidade): no MATRICULADO D-
 
 - Toda decisão estrutural tomada por Opus deve ser registrada neste arquivo na seção "Decisões técnicas" antes de delegar a implementação.
 - **Git (Raphael):** desenvolvimento e commits do Raphael Castro vão **sempre na branch `raphael`**, nunca direto na `master`. Fluxo: `git checkout raphael` → trabalhar/commitar → `git push origin raphael` → merge para `master` só quando o usuário pedir (ou via PR). A `master` recebe integração; não é branch de trabalho diária.
+
+### 2026-12-01 — Inscrição automática: reprocessar ignorando o pedido-fantasma da loja
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** recusa `JA_INSCRITO_FORMA` causada por pedido da loja sem registro no SIAA.
+- **Proxy:** `POST orq/fila/<J>/reprocessar-ignorando-bloqueio` só para admin (`{motivo}` opcional).
+- **Fila:** recusada com `bloqueio.orderId` mostra "Bloqueado pelo pedido X da loja" (+ SIAA); admin tem a ação com confirmação e motivo opcional. Operador só vê a linha.
+- **Testes:** `VisaoFila.test.tsx` (bloco "Bloqueio por pedido da loja") e `tests/test_inscricao_auto.py`.

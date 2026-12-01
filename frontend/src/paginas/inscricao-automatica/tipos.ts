@@ -15,6 +15,8 @@ export interface Job {
   dealId?: string | number | null;
   temPayload?: boolean;
   progresso?: ProgressoJob | null;
+  /** Pedido da loja que recusou a inscrição (JA_INSCRITO_FORMA); pode ser um pedido sem registro no SIAA. */
+  bloqueio?: { orderId: string; inscricaoSIAA: string | null; forma: string; ciclo: string } | null;
   resumo?: { primeiroNome?: string; cpf?: string; curso?: string; polo?: string; forma?: string };
   resultado?: { polo?: string; linkAluno?: string; linkTipo?: string; inscricaoSIAA?: string; numeroInscricao?: string };
 }

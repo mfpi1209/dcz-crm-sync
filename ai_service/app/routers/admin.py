@@ -473,7 +473,8 @@ async def saude(u: perm.Usuario = Depends(exige_admin)):
         out["ocupacao"] = await concurrency.ocupacao()
     except Exception:  # noqa: BLE001
         out["ocupacao"] = None
-    if time.monotonic() - _saude_openai["em"] > 60:
+    # 1ª leitura sempre consulta: em máquina recém-ligada o relógio monotônico pode estar abaixo de 60 s
+    if _saude_openai["dados"] is None or time.monotonic() - _saude_openai["em"] > 60:
         t = time.monotonic()
         try:
             await provedor().modelos()
