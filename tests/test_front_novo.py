@@ -393,3 +393,39 @@ def test_rematricula_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Rematrícula está no front novo; o menu antigo só troca após a aprovação."""
     assert "rematricula" in _telas_novas()
     assert "rematricula" not in TELAS_APROVADAS
+
+
+def test_update_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Upload Acadêmico está no front novo; o menu antigo só troca após a aprovação."""
+    assert "update" in _telas_novas()
+    assert "update" not in TELAS_APROVADAS
+
+
+def test_aprovacao_premiacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Aprovação de Premiações está no front novo; o menu antigo só troca após a aprovação."""
+    assert "aprovacao_premiacoes" in _telas_novas()
+    assert "aprovacao_premiacoes" not in TELAS_APROVADAS
+
+
+def test_feedback_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Feedback acadêmico está no front novo; o menu antigo só troca após a aprovação."""
+    assert "feedback" in _telas_novas()
+    assert "feedback" not in TELAS_APROVADAS
+
+
+def test_academico_interacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Interações Acadêmicas está no front novo; o menu antigo só troca após a aprovação."""
+    assert "academico_interacoes" in _telas_novas()
+    assert "academico_interacoes" not in TELAS_APROVADAS
+
+
+def test_distribuicao_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Distribuição está no front novo; o menu antigo só troca após a aprovação."""
+    assert "distribuicao" in _telas_novas()
+    assert "distribuicao" not in TELAS_APROVADAS
+
+
+def test_captacao_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Captação Externa está no front novo; o menu antigo só troca após a aprovação."""
+    assert "captacao" in _telas_novas()
+    assert "captacao" not in TELAS_APROVADAS
