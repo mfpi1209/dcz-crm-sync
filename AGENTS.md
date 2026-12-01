@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Match Inadimplentes no front novo (`/app/match_inadimplentes`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `match_inadimplentes` (`_match_inadimplentes.html`, JS inline) com a mesma API. Só admin (o servidor também exige).
+- **Tela nova:** `frontend/src/paginas/MatchInadimplentes.tsx`, registrada em `TELAS_NOVAS`. Ao abrir não chama API. Os três arquivos (Inadimplentes SIAA .xlsx, Matriculados .xlsx, Leads DataCrazy .csv) e o filtro (Ambos, Pós, Graduação) vão em `POST /api/match-inadimplentes` (o servidor só cruza, não grava). "Exportar XLSX" é o mesmo POST com `export=xlsx` e baixa o arquivo (nome do `content-disposition`). Busca e paginação (25 por página) são no navegador, como na antiga. Mesma validação de "Envie os arquivos: ...".
+- **Diferenças de propósito:** quem não é admin vê o aviso de sem permissão e a tela não chama a API. Enquanto reprocessa, o resultado anterior some (a antiga mantinha as linhas atrás do esqueleto); o Exportar fica travado nesse intervalo. Cores seguem o front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/MatchInadimplentes.test.tsx` (7) e `test_match_inadimplentes_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: Motor de Ativações no front novo (`/app/motor_ativacoes`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `motor_ativacoes` (`_motor_ativacoes.html` + `motor_ativacoes.js`) com os blocos de resultados (`motor_resultados.js`) e de reprise (`motor_reprise.js`). A tela liga e desliga um motor que envia mensagens a alunos: nenhuma ação nova, mesmas confirmações, mesmas travas.
