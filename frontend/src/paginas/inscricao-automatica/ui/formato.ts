@@ -57,3 +57,19 @@ export const linkSeguro = (u?: string | null): string | null => (typeof u === "s
 
 /** Mensagem de erro de qualquer coisa que tenha sido lançada. */
 export const textoErro = (e: unknown): string => (e instanceof Error && e.message ? e.message : "Erro desconhecido");
+
+/** Códigos de recusa da leitura do boletim do ENEM, em texto de gente. Os demais códigos aparecem como vêm. */
+export const CODIGO_BOLETIM: Record<string, string> = {
+  BOLETIM_ENEM_AUSENTE: "Sem boletim do ENEM no WhatsApp",
+  BOLETIM_ENEM_ILEGIVEL: "Boletim do ENEM ilegível ou incompleto",
+  BOLETIM_ENEM_OUTRA_PESSOA: "Boletim do ENEM de outra pessoa",
+  BOLETIM_ENEM_IA_INDISPONIVEL: "IA indisponível para ler o boletim",
+};
+
+export const textoCodigo = (code: string): string => CODIGO_BOLETIM[code] ?? code;
+
+/** "1 anexo lido" / "3 anexos lidos". */
+export const anexosLidos = (n: number): string => `${n} ${n === 1 ? "anexo lido" : "anexos lidos"}`;
+
+/** Média com uma casa e vírgula (741,2). */
+export const mediaBr = (n: number): string => n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });

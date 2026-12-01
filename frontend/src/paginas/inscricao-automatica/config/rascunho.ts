@@ -66,7 +66,22 @@ export function normalizar(cfg: Obj): Obj {
   ret.etapas ??= {};
   ret.campos ??= { numeroInscricao: "", situacao: "", polo: "", cursoNaoEncontrado: "" };
   ret.tags ??= { inscrito: "", pendencia: "", manual: "", revisao: "" };
+  const enem = ((c.enem as Obj) ??= {});
+  enem.boletim = { ativo: false, dias: 7, maxAnexos: 3, modelo: "claude-opus-5-5", anosAceitos: 2, ...((enem.boletim as Obj) ?? {}) };
   return c;
+}
+
+const inteiroEm = (v: unknown, min: number, max: number) => typeof v === "number" && Number.isInteger(v) && v >= min && v <= max;
+
+/** Confere a leitura do boletim antes de enviar; devolve a mensagem ou null. Mesmas faixas do serviço. */
+export function validarBoletim(cfg: Obj | null): string | null {
+  const b = ler(cfg, "enem.boletim") as Obj | undefined;
+  if (!b) return null;
+  if (!inteiroEm(b.dias, 1, 30)) return "Não salvei: \"Procurar anexos dos últimos\" aceita de 1 a 30 dias.";
+  if (!inteiroEm(b.maxAnexos, 1, 10)) return "Não salvei: \"Ler até\" aceita de 1 a 10 anexos.";
+  if (!inteiroEm(b.anosAceitos, 1, 10)) return "Não salvei: \"Anos do ENEM aceitos\" aceita de 1 a 10.";
+  if (typeof b.modelo !== "string" || !b.modelo.trim()) return "Não salvei: informe o modelo da IA.";
+  return null;
 }
 
 export type TipoCampo = "num" | "seg" | "pct" | "txt" | "txtcru" | "lista";
