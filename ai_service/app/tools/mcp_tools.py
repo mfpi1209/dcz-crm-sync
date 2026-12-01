@@ -42,8 +42,13 @@ def caminho(obj: Any, path: str | None) -> Any:
     return obj
 
 
-def filtrar_por_dono(dados: Any, items_path: str | None, owner_path: str, esc: perm.Escopo) -> tuple[Any, int]:
-    """Mantém só os itens do escopo. Devolve (dados filtrados, quantos saíram)."""
+def filtrar_por_dono(dados: Any, items_path: str | None, owner_path: str, esc: perm.Escopo,
+                     manter_escalares: bool = False) -> tuple[Any, int]:
+    """Mantém só os itens do escopo. Devolve (dados filtrados, quantos saíram).
+
+    `manter_escalares`: a consulta já saiu com o dono forçado pelo serviço (owner_arg), então os
+    números e textos soltos ao lado da lista (total, hasMore, nextCursor) são do próprio escopo
+    e ficam; listas e objetos irmãos continuam saindo."""
     if esc.nivel == "total":
         return dados, 0
     alvo = caminho(dados, items_path) if items_path else dados
@@ -58,6 +63,11 @@ def filtrar_por_dono(dados: Any, items_path: str | None, owner_path: str, esc: p
             for p in partes[:-1]:
                 pai[p] = {}
                 pai = pai[p]
+            original = caminho(dados, ".".join(partes[:-1])) if len(partes) > 1 else dados
+            if manter_escalares and isinstance(original, dict):
+                for k, v in original.items():
+                    if k != partes[-1] and (v is None or isinstance(v, (str, int, float, bool))):
+                        pai[k] = v
             pai[partes[-1]] = mantidos
             return novo, removidos
         return mantidos, removidos
@@ -168,7 +178,9 @@ async def _executar_leitura(ctx, args: dict, esc: perm.Escopo, f: base.Ferrament
     dados = client.dados_do_resultado(r)
     removidos = 0
     if f.extra["politica"] == "por_dono":
-        dados, removidos = filtrar_por_dono(dados, t.get("items_path"), t["owner_result_path"], esc)
+        # owner_arg configurado = _forcar_dono garantiu que a consulta só pediu donos do escopo
+        dados, removidos = filtrar_por_dono(dados, t.get("items_path"), t["owner_result_path"], esc,
+                                            manter_escalares=bool(t.get("owner_arg")))
     dados = com_links(dados, t.get("deal_url_template"), t.get("items_path"))
     vazio = dados in (None, [], {}, "")
     resposta = {"dados": dados}
