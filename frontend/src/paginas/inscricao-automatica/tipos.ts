@@ -2,6 +2,25 @@ import type { Saude } from "./api";
 
 export interface ProgressoJob { pct?: number; etapa?: string }
 
+/** Notas do ENEM lidas do boletim que o candidato mandou no WhatsApp. */
+export interface NotasBoletim { linguagens: number; humanas: number; natureza: number; matematica: number; redacao: number }
+
+export interface BoletimLido {
+  mensagemId?: string;
+  recebidoEm?: string;
+  mimeType?: string;
+  ano?: number;
+  notas?: Partial<NotasBoletim>;
+  media?: number;
+  modelo?: string;
+}
+
+/** Quando a leitura do boletim não deu certo: quantos anexos foram lidos e por quê. */
+export interface BoletimTentativa { anexosLidos: number; motivo: string }
+
+/** Resposta de `GET orq/fila/<J>/boletim`. */
+export interface RespostaBoletim { ok: boolean; mimeType: string; base64: string }
+
 export interface Job {
   id: string;
   status: string;
@@ -17,6 +36,9 @@ export interface Job {
   progresso?: ProgressoJob | null;
   /** Pedido da loja que recusou a inscrição (JA_INSCRITO_FORMA); pode ser um pedido sem registro no SIAA. */
   bloqueio?: { orderId: string; inscricaoSIAA: string | null; forma: string; ciclo: string } | null;
+  /** Notas lidas do boletim do ENEM por IA (só quando a inscrição chegou sem notas). */
+  boletim?: BoletimLido | null;
+  boletimTentativa?: BoletimTentativa | null;
   resumo?: { primeiroNome?: string; cpf?: string; curso?: string; polo?: string; forma?: string };
   resultado?: { polo?: string; linkAluno?: string; linkTipo?: string; inscricaoSIAA?: string; numeroInscricao?: string };
 }

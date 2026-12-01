@@ -12,7 +12,7 @@ import { Afiliados } from "./Afiliados";
 import { Automacao, chaveHistorico, RAIZ_CONFIG, SECOES } from "./Automacao";
 import { Cadastros } from "./Cadastros";
 import { type AutomacaoCrm, CtxCfg, type Etapa } from "./contexto";
-import { clonar, contarMudancas, gravar, igual, normalizar, type Obj, secoesAlteradas } from "./rascunho";
+import { clonar, contarMudancas, gravar, igual, normalizar, type Obj, secoesAlteradas, validarBoletim } from "./rascunho";
 
 const SUBABAS = [
   { rota: "automacao", nome: "Automação" },
@@ -112,6 +112,12 @@ export function Configuracao() {
 
   async function salvar() {
     if (!rascunho || !secoes.length) return;
+    const invalido = secoes.includes("enem") ? validarBoletim(rascunho) : null;
+    if (invalido) {
+      setErroSalvar(invalido);
+      mostrar("erro", invalido);
+      return;
+    }
     setSalvando(true);
     setErroSalvar("");
     try {

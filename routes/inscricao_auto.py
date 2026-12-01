@@ -93,6 +93,7 @@ ROTAS = [
     ("GET", r"orq/fila", "operar", False),
     ("GET", r"orq/acompanhamento", "operar", False),
     ("GET", rf"orq/fila/{_J}", "operar", False),
+    ("GET", rf"orq/fila/{_J}/boletim", "operar", False),  # imagem/PDF do boletim do ENEM lido por IA (base64)
     ("GET", r"orq/crm1/retorno", "operar", False),
     ("GET", r"orq/relatorio/inscricoes(\.csv)?", "operar", False),
     ("GET", r"orq/siaa/sessao", "operar", False),
