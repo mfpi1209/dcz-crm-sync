@@ -17,6 +17,7 @@ export const FILTROS_FILA = [
   { valor: "manual", nome: "Processo manual" },
   { valor: "falhou,revisao", nome: "Falhas e revisão" },
   { valor: "sucesso", nome: "Inscritos" },
+  { valor: "arquivados", nome: "Arquivados" },
 ] as const;
 
 const digitos = (v: string) => v.replace(/\D/g, "");
@@ -56,7 +57,7 @@ export function Fila() {
 
   const lista = useQuery({
     queryKey: chaves.fila(status),
-    queryFn: () => chamar<RespostaFila>(`orq/fila?limite=300${status ? `&status=${encodeURIComponent(status)}` : ""}`),
+    queryFn: () => chamar<RespostaFila>(`orq/fila?limite=300${status === "arquivados" ? "&arquivados=1" : status ? `&status=${encodeURIComponent(status)}` : ""}`),
     refetchInterval: 10_000,
   });
 

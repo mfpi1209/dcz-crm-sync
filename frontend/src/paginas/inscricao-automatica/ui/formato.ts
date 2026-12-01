@@ -93,3 +93,6 @@ export function textoHistorico(historico?: { status: string; code?: string | nul
     })
     .join("\n");
 }
+
+/** Texto dos códigos SEM_PEDIDO e SEM_PAYLOAD (a rota devolve 409 com `code`; ver `TEXTO_POR_CODIGO` em api.ts). */
+export { TEXTO_POR_CODIGO as TEXTO_REESCRITA } from "../../../api";

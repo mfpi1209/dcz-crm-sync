@@ -153,6 +153,8 @@ def test_admin_pode_unificar_a_regua(ambiente, rota):
     ("POST", "orq/automacao/ligar"),
     ("POST", "orq/automacao/desligar"),
     ("POST", "orq/fila/J000001/reprocessar-ignorando-bloqueio"),
+    ("POST", "orq/fila/J000001/nao-vinculou"),
+    ("POST", "orq/fila/J000001/reescrever"),
     ("PUT", "orq/config"),
     ("POST", "orq/engines/api/reset"),
     ("PUT", "orq/siaa/sessao"),
@@ -204,6 +206,33 @@ def test_operar_pode(ambiente, metodo, rota):
     r = _cliente(app).open(f"/api/inscricao-auto/{rota}", method=metodo, data="{}" if metodo != "GET" else None)
     assert r.status_code == 200
     assert len(chamadas) == 1
+
+
+@pytest.mark.parametrize("rota,corpo", [
+    ("nao-vinculou", '{"motivo":"conferi no SIAA"}'),
+    ("nao-vinculou", '{"desfazer":true}'),
+    ("reescrever", '{"motivo":"reescrever"}'),
+])
+def test_admin_pode_marcar_nao_vinculou_e_reescrever(ambiente, rota, corpo):
+    app, chamadas, _, paginas = ambiente
+    paginas["p"] = {"inscricao_automatica_admin"}
+    r = _cliente(app).post(f"/api/inscricao-auto/orq/fila/J000123/{rota}", data=corpo)
+    assert r.status_code == 200
+    assert chamadas[0]["url"].endswith(f"/api/orq/fila/J000123/{rota}")
+    assert chamadas[0]["data"] == corpo.encode()
+
+
+@pytest.mark.parametrize("desfazer", [False, True])
+def test_operar_pode_arquivar_e_listar_arquivados(ambiente, desfazer):
+    app, chamadas, _, paginas = ambiente
+    paginas["p"] = {"inscricao_automatica"}
+    c = _cliente(app)
+    r = c.post("/api/inscricao-auto/orq/fila/J000123/arquivar", data='{"desfazer":true}' if desfazer else "{}")
+    assert r.status_code == 200
+    assert chamadas[0]["url"].endswith("/api/orq/fila/J000123/arquivar")
+    r = c.get("/api/inscricao-auto/orq/fila?arquivados=1&limite=300")
+    assert r.status_code == 200
+    assert "arquivados=1" in chamadas[1]["url"]
 
 
 def test_admin_pode_reprocessar_ignorando_bloqueio(ambiente):

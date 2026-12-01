@@ -7,7 +7,7 @@ import { postar } from "./chamarOk";
 import { Confirmar } from "./Confirmar";
 import { textoErro } from "./formato";
 import { useAdmin } from "./papel";
-import type { AcaoJob } from "./TabelaJobs";
+import { type AcaoJob, pedidoDaLoja } from "./TabelaJobs";
 
 interface Pedido { acao: AcaoJob; job: Job; motivo?: string }
 
@@ -29,6 +29,42 @@ function textosDoPedido({ acao, job }: Pedido) {
       texto: `Use só se você conferiu no SIAA que não existe inscrição de ${b?.forma ?? "esta forma"} em ${b?.ciclo ?? "este ciclo"} para este candidato. O pedido ${b?.orderId ?? ""} da loja será ignorado nesta tentativa; as outras travas continuam valendo.`,
       acao: "Reprocessar ignorando o pedido",
       perigo: true,
+      alertaTexto: false,
+    };
+  }
+  if (acao === "naoVinculou") {
+    return {
+      titulo: "Marcar como não vinculado ao SIAA?",
+      texto: `Use só se você conferiu no SIAA que a inscrição do pedido ${pedidoDaLoja(job)} não existe. Isso libera reescrever a inscrição na loja, no mesmo job.`,
+      acao: "Marcar como não vinculado",
+      perigo: true,
+      alertaTexto: false,
+    };
+  }
+  if (acao === "desfazerNaoVinculou") {
+    return {
+      titulo: "Desfazer a marcação de não vinculado?",
+      texto: `${id} volta a valer como vinculada ao SIAA e "Reescrever na loja" deixa de estar disponível.`,
+      acao: "Desfazer marcação",
+      perigo: false,
+      alertaTexto: false,
+    };
+  }
+  if (acao === "reescrever") {
+    return {
+      titulo: "Reescrever a inscrição na loja?",
+      texto: `O mesmo job roda de novo, ignorando só o pedido ${pedidoDaLoja(job)} que não vinculou. A tentativa atual fica no histórico.`,
+      acao: "Reescrever na loja",
+      perigo: true,
+      alertaTexto: false,
+    };
+  }
+  if (acao === "arquivar" || acao === "desarquivar") {
+    return {
+      titulo: acao === "arquivar" ? `Arquivar ${id}?` : `Desarquivar ${id}?`,
+      texto: acao === "arquivar" ? "Ele sai da lista; dá para ver e desarquivar em Arquivados." : "Ele volta para a lista da Fila.",
+      acao: acao === "arquivar" ? "Arquivar" : "Desarquivar",
+      perigo: false,
       alertaTexto: false,
     };
   }
@@ -61,6 +97,10 @@ export function useAcoesJob(mostrar: (tipo: Aviso["tipo"], texto: string) => voi
   const executar = useMutation({
     mutationFn: ({ acao, job, motivo }: Pedido): Promise<{ jaDevolvido?: boolean }> => {
       if (acao === "ignorarBloqueio") return postar(`orq/fila/${job.id}/reprocessar-ignorando-bloqueio`, motivo ? { motivo } : {});
+      if (acao === "naoVinculou") return postar(`orq/fila/${job.id}/nao-vinculou`, motivo ? { motivo } : {});
+      if (acao === "desfazerNaoVinculou") return postar(`orq/fila/${job.id}/nao-vinculou`, { desfazer: true });
+      if (acao === "reescrever") return postar(`orq/fila/${job.id}/reescrever`, motivo ? { motivo } : {});
+      if (acao === "arquivar" || acao === "desarquivar") return postar(`orq/fila/${job.id}/arquivar`, acao === "desarquivar" ? { desfazer: true } : {});
       if (acao === "devolver") return postar<{ jaDevolvido?: boolean }>(`orq/crm1/retorno/devolver/${job.id}`);
       return postar(`orq/fila/${job.id}/${acao}${acao === "reprocessar" && job.status === "revisao" ? "?force=true" : ""}`);
     },
@@ -71,7 +111,17 @@ export function useAcoesJob(mostrar: (tipo: Aviso["tipo"], texto: string) => voi
         "sucesso",
         acao === "cancelar"
           ? `${id} cancelada.`
-          : acao === "reprocessar" || acao === "ignorarBloqueio"
+          : acao === "naoVinculou"
+            ? `${id} marcada como não vinculada ao SIAA. Reescrever na loja liberado.`
+            : acao === "desfazerNaoVinculou"
+              ? `Marcação de ${id} desfeita.`
+              : acao === "reescrever"
+                ? `${id} voltou para a fila para reescrever na loja.`
+                : acao === "arquivar"
+                  ? `${id} arquivada.`
+                  : acao === "desarquivar"
+                    ? `${id} desarquivada.`
+                    : acao === "reprocessar" || acao === "ignorarBloqueio"
             ? `${id} voltou para a fila.`
             : r.jaDevolvido
               ? `${id} já tinha sido devolvido ao CRM Bwipo (nada a fazer).`
@@ -95,7 +145,7 @@ export function useAcoesJob(mostrar: (tipo: Aviso["tipo"], texto: string) => voi
           acao={t.acao}
           perigo={t.perigo}
           alertaTexto={t.alertaTexto}
-          campoMotivo={pedido.acao === "ignorarBloqueio" ? "Motivo (opcional)" : undefined}
+          campoMotivo={["ignorarBloqueio", "naoVinculou", "reescrever"].includes(pedido.acao) ? "Motivo (opcional)" : undefined}
           ocupado={executar.isPending}
           erro={executar.error ? textoErro(executar.error) : null}
           onConfirmar={(motivo) => executar.mutate({ ...pedido, motivo })}

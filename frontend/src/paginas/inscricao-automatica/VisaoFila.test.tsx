@@ -22,7 +22,7 @@ const ME = (paginas: string[]): Me => ({
 const JOBS: Job[] = [
   { id: "J1", status: "sucesso", origem: "crm1", dealId: 11, criadoEm: "2026-11-30T12:00:00Z", ms: 100000, engine: "api",
     resumo: { primeiroNome: "Maria", cpf: "***.456.789-**", curso: "Administração", polo: "Centro", forma: "Vestibular Múltipla Escolha" },
-    resultado: { inscricaoSIAA: "55512", linkAluno: "https://prova.example/x", linkTipo: "prova" } },
+    resultado: { orderId: "1649999-01", inscricaoSIAA: "55512", linkAluno: "https://prova.example/x", linkTipo: "prova" } },
   { id: "J2", status: "falhou", origem: "crm1", dealId: 22, temPayload: true, code: "TELA_MUDOU",
     resumo: { primeiroNome: "João", cpf: "***.111.222-**", curso: "Direito", polo: "Sul", forma: "ENEM" } },
   { id: "J3", status: "revisao", origem: "painel", temPayload: true, resumo: { primeiroNome: "Rita", cpf: "***.333.444-**" } },
@@ -43,7 +43,7 @@ const JOBS: Job[] = [
   { id: "J12", status: "falhou", origem: "crm1", code: "BOLETIM_ENEM_IA_INDISPONIVEL", resumo: { primeiroNome: "Rui" } },
 ];
 
-interface Op { boletimPdf?: boolean; boletimErro?: boolean; paginas?: string[]; ligada?: boolean; caminho?: string; jobs?: Job[] }
+interface Op { arquivados?: Job[]; boletimPdf?: boolean; boletimErro?: boolean; paginas?: string[]; ligada?: boolean; caminho?: string; jobs?: Job[] }
 let chamadas: { url: string; method: string; body?: string }[];
 
 function abrir(o: Op = {}) {
@@ -60,6 +60,7 @@ function abrir(o: Op = {}) {
       fila: { naFila: 2, rodando: 1, porStatus: { sucesso: 7, falhou: 2, revisao: 1, manual: 3 }, mediaMs: 100000, concorrencia: 2 },
       motores: { api: { available: true, runs: 10, score: 0.9, consecutiveFails: 0 }, browser: { available: false, runs: 2, score: 0.5, consecutiveFails: 3 } } });
     if (rota === "orq/config") return json({ ok: true, config: { motores: { ordem: ["api", "browser"], habilitados: ["api", "browser"], fallback: true } } });
+    if (rota.startsWith("orq/fila?") && rota.includes("arquivados=1")) return json({ ok: true, jobs: o.arquivados ?? [] });
     if (rota.startsWith("orq/fila?")) {
       const m = /[?&]status=([^&]+)/.exec(rota);
       const st = m ? decodeURIComponent(m[1]).split(",") : null;
@@ -100,10 +101,10 @@ describe("regras puras", () => {
     expect(intervaloDaVisao(false, false)).toBe(30000);
   });
   it("ações por status e papel", () => {
-    expect(acoesDoJob(JOBS[1], false)).toEqual(["reprocessar"]);
-    expect(acoesDoJob(JOBS[1], true)).toEqual(["reprocessar", "devolver"]);
+    expect(acoesDoJob(JOBS[1], false)).toEqual(["reprocessar", "arquivar"]);
+    expect(acoesDoJob(JOBS[1], true)).toEqual(["reprocessar", "devolver", "arquivar"]);
     expect(acoesDoJob(JOBS[3], true)).toEqual(["cancelar"]);
-    expect(acoesDoJob(JOBS[2], true)).toEqual(["reprocessar"]); // origem painel, sem devolver
+    expect(acoesDoJob(JOBS[2], true)).toEqual(["reprocessar", "arquivar"]); // origem painel, sem devolver
   });
   it("busca por nome sem acento, CPF mascarado, dígitos e SIAA", () => {
     expect(combina(JOBS[1], "joao")).toBe(true);
@@ -417,5 +418,119 @@ describe("Ações na Visão geral", () => {
     expect(rotulo.getAttribute("title")).toMatch(/^Tentativa 1: Recusado \(regra\) \(JA_INSCRITO_FORMA\), /);
     expect(screen.getAllByText(/tentativa \d/)).toHaveLength(1);
     expect(ultimas(jobs).jobs).toHaveLength(3);
+  });
+});
+
+const NV = { orderId: "1649999-01", inscricaoSIAA: null, por: "Ana", em: "2026-11-30T13:00:00Z", motivo: "conferi" };
+const JOB_NV: Job = { ...JOBS[0], naoVinculou: NV };
+
+describe.each([
+  ["Fila", "/inscricao_automatica/fila"],
+  ["Visão geral", "/inscricao_automatica/visao-geral"],
+])("Não vinculou ao SIAA e reescrever (%s)", (_n, caminho) => {
+  it("admin vê o dropdown só nas linhas elegíveis; operador não vê", async () => {
+    abrir({ caminho, paginas: ADMIN });
+    await screen.findByText("Lúcia");
+    expect(screen.getByLabelText("Vínculo SIAA de J1")).toBeTruthy(); // sucesso com pedido
+    expect(screen.getByLabelText("Vínculo SIAA de J5")).toBeTruthy(); // bloqueio da loja
+    expect(screen.queryByLabelText("Vínculo SIAA de J2")).toBeNull(); // falhou
+    expect(screen.queryByLabelText("Vínculo SIAA de J8")).toBeNull(); // sucesso sem pedido
+    expect(screen.queryByLabelText("Vínculo SIAA de J7")).toBeNull();
+    cleanup();
+    abrir({ caminho });
+    await screen.findByText("Lúcia");
+    expect(screen.queryByLabelText(/Vínculo SIAA/)).toBeNull();
+  });
+
+  it("escolher Não vinculou confirma e posta nao-vinculou com o motivo", async () => {
+    abrir({ caminho, paginas: ADMIN });
+    fireEvent.change(await screen.findByLabelText("Vínculo SIAA de J1"), { target: { value: "nao" } });
+    const dlg = await screen.findByRole("dialog", { name: "Marcar como não vinculado ao SIAA?" });
+    expect(within(dlg).getByText("Use só se você conferiu no SIAA que a inscrição do pedido 1649999-01 não existe. Isso libera reescrever a inscrição na loja, no mesmo job.")).toBeTruthy();
+    fireEvent.change(within(dlg).getByLabelText("Motivo (opcional)"), { target: { value: " conferi " } });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Marcar como não vinculado" }));
+    await waitFor(() => expect(posts().map((p) => p.url)).toEqual(["orq/fila/J1/nao-vinculou"]));
+    expect(JSON.parse(posts()[0].body ?? "{}")).toEqual({ motivo: "conferi" });
+  });
+
+  it("linha marcada mostra o selo e Reescrever na loja; confirmar posta reescrever", async () => {
+    abrir({ caminho, paginas: ADMIN, jobs: [JOB_NV] });
+    const selo = await screen.findByText("Não vinculou ao SIAA", { selector: "span" });
+    expect(selo.getAttribute("title")).toContain("por Ana");
+    fireEvent.click(screen.getByRole("button", { name: "Reescrever J1 na loja" }));
+    const dlg = await screen.findByRole("dialog", { name: "Reescrever a inscrição na loja?" });
+    expect(within(dlg).getByText("O mesmo job roda de novo, ignorando só o pedido 1649999-01 que não vinculou. A tentativa atual fica no histórico.")).toBeTruthy();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Reescrever na loja" }));
+    await waitFor(() => expect(posts().map((p) => p.url)).toEqual(["orq/fila/J1/reescrever"]));
+    expect(await screen.findByText("J1 voltou para a fila para reescrever na loja.")).toBeTruthy();
+  });
+
+  it("Desfazer marcação posta desfazer: true", async () => {
+    abrir({ caminho, paginas: ADMIN, jobs: [JOB_NV] });
+    fireEvent.change(await screen.findByLabelText("Vínculo SIAA de J1"), { target: { value: "desfazer" } });
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Desfazer marcação" }));
+    await waitFor(() => expect(posts().map((p) => p.url)).toEqual(["orq/fila/J1/nao-vinculou"]));
+    expect(JSON.parse(posts()[0].body ?? "{}")).toEqual({ desfazer: true });
+  });
+
+  it("recusado por bloqueio marcado troca o cadeado por Reescrever na loja", async () => {
+    abrir({ caminho, paginas: ADMIN, jobs: [{ ...JOBS[4], naoVinculou: { ...NV, orderId: "1650001-01" } }] });
+    await screen.findByText("Lúcia");
+    expect(screen.getByRole("button", { name: "Reescrever J5 na loja" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /ignorando o pedido da loja/ })).toBeNull();
+  });
+
+  it("operador não vê Reescrever na loja", async () => {
+    abrir({ caminho, jobs: [JOB_NV] });
+    await screen.findByText("Maria");
+    expect(screen.queryByRole("button", { name: /Reescrever/ })).toBeNull();
+  });
+
+  it("erro SEM_PAYLOAD aparece em texto legível", async () => {
+    abrir({ caminho, paginas: ADMIN, jobs: [JOB_NV] });
+    const base = globalThis.fetch as unknown as { getMockImplementation: () => typeof fetch };
+    const orig = base.getMockImplementation();
+    vi.spyOn(globalThis, "fetch").mockImplementation(async (e, i) =>
+      String(e).endsWith("/reescrever") ? json({ ok: false, code: "SEM_PAYLOAD", erro: "x" }, 409) : orig(e, i));
+    fireEvent.click(await screen.findByRole("button", { name: "Reescrever J1 na loja" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Reescrever na loja" }));
+    expect(await screen.findByText("Não há dados guardados desta inscrição para reescrever na loja.")).toBeTruthy();
+  });
+});
+
+describe.each([
+  ["Fila", "/inscricao_automatica/fila"],
+  ["Visão geral", "/inscricao_automatica/visao-geral"],
+])("Arquivar (%s)", (_n, caminho) => {
+  it("operador arquiva jobs terminados (não na fila/executando) e a rota é chamada", async () => {
+    abrir({ caminho });
+    expect(await screen.findByRole("button", { name: "Arquivar J2" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Arquivar J4" })).toBeNull(); // na_fila
+    fireEvent.click(screen.getByRole("button", { name: "Arquivar J2" }));
+    const dlg = await screen.findByRole("dialog", { name: "Arquivar J2?" });
+    expect(within(dlg).getByText("Ele sai da lista; dá para ver e desarquivar em Arquivados.")).toBeTruthy();
+    fireEvent.click(within(dlg).getByRole("button", { name: "Arquivar" }));
+    await waitFor(() => expect(posts().map((p) => p.url)).toEqual(["orq/fila/J2/arquivar"]));
+    expect(JSON.parse(posts()[0].body ?? "{}")).toEqual({});
+  });
+
+  it("não oferece arquivar para executando", async () => {
+    abrir({ caminho, jobs: [{ id: "J20", status: "executando", resumo: { primeiroNome: "Zé" } }] });
+    await screen.findByText("Zé");
+    expect(screen.queryByRole("button", { name: /Arquivar/ })).toBeNull();
+  });
+});
+
+describe("Fila: Arquivados", () => {
+  it("o filtro busca arquivados=1 e a ação vira Desarquivar", async () => {
+    abrir({ caminho: "/inscricao_automatica/fila", arquivados: [{ ...JOBS[1], arquivado: { por: "Ana", em: "2026-11-30T13:00:00Z" } }] });
+    fireEvent.click(await screen.findByRole("button", { name: "Arquivados" }));
+    const desarq = await screen.findByRole("button", { name: "Desarquivar J2" });
+    expect(chamadas.some((c) => c.url.includes("arquivados=1"))).toBe(true);
+    expect(screen.queryByRole("button", { name: "Arquivar J2" })).toBeNull();
+    fireEvent.click(desarq);
+    fireEvent.click(within(await screen.findByRole("dialog", { name: "Desarquivar J2?" })).getByRole("button", { name: "Desarquivar" }));
+    await waitFor(() => expect(posts().map((p) => p.url)).toEqual(["orq/fila/J2/arquivar"]));
+    expect(JSON.parse(posts()[0].body ?? "{}")).toEqual({ desfazer: true });
   });
 });

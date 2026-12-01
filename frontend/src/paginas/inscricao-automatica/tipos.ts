@@ -53,7 +53,11 @@ export interface Job {
   boletim?: BoletimLido | null;
   boletimTentativa?: BoletimTentativa | null;
   resumo?: { primeiroNome?: string; cpf?: string; curso?: string; polo?: string; forma?: string };
-  resultado?: { polo?: string; linkAluno?: string; linkTipo?: string; inscricaoSIAA?: string; numeroInscricao?: string };
+  /** Marcada por um admin como "não vinculou ao SIAA": libera reescrever a inscrição na loja. */
+  naoVinculou?: { orderId: string; inscricaoSIAA?: string | null; por?: string | null; em?: string | null; motivo?: string | null } | null;
+  /** Tirada da lista; só aparece em Fila > Arquivados. */
+  arquivado?: { por?: string | null; em?: string | null } | null;
+  resultado?: { orderId?: string; polo?: string; linkAluno?: string; linkTipo?: string; inscricaoSIAA?: string; numeroInscricao?: string };
 }
 
 export interface RespostaFila { ok: boolean; jobs: Job[] }
