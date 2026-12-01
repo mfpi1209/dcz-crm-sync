@@ -16,6 +16,15 @@ export const STATUS_JOB: Record<string, { rotulo: string; tom: Tom }> = {
 
 export const ORIGEM: Record<string, string> = { crm1: "CRM Bwipo", api: "API", painel: "Painel" };
 
+/** Endereço do CRM Bwipo (o mesmo que o painel antigo usa em match_merge.js). */
+export const CRM_BWIPO_WEB = "https://comercialcruzeiro.bwipo.com";
+
+/** Link do negócio no CRM Bwipo (abre o card no Kanban); null se o id não parecer um id de negócio. */
+export function linkNegocioCrm(dealId?: string | number | null): string | null {
+  const id = String(dealId ?? "").trim();
+  return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? `${CRM_BWIPO_WEB}/pipeline?deal=${encodeURIComponent(id)}` : null;
+}
+
 export const FORMA_CURTA: Record<string, string> = {
   "Vestibular Múltipla Escolha": "Múltipla Escolha",
   "Vestibular Redação": "Redação",

@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Selo } from "../Selo";
 import type { Job } from "../tipos";
-import { FORMA_CURTA, NOME_MOTOR, ORIGEM, STATUS_JOB, TIPO_LINK, anexosLidos, duracao, linkSeguro, quando, textoCodigo } from "./formato";
+import { FORMA_CURTA, NOME_MOTOR, ORIGEM, STATUS_JOB, TIPO_LINK, anexosLidos, duracao, linkNegocioCrm, linkSeguro, quando, textoCodigo } from "./formato";
 import { LinhaBoletim, ModalBoletim } from "./Boletim";
 import { type Acompanhamento, resultadoProva } from "./prova";
 import { type Coluna, Sub, Tabela } from "./Tabela";
@@ -68,7 +68,24 @@ function Linha({
     <tr>
       <td className="whitespace-nowrap tabular-nums">
         {quando(j.criadoEm)}
-        <Sub>{`${j.id}, via ${(j.origem && ORIGEM[j.origem]) || j.origem || "—"}`}</Sub>
+        <Sub>
+          {`${j.id}, via `}
+          {j.origem === "crm1" && linkNegocioCrm(j.dealId) ? (
+            <a
+              href={linkNegocioCrm(j.dealId)!}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="underline inline-flex items-center gap-0.5"
+              title="Abrir o negócio no CRM Bwipo"
+              aria-label={`Abrir o negócio de ${j.id} no CRM Bwipo`}
+            >
+              CRM Bwipo
+              <span className="material-symbols-outlined" aria-hidden style={{ fontSize: 12 }}>open_in_new</span>
+            </a>
+          ) : (
+            (j.origem && ORIGEM[j.origem]) || j.origem || "—"
+          )}
+        </Sub>
       </td>
       <td>
         {r.primeiroNome || "—"}
