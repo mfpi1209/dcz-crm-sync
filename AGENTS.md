@@ -4,6 +4,17 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Consulta SIAA no front novo (`/app/siaa_consulta`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `siaa_consulta` (`_siaa_consulta.html`, JS dentro do próprio partial). Só admin (`navegacao.SO_ADMIN`; a rota também exige).
+- **Mesma rota (só leitura):** `GET /api/siaa/aluno/<rgm>` (última captura guardada) e `GET /api/siaa/aluno/<rgm>?refresh=1` (consulta o SIAA ao vivo, pode levar ~60 s), só pelo botão "Consultar SIAA agora". Ao abrir não chama nada; uma chamada por clique (Buscar/Enter ou botão). RGM validado antes: 5 a 15 dígitos.
+- **Dado do aluno:** fica só no estado da tela. Não vai para o cache de consultas, storage, log, URL nem toast, e some ao sair. Texto do servidor sempre como texto (a antiga escapava por `innerHTML`).
+- **Regras mantidas (em `paginas/siaa-consulta/calculo.ts`):** referência do título `AASMM/CC` (semestre 2 soma 6 ao mês); lista ordenada pela referência (sem referência vai para o fim); buckets de pagamento das mensalidades (até dia 10 inclui pagamento antecipado e o mês seguinte até dia 10 com "sem atraso"; 11 a 25; resto); "Vencidos" abre sozinho só se há título e `tem === true`.
+- **Pontos estranhos mantidos:** o selo "SIAA ONLINE" aparece em cima e no rodapé; o botão "Consultar SIAA agora" só aparece depois da primeira resposta que não seja erro; "Pagos" sempre mostra os 3 buckets, mesmo zerados; a consulta ao vivo não pede confirmação.
+- **Diferenças de propósito:** botões desabilitados e resposta velha ignorada enquanto consulta (a antiga deixava clicar de novo e disparar outra consulta ao SIAA); quando o servidor "preserva" a captura (SIAA em manutenção), a mensagem dele aparece (a antiga ignorava); erro do servidor na tela, sem `console.error`; as sanfonas voltam ao padrão a cada nova consulta (a antiga mantinha a classe aberta).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/SiaaConsulta.test.tsx` (12) e `test_siaa_consulta_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: Premiações Internas (gestor) no front novo (`/app/premiacoes_internas`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `premiacoes_internas` (`_premiacoes_internas.html` + `premiacoes_internas.js`), o lado do gestor. A decisão do aprovador já estava em `aprovacao_premiacoes`; a nova reaproveita `mesRotulo` dela.
