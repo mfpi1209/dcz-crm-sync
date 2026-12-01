@@ -28,6 +28,9 @@ export class ErroIA extends Error {
   }
 }
 
+export const ENDERECO_SEM_SERVICO =
+  "O assistente não respondeu por este endereço. Avise o administrador (o caminho /ai deste domínio não chega ao serviço).";
+
 let sessao: { token: string; url: string; vence: number } | null = null;
 let pedindo: Promise<void> | null = null;
 
@@ -100,6 +103,11 @@ export async function ia<T>(caminho: string, init: { method?: string; corpo?: un
       const { msg, codigo } = mensagemDe(dados, r.status);
       throw new ErroIA(r.status, msg, codigo, (dados as Record<string, unknown>) || undefined);
     }
+    // 200 que não é JSON do assistente: o endereço /ai deste domínio não chega ao serviço
+    // (ex.: caiu no painel ou numa página do proxy). Erro claro em vez de dados vazios.
+    if (dados === null || typeof dados !== "object") {
+      throw new ErroIA(502, ENDERECO_SEM_SERVICO, "sem_servico");
+    }
     return dados as T;
   }
   throw new ErroIA(401, "Sessão do assistente expirada. Recarregue a página.");
@@ -165,6 +173,9 @@ export async function acompanhar(runId: string, aoEvento: (e: Evento) => void, s
         const { msg } = mensagemDe(corpo, r.status);
         if (r.status === 404 || r.status === 403) throw new ErroIA(r.status, msg);
         throw new Error(msg);
+      }
+      if (!(r.headers.get("content-type") || "").includes("text/event-stream")) {
+        throw new ErroIA(502, ENDERECO_SEM_SERVICO, "sem_servico");
       }
       const leitor = r.body.getReader();
       const dec = new TextDecoder();
