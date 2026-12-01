@@ -133,6 +133,8 @@ ROTAS = [
     # régua → crm1: modelo novo (aprovação da Meta), automação (criada desligada) e liga/desliga
     ("POST", r"orq/regua/modelos", "admin", True),
     ("POST", r"orq/regua/(sincronizar|estado)/\w+", "admin", True),
+    # régua numa automação só (uma rota por tag): juntar e liga/desliga geral
+    ("POST", r"orq/regua/(unificar|unica/estado)", "admin", True),
     ("POST", r"orq/inscricao/simulada", "admin", False),
 ]
 _ROTAS_RE = [(m, re.compile(rf"^{rx}$"), papel, lenta) for m, rx, papel, lenta in ROTAS]

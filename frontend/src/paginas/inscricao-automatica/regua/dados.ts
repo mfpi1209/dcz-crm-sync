@@ -129,7 +129,8 @@ export function camposDoEvento(r: Regua, ev: EventoRegua | null, forma: string):
   if (m) {
     if (TAG_DA_MENSAGEM[m]) c.push({ rotulo: "Tag que dispara a mensagem", caminho: TAG_DA_MENSAGEM[m], tipo: "texto", max: 60, secao: "Mensagem ao aluno" });
     const base = ["regua", "mensagens", m];
-    c.push({ rotulo: "Automação no CRM Bwipo", caminho: [...base, "automacaoId"], tipo: "automacao", max: 64, ajuda: 'A automação "tag → template do WhatsApp" que envia esta mensagem. Vazio: o botão abaixo cria uma, desligada.' });
+    // com a régua numa automação só, o vínculo é automático: o seletor some
+    if (!r.unica) c.push({ rotulo: "Automação no CRM Bwipo", caminho: [...base, "automacaoId"], tipo: "automacao", max: 64, ajuda: 'A automação "tag → template do WhatsApp" que envia esta mensagem. Vazio: o botão abaixo cria uma, desligada.' });
     c.push({ rotulo: "Canal do WhatsApp (id no CRM Bwipo)", caminho: ["regua", "canalId"], tipo: "texto", max: 64, ajuda: 'Das automações e modelos criados aqui. Vazio: todos os canais, como a "Prova liberada". Vale para todas as mensagens.' });
     c.push({ rotulo: "Modelo da Meta", caminho: [...base, "modelo"], tipo: "texto", max: 512, ajuda: "Nome do template aprovado (minúsculas, números e _)." });
     c.push({ rotulo: "Cabeçalho", caminho: [...base, "cabecalho"], tipo: "texto", max: 60 });

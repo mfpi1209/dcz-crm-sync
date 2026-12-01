@@ -27,6 +27,15 @@ export interface MensagemRegua {
   automacao?: { id?: string; nome?: string; ultimoEnvio?: { executedAt?: string } | null } | null;
 }
 
+/** A régua inteira como UMA automação no CRM Bwipo, com uma rota por tag. */
+export interface AutomacaoUnica {
+  automacaoId: string;
+  nome: string;
+  ativa: boolean;
+  rotas: number;
+  ligadas: number;
+}
+
 export interface EventoRegua {
   id: string;
   titulo: string;
@@ -68,6 +77,9 @@ export interface Regua {
   resumo?: Partial<Record<EstadoMensagem, number>>;
   fasesCrm1?: FaseCrm[];
   automacoesCrm1?: AutomacaoCrm[];
+  /** `null`: ainda não foi juntada (cada mensagem é uma automação). Ausente: serviço antigo. */
+  unica?: AutomacaoUnica | null;
+  podeUnificar?: boolean;
 }
 
 export interface RespostaRegua {

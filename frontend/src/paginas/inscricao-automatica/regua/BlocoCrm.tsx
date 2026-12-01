@@ -69,6 +69,7 @@ export function BlocoCrm({ regua, evento, onUsarModelo, onAtualizada, onErro }: 
   const lista = modelos.data ?? [];
   const atual = lista.find((t) => t.nome === v.modelo);
   const aprovados = lista.filter((t) => t.status === "APPROVED");
+  const unica = !!regua.unica;
   const nomeMsg = NOME_MENSAGEM[chave] ?? chave;
 
   let selModelo = <Selo tom="neutro">Lendo a Meta…</Selo>;
@@ -80,7 +81,7 @@ export function BlocoCrm({ regua, evento, onUsarModelo, onAtualizada, onErro }: 
   else if (modelos.isError) selModelo = <></>;
 
   const auto = m.automacao
-    ? `${m.automacao.nome ?? ""} · ${m.automacao.ultimoEnvio ? `último envio ${dataCurta(m.automacao.ultimoEnvio.executedAt)}` : "nunca enviou"}`
+    ? `${m.automacao.nome ?? ""}${unica ? " · rota desta mensagem" : ""} · ${m.automacao.ultimoEnvio ? `último envio ${dataCurta(m.automacao.ultimoEnvio.executedAt)}` : "nunca enviou"}`
     : v.automacaoId ? `id ${v.automacaoId}` : "nenhuma ainda";
 
   const nVars = placeholders(v.previa).length;
@@ -89,7 +90,7 @@ export function BlocoCrm({ regua, evento, onUsarModelo, onAtualizada, onErro }: 
   // com vínculo e sem ler o estado no CRM Bwipo não dá para saber se está ligada: não oferece atualizar
   const semLeitura = !!v.automacaoId && m.estado === "sem leitura";
   const podeSinc = !ligada && !semLeitura && !!v.modelo && !!tag && !faltaVars;
-  const porque = ligada ? "Está ligada: o painel não altera automação ligada. Desligue antes."
+  const porque = ligada ? (unica ? "Esta mensagem está ligada: o painel não altera uma rota ligada. Desligue antes." : "Está ligada: o painel não altera automação ligada. Desligue antes.")
     : semLeitura ? "Não deu para ler no CRM Bwipo se a automação está ligada. Atualizar fica bloqueado até ler."
     : !tag ? "Falta a tag que dispara a mensagem (campo abaixo)."
     : !v.modelo ? "Falta o modelo da Meta."
@@ -120,6 +121,18 @@ export function BlocoCrm({ regua, evento, onUsarModelo, onAtualizada, onErro }: 
     });
   }
   function estado(ativa: boolean) {
+    if (unica) {
+      setPedido({
+        titulo: ativa ? `Ligar a mensagem "${nomeMsg}"?` : `Desligar a mensagem "${nomeMsg}"?`,
+        texto: ativa
+          ? `A partir de agora, todo aluno cujo card receber a tag "${tag}" recebe o modelo ${v.modelo} no WhatsApp, desde que a régua toda também esteja ligada. Ligue só depois de testar.`
+          : `Para de enviar "${nomeMsg}" em até 10 s. As outras mensagens da régua continuam como estão.`,
+        acao: ativa ? "Ligar" : "Desligar",
+        perigo: ativa,
+        rodar: executar(`orq/regua/estado/${chave}`, { ativa }, () => (ativa ? "Mensagem ligada: começa a enviar em até 45 s." : "Mensagem desligada.")),
+      });
+      return;
+    }
     setPedido({
       titulo: ativa ? `Ligar "${nomeMsg}" para valer?` : `Desligar "${nomeMsg}"?`,
       texto: ativa
@@ -136,7 +149,7 @@ export function BlocoCrm({ regua, evento, onUsarModelo, onAtualizada, onErro }: 
     <section aria-label="No CRM Bwipo e na Meta" className="flex flex-col gap-2.5 p-3 rounded-xl" style={{ border: "1px solid var(--border)", background: "var(--bg-elevated)" }}>
       <h5 className="text-[11px] font-bold uppercase tracking-[0.08em]" style={{ color: "var(--text-secondary)" }}>No CRM Bwipo e na Meta</h5>
       <div className="flex items-center gap-2 flex-wrap text-xs">
-        <span className="font-semibold w-[72px]">Automação</span>
+        <span className="font-semibold w-[72px]">{unica ? "Rota" : "Automação"}</span>
         <Selo tom={est.tom}>{est.rotulo}</Selo>
         <small style={{ color: "var(--text-muted)" }}>{auto}</small>
       </div>
@@ -169,10 +182,10 @@ export function BlocoCrm({ regua, evento, onUsarModelo, onAtualizada, onErro }: 
         <button type="button" className={botao} disabled={!podeSinc} onClick={sincronizar}>
           {v.automacaoId ? "Atualizar automação no CRM Bwipo" : "Criar automação (desligada)"}
         </button>
-        {v.automacaoId && m.estado === "ligada" && <button type="button" className={botao} onClick={() => estado(false)}>Desligar</button>}
+        {v.automacaoId && m.estado === "ligada" && <button type="button" className={botao} onClick={() => estado(false)}>{unica ? "Desligar esta mensagem" : "Desligar"}</button>}
         {v.automacaoId && m.estado === "desligada" && (
           <button type="button" className={botao} disabled={!aprovadoNaMeta} title={aprovadoNaMeta ? undefined : "O modelo precisa estar aprovado na Meta"} onClick={() => estado(true)}>
-            Ligar…
+            {unica ? "Ligar esta mensagem…" : "Ligar…"}
           </button>
         )}
       </div>
