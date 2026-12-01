@@ -64,6 +64,7 @@ export const CODIGO_BOLETIM: Record<string, string> = {
   BOLETIM_ENEM_ILEGIVEL: "Boletim do ENEM ilegível ou incompleto",
   BOLETIM_ENEM_OUTRA_PESSOA: "Boletim do ENEM de outra pessoa",
   BOLETIM_ENEM_IA_INDISPONIVEL: "IA indisponível para ler o boletim",
+  BOLETIM_ENEM_CRM1_INDISPONIVEL: "CRM Bwipo não entregou os anexos (tenta de novo)",
 };
 
 export const textoCodigo = (code: string): string => CODIGO_BOLETIM[code] ?? code;

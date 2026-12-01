@@ -67,7 +67,10 @@ export function normalizar(cfg: Obj): Obj {
   ret.campos ??= { numeroInscricao: "", situacao: "", polo: "", cursoNaoEncontrado: "" };
   ret.tags ??= { inscrito: "", pendencia: "", manual: "", revisao: "" };
   const enem = ((c.enem as Obj) ??= {});
-  enem.boletim = { ativo: false, dias: 7, maxAnexos: 3, modelo: "claude-opus-5-5", anosAceitos: 2, ...((enem.boletim as Obj) ?? {}) };
+  const CAMPOS_PADRAO = { ano: "ano_enem", linguagens: "nota_enem_linguagens", humanas: "nota_enem_humanas", natureza: "nota_enem_natureza", matematica: "nota_enem_matematica", redacao: "nota_enem_redacao", media: "media_enem" };
+  // mesmos padrões do serviço (config.js enem.boletim)
+  const bol = (enem.boletim as Obj) ?? {};
+  enem.boletim = { ativo: false, dias: 7, maxAnexos: 5, modelo: "claude-opus-5-5", anosAceitos: 5, ...bol, campos: { ...CAMPOS_PADRAO, ...((bol.campos as Obj) ?? {}) } };
   return c;
 }
 
@@ -79,8 +82,11 @@ export function validarBoletim(cfg: Obj | null): string | null {
   if (!b) return null;
   if (!inteiroEm(b.dias, 1, 30)) return "Não salvei: \"Procurar anexos dos últimos\" aceita de 1 a 30 dias.";
   if (!inteiroEm(b.maxAnexos, 1, 10)) return "Não salvei: \"Ler até\" aceita de 1 a 10 anexos.";
-  if (!inteiroEm(b.anosAceitos, 1, 10)) return "Não salvei: \"Anos do ENEM aceitos\" aceita de 1 a 10.";
-  if (typeof b.modelo !== "string" || !b.modelo.trim()) return "Não salvei: informe o modelo da IA.";
+  if (!inteiroEm(b.anosAceitos, 1, 15)) return "Não salvei: \"Anos do ENEM aceitos\" aceita de 1 a 15.";
+  if (typeof b.modelo !== "string" || !/^[\w.:-]{1,80}$/.test(b.modelo.trim())) return "Não salvei: informe o modelo da IA (ex.: claude-opus-5-5).";
+  const campos = (b.campos as Obj) ?? {};
+  for (const [k, v] of Object.entries(campos))
+    if (typeof v !== "string" || (v !== "" && !/^[a-z0-9_]{1,60}$/.test(v))) return `Não salvei: o campo do card para "${k}" usa só letras minúsculas, números e _ (ou fica vazio).`;
   return null;
 }
 
