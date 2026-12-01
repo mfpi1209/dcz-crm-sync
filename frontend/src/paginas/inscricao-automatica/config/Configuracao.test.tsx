@@ -120,12 +120,12 @@ const puts = () => chamadas.filter((c) => c.metodo === "PUT" && c.url === "orq/c
 const local = () => screen.getByTestId("local").textContent;
 
 describe("Configuração: seções na URL", () => {
-  it("o índice vai para automacao/motores e o menu lista as 4 seções", async () => {
+  it("o índice vai para automacao/motores e o menu lista as 5 seções", async () => {
     abrir({ admin: true });
     await waitFor(() => expect(local()).toBe("/inscricao_automatica/configuracao/automacao/motores"));
     const nav = await menu();
-    for (const n of ["Motores e ritmo", "Integração CRM Bwipo", "Link da prova e short.io", "Alertas e SIAA"]) expect(within(nav).getByRole("link", { name: n })).toBeTruthy();
-    expect(within(nav).getAllByRole("link")).toHaveLength(4);
+    for (const n of ["Motores e ritmo", "Integração CRM Bwipo", "Link da prova e short.io", "Boletim do ENEM", "Alertas e SIAA"]) expect(within(nav).getByRole("link", { name: n })).toBeTruthy();
+    expect(within(nav).getAllByRole("link")).toHaveLength(5);
     expect(within(nav).getByRole("link", { name: "Motores e ritmo" }).getAttribute("aria-current")).toBe("page");
     expect(await screen.findByText("Ordem de execução")).toBeTruthy();
     const sub = screen.getByRole("navigation", { name: "Seções da configuração" });
@@ -135,6 +135,7 @@ describe("Configuração: seções na URL", () => {
   it.each([
     ["integracao", "Integração CRM Bwipo", "Retorno ao CRM Bwipo"],
     ["link-prova", "Link da prova e short.io", "Link curto (short.io)"],
+    ["boletim-enem", "Boletim do ENEM", "Boletim do ENEM (leitura por IA)"],
     ["alertas", "Alertas e SIAA", "Conferência no SIAA"],
   ])("deep link %s marca a seção e mostra o conteúdo", async (rota, nome, titulo) => {
     abrir({ admin: true, caminho: `/inscricao_automatica/configuracao/automacao/${rota}` });
@@ -257,6 +258,58 @@ describe("Configuração: seletores por nome", () => {
     abrir({ admin: true, caminho: "/inscricao_automatica/configuracao/automacao/integracao" });
     await screen.findByText("Retorno ao CRM Bwipo");
     expect(document.body.textContent).not.toMatch(/crm1/i);
+  });
+});
+
+describe("Configuração: boletim do ENEM", () => {
+  const CAM = "/inscricao_automatica/configuracao/automacao/boletim-enem";
+
+  it("mostra os padrões, o texto e o aviso do modelo", async () => {
+    abrir({ admin: true, caminho: CAM });
+    expect(await screen.findByText(/a IA lê o boletim que o candidato mandou no WhatsApp/)).toBeTruthy();
+    expect((screen.getByLabelText("Ler o boletim do ENEM automaticamente") as HTMLInputElement).checked).toBe(false);
+    expect((screen.getByLabelText(/Procurar anexos dos últimos/) as HTMLInputElement).value).toBe("7");
+    expect((screen.getByLabelText(/Ler até/) as HTMLInputElement).value).toBe("5");
+    expect((screen.getByLabelText(/Anos do ENEM aceitos/) as HTMLInputElement).value).toBe("5");
+    expect((screen.getByLabelText("Linguagens") as HTMLInputElement).value).toBe("nota_enem_linguagens");
+    expect((screen.getByLabelText("Modelo da IA") as HTMLInputElement).value).toBe("claude-opus-5-5");
+    expect(screen.getByText(/o padrão é o Claude Opus 5.5; troque só se decidir por custo/i)).toBeTruthy();
+  });
+
+  it("salva só a seção enem", async () => {
+    abrir({ admin: true, caminho: CAM });
+    fireEvent.click(await screen.findByLabelText("Ler o boletim do ENEM automaticamente"));
+    fireEvent.change(screen.getByLabelText(/Procurar anexos dos últimos/), { target: { value: "14" } });
+    fireEvent.click(await screen.findByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    expect(Object.keys(puts()[0].corpo ?? {})).toEqual(["enem"]);
+    expect(puts()[0].corpo?.enem).toEqual({
+      boletim: {
+        ativo: true, dias: 14, maxAnexos: 5, modelo: "claude-opus-5-5", anosAceitos: 5,
+        campos: { ano: "ano_enem", linguagens: "nota_enem_linguagens", humanas: "nota_enem_humanas", natureza: "nota_enem_natureza", matematica: "nota_enem_matematica", redacao: "nota_enem_redacao", media: "media_enem" },
+      },
+    });
+  });
+
+  it.each([
+    [/Procurar anexos dos últimos/, "31", /de 1 a 30 dias/],
+    [/Ler até/, "0", /de 1 a 10 anexos/],
+    [/Anos do ENEM aceitos/, "", /Anos do ENEM aceitos/],
+    ["Modelo da IA", "  ", /informe o modelo/],
+    ["Linguagens", "Nota Linguagens", /letras minúsculas, números e _/],
+  ])("valor fora da faixa (%s = %s) não é enviado", async (campo, valor, msg) => {
+    abrir({ admin: true, caminho: CAM });
+    fireEvent.change(await screen.findByLabelText(campo), { target: { value: valor } });
+    fireEvent.click(await screen.findByRole("button", { name: "Salvar" }));
+    expect((await screen.findAllByText(msg)).length).toBeGreaterThan(0);
+    expect(puts()).toHaveLength(0);
+  });
+
+  it("quem opera só consulta", async () => {
+    abrir({ admin: false, caminho: CAM });
+    expect((await screen.findByLabelText("Modelo da IA") as HTMLInputElement).matches(":disabled")).toBe(true);
+    expect((screen.getByLabelText("Ler o boletim do ENEM automaticamente") as HTMLInputElement).matches(":disabled")).toBe(true);
+    expect(screen.queryByRole("region", { name: "Alterações não salvas" })).toBeNull();
   });
 });
 

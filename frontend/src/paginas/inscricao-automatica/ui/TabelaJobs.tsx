@@ -1,7 +1,8 @@
-import type { ReactNode } from "react";
+import { type ReactNode, useState } from "react";
 import { Selo } from "../Selo";
 import type { Job } from "../tipos";
-import { FORMA_CURTA, NOME_MOTOR, ORIGEM, STATUS_JOB, TIPO_LINK, duracao, linkSeguro, quando } from "./formato";
+import { FORMA_CURTA, NOME_MOTOR, ORIGEM, STATUS_JOB, TIPO_LINK, anexosLidos, duracao, linkSeguro, quando, textoCodigo } from "./formato";
+import { LinhaBoletim, ModalBoletim } from "./Boletim";
 import { type Acompanhamento, resultadoProva } from "./prova";
 import { type Coluna, Sub, Tabela } from "./Tabela";
 
@@ -44,11 +45,13 @@ function Linha({
   compacta,
   acomp,
   acoes,
+  onBoletim,
 }: {
   j: Job;
   compacta: boolean;
   acomp: Acompanhamento;
   acoes?: { admin: boolean; onAcao: (a: AcaoJob, j: Job) => void };
+  onBoletim: (id: string) => void;
 }) {
   const r = j.resumo ?? {};
   const res = j.resultado ?? {};
@@ -106,7 +109,12 @@ function Linha({
         {temBloqueioDaLoja(j) && (
           <Sub>{`Bloqueado pelo pedido ${j.bloqueio?.orderId} da loja${j.bloqueio?.inscricaoSIAA ? ` · SIAA ${j.bloqueio.inscricaoSIAA}` : ""}`}</Sub>
         )}
-        {j.code && j.status !== "sucesso" && j.code !== "ENSAIO_OK" && <Sub>{j.code}</Sub>}
+        <LinhaBoletim j={j} />
+        {j.code && j.status !== "sucesso" && j.code !== "ENSAIO_OK" && (
+          <Sub>
+            <span title={j.code}>{`${textoCodigo(j.code)}${j.boletimTentativa ? ` · ${anexosLidos(j.boletimTentativa.anexosLidos)}` : ""}`}</span>
+          </Sub>
+        )}
       </td>
       <td>
         {rp ? (
@@ -137,6 +145,11 @@ function Linha({
       {acoes && (
         <td className="sticky right-0" style={{ background: "var(--bg-card)" }}>
           <div className="flex gap-1 justify-end">
+            {j.boletim && (
+              <button type="button" className="controle !px-0 w-9 justify-center" title={`Ver boletim de ${j.id}`} aria-label={`Ver boletim de ${j.id}`} onClick={() => onBoletim(j.id)}>
+                <span className="material-symbols-outlined" aria-hidden>description</span>
+              </button>
+            )}
             {acoesDoJob(j, acoes.admin).map((a) => (
               <button
                 key={a}
@@ -175,14 +188,18 @@ export function TabelaJobs({
   erro?: string | null;
   vazio?: string;
 }) {
+  const [boletim, setBoletim] = useState<string | null>(null);
   const colunas: Coluna[] = [...COLUNAS_BASE];
   if (!compacta) colunas.push({ chave: "siaa", titulo: "Nº SIAA" }, { chave: "duracao", titulo: "Duração" });
   if (acoes) colunas.push({ chave: "acoes", titulo: "", rotuloSr: "Ações", fixa: true });
   return (
-    <Tabela legenda="Inscrições" colunas={colunas} vazio={vazio} carregando={carregando} erro={erro}>
-      {jobs.map((j) => (
-        <Linha key={j.id} j={j} compacta={compacta} acomp={acomp} acoes={acoes} />
-      ))}
-    </Tabela>
+    <>
+      <Tabela legenda="Inscrições" colunas={colunas} vazio={vazio} carregando={carregando} erro={erro}>
+        {jobs.map((j) => (
+          <Linha key={j.id} j={j} compacta={compacta} acomp={acomp} acoes={acoes} onBoletim={setBoletim} />
+        ))}
+      </Tabela>
+      {boletim && <ModalBoletim id={boletim} onFechar={() => setBoletim(null)} />}
+    </>
   );
 }

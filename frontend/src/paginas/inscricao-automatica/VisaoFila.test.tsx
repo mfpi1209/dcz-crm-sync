@@ -34,9 +34,16 @@ const JOBS: Job[] = [
     bloqueio: { orderId: "1650002-01", inscricaoSIAA: "7788", forma: "ENEM", ciclo: "2027/1" },
     resumo: { primeiroNome: "Davi", cpf: "***.777.888-**" } },
   { id: "J7", status: "recusado", origem: "crm1", code: "CPF_INVALIDO", resumo: { primeiroNome: "Bia" } },
+  { id: "J8", status: "sucesso", origem: "crm1", dealId: 88, temPayload: true,
+    boletim: { mimeType: "image/png", ano: 2025, media: 741.24, notas: { linguagens: 700, humanas: 720, natureza: 750, matematica: 790, redacao: 746 } },
+    resumo: { primeiroNome: "Nina", cpf: "***.999.000-**", forma: "ENEM" } },
+  { id: "J9", status: "recusado", origem: "crm1", code: "BOLETIM_ENEM_ILEGIVEL", boletimTentativa: { anexosLidos: 2, motivo: "foto cortada" }, resumo: { primeiroNome: "Otto" } },
+  { id: "J10", status: "recusado", origem: "crm1", code: "BOLETIM_ENEM_AUSENTE", resumo: { primeiroNome: "Pia" } },
+  { id: "J11", status: "recusado", origem: "crm1", code: "BOLETIM_ENEM_OUTRA_PESSOA", boletimTentativa: { anexosLidos: 1, motivo: "nome" }, resumo: { primeiroNome: "Quin" } },
+  { id: "J12", status: "falhou", origem: "crm1", code: "BOLETIM_ENEM_IA_INDISPONIVEL", resumo: { primeiroNome: "Rui" } },
 ];
 
-interface Op { paginas?: string[]; ligada?: boolean; caminho?: string }
+interface Op { boletimPdf?: boolean; boletimErro?: boolean; paginas?: string[]; ligada?: boolean; caminho?: string }
 let chamadas: { url: string; method: string; body?: string }[];
 
 function abrir(o: Op = {}) {
@@ -58,6 +65,7 @@ function abrir(o: Op = {}) {
       const st = m ? decodeURIComponent(m[1]).split(",") : null;
       return json({ ok: true, jobs: st ? JOBS.filter((j) => st.includes(j.status)) : JOBS });
     }
+    if (rota === "orq/fila/J8/boletim") return o.boletimPdf ? json({ ok: true, mimeType: "application/pdf", base64: "JVBERi0=" }) : o.boletimErro ? json({ error: "Boletim não encontrado" }, 404) : json({ ok: true, mimeType: "image/png", base64: "iVBORw0KGgo=" });
     if (rota === "orq/acompanhamento") return json({ ok: true, acompanhamento: { lista: [{ id: "J1", resultado: "aprovado" }] } });
     if (rota === "orq/crm1/retorno") return json({ ok: true, retorno: { ativo: true, crm1Configurado: true, contagem: { falhou: 2, pulado: 0 },
       itens: [{ jobId: "J1", dealId: 11, desfecho: "inscrito", estado: "falhou", tentativas: 2, motivo: "timeout" }] } });
@@ -293,5 +301,48 @@ describe("Bloqueio por pedido da loja", () => {
     fireEvent.click(await screen.findByRole("button", { name: "Reprocessar J6 ignorando o pedido da loja" }));
     fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Voltar" }));
     expect(posts()).toHaveLength(0);
+  });
+});
+
+describe("boletim do ENEM na fila", () => {
+  const abrirFila = (o: Op = {}) => abrir({ caminho: "/inscricao_automatica/fila", ...o });
+
+  it("mostra a linha com média e ano, e os textos dos códigos novos", async () => {
+    abrirFila();
+    expect(await screen.findByText("Notas do ENEM lidas do boletim · média 741,2 (ano 2025)")).toBeTruthy();
+    expect(screen.getByText("Boletim do ENEM ilegível ou incompleto · 2 anexos lidos")).toBeTruthy();
+    expect(screen.getByText("Sem boletim do ENEM no WhatsApp")).toBeTruthy();
+    expect(screen.getByText("Boletim do ENEM de outra pessoa · 1 anexo lido")).toBeTruthy();
+    expect(screen.getByText("IA indisponível para ler o boletim")).toBeTruthy();
+    expect(screen.queryByText("BOLETIM_ENEM_AUSENTE")).toBeNull();
+  });
+
+  it("só quem tem boletim lido ganha o botão; ele busca e mostra a imagem", async () => {
+    abrirFila({ paginas: ["inscricao_automatica"] });
+    const botao = await screen.findByRole("button", { name: "Ver boletim de J8" });
+    expect(screen.getAllByRole("button", { name: /Ver boletim/ })).toHaveLength(1);
+    expect(chamadas.some((c) => c.url.endsWith("/boletim"))).toBe(false);
+    fireEvent.click(botao);
+    const dlg = await screen.findByRole("dialog", { name: "Boletim do ENEM de J8" });
+    const img = (await within(dlg).findByRole("img")) as HTMLImageElement;
+    expect(img.src).toBe("data:image/png;base64,iVBORw0KGgo=");
+    expect(within(dlg).getByRole("link", { name: "Baixar o arquivo" }).getAttribute("download")).toBe("boletim-enem-J8.png");
+    expect(chamadas.filter((c) => c.url === "orq/fila/J8/boletim")).toHaveLength(1);
+    fireEvent.keyDown(dlg, { key: "Escape" });
+    expect(screen.queryByRole("dialog")).toBeNull();
+  });
+
+  it("PDF aparece num objeto com link para baixar", async () => {
+    abrirFila({ boletimPdf: true, paginas: ADMIN });
+    fireEvent.click(await screen.findByRole("button", { name: "Ver boletim de J8" }));
+    const dlg = await screen.findByRole("dialog");
+    await waitFor(() => expect(dlg.querySelector("object")?.getAttribute("data")).toBe("data:application/pdf;base64,JVBERi0="));
+    expect(within(dlg).getByRole("link", { name: "Baixar o arquivo" }).getAttribute("download")).toBe("boletim-enem-J8.pdf");
+  });
+
+  it("erro ao buscar aparece na janela", async () => {
+    abrirFila({ boletimErro: true });
+    fireEvent.click(await screen.findByRole("button", { name: "Ver boletim de J8" }));
+    expect(await within(await screen.findByRole("dialog")).findByRole("alert")).toBeTruthy();
   });
 });

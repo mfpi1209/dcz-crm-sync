@@ -184,6 +184,7 @@ def test_operar_nao_chama_rota_de_admin(ambiente, metodo, rota):
     ("POST", "manutencao/diagnosticos"),
     ("POST", "orq/fila/J000123/reprocessar"),
     ("POST", "orq/fila/J000123/cancelar"),
+    ("GET", "orq/fila/J000123/boletim"),
     ("GET", "orq/relatorio/inscricoes"),
     ("GET", "orq/conferencia/siaa"),
     ("GET", "inscricoes/0f8fad5b-d9cb-469f-a165-70867728950e"),
@@ -232,7 +233,7 @@ def test_rota_fora_da_lista_404_mesmo_para_admin(ambiente):
     app, chamadas, *_ = ambiente
     c = _cliente(app, role="admin")
     for metodo, rota in [("POST", "crm/inscricoes"), ("GET", "crm/inscricoes/abc"), ("POST", "orq/inscricao"),
-                         ("GET", "orq/fila/J1"), ("DELETE", "campanha"), ("GET", "../../etc/passwd")]:
+                         ("GET", "orq/fila/J1"), ("GET", "orq/fila/J000123/boletim/x"), ("POST", "orq/fila/J000123/boletim"), ("DELETE", "campanha"), ("GET", "../../etc/passwd")]:
         assert c.open(f"/api/inscricao-auto/{rota}", method=metodo, data="{}").status_code == 404, rota
     assert chamadas == []
 

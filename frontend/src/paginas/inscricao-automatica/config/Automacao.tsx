@@ -3,6 +3,7 @@ import { Navigate, NavLink, useNavigate, useParams } from "react-router-dom";
 import { chamarBruto } from "../bruto";
 import { RAIZ } from "../chaves";
 import { quando } from "../ui/formato";
+import { SecaoBoletim } from "./SecaoBoletim";
 import { SecaoAlertas } from "./SecaoAlertas";
 import { SecaoIntegracao } from "./SecaoIntegracao";
 import { SecaoLinkProva } from "./SecaoLinkProva";
@@ -15,6 +16,7 @@ export const SECOES = [
   { rota: "motores", nome: "Motores e ritmo", icone: "settings_suggest", tela: SecaoMotores },
   { rota: "integracao", nome: "Integração CRM Bwipo", icone: "hub", tela: SecaoIntegracao },
   { rota: "link-prova", nome: "Link da prova e short.io", icone: "link", tela: SecaoLinkProva },
+  { rota: "boletim-enem", nome: "Boletim do ENEM", icone: "document_scanner", tela: SecaoBoletim },
   { rota: "alertas", nome: "Alertas e SIAA", icone: "notifications_active", tela: SecaoAlertas },
 ] as const;
 
@@ -70,7 +72,7 @@ function Secao() {
   );
 }
 
-/** Automação: menu lateral interno (seletor no celular) com 4 seções na URL `automacao/:secao`. */
+/** Automação: menu lateral interno (seletor no celular) com 5 seções na URL `automacao/:secao`. */
 export function Automacao() {
   const navegar = useNavigate();
   const { secao } = useParams();
