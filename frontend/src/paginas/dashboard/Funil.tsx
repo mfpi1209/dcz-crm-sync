@@ -300,7 +300,7 @@ function Tendencia({ valor, texto }: { valor: number; texto: string }) {
   );
 }
 
-function EtapasDestaque({ etapas }: { etapas: Etapa[] }) {
+export function EtapasDestaque({ etapas }: { etapas: Etapa[] }) {
   const destaque = etapas.filter((s) => s.highlight);
   if (!destaque.length) {
     return <p className="py-6 text-center text-sm" style={{ color: "var(--text-muted)" }}>Nenhum dado de funil</p>;
