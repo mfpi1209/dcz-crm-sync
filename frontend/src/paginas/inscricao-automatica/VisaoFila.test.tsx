@@ -346,3 +346,23 @@ describe("boletim do ENEM na fila", () => {
     expect(await within(await screen.findByRole("dialog")).findByRole("alert")).toBeTruthy();
   });
 });
+
+describe("link do negócio no CRM Bwipo", () => {
+  it("a Fila abre o card do negócio no CRM Bwipo em nova aba", async () => {
+    abrir({ caminho: "/inscricao_automatica/fila" });
+    const link = (await screen.findByRole("link", { name: "Abrir o negócio de J1 no CRM Bwipo" })) as HTMLAnchorElement;
+    expect(link.getAttribute("href")).toBe("https://comercialcruzeiro.bwipo.com/pipeline?deal=11");
+    expect(link.getAttribute("target")).toBe("_blank");
+    expect(link.getAttribute("rel")).toContain("noopener");
+    // job do painel (sem negócio) não ganha link
+    expect(screen.queryByRole("link", { name: "Abrir o negócio de J3 no CRM Bwipo" })).toBeNull();
+  });
+
+  it("Devolvidos ao CRM Bwipo também linka o negócio", async () => {
+    abrir({ caminho: "/inscricao_automatica/fila" });
+    const sec = await screen.findByRole("region", { name: /Devolvidos ao CRM Bwipo/ }).catch(() => null);
+    const alvo = sec ? within(sec) : screen;
+    const link = (await alvo.findAllByTitle("Abrir o negócio no CRM Bwipo")).find((a) => a.textContent?.includes("11"));
+    expect(link?.getAttribute("href")).toBe("https://comercialcruzeiro.bwipo.com/pipeline?deal=11");
+  });
+});
