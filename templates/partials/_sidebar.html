@@ -163,6 +163,12 @@
                     <span class="material-symbols-outlined text-sm sidebar-group-chevron">expand_more</span>
                 </button>
                 <div class="sidebar-group-items">
+                    {% if nav_can('assistente_ia') %}
+                    <a href="/app/assistente_ia" class="sidebar-link sidebar-sub" data-page="assistente_ia">
+                        <span class="material-symbols-outlined text-base">smart_toy</span>
+                        Assistente IA
+                    </a>
+                    {% endif %}
                     {% if nav_can('subir_blog') %}
                     <a href="#subir_blog" onclick="navigate('subir_blog')" class="sidebar-link sidebar-sub" data-page="subir_blog">
                         <span class="material-symbols-outlined text-base">article</span>

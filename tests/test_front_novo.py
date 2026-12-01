@@ -299,7 +299,7 @@ def test_tracker_tarefas_migrado_mas_menu_antigo_ainda_na_tela_antiga():
 # aprovadas, listadas aqui à mão (uma tela recém-migrada, como o Repasse, fica
 # de fora até a aprovação). Ao aprovar, acrescente a tela aqui no mesmo PR que
 # troca o link do menu antigo.
-TELAS_APROVADAS = {"page_views"}
+TELAS_APROVADAS = {"page_views", "assistente_ia"}  # assistente_ia: tela nova, não há versão antiga
 
 
 def test_telas_aprovadas_estao_no_front_novo():

@@ -58,8 +58,22 @@ def test_build_e_deploy_dependem_dos_testes_e_nao_rodam_em_pr():
     # build, push e webhook continuam dentro do job que depende dos testes
     assert "docker/build-push-action" in job
     assert "secrets.PAINEL_EDUIT_TOKEN" in job
-    assert TEXTO.count("docker/build-push-action") == 1
+    # 30/11: o Assistente IA tem imagem própria (job ai-servico-deploy). São 2 build-push no
+    # arquivo, cada um só no job que depende dos testes do próprio serviço.
+    assert TEXTO.count("docker/build-push-action") == 2
+    assert "docker/build-push-action" in _job("ai-servico-deploy")
     assert TEXTO.count("secrets.PAINEL_EDUIT_TOKEN") == 1
+
+
+def test_assistente_ia_tem_ci_proprio_e_nao_trava_o_painel():
+    testes = _job("ai-servico-testes")
+    deploy = _job("ai-servico-deploy")
+    assert "pgvector/pgvector:pg17" in testes and "secrets." not in testes
+    assert re.search(r"^    needs: \[ai-servico-testes\]$", deploy, re.M)
+    assert "if: github.event_name != 'pull_request'" in deploy
+    assert "context: ai_service" in deploy and "group: deploy-assistente-ia" in deploy
+    # o deploy do painel não depende do assistente
+    assert "ai-servico" not in _job("build-and-deploy")
 
 
 def test_fila_de_deploy_so_no_job_de_deploy():

@@ -82,6 +82,8 @@ ALL_PAGES = [
     # sub vê a página (app._nav_load_user_data promove sub → master).
     "inscricao_automatica",
     "inscricao_automatica_admin",
+    # Assistente IA (30/11/2026): tela só no front novo; some do menu sem ASSISTENTE_IA_ENABLED=1.
+    "assistente_ia",
     # Sub-permissoes do Disparador WhatsApp (uma por aba do iframe do
     # tool_whatsapp_alunos). Quem tem 'disparador_whatsapp' mas nenhuma
     # sub abaixo => ve TUDO (compat). Quem tem 1+ sub => ve so as marcadas.

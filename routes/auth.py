@@ -106,6 +106,9 @@ def require_auth():
         return
     if request.path.startswith("/static/"):
         return
+    # Gateway do Assistente IA: sem sessão; cada rota confere o token curto do serviço (routes/assistente_ia.py).
+    if request.path.startswith("/api/assistente/interno/"):
+        return
     if not session.get("authenticated"):
         if request.path.startswith("/api/"):
             return jsonify({"error": "Não autenticado"}), 401
