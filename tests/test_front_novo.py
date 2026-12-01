@@ -357,3 +357,9 @@ def test_match_inadimplentes_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Match Inadimplentes está no front novo; o menu antigo só troca após a aprovação."""
     assert "match_inadimplentes" in _telas_novas()
     assert "match_inadimplentes" not in TELAS_APROVADAS
+
+
+def test_disparador_whatsapp_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Disparador WhatsApp está no front novo; o menu antigo só troca após a aprovação."""
+    assert "disparador_whatsapp" in _telas_novas()
+    assert "disparador_whatsapp" not in TELAS_APROVADAS

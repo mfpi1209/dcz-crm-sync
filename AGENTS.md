@@ -4,6 +4,17 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Disparador WhatsApp no front novo (`/app/disparador_whatsapp`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `disparador_whatsapp`, que é só um iframe para o app externo (`tool_whatsapp_alunos`).
+- **Por que um endpoint:** a URL do iframe levava usuário, role, categoria, consultores (admin e Supervisor Acadêmico) e abas permitidas, montada no Jinja. O front novo não renderiza Jinja. Nasceu `GET /api/disparador-whatsapp/url` → `{"url": "..."}`, protegido pela página `disparador_whatsapp` (mesma checagem das outras rotas do blueprint). Devolve só o que o navegador já recebia no HTML; nenhum segredo (a `WHATSAPP_TOOL_API_KEY` continua só no proxy).
+- **Função única:** `montar_url_disparador()` em `routes/disparador_whatsapp.py` (e `url_disparador_do_usuario()` para o usuário logado). O partial `_disparador_whatsapp.html` chama `disparador_whatsapp_url()` (context processor), então a tela antiga e a nova nunca divergem. `whatsapp_tool_base_url()` também foi para esse módulo (o `app.py` importa). A função reproduz byte a byte o Jinja antigo (mesma ordem, `urlencode` do Jinja, `tojson` do Flask).
+- **Prova:** `tests/test_disparador_whatsapp_url.py` guarda o bloco Jinja antigo e compara a string com a da função em 8 perfis (admin, Supervisor Acadêmico, comum com e sem abas, e-mail, acentos e caracteres especiais).
+- **Tela nova:** `frontend/src/paginas/DisparadorWhatsapp.tsx`, tela cheia (`TELAS_CHEIAS`), em `TELAS_NOVAS`. Busca a URL uma vez, usa `FerramentaIframe` (agora aceita `allow` e `referrerPolicy`) e tem "Recarregar" (recria o iframe, sem buscar a URL de novo). Erro do servidor aparece na tela.
+- **Repo do Disparador:** não muda. Os parâmetros lidos em `meuPainelApi.ts` são os mesmos.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/DisparadorWhatsapp.test.tsx` (5), `tests/test_disparador_whatsapp_url.py` (12) e `test_disparador_whatsapp_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: Match Inadimplentes no front novo (`/app/match_inadimplentes`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `match_inadimplentes` (`_match_inadimplentes.html`, JS inline) com a mesma API. Só admin (o servidor também exige).
