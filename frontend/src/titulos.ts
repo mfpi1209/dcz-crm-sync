@@ -69,4 +69,5 @@ export const TITULOS: Record<string, string> = {
   "tracker_tarefas": "Tracker de Tarefas - TI",
   "conexao_siaa": "Conexão SIAA",
   "motor_ativacoes": "Motor de Ativações",
+  "assistente_ia": "Assistente IA",
 };

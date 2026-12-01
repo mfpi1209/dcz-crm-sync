@@ -8,6 +8,7 @@ import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 // do pacote principal. O App.tsx põe cada tela num Suspense e num ErroTela.
 const Inadimplencia = lazy(() => import("./paginas/Inadimplencia").then((m) => ({ default: m.Inadimplencia })));
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
+const AssistenteIA = lazy(() => import("./paginas/AssistenteIA").then((m) => ({ default: m.AssistenteIA })));
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
 const InscricaoAutomatica = lazy(() =>
   import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
@@ -31,6 +32,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   recomendacao_cursos: RecomendacaoCursos,
   localizacao_polos: LocalizacaoPolos,
   info_cursos: InfoCursos,
+  assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
   inscricao_automatica: InscricaoAutomatica, // etapa 1: casca e abas; o conteúdo ainda está na tela atual
 };
 
