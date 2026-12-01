@@ -156,7 +156,7 @@ def _pos_xlsx():
 
 def _pos_prod():
     return {
-        "id": "a", "name": "Administração De Recursos Humanos", "sku": RH6, "description": "d",
+        "id": "a", "name": "Administração de Recursos Humanos", "sku": RH6, "description": "d",
         "price": "200.00", "unit": "matrícula", "type": "PRODUCT", "kind": "COURSE", "isActive": True,
         "courseConfig": {
             "level": "POST_GRADUATION", "mode": "EAD", "grau": None, "semester": None, "gradeUrl": None,

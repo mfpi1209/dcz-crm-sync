@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Preços da Pós: o nome do produto no CRM vem da coluna CURSOS (acento e maiúsculas)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** os produtos de Pós estavam no CRM sem acento e em caixa alta (ex.: "ADMINISTRACAO DE RECURSOS HUMANOS"). A subida de Pós mandava de volta o nome que já estava no CRM, então nunca corrigia.
+- **Regra (escolhida pelo usuário: "cada palavra"):** `nome_curso_pos` monta o nome a partir de CURSOS: maiúscula no começo de cada palavra; conectivos minúsculos (`_CONECTIVOS_POS`: a, o, de, da, do, e, em, na, no, com, para, por…); siglas em maiúsculas (`_SIGLAS_POS`: MBA, TEA, IA, BI, ESG, EJA, TED, CDO, CIO, DPO…; `_SIGLAS_POS_ESCRITA`: IoT, DevOps). Palavra depois de " - " volta a ser a primeira. Ex.: "Mba Em Chief Data Officer (Cdo)" → "MBA em Chief Data Officer (CDO)".
+- **Troca só a parte do curso:** `nome_produto_pos` compara o nome do CRM com CURSOS sem acento e sem caixa. Igual → nome novo; começa pelo curso → nome novo + o resto que já estava no CRM; diferente → não mexe.
+- **Onde vale:** `_apply_prices_pos` (com e sem cota, inclusive "Testar em 1 produto"). O resultado leva `nome`/`nome_antes` quando trocou, e a prévia (`/pos/preview`) devolve `renomear` e até 5 exemplos, que a tela mostra no log antes de subir.
+- **Não muda:** Graduação, sites e IA. Sigla nova que aparecer na planilha precisa entrar em `_SIGLAS_POS`.
+- **Testes:** `tests/test_bwipo_precos_nome_pos.py`. Os nomes de produto dos testes de Pós existentes passaram a usar o nome já corrigido.
+
 ### 2026-12-01 — Assistente IA: login OAuth no MCP do Bwipo
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** ligar o assistente ao MCP do Bwipo (`https://mcp.bwipo.com/mcp`), que recusa token de API (401) e só aceita login OAuth.

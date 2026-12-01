@@ -677,6 +677,64 @@ def _pos_index(products: list[dict]) -> dict:
     return idx
 
 
+# Nome do produto de Pós (01/12): vem da coluna CURSOS (com acento). Maiúscula no
+# começo de cada palavra, conectivos minúsculos e siglas em maiúsculas. A planilha
+# traz as siglas como palavra comum ("Mba", "Tea", "(Cdo)"), por isso a lista.
+_CONECTIVOS_POS = {"a", "o", "as", "os", "à", "às", "ao", "aos", "de", "da", "do", "das", "dos",
+                   "e", "em", "na", "no", "nas", "nos", "com", "para", "por"}
+_SIGLAS_POS = {"mba", "tea", "ia", "bi", "esg", "eja", "ted", "cdo", "cio", "dpo", "tdah", "aba",
+               "sus", "ti", "rh", "nr", "lgpd", "erp", "crm", "ux", "ui", "ead"}
+_SIGLAS_POS_ESCRITA = {"iot": "IoT", "devops": "DevOps"}
+
+
+def _parte_pos(parte: str) -> str:
+    f = _fold(parte)
+    if f in _SIGLAS_POS_ESCRITA:
+        return _SIGLAS_POS_ESCRITA[f]
+    if f in _SIGLAS_POS:
+        return parte.upper()
+    return parte[:1].upper() + parte[1:].lower()
+
+
+def _palavra_pos(palavra: str, primeira: bool) -> str:
+    m = re.match(r"^(\W*)(.*?)(\W*)$", palavra)
+    antes, miolo, depois = m.groups()
+    if not miolo:
+        return palavra
+    if not primeira and not antes and miolo.lower() in _CONECTIVOS_POS:
+        return antes + miolo.lower() + depois
+    return antes + "-".join(_parte_pos(p) for p in miolo.split("-")) + depois
+
+
+def nome_curso_pos(curso) -> str:
+    """'Mba Em Chief Data Officer (Cdo)' → 'MBA em Chief Data Officer (CDO)'."""
+    saida, primeira = [], True
+    for palavra in str(curso or "").split():
+        if not re.search(r"\w", palavra):
+            saida.append(palavra)
+            primeira = True
+            continue
+        saida.append(_palavra_pos(palavra, primeira))
+        primeira = False
+    return " ".join(saida)
+
+
+def nome_produto_pos(nome_crm, curso) -> str:
+    """Troca no nome do produto só a parte que é o curso (comparada sem acento e sem
+    caixa). O que vem depois no CRM fica. Nome que não começa pelo curso não muda."""
+    atual = re.sub(r"\s+", " ", str(nome_crm or "")).strip()
+    alvo = nome_curso_pos(curso)
+    chave = _fold(re.sub(r"\s+", " ", str(curso or "")))
+    if not alvo or not chave:
+        return nome_crm
+    fa = _fold(atual)
+    if fa == chave:
+        return alvo
+    if fa.startswith(chave) and len(fa) == len(atual) and not fa[len(chave)].isalnum():
+        return alvo + atual[len(chave):]
+    return nome_crm
+
+
 def _apply_prices_pos(product: dict, item: dict, selected: set[str], sem_cota: bool = False) -> dict:
     """Atualiza preço e cotas do produto de Pós. O resto do courseConfig fica como
     está no CRM (o que não é preço volta igual no PUT). Sem cota: só o preço."""
@@ -707,8 +765,10 @@ def _apply_prices_pos(product: dict, item: dict, selected: set[str], sem_cota: b
         "discountPercent": cc.get("discountPercent") if sem_cota else float(base_row["desconto"]),
         "pricingOptions": options,
     })
+    nome_antes = product.get("name")
+    nome = nome_produto_pos(nome_antes, item.get("curso"))
     body = {
-        "name": product.get("name"),
+        "name": nome,
         "description": product.get("description") or "",
         "sku": product.get("sku"),
         "price": f"{base_row['base']:.2f}",
@@ -719,7 +779,10 @@ def _apply_prices_pos(product: dict, item: dict, selected: set[str], sem_cota: b
         "course": course,
     }
     bwipo_request("PUT", f"/api/products/{product['id']}", body)
-    return {"acao": "atualizado", "id": product["id"]}
+    done = {"acao": "atualizado", "id": product["id"]}
+    if nome != nome_antes:
+        done.update({"nome": nome, "nome_antes": nome_antes})
+    return done
 
 
 def _save_snapshot(conn, filename: str, parsed: dict, canais_aplicados: list[str] | None, resumo: dict) -> int:
@@ -1088,10 +1151,15 @@ def api_pos_preview():
             "base": float(b["base"]), "desconto": float(b["desconto"]), "final": float(b["final"]),
             "acao": "atualizar" if prod else "sem_produto",
             "produto": (prod or {}).get("name"),
+            "nome_novo": nome_produto_pos(prod.get("name"), item["curso"]) if prod else None,
         })
     n_up = sum(1 for l in linhas if l["acao"] == "atualizar")
+    renomear = [{"de": l["produto"], "para": l["nome_novo"]} for l in linhas
+                if l["acao"] == "atualizar" and l["nome_novo"] != l["produto"]]
     return jsonify({
         "ok": True,
+        "renomear": len(renomear),
+        "renomear_exemplos": renomear[:5],
         "cursos": len(linhas),
         "atualizar": n_up,
         "sem_produto": len(linhas) - n_up,

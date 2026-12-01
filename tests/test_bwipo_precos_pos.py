@@ -60,7 +60,7 @@ def _prod(pid, sku, level="POST_GRADUATION", **cc):
             "postSalePipelineId": "pipe", "channel": "Antigo", "discountPercent": 10.0,
             "pricingOptions": [{"price": 200.0, "months": 6, "channel": "Antigo", "installments": 12, "discountPercent": 10.0}]}
     base.update(cc)
-    return {"id": pid, "name": "Administração De Recursos Humanos", "sku": sku, "description": "d",
+    return {"id": pid, "name": "Administração de Recursos Humanos", "sku": sku, "description": "d",
             "price": "200.00", "unit": "matrícula", "type": "PRODUCT", "kind": "COURSE", "isActive": True,
             "courseConfig": base}
 
