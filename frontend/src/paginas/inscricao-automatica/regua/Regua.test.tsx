@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App, FUTURO_ROUTER } from "../../../App";
 import type { Me } from "../../../me";
+import type { AutomacaoUnica } from "./tipos";
 
 vi.mock("../../../rastreio", () => ({ registrarAcesso: vi.fn() }));
 
@@ -23,6 +24,9 @@ interface Op {
   estadoProva?: "ligada" | "desligada" | "sem leitura";
   modeloStatus?: string;
   crmLido?: boolean;
+  /** `undefined` = serviço sem o campo; `null` = ainda não juntada. */
+  unica?: AutomacaoUnica | null;
+  podeUnificar?: boolean;
 }
 
 function regua(o: Op = {}) {
@@ -57,6 +61,8 @@ function regua(o: Op = {}) {
       resumo: { ligada: 1, desligada: 1, falta: 0, "sem leitura": 1 },
       fasesCrm1: [{ id: "f1", nome: "Gatilho", funil: "Funil" }, { id: "f2", nome: "Inscritos", funil: "Funil" }],
       automacoesCrm1: [{ id: "a1", nome: "Prova liberada", ativa: estado === "ligada" }],
+      ...(o.unica !== undefined ? { unica: o.unica } : {}),
+      ...(o.podeUnificar !== undefined ? { podeUnificar: o.podeUnificar } : {}),
     },
   };
 }
@@ -82,6 +88,7 @@ function abrir(o: Op = {}) {
     if (rota === "orq/regua" && metodo === "PUT") return json(regua(o));
     if (rota === "orq/regua/modelos" && metodo === "GET")
       return json({ ok: true, modelos: [{ nome: "regua_prova_v1", status: o.modeloStatus ?? "APPROVED", corpo: "Olá {{1}}", cabecalho: "" }] });
+    if (rota === "orq/regua/unificar" || rota === "orq/regua/unica/estado") return json({ ok: true, regua: regua(o).regua });
     if (rota.startsWith("orq/regua/estado/") || rota.startsWith("orq/regua/sincronizar/")) return json({ ok: true, acao: "atualizada", regua: regua(o).regua });
     return json({}, 404);
   });
@@ -221,6 +228,80 @@ describe("Régua: regras e mensagens", () => {
     expect(screen.queryByRole("button", { name: /^Editar/ })).toBeNull();
     expect(screen.getAllByRole("link", { name: /^Simular:/ }).length).toBeGreaterThan(0);
     expect(screen.queryByRole("dialog")).toBeNull();
+  });
+});
+
+const ROTA = (chave: string, ligada: boolean) => ({ chave, tagName: chave, ligada, templateName: "m", languageCode: "pt_BR", ultimoEnvio: null });
+const UNICA: AutomacaoUnica = { automacaoId: "u1", nome: "Régua de comunicação", ativa: true, rotas: [ROTA("prova", true), ROTA("aprovado", true), ROTA("reprovado", false), ROTA("enem", false), ROTA("documentos", false)], ligadas: 2 };
+
+describe("Régua: automação única no CRM Bwipo", () => {
+  it("legado (unica nulo e sem como juntar) não mostra o cartão", async () => {
+    abrir({ admin: true, unica: null, podeUnificar: false });
+    await screen.findByText("Link da prova");
+    expect(screen.queryByRole("region", { name: "Automação da régua no CRM Bwipo" })).toBeNull();
+  });
+
+  it("não juntada: admin vê o botão, Juntar pede confirmação e chama orq/regua/unificar", async () => {
+    abrir({ admin: true, unica: null, podeUnificar: true });
+    const cartao = await screen.findByRole("region", { name: "Automação da régua no CRM Bwipo" });
+    expect(cartao.textContent).toContain("Hoje cada mensagem é uma automação separada");
+    fireEvent.click(within(cartao).getByRole("button", { name: "Juntar numa automação só" }));
+    const conf = await screen.findByRole("dialog", { name: "Juntar a régua numa automação só?" });
+    expect(conf.textContent).toContain("começam desligadas");
+    expect(chamadas.some((c) => c.url === "orq/regua/unificar")).toBe(false);
+    fireEvent.click(within(conf).getByRole("button", { name: "Juntar numa automação só" }));
+    await waitFor(() => expect(chamadas.find((c) => c.url === "orq/regua/unificar")?.metodo).toBe("POST"));
+    expect(await screen.findByText(/Régua juntada numa automação só/)).toBeTruthy();
+  });
+
+  it("não juntada: quem opera vê o estado, sem botão", async () => {
+    abrir({ admin: false, unica: null, podeUnificar: true });
+    const cartao = await screen.findByRole("region", { name: "Automação da régua no CRM Bwipo" });
+    expect(within(cartao).queryByRole("button")).toBeNull();
+  });
+
+  it("juntada: mostra nome, estado e contagem; o interruptor geral desliga com confirmação", async () => {
+    abrir({ admin: true, unica: UNICA, podeUnificar: false });
+    const cartao = await screen.findByRole("region", { name: "Automação da régua no CRM Bwipo" });
+    expect(cartao.textContent).toContain("Régua de comunicação");
+    expect(within(cartao).getByText("Ligada")).toBeTruthy();
+    expect(within(cartao).getByTestId("unica-contagem").textContent).toBe("2 de 5 mensagens ligadas");
+    expect(within(cartao).queryByRole("button", { name: "Juntar numa automação só" })).toBeNull();
+    fireEvent.click(within(cartao).getByRole("button", { name: "Desligar a régua" }));
+    const conf = await screen.findByRole("dialog", { name: "Desligar a régua?" });
+    expect(chamadas.some((c) => c.url === "orq/regua/unica/estado")).toBe(false);
+    fireEvent.click(within(conf).getByRole("button", { name: "Desligar a régua" }));
+    await waitFor(() => expect(chamadas.find((c) => c.url === "orq/regua/unica/estado")?.corpo).toEqual({ ativa: false }));
+  });
+
+  it("juntada e desligada: o botão liga a régua com {ativa:true}", async () => {
+    abrir({ admin: true, unica: { ...UNICA, ativa: false, ligadas: 0 } });
+    const cartao = await screen.findByRole("region", { name: "Automação da régua no CRM Bwipo" });
+    expect(within(cartao).getByText("Desligada")).toBeTruthy();
+    fireEvent.click(within(cartao).getByRole("button", { name: "Ligar a régua" }));
+    const conf = await screen.findByRole("dialog", { name: "Ligar a régua?" });
+    fireEvent.click(within(conf).getByRole("button", { name: "Ligar a régua" }));
+    await waitFor(() => expect(chamadas.find((c) => c.url === "orq/regua/unica/estado")?.corpo).toEqual({ ativa: true }));
+  });
+
+  it("juntada: quem opera vê o estado e nenhum botão", async () => {
+    abrir({ admin: false, unica: UNICA });
+    const cartao = await screen.findByRole("region", { name: "Automação da régua no CRM Bwipo" });
+    expect(within(cartao).getByText("Ligada")).toBeTruthy();
+    expect(within(cartao).queryByRole("button")).toBeNull();
+  });
+
+  it("juntada: o seletor de automação some da gaveta e a chave vira da mensagem", async () => {
+    abrir({ admin: true, unica: UNICA, estadoProva: "desligada" });
+    fireEvent.click(await screen.findByRole("button", { name: "Editar: Link da prova" }));
+    const gaveta = await screen.findByRole("dialog", { name: "Editar · Link da prova" });
+    expect(within(gaveta).queryByLabelText("Automação no CRM Bwipo")).toBeNull();
+    const bloco = await screen.findByRole("region", { name: "No CRM Bwipo e na Meta" });
+    await within(bloco).findByText("Aprovado na Meta");
+    fireEvent.click(within(bloco).getByRole("button", { name: "Ligar esta mensagem…" }));
+    const conf = await screen.findByRole("dialog", { name: /Ligar a mensagem/ });
+    fireEvent.click(within(conf).getByRole("button", { name: "Ligar" }));
+    await waitFor(() => expect(chamadas.find((c) => c.url === "orq/regua/estado/prova")?.corpo).toEqual({ ativa: true }));
   });
 });
 

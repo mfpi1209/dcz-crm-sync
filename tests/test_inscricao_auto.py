@@ -127,6 +127,16 @@ def test_sub_permissao_admin_administra(ambiente):
     assert chamadas[0]["headers"]["X-Inscricao-Papel"] == "admin"
 
 
+@pytest.mark.parametrize("rota", ["orq/regua/unificar", "orq/regua/unica/estado"])
+def test_admin_pode_unificar_a_regua(ambiente, rota):
+    app, chamadas, _, paginas = ambiente
+    paginas["p"] = {"inscricao_automatica_admin"}
+    r = _cliente(app).post(f"/api/inscricao-auto/{rota}", data="{}")
+    assert r.status_code == 200
+    assert chamadas[0]["url"].endswith(f"/api/{rota}")
+    assert chamadas[0]["headers"]["X-Inscricao-Papel"] == "admin"
+
+
 @pytest.mark.parametrize("metodo,rota", [
     ("PUT", "campanha"),
     ("PUT", "atendente"),
@@ -156,6 +166,8 @@ def test_sub_permissao_admin_administra(ambiente):
     ("POST", "orq/regua/modelos"),
     ("POST", "orq/regua/sincronizar/aprovado"),
     ("POST", "orq/regua/estado/aprovado"),
+    ("POST", "orq/regua/unificar"),
+    ("POST", "orq/regua/unica/estado"),
 ])
 def test_operar_nao_chama_rota_de_admin(ambiente, metodo, rota):
     app, chamadas, _, paginas = ambiente

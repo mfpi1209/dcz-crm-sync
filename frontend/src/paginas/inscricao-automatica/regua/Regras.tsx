@@ -5,6 +5,7 @@ import { useAdmin } from "../ui/papel";
 import { Selo } from "../Selo";
 import { Sub, Tabela } from "../ui/Tabela";
 import { camposDoEvento, ESTADO, eventoPorId, eventosDe, formaPorChave, nomeFase, nomeForma, NOME_MENSAGEM, paramsDoEvento, RAIZ_REGUA, servicoDe } from "./dados";
+import { CartaoUnica } from "./CartaoUnica";
 import { Gaveta } from "./Gaveta";
 import type { EventoRegua, Regua } from "./tipos";
 
@@ -39,6 +40,7 @@ export function Regras({ regua, onSalva }: { regua: Regua; onSalva: (aviso: stri
 
   return (
     <div className="flex flex-col gap-3">
+      <CartaoUnica regua={regua} onAviso={onSalva} />
       <div className="flex items-center justify-between gap-3 flex-wrap">
         <div role="group" aria-label="Filtro rápido" className="flex flex-wrap gap-1.5">
           {FILTROS.map((f) => (
