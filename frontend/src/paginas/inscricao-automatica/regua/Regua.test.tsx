@@ -345,3 +345,20 @@ describe("Régua: simulador", () => {
     expect(screen.getByText(/Cenário B · Prova · nunca abre/)).toBeTruthy();
   });
 });
+
+describe("cartão da régua: gatilho e condições", () => {
+  it("formato condição mostra a tag do gatilho e a ordem das condições", async () => {
+    abrir({ unica: { ...UNICA, formato: "condicao", gatilho: { tagName: "Régua: enviar mensagem" } } });
+    const g = await screen.findByTestId("unica-gatilho");
+    expect(g.textContent).toContain('Gatilho: tag "Régua: enviar mensagem"');
+    expect(g.textContent).toContain("Senão, nada.");
+  });
+
+  it("formato antigo oferece converter (admin) e posta orq/regua/unificar", async () => {
+    abrir({ admin: true, unica: { ...UNICA, formato: "tagRoutes", gatilho: null } });
+    fireEvent.click(await screen.findByRole("button", { name: "Converter para gatilho + condição" }));
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Converter" }));
+    await waitFor(() => expect(chamadas.some((c) => c.url === "orq/regua/unificar" && c.metodo === "POST")).toBe(true));
+  });
+});
