@@ -200,6 +200,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Menu antigo:** não mudou. A tela fica fora de `TELAS_APROVADAS` até o usuário aprovar.
 - **Testes:** `frontend/src/paginas/Agendamento.test.tsx` (8) e `test_schedule_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
 
+### 2026-12-01 — Polos novos do SIAA: São Mateus, Cidade Ademar e Vila Gustavo
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** a planilha de matriculados passou a trazer (desde 30/11) `9205 - POLO SP_SÃO MATEUS (MATEO BEI)`, `9206 - POLO SP_CIDADE ADEMAR` e `9207 - POLO SP_VILA GUSTAVO (JD. BRASIL)`. O usuário criou as alternativas no campo Polo dos CRMs comercial e acadêmico: **"Sao mateus"**, **"Cidade Ademar"** e **"Vila Gustavo"**.
+- **Regra:** no que vai para o CRM, o nome é o da alternativa cadastrada (`POLOS_NOVOS_CRM` em `match_merge_lib.py`, usado por `normalizar_polo_procvs` e por `limpar_polo_display`). Na tela do painel o nome leva acento: "São Mateus" (`helpers.normalize_polo_display`, `static/js/utils.js` e `frontend/.../dashboard/formato.ts`, que repetem a mesma regra).
+- **Polo fora do mapa no Upload Comercial:** antes ia para o CRM com código e prefixo (`limpar_nome`: "9205 - Polo Sp_são Mateus (mateo Bei)"). Agora passa por `limpar_polo_display` ("9999 - POLO SP_X (Y)" → "X"). Só muda o caminho de polo desconhecido.
+- **Não muda:** os nomes dos polos que já existiam, o filtro de empresas do Match & Merge (só 7 e 12; Cursos Livres continua fora) e o campo "Polo de inscrição" (lista fechada no Bwipo, mexida no próprio CRM).
+- **Se a alternativa for renomeada no CRM** (ex.: para "São Mateus"), trocar o valor em `POLOS_NOVOS_CRM` e em `POLOS_NOVOS_CRM` do Disparador (`server/utils/novoCrmStageRules.js`).
+- **Testes:** `tests/test_polos_novos.py` e `frontend/src/paginas/dashboard/formato.test.ts`. Conferido com `Matriculados_unificados_01-12-2026.xlsx`: os 24 polos saem com nome limpo no Upload Comercial.
+
 ### 2026-11-30 — Assistente IA corporativo: serviço separado (`ai_service/`), gateway no painel e tela no front novo
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** assistente com OpenAI (Responses API), MCP do CRM Bwipo, dados do painel e base de conhecimento própria, para ~20 consultores + coordenadores + admins, com permissões, confirmação de ações, proibição de comunicação com clientes, consumo limitado e supervisão. Especificação completa e manual de implantação: `docs/assistente-ia/README.md`. Recomeço do zero: a branch local `feat/mcp` (MCP antigo, apagado em 26/11) **não** foi reaproveitada.

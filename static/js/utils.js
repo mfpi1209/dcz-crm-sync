@@ -896,6 +896,9 @@ function normalizePoloDisplay(polo) {
     if (k.includes('itapira')) return 'Itapira';
     if (k.includes('freguesia')) return 'Freguesia do Ó';
     if (k.includes('vila mariana')) return 'Vila Mariana';
+    if (k.includes('sao mateus')) return 'São Mateus';
+    if (k.includes('cidade ademar')) return 'Cidade Ademar';
+    if (k.includes('vila gustavo')) return 'Vila Gustavo';
     const cleaned = _poloRawKey(polo).replace(/_/g, ' ');
     if (!cleaned) return String(polo).trim();
     return cleaned.split(' ').map((w, i) => {

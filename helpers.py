@@ -637,6 +637,12 @@ def normalize_polo_display(polo: str) -> str:
         return "Freguesia do Ó"
     if "vila mariana" in k:
         return "Vila Mariana"
+    if "sao mateus" in k:
+        return "São Mateus"
+    if "cidade ademar" in k:
+        return "Cidade Ademar"
+    if "vila gustavo" in k:
+        return "Vila Gustavo"
 
     # Fallback: limpa prefixos e aplica title case simples
     cleaned = _polo_raw_key(polo).replace("_", " ")

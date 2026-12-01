@@ -14,12 +14,12 @@ export function Relatorios() {
   return (
     <div className="flex flex-col gap-4">
       <nav aria-label="Relatórios">
-        <ul className="inline-flex gap-1.5 list-none p-0 m-0">
+        <ul className="insa-seg">
           {SUBS.map((s) => (
             <li key={s.rota}>
               <NavLink
                 to={`${BASE}/${s.rota}`}
-                className={({ isActive }) => `controle whitespace-nowrap ${isActive ? "controle-primario" : ""}`}
+                className="insa-seg-item"
               >
                 <span className="material-symbols-outlined" aria-hidden>{s.icone}</span>
                 {s.nome}
