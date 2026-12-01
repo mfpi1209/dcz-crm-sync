@@ -4,6 +4,16 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Rematrícula no front novo (`/app/rematricula`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `rematricula` (`_rematricula.html` + `rematricula.js`). É página própria (`helpers.ALL_PAGES` e menu Acadêmico).
+- **Mesmas rotas:** `GET /api/dashboard/ciclos-distinct?tipo=rematricula` (uma vez, limite de 45 s) e `GET /api/dashboard/timeline?granularity=month|day&scope=rematricula[&nivel][&ciclo][&from][&to]` (mesma ordem de parâmetros). Ciclo: o salvo em `dash_ciclo_v2` (mesma chave do Dashboard) vale se ainda existe; senão o mais recente. O ciclo aplicado é gravado na mesma chave. Clique num mês abre os dias dele (`from`/`to` do mês); Voltar retorna. Nível Pós-Graduação troca o rótulo para "Veteranos". Total, média por dia com dado e pico saem da série diária.
+- **Tela nova:** `frontend/src/paginas/Rematricula.tsx` + `rematricula/Evolucao.tsx` (usa `dashboard/Grafico.tsx`, chart.js sob demanda: a tela é `lazy`, pacote principal não cresce). Cores do tema, redesenho ao trocar tema, sem legenda do chart.js.
+- **Não migrado:** a seção "Fila SIAA — campanha" (iframe do Disparador) já vem com `hidden` na antiga ("oculto; reativar removendo class hidden"). Fica de fora, junto com a montagem da URL no Jinja.
+- **Diferenças de propósito:** a antiga chamava os gráficos duas vezes ao abrir (uma com o ciclo salvo, outra depois do select pronto); a nova espera os ciclos e consulta uma vez. Erros dos ciclos e das séries aparecem na tela (a antiga só no console). Sair da tela cancela consultas em andamento. O gráfico não tem preenchimento sob a linha.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Rematricula.test.tsx` (9) e `test_rematricula_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: Atualizar sessão SIAA no front novo (`/app/siaa_sessao`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `siaa_sessao` (`_siaa_sessao.html`, JS inline), que lida com cookies/cURL do SIAA. Sem nada novo exposto.

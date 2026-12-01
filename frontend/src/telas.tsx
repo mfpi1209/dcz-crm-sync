@@ -31,6 +31,7 @@ const MotorAtivacoes = lazy(() => import("./paginas/MotorAtivacoes").then((m) =>
 const MateriasAlunos = lazy(() => import("./paginas/MateriasAlunos").then((m) => ({ default: m.MateriasAlunos })));
 const DisparadorWhatsapp = lazy(() => import("./paginas/DisparadorWhatsapp").then((m) => ({ default: m.DisparadorWhatsapp })));
 const MatchInadimplentes = lazy(() => import("./paginas/MatchInadimplentes").then((m) => ({ default: m.MatchInadimplentes })));
+const Rematricula = lazy(() => import("./paginas/Rematricula").then((m) => ({ default: m.Rematricula })));
 const Recadastros = lazy(() => import("./paginas/Recadastros").then((m) => ({ default: m.Recadastros })));
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
 const AssistenteIA = lazy(() => import("./paginas/AssistenteIA").then((m) => ({ default: m.AssistenteIA })));
@@ -82,6 +83,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   cadastro_leads: CadastroLeads, // 01/12: aguarda aprovação
   comercial_dashboard: ComercialDashboard, // 01/12: aguarda aprovação
   siaa_sessao: SiaaSessao, // 01/12: aguarda aprovação
+  rematricula: Rematricula, // 01/12: aguarda aprovação
   assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
   inscricao_automatica: InscricaoAutomatica, // etapa 1: casca e abas; o conteúdo ainda está na tela atual
 };

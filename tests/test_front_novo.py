@@ -387,3 +387,9 @@ def test_siaa_sessao_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Atualizar sessão SIAA está no front novo; o menu antigo só troca após a aprovação."""
     assert "siaa_sessao" in _telas_novas()
     assert "siaa_sessao" not in TELAS_APROVADAS
+
+
+def test_rematricula_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Rematrícula está no front novo; o menu antigo só troca após a aprovação."""
+    assert "rematricula" in _telas_novas()
+    assert "rematricula" not in TELAS_APROVADAS
