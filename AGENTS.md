@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Cadastro de Leads no front novo (`/app/cadastro_leads`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `cadastro_leads` (`_cadastro_leads.html`, JS inline).
+- **Sem rota do Flask:** como a antiga, o navegador lê os consultores do Supabase (`distribuicao_comercial`, `select=id_lead,nome&order=nome.asc`, chave anônima pública que já ia na página antiga) e faz `POST` direto no webhook do n8n com `{nome, celular, radioGroup1, tipo}`. Usa `fetch` puro, sem o `api()`.
+- **Tela nova:** `frontend/src/paginas/CadastroLeads.tsx`, em `TELAS_NOVAS`. Mesmas validações e mensagens (nome, celular, consultor, origem; sem chamada se faltar algo). Consultores repetidos ou sem id/nome ficam fora. Ao abrir, uma só consulta de consultores.
+- **Diferenças de propósito:** sucesso vai para o toast (a antiga usava a linha de feedback); o erro do envio fica na tela e o que foi digitado é mantido; nomes dos consultores nunca passam por innerHTML; sair da tela cancela a consulta de consultores.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/CadastroLeads.test.tsx` (6) e `test_cadastro_leads_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: Clicks (QR Codes) no front novo (`/app/clicks`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `clicks` (`_clicks.html` + `clicks.js`).

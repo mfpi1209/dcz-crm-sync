@@ -369,3 +369,9 @@ def test_clicks_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Clicks (QR Codes) está no front novo; o menu antigo só troca após a aprovação."""
     assert "clicks" in _telas_novas()
     assert "clicks" not in TELAS_APROVADAS
+
+
+def test_cadastro_leads_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Cadastro de Leads está no front novo; o menu antigo só troca após a aprovação."""
+    assert "cadastro_leads" in _telas_novas()
+    assert "cadastro_leads" not in TELAS_APROVADAS

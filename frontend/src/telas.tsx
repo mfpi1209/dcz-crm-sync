@@ -19,6 +19,7 @@ import { Repasse } from "./paginas/Repasse";
 import { Sync } from "./paginas/Sync";
 import { TrackerTarefas } from "./paginas/TrackerTarefas";
 import { Clicks } from "./paginas/Clicks";
+import { CadastroLeads } from "./paginas/CadastroLeads";
 import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 
 // Telas com gráfico carregam sob demanda: levam o chart.js, que fica num pedaço separado
@@ -76,6 +77,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   disparador_whatsapp: DisparadorWhatsapp, // 01/12: aguarda aprovação
   clicks: Clicks, // 01/12: aguarda aprovação
   motor_ativacoes: MotorAtivacoes, // 01/12: aguarda aprovação
+  cadastro_leads: CadastroLeads, // 01/12: aguarda aprovação
   assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
   inscricao_automatica: InscricaoAutomatica, // etapa 1: casca e abas; o conteúdo ainda está na tela atual
 };
