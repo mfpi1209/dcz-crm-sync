@@ -82,23 +82,29 @@ export function InscricaoAutomatica() {
   const erro = automacao.error ?? saude.error;
 
   return (
-    <div className="flex flex-col gap-4 max-w-7xl">
-      <header className="flex items-start justify-between gap-3 flex-wrap">
-        <div>
-          <p className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: "var(--primary)" }}>
-            Comercial
-          </p>
-          <h2 className="text-2xl font-extrabold mt-1" style={{ color: "var(--text-primary)" }}>
-            Inscrição - Automática
-          </h2>
-          <p className="text-sm mt-1.5 max-w-3xl" style={{ color: "var(--text-secondary)" }}>
-            Leads do CRM Bwipo inscritos na loja com vínculo no SIAA.
-          </p>
+    <div className="insa flex flex-col gap-4 max-w-7xl">
+      <header className="insa-topo">
+        <div className="flex items-center gap-4 min-w-0">
+          <span className="insa-topo-icone" aria-hidden>
+            <span className="material-symbols-outlined">smart_toy</span>
+          </span>
+          <div className="min-w-0">
+            <p className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: "var(--primary)" }}>
+              Comercial
+            </p>
+            <h2 className="text-2xl font-extrabold font-headline tracking-tight" style={{ color: "var(--text-primary)" }}>
+              Inscrição - Automática
+            </h2>
+            <p className="text-sm mt-0.5 max-w-3xl" style={{ color: "var(--text-secondary)" }}>
+              Leads do CRM Bwipo inscritos na loja com vínculo no SIAA.
+            </p>
+          </div>
         </div>
         <div className="flex items-center gap-2 flex-wrap">
           {a ? (
             <Selo
               tom={a.ligada ? "ok" : "erro"}
+              ponto
               title="Automação das inscrições que chegam sozinhas do CRM Bwipo. O formulário da aba Nova inscrição tem modo próprio."
             >
               Automação CRM Bwipo: {a.ligada ? "ligada" : "desligada"}
@@ -114,7 +120,7 @@ export function InscricaoAutomatica() {
             aria-busy={atualizando}
             onClick={() => void cliente.invalidateQueries({ queryKey: chaves.raiz })}
           >
-            <span className="material-symbols-outlined" aria-hidden>refresh</span>
+            <span className={`material-symbols-outlined ${atualizando ? "animate-spin" : ""}`} aria-hidden>refresh</span>
             Atualizar
           </button>
         </div>
@@ -127,12 +133,12 @@ export function InscricaoAutomatica() {
       )}
 
       <nav aria-label="Inscrição - Automática" className="overflow-x-auto -mx-4 px-4 md:mx-0 md:px-0">
-        <ul className="flex gap-1.5 w-max min-w-full list-none p-0 m-0">
+        <ul className="insa-abas">
           {ABAS.map((aba) => (
             <li key={aba.rota}>
               <NavLink
                 to={`${RAIZ_ROTA}/${aba.rota}`}
-                className={({ isActive }) => `controle whitespace-nowrap ${isActive ? "controle-primario" : ""}`}
+                className="insa-aba"
               >
                 <span className="material-symbols-outlined" aria-hidden>{aba.icone}</span>
                 {aba.nome}
@@ -153,7 +159,9 @@ export function InscricaoAutomatica() {
               element={
                 Tela ? (
                   <Suspense fallback={<p role="status" className="text-sm">Carregando…</p>}>
-                    <Tela />
+                    <div className="insa-conteudo">
+                      <Tela />
+                    </div>
                   </Suspense>
                 ) : (
                   <AindaNaTelaAtual nome={aba.nome} />
