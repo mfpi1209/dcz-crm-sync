@@ -184,7 +184,7 @@ describe("casca nova", () => {
     abrir({ avisos: 3 });
     const barra = within(await screen.findByRole("banner", { name: "Barra da tela" }));
     const sino = await barra.findByRole("link", { name: "Avisos, 3 não lidos" });
-    expect(sino.getAttribute("href")).toBe("/#avisos");
+    expect(sino.getAttribute("href")).toBe("/avisos");
     expect(within(sino).getByText("3")).toBeTruthy();
   });
 
@@ -192,7 +192,7 @@ describe("casca nova", () => {
     abrir({ avisos: 0 });
     const barra = within(await screen.findByRole("banner", { name: "Barra da tela" }));
     const sino = barra.getByRole("link", { name: "Avisos" });
-    expect(sino.getAttribute("href")).toBe("/#avisos");
+    expect(sino.getAttribute("href")).toBe("/avisos");
     await new Promise((r) => setTimeout(r, 20));
     expect(within(sino).queryByText("0")).toBeNull();
     expect(sino.querySelector("[data-bolinha]")).toBeNull();

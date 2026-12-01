@@ -1,12 +1,34 @@
 import { type ComponentType, lazy } from "react";
+import { AgendamentoTela } from "./paginas/Agendamento";
+import { AjustesMatricula } from "./paginas/AjustesMatricula";
+import { Avisos } from "./paginas/Avisos";
+import { Ativacoes } from "./paginas/Ativacoes";
+import { BwipoSync } from "./paginas/BwipoSync";
 import { BwipoComercial } from "./paginas/BwipoComercial";
+import { Buscar } from "./paginas/Buscar";
 import { CompararCursos, InfoCursos, LocalizacaoPolos, RecomendacaoCursos } from "./paginas/Ferramentas";
+import { KommoDispatcher } from "./paginas/KommoDispatcher";
+import { LeadsInscricao } from "./paginas/LeadsInscricao";
+import { LeadsParados } from "./paginas/LeadsParados";
+import { LeadsPromotores } from "./paginas/LeadsPromotores";
+import { Logs } from "./paginas/Logs";
+import { MeusChamadosTi } from "./paginas/MeusChamadosTi";
+import { Perfil } from "./paginas/Perfil";
+import { Pipeline } from "./paginas/Pipeline";
 import { Repasse } from "./paginas/Repasse";
+import { Sync } from "./paginas/Sync";
+import { TrackerTarefas } from "./paginas/TrackerTarefas";
+import { Clicks } from "./paginas/Clicks";
 import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 
 // Telas com gráfico carregam sob demanda: levam o chart.js, que fica num pedaço separado
 // do pacote principal. O App.tsx põe cada tela num Suspense e num ErroTela.
 const Inadimplencia = lazy(() => import("./paginas/Inadimplencia").then((m) => ({ default: m.Inadimplencia })));
+const MotorAtivacoes = lazy(() => import("./paginas/MotorAtivacoes").then((m) => ({ default: m.MotorAtivacoes })));
+const MateriasAlunos = lazy(() => import("./paginas/MateriasAlunos").then((m) => ({ default: m.MateriasAlunos })));
+const DisparadorWhatsapp = lazy(() => import("./paginas/DisparadorWhatsapp").then((m) => ({ default: m.DisparadorWhatsapp })));
+const MatchInadimplentes = lazy(() => import("./paginas/MatchInadimplentes").then((m) => ({ default: m.MatchInadimplentes })));
+const Recadastros = lazy(() => import("./paginas/Recadastros").then((m) => ({ default: m.Recadastros })));
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
 const AssistenteIA = lazy(() => import("./paginas/AssistenteIA").then((m) => ({ default: m.AssistenteIA })));
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
@@ -26,12 +48,34 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   repasse: Repasse, // 28/11: no menu antigo, o link só troca depois da aprovação
   bwipo_comercial: BwipoComercial, // 28/11: idem, aguarda aprovação
   minha_performance: MinhaPerformance, // 28/11: idem
-  dashboard: Dashboard, // 28/11: idem (supervisores ainda abrem o painel atual)
+  dashboard: Dashboard, // 28/11: idem; supervisores (comercial e acadêmico) desde 01/12
   inadimplencia: Inadimplencia, // 28/11: idem, aguarda aprovação
   comparar_cursos: CompararCursos, // 28/11: ferramentas em iframe (static/eduit/app.html)
   recomendacao_cursos: RecomendacaoCursos,
   localizacao_polos: LocalizacaoPolos,
   info_cursos: InfoCursos,
+  schedule: AgendamentoTela, // 30/11: aguarda aprovação
+  logs: Logs, // 30/11: aguarda aprovação
+  pipeline: Pipeline, // 30/11: aguarda aprovação
+  sync: Sync, // 30/11: aguarda aprovação
+  ajustes_matricula: AjustesMatricula, // 30/11: aguarda aprovação
+  profile: Perfil, // 30/11: aguarda aprovação
+  meus_chamados_ti: MeusChamadosTi, // 30/11: aguarda aprovação
+  leads_inscricao: LeadsInscricao, // 30/11: aguarda aprovação
+  search: Buscar, // 30/11: aguarda aprovação
+  leads_parados: LeadsParados, // 30/11: aguarda aprovação
+  ativacoes: Ativacoes, // 30/11: aguarda aprovação
+  kommo_dispatcher: KommoDispatcher, // 30/11: aguarda aprovação
+  tracker_tarefas: TrackerTarefas, // 30/11: aguarda aprovação
+  avisos: Avisos, // 30/11: aguarda aprovação
+  leads_promotores: LeadsPromotores, // 30/11: aguarda aprovação
+  recadastros: Recadastros, // 30/11: aguarda aprovação
+  bwipo_sync: BwipoSync, // 30/11: aguarda aprovação
+  materias_alunos: MateriasAlunos, // 01/12: aguarda aprovação
+  match_inadimplentes: MatchInadimplentes, // 01/12: aguarda aprovação
+  disparador_whatsapp: DisparadorWhatsapp, // 01/12: aguarda aprovação
+  clicks: Clicks, // 01/12: aguarda aprovação
+  motor_ativacoes: MotorAtivacoes, // 01/12: aguarda aprovação
   assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
   inscricao_automatica: InscricaoAutomatica, // etapa 1: casca e abas; o conteúdo ainda está na tela atual
 };
@@ -42,6 +86,7 @@ export const TELAS_CHEIAS: ReadonlySet<string> = new Set([
   "recomendacao_cursos",
   "localizacao_polos",
   "info_cursos",
+  "disparador_whatsapp",
 ]);
 
 export const NOMES_TELAS_NOVAS: ReadonlySet<string> = new Set(Object.keys(TELAS_NOVAS));

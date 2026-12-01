@@ -10,6 +10,10 @@ export interface Serie {
   dados: number[];
   /** Nome da variável CSS da cor (ex.: "--grafico-novos"). */
   cor: string;
+  /** Linha tracejada (comparativo de um ano atrás). */
+  tracejada?: boolean;
+  /** Sem pontos fixos; só aparecem ao passar o mouse. */
+  semPontos?: boolean;
 }
 
 /** Valor de uma variável CSS agora (muda com o tema claro/escuro). */
@@ -33,11 +37,14 @@ export function GraficoLinha({
   series,
   aoClicar,
   descricao,
+  maxRotulos,
 }: {
   rotulos: string[];
   series: Serie[];
   aoClicar?: (indice: number) => void;
   descricao: string;
+  /** Limite de marcas no eixo X (o chart.js pula as demais). */
+  maxRotulos?: number;
 }) {
   const tela = useRef<HTMLCanvasElement>(null);
   const clique = useRef(aoClicar);
@@ -65,7 +72,7 @@ export function GraficoLinha({
         },
       },
       scales: {
-        x: { grid: { color: grade }, ticks: { color: texto, font: { size: 10 }, maxRotation: 0 } },
+        x: { grid: { color: grade }, ticks: { color: texto, font: { size: 10 }, maxRotation: 0, ...(maxRotulos ? { maxTicksLimit: maxRotulos } : {}) } },
         y: { grid: { color: grade }, ticks: { color: texto, font: { size: 10 }, callback: (v) => rotuloEixo(Number(v)) } },
       },
     };
@@ -81,8 +88,9 @@ export function GraficoLinha({
             borderColor: c,
             backgroundColor: c,
             pointBackgroundColor: c,
-            borderWidth: 2,
-            pointRadius: 3,
+            borderWidth: s.tracejada ? 1.5 : 2,
+            borderDash: s.tracejada ? [4, 4] : undefined,
+            pointRadius: s.semPontos ? 0 : 3,
             pointHoverRadius: 6,
             fill: false,
             tension: 0.35,
@@ -92,7 +100,7 @@ export function GraficoLinha({
       options: opcoes,
     });
     return () => grafico.destroy();
-  }, [rotulos, series, tema]);
+  }, [rotulos, series, tema, maxRotulos]);
 
   return <canvas ref={tela} role="img" aria-label={descricao} />;
 }

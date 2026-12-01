@@ -215,6 +215,84 @@ def test_dashboard_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     assert "dashboard" not in TELAS_APROVADAS
 
 
+def test_schedule_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Agendamento está no front novo; o menu antigo só troca após a aprovação."""
+    assert "schedule" in _telas_novas()
+    assert "schedule" not in TELAS_APROVADAS
+
+
+def test_logs_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Logs / Relatórios está no front novo; o menu antigo só troca após a aprovação."""
+    assert "logs" in _telas_novas()
+    assert "logs" not in TELAS_APROVADAS
+
+
+def test_pipeline_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Atualização CRM Acadêmico (aviso) está no front novo; o menu antigo só troca após a aprovação."""
+    assert "pipeline" in _telas_novas()
+    assert "pipeline" not in TELAS_APROVADAS
+
+
+def test_sync_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Sync/Delta CRM Acadêmico (aviso) está no front novo; o menu antigo só troca após a aprovação."""
+    assert "sync" in _telas_novas()
+    assert "sync" not in TELAS_APROVADAS
+
+
+def test_ajustes_matricula_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Ajustes de Matrícula está no front novo; o menu antigo só troca após a aprovação."""
+    assert "ajustes_matricula" in _telas_novas()
+    assert "ajustes_matricula" not in TELAS_APROVADAS
+
+
+def test_profile_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Meu Perfil está no front novo; o menu antigo só troca após a aprovação."""
+    assert "profile" in _telas_novas()
+    assert "profile" not in TELAS_APROVADAS
+
+
+def test_meus_chamados_ti_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Meus chamados está no front novo; o menu antigo só troca após a aprovação."""
+    assert "meus_chamados_ti" in _telas_novas()
+    assert "meus_chamados_ti" not in TELAS_APROVADAS
+
+
+def test_leads_inscricao_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Leads em Inscrição está no front novo; o menu antigo só troca após a aprovação."""
+    assert "leads_inscricao" in _telas_novas()
+    assert "leads_inscricao" not in TELAS_APROVADAS
+
+
+def test_search_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Buscar está no front novo; o menu antigo só troca após a aprovação."""
+    assert "search" in _telas_novas()
+    assert "search" not in TELAS_APROVADAS
+
+
+def test_leads_parados_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Leads parados está no front novo; o menu antigo só troca após a aprovação."""
+    assert "leads_parados" in _telas_novas()
+    assert "leads_parados" not in TELAS_APROVADAS
+
+
+def test_ativacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Ativações está no front novo; o menu antigo só troca após a aprovação."""
+    assert "ativacoes" in _telas_novas()
+    assert "ativacoes" not in TELAS_APROVADAS
+
+
+def test_kommo_dispatcher_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Kommo Dispatcher está no front novo; o menu antigo só troca após a aprovação."""
+    assert "kommo_dispatcher" in _telas_novas()
+    assert "kommo_dispatcher" not in TELAS_APROVADAS
+
+
+def test_tracker_tarefas_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Tracker de Tarefas está no front novo; o menu antigo só troca após a aprovação."""
+    assert "tracker_tarefas" in _telas_novas()
+    assert "tracker_tarefas" not in TELAS_APROVADAS
+
+
 # Roteiro de cada tela (AGENTS.md, 28/11): 1) entra em TELAS_NOVAS e é publicada;
 # 2) o usuário compara em produção e aprova; 3) só então o item do _sidebar.html
 # passa a /app/<tela>. Por isso a regra do link vale só para as telas já
@@ -237,3 +315,57 @@ def test_menu_antigo_leva_as_telas_migradas_ao_front_novo():
         for a in links:
             assert f'href="/app/{tela}"' in a, a
             assert "onclick=" not in a, a   # sem o navigate() do painel antigo
+
+
+def test_avisos_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Avisos está no front novo; o menu antigo só troca após a aprovação."""
+    assert "avisos" in _telas_novas()
+    assert "avisos" not in TELAS_APROVADAS
+
+
+def test_leads_promotores_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Leads · Promotores está no front novo; o menu antigo só troca após a aprovação."""
+    assert "leads_promotores" in _telas_novas()
+    assert "leads_promotores" not in TELAS_APROVADAS
+
+
+def test_recadastros_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Recadastros está no front novo; o menu antigo só troca após a aprovação."""
+    assert "recadastros" in _telas_novas()
+    assert "recadastros" not in TELAS_APROVADAS
+
+
+def test_bwipo_sync_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Sync Bwipo está no front novo; o menu antigo só troca após a aprovação."""
+    assert "bwipo_sync" in _telas_novas()
+    assert "bwipo_sync" not in TELAS_APROVADAS
+
+
+def test_materias_alunos_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Matérias dos Alunos está no front novo; o menu antigo só troca após a aprovação."""
+    assert "materias_alunos" in _telas_novas()
+    assert "materias_alunos" not in TELAS_APROVADAS
+
+
+def test_motor_ativacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Motor de Ativações está no front novo; o menu antigo só troca após a aprovação."""
+    assert "motor_ativacoes" in _telas_novas()
+    assert "motor_ativacoes" not in TELAS_APROVADAS
+
+
+def test_match_inadimplentes_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Match Inadimplentes está no front novo; o menu antigo só troca após a aprovação."""
+    assert "match_inadimplentes" in _telas_novas()
+    assert "match_inadimplentes" not in TELAS_APROVADAS
+
+
+def test_disparador_whatsapp_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Disparador WhatsApp está no front novo; o menu antigo só troca após a aprovação."""
+    assert "disparador_whatsapp" in _telas_novas()
+    assert "disparador_whatsapp" not in TELAS_APROVADAS
+
+
+def test_clicks_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Clicks (QR Codes) está no front novo; o menu antigo só troca após a aprovação."""
+    assert "clicks" in _telas_novas()
+    assert "clicks" not in TELAS_APROVADAS
