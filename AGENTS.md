@@ -4,6 +4,17 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Inteligência no front novo (`/app/intelligence`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `intelligence` (`_intelligence.html` + `intelligence.js`). A edição das regras da régua (`_loadCommRules`, `_showRuleModal`... no mesmo JS) é da tela de Configurações e **não** entrou aqui.
+- **Mesmas rotas e permissão `intelligence` (o 403 vira o aviso do front):** `GET /api/upload/info`, `/api/snapshots/compare?tipo&periodo`, `/api/snapshots/crossref?tipo_a=matriculados&tipo_b=...` (inadimplentes, acesso_ava, sem_rematricula, concluintes e, para os alertas, inadimplentes com `nivel=Graduação` e `Pós-Graduação`), `/api/engagement/scores?per_page=1[&nivel]`, `/api/comm/log?limit=30&channel=` e `/api/comm/queue?limit=100`. Gravam: `POST /api/engagement/recalculate` ("Recalcular") e `POST /api/comm/evaluate` ("Avaliar Régua"), sem corpo e sem confirmação, como a antiga. Exportações CSV por link `GET` em nova aba. Sem polling.
+- **Menos chamadas que a antiga:** crossref 6 em vez de 9 (os alertas reaproveitam os cartões) e escores 1 vez em vez de 2 (cartões e gráfico usavam a mesma rota). Ao abrir são 11 chamadas.
+- **Regras mantidas (em `paginas/intelligence/calculo.ts`):** alertas de inadimplência por graduação e pós (gravidade alta acima de 20%, média acima de 10%); o alerta geral só vale se não há pós com inadimplentes e não há graduação; "sem registro no AVA" alta acima de 30%, média acima de 15%; "constam como sem rematrícula" é sempre alta; Pendentes/Enviados/Falhas contam só as 100 mais recentes da fila; preview da mensagem cortado em 80 caracteres; percentuais com ponto decimal (`toFixed`).
+- **Pontos estranhos mantidos:** "Total Enviados" é das últimas 100 da fila, não do histórico; "Avaliar Régua" roda em segundo plano e recarrega só o log 3 s depois; o canal desconhecido aparece como E-mail.
+- **Diferenças de propósito:** trocar tipo ou período refaz só a comparação (a antiga recarregava tudo); "Atualizar" recarrega tudo; erro de cada bloco aparece no próprio bloco (a antiga engolia erro de escores, log e dos cruzamentos dos alertas, e mostrava "Sem dados"); alertas de Recalcular/Avaliar com erro ou aviso ficam na tela, sucesso vai para o toast; "Recalcular" fica desabilitado enquanto roda; rosca com cores e legenda do tema (legível no escuro); texto do servidor sempre como texto; log e fila não ficam em cache depois de sair da tela.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Intelligence.test.tsx` (21) e `test_intelligence_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: Consulta SIAA no front novo (`/app/siaa_consulta`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `siaa_consulta` (`_siaa_consulta.html`, JS dentro do próprio partial). Só admin (`navegacao.SO_ADMIN`; a rota também exige).
