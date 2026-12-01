@@ -109,6 +109,41 @@ describe("Assistente IA", () => {
     await act(async () => soltar());
   });
 
+  it("escuta que acaba antes da resposta volta a escutar em vez de travar em Pensando", async () => {
+    // Produção (01/12/2026): o stream caiu no meio e a tela ficou em "Pensando" até o F5.
+    let leituras = 0;
+    const msg = (status: string, conteudo: string) => ({
+      id: 7, titulo: "Oi", mensagens: [
+        { id: 1, papel: "user", status: "ok", erro: null, run_id: null, criada_em: "", conteudo: "Oi", oculta: false, fontes: [], acoes: [], sem_fundamento: false, avaliacao: null },
+        { id: 2, papel: "assistant", status, erro: null, run_id: "r1", criada_em: "", conteudo, oculta: false, fontes: [], acoes: [], sem_fundamento: false, avaliacao: null },
+      ],
+    });
+    rotas({
+      "GET /api/eu": EU,
+      "GET /api/conversas": { conversas: [] },
+      "POST /api/conversas": { id: 7, titulo: "Nova conversa", criada_em: "", atualizada_em: "" },
+      "POST /api/conversas/7/mensagens": { run_id: "r1", mensagem_usuario_id: 1, mensagem_id: 2, titulo: "Oi" },
+      "GET /api/conversas/7": () => (++leituras === 1 ? msg("gerando", "") : msg("ok", "Olá! Tudo certo.")),
+    });
+    mocks.acompanhar
+      .mockImplementationOnce(async (_r: string, aoEvento: (e: Evento) => void) => {
+        aoEvento({ tipo: "delta", dados: { t: "Olá" } });
+        aoEvento({ tipo: "erro", dados: { erro: "Conexão com a fila de eventos perdida." } });
+      })
+      .mockImplementationOnce(async (_r: string, aoEvento: (e: Evento) => void) => {
+        aoEvento({ tipo: "delta", dados: { t: "Olá! Tudo certo." } });
+        aoEvento({ tipo: "fim", dados: {} });
+      });
+    montar();
+    const caixa = await screen.findByLabelText("Sua pergunta");
+    fireEvent.change(caixa, { target: { value: "Oi" } });
+    fireEvent.keyDown(caixa, { key: "Enter" });
+    expect(await screen.findByText("Olá! Tudo certo.")).toBeTruthy();
+    expect(mocks.acompanhar).toHaveBeenCalledTimes(2);
+    expect(screen.queryByText("Pensando")).toBeNull();
+    expect(screen.queryByText(/fila de eventos/)).toBeNull();
+  });
+
   it("limite atingido aparece como erro e a pergunta fica na caixa", async () => {
     rotas({
       "GET /api/eu": EU,

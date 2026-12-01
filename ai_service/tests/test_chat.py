@@ -134,3 +134,55 @@ async def test_avaliacao_negativa_vira_lacuna(cliente, ambiente):
                                headers=cab(10))).status_code == 200
     lac = (await cliente.get("/api/supervisao/lacunas", headers=cab(1))).json()["lacunas"]
     assert lac and lac[0]["question"] == "qual a regra do PIX?" and lac[0]["reason"] == "avaliacao_negativa"
+
+
+async def test_stream_sobrevive_ao_redis_estourar_o_tempo(cliente, ambiente, monkeypatch):
+    """Produção (01/12/2026): o cliente Redis tem socket_timeout de 5 s e o XREAD esperava 5000 ms.
+    Com o modelo 5 s calado (pensando ou numa ferramenta) o Redis estourava, o stream mandava
+    "erro" e a tela ficava presa em "Pensando". Agora a espera é menor e o estouro só repete."""
+    from redis.exceptions import ConnectionError as RedisConexao
+    from redis.exceptions import TimeoutError as RedisTimeout
+
+    from app.redis_client import redis
+    from app.routers import chat
+
+    assert chat.ESPERA_EVENTO_MS < 5000  # abaixo do socket_timeout do cliente Redis
+    _usuarios(ambiente["painel"])
+    await ligar(cliente)
+    r = redis()
+    original = r.xread
+    vez = {"n": 0}
+
+    async def xread_instavel(streams, count=None, block=None):
+        vez["n"] += 1
+        if vez["n"] == 1:
+            raise RedisTimeout("Timeout reading from socket")
+        if vez["n"] == 2:
+            raise RedisConexao("conexão caiu")
+        return await original(streams, count=count, block=block)
+
+    monkeypatch.setattr(r, "xread", xread_instavel)
+    c = (await cliente.post("/api/conversas", json={}, headers=cab(10))).json()
+    run = (await cliente.post(f"/api/conversas/{c['id']}/mensagens", json={"texto": "oi"}, headers=cab(10))).json()
+    tipos = [t for t, _ in await esperar_fim(cliente, 10, run["run_id"])]
+    assert "erro" not in tipos and tipos[-1] == "fim"
+
+
+async def test_redis_fora_fecha_o_stream_sem_marcar_erro(cliente, ambiente, monkeypatch):
+    """Redis fora de vez: o stream fecha sem "erro" (a resposta pode estar sendo gerada);
+    a tela reconecta a partir do último evento."""
+    from redis.exceptions import ConnectionError as RedisConexao
+
+    from app.redis_client import redis
+
+    _usuarios(ambiente["painel"])
+    await ligar(cliente)
+    c = (await cliente.post("/api/conversas", json={}, headers=cab(10))).json()
+    run = (await cliente.post(f"/api/conversas/{c['id']}/mensagens", json={"texto": "oi"}, headers=cab(10))).json()
+    await esperar_fim(cliente, 10, run["run_id"])
+
+    async def xread_fora(*a, **k):
+        raise RedisConexao("fora")
+
+    monkeypatch.setattr(redis(), "xread", xread_fora)
+    assert await esperar_fim(cliente, 10, run["run_id"]) == []

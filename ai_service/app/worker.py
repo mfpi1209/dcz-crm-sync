@@ -36,7 +36,8 @@ async def ciclo_indexacao(parar: asyncio.Event, sem: asyncio.Semaphore) -> None:
     while not parar.is_set():
         doc_id = None
         with contextlib.suppress(Exception):
-            item = await redis().brpop(chave("idx", "fila"), timeout=5)
+            # abaixo do socket_timeout (5 s) do cliente Redis, senão a espera estoura como erro
+            item = await redis().brpop(chave("idx", "fila"), timeout=2)
             if item:
                 doc_id = int(item[1])
         if doc_id is None and time.monotonic() - ultima_varredura > 30:

@@ -185,7 +185,7 @@ export function Chat({ eu }: { eu: Eu }) {
   useEffect(() => () => execucao.current?.ctrl.abort(), []);
 
   const seguir = useCallback(
-    async (runId: string, msgId: number, conversaId: number) => {
+    async function seguir(runId: string, msgId: number, conversaId: number, retomadas = 0): Promise<void> {
       execucao.current?.ctrl.abort();
       const ctrl = new AbortController();
       execucao.current = { run: runId, ctrl };
@@ -218,7 +218,16 @@ export function Chat({ eu }: { eu: Eu }) {
           if (!ctrl.signal.aborted) {
             try {
               const c = await ia<ConversaAberta>(`/api/conversas/${conversaId}`);
-              setMensagens((ms) => (ms.length && ms[0] && ativaRef.current === conversaId ? c.mensagens : ms));
+              const alvo = c.mensagens.find((m) => m.id === msgId);
+              const aindaGerando = !!alvo?.run_id && (alvo.status === "gerando" || alvo.status === "fila");
+              if (aindaGerando && retomadas < 3 && ativaRef.current === conversaId && !execucao.current) {
+                // A escuta acabou antes da resposta (rede ou fila de eventos): volta a escutar.
+                // O stream é repetido do começo, então o texto parcial é zerado antes.
+                atualizar(msgId, (m) => ({ ...m, status: "gerando", conteudo: "", erro: null }));
+                void seguir(alvo.run_id!, msgId, conversaId, retomadas + 1);
+              } else {
+                setMensagens((ms) => (ms.length && ms[0] && ativaRef.current === conversaId ? c.mensagens : ms));
+              }
             } catch {
               /* mantém o que já está na tela */
             }
