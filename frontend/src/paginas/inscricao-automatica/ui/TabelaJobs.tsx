@@ -1,12 +1,14 @@
 import { type ReactNode, useState } from "react";
 import { Selo } from "../Selo";
 import type { Job } from "../tipos";
-import { FORMA_CURTA, NOME_MOTOR, ORIGEM, STATUS_JOB, TIPO_LINK, anexosLidos, duracao, linkNegocioCrm, linkSeguro, quando, textoCodigo } from "./formato";
+import { FORMA_CURTA, NOME_MOTOR, ORIGEM, STATUS_JOB, TIPO_LINK, anexosLidos, duracao, linkNegocioCrm, linkSeguro, quando, textoCodigo, textoHistorico } from "./formato";
 import { LinhaBoletim, ModalBoletim } from "./Boletim";
 import { type Acompanhamento, resultadoProva } from "./prova";
 import { type Coluna, Sub, Tabela } from "./Tabela";
 
-export type AcaoJob = "reprocessar" | "cancelar" | "devolver" | "ignorarBloqueio";
+export type AcaoJob =
+  | "reprocessar" | "cancelar" | "devolver" | "ignorarBloqueio"
+  | "naoVinculou" | "desfazerNaoVinculou" | "reescrever" | "arquivar" | "desarquivar";
 
 const COLUNAS_BASE: Coluna[] = [
   { chave: "recebida", titulo: "Recebida" },
@@ -24,8 +26,20 @@ export function acoesDoJob(j: Job, admin: boolean): AcaoJob[] {
   if (["manual", "falhou", "revisao"].includes(j.status) && j.temPayload) a.push("reprocessar");
   if (["na_fila", "manual"].includes(j.status)) a.push("cancelar");
   if (admin && j.origem === "crm1" && j.dealId && !["na_fila", "executando"].includes(j.status)) a.push("devolver");
-  if (admin && temBloqueioDaLoja(j)) a.push("ignorarBloqueio");
+  // Marcado "não vinculou": reescrever na loja faz o mesmo que o cadeado, então ele sai.
+  if (admin && j.naoVinculou) a.push("reescrever");
+  else if (admin && temBloqueioDaLoja(j)) a.push("ignorarBloqueio");
+  if (j.arquivado) a.push("desarquivar");
+  else if (!["na_fila", "executando"].includes(j.status)) a.push("arquivar");
   return a;
+}
+
+/** Pedido da loja desta inscrição: o marcado, o do resultado ou o que bloqueou. */
+export const pedidoDaLoja = (j: Job): string => j.naoVinculou?.orderId || j.resultado?.orderId || j.bloqueio?.orderId || "";
+
+/** Pode ser marcada "não vinculou ao SIAA": inscrita com pedido, ou recusada por pedido da loja que bloqueou. */
+export function podeMarcarNaoVinculou(j: Job): boolean {
+  return (j.status === "sucesso" && !!j.resultado?.orderId) || temBloqueioDaLoja(j);
 }
 
 /** Recusada por já haver inscrição na forma, com o pedido da loja que bloqueou identificado. */
@@ -38,7 +52,16 @@ const ICONE: Record<AcaoJob, { icone: string; titulo: (id: string) => string }> 
   cancelar: { icone: "close", titulo: (id) => `Cancelar ${id}` },
   devolver: { icone: "undo", titulo: (id) => `Devolver ${id} ao CRM Bwipo` },
   ignorarBloqueio: { icone: "lock_open", titulo: (id) => `Reprocessar ${id} ignorando o pedido da loja` },
+  reescrever: { icone: "edit_note", titulo: (id) => `Reescrever ${id} na loja` },
+  arquivar: { icone: "archive", titulo: (id) => `Arquivar ${id}` },
+  desarquivar: { icone: "unarchive", titulo: (id) => `Desarquivar ${id}` },
+  naoVinculou: { icone: "", titulo: () => "" },
+  desfazerNaoVinculou: { icone: "", titulo: () => "" },
 };
+
+function textoMarcacao(n: NonNullable<Job["naoVinculou"]>): string {
+  return `Marcada${n.por ? ` por ${n.por}` : ""}${n.em ? ` em ${quando(n.em)}` : ""}${n.motivo ? `. Motivo: ${n.motivo}` : ""}`;
+}
 
 function Linha({
   j,
@@ -69,7 +92,11 @@ function Linha({
       <td className="whitespace-nowrap tabular-nums">
         {quando(j.criadoEm)}
         <Sub>
-          {`${j.id}, via `}
+          {`${j.id}`}
+          {(j.tentativa ?? 1) > 1 && (
+            <span title={textoHistorico(j.historico) || undefined}>{` · tentativa ${j.tentativa}`}</span>
+          )}
+          {", via "}
           {j.origem === "crm1" && linkNegocioCrm(j.dealId) ? (
             <a
               href={linkNegocioCrm(j.dealId)!}
@@ -101,6 +128,37 @@ function Linha({
           >
             {polo}
           </span>
+        )}
+        {j.naoVinculou && (
+          <span className="mt-1 block w-fit">
+            <Selo tom="atencao" title={textoMarcacao(j.naoVinculou)}>Não vinculou ao SIAA</Selo>
+          </span>
+        )}
+        {acoes?.admin && (podeMarcarNaoVinculou(j) || j.naoVinculou) && (
+          <label className="mt-1 flex w-fit flex-col gap-0.5 text-[0.68rem] font-semibold" style={{ color: "var(--text-muted)" }}>
+            Vínculo SIAA
+            <select
+              className="controle !py-0.5 !text-xs"
+              aria-label={`Vínculo SIAA de ${j.id}`}
+              value={j.naoVinculou ? "nao" : "vinculou"}
+              onChange={(e) => {
+                if (e.target.value === "nao" && !j.naoVinculou) acoes.onAcao("naoVinculou", j);
+                if (e.target.value === "desfazer") acoes.onAcao("desfazerNaoVinculou", j);
+              }}
+            >
+              {j.naoVinculou ? (
+                <>
+                  <option value="nao">Não vinculou ao SIAA</option>
+                  <option value="desfazer">Desfazer marcação</option>
+                </>
+              ) : (
+                <>
+                  <option value="vinculou">Vinculou (padrão)</option>
+                  <option value="nao">Não vinculou ao SIAA</option>
+                </>
+              )}
+            </select>
+          </label>
         )}
       </td>
       <td>{FORMA_CURTA[r.forma ?? ""] || r.forma || "—"}</td>

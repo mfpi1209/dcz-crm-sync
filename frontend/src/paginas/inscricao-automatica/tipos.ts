@@ -21,9 +21,22 @@ export interface BoletimTentativa { anexosLidos: number; motivo: string }
 /** Resposta de `GET orq/fila/<J>/boletim`. */
 export interface RespostaBoletim { ok: boolean; mimeType: string; base64: string }
 
+/** Tentativa anterior de um mesmo negócio (o serviço reabre o mesmo job a cada novo disparo). */
+export interface TentativaAnterior {
+  status: string;
+  code?: string | null;
+  motivo?: string | null;
+  engine?: string | null;
+  concluidoEm?: string | null;
+  bloqueio?: { orderId: string; inscricaoSIAA?: string | null; forma?: string; ciclo?: string } | null;
+}
+
 export interface Job {
   id: string;
   status: string;
+  /** Nº da tentativa deste negócio; ausente = 1. */
+  tentativa?: number;
+  historico?: TentativaAnterior[];
   code?: string;
   modo?: string;
   origem?: string;
@@ -40,7 +53,11 @@ export interface Job {
   boletim?: BoletimLido | null;
   boletimTentativa?: BoletimTentativa | null;
   resumo?: { primeiroNome?: string; cpf?: string; curso?: string; polo?: string; forma?: string };
-  resultado?: { polo?: string; linkAluno?: string; linkTipo?: string; inscricaoSIAA?: string; numeroInscricao?: string };
+  /** Marcada por um admin como "não vinculou ao SIAA": libera reescrever a inscrição na loja. */
+  naoVinculou?: { orderId: string; inscricaoSIAA?: string | null; por?: string | null; em?: string | null; motivo?: string | null } | null;
+  /** Tirada da lista; só aparece em Fila > Arquivados. */
+  arquivado?: { por?: string | null; em?: string | null } | null;
+  resultado?: { orderId?: string; polo?: string; linkAluno?: string; linkTipo?: string; inscricaoSIAA?: string; numeroInscricao?: string };
 }
 
 export interface RespostaFila { ok: boolean; jobs: Job[] }
