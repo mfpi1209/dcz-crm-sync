@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Dashboard de Atendimentos (IA vs Salesbot) no front novo (`/app/comercial_dashboard`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `comercial_dashboard` (`_comercial_dashboard.html`, JS inline).
+- **Sem rota do Flask:** como a antiga, o navegador faz `POST` direto no webhook do n8n (`.../webhook/dahsab2`) com `{"dataInicio","dataFim"}`. Fetch puro, sem o `api()`.
+- **Tela nova:** `frontend/src/paginas/ComercialDashboard.tsx`, em `TELAS_NOVAS`. Ao abrir: período de 1 mês até hoje e uma consulta (igual à antiga); "Atualizar Dados" consulta de novo; sem data, avisa e não chama. A função `processar` repete a regra antiga (filtro por `data_matricula`; IA por `teste_AB`/`canal` = IA; Salesbot por `SALESBOT` ou canal contendo `SALES`; matrícula = item com `id_lead` ou `RGM`; taxas com divisão segura).
+- **Diferenças de propósito:** o erro fica na tela até a próxima consulta (a antiga sumia em 5 s); o carregamento é uma linha de status, sem overlay de tela cheia; cores do tema; sair da tela cancela a consulta.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/ComercialDashboard.test.tsx` (6) e `test_comercial_dashboard_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: Cadastro de Leads no front novo (`/app/cadastro_leads`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `cadastro_leads` (`_cadastro_leads.html`, JS inline).
