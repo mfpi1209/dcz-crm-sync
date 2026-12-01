@@ -4,6 +4,16 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Atualizar sessão SIAA no front novo (`/app/siaa_sessao`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `siaa_sessao` (`_siaa_sessao.html`, JS inline), que lida com cookies/cURL do SIAA. Sem nada novo exposto.
+- **Mesmas rotas e campos:** `POST /siaa-sessao/testar` e `POST /siaa-sessao/salvar` com `{module, cookie}` (`academico`, `financeiro`, `inscricoes`). As rotas Python não mudaram. Mesmas mensagens e estados (VIVO, MORTO, EXPIRADA, SIAA FORA, INCONCLUSIVO, SALVO, SALVO SEM CONFIRMAR). "Testar todos"/"Salvar todos" enviam só os campos preenchidos, em paralelo, como antes. Ao abrir não chama nada.
+- **Segredos:** o texto colado só vai no corpo do POST. Não vai para log, URL, toast, storage nem para o React Query. Em Consulta de inscrições (cURL) o campo é limpo ao salvar (como na antiga). Nada do que o servidor devolve é mostrado além do que a antiga mostrava.
+- **Permissão:** só admin (o servidor devolve 403 para os outros). Quem não é admin vê o aviso de sem permissão e a tela não chama nada.
+- **Tela nova:** `frontend/src/paginas/SiaaSessao.tsx`, em `TELAS_NOVAS`. Textos do servidor sempre como texto, nunca innerHTML. Cores do tema.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/SiaaSessao.test.tsx` (10) e `test_siaa_sessao_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: Dashboard de Atendimentos (IA vs Salesbot) no front novo (`/app/comercial_dashboard`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `comercial_dashboard` (`_comercial_dashboard.html`, JS inline).

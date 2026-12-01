@@ -381,3 +381,9 @@ def test_comercial_dashboard_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Dashboard de Atendimentos está no front novo; o menu antigo só troca após a aprovação."""
     assert "comercial_dashboard" in _telas_novas()
     assert "comercial_dashboard" not in TELAS_APROVADAS
+
+
+def test_siaa_sessao_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Atualizar sessão SIAA está no front novo; o menu antigo só troca após a aprovação."""
+    assert "siaa_sessao" in _telas_novas()
+    assert "siaa_sessao" not in TELAS_APROVADAS
