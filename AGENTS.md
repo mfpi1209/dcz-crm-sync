@@ -4,6 +4,16 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: IA Comercial no front novo (`/app/ia_comercial`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `ia_comercial` (`_ia_comercial.html` + `ia_comercial.js` + a tabela de preços de `openai_pricing.js`).
+- **Sem rota do Flask:** como a antiga, o navegador lê direto o Supabase (REST, tabela `mensagens_ia`, mesma chave anônima pública que já ia na página antiga e já está em `Captacao.tsx`): `select=...&created_at=gte.<ini>T00:00:00&created_at=lte.<fim>T23:59:59.999&order=created_at.desc&limit=500`. Uma consulta ao abrir, uma por troca de atalho (Hoje, 7, 15, 30 dias) ou de data, e uma no "Atualizar". Sem polling.
+- **Regras mantidas (em `paginas/ia-comercial/calculo.ts`):** custo em reais = tokens de entrada e saída × preço do modelo (US$ por milhão) × 5,5, somando orquestrador, reescrita de query, embeddings e tools auxiliares (modelo fora da tabela custa zero); janela de 500 mensagens; erros agrupados pela primeira linha com números e `EX-...` trocados (top 5 grupos), banner só com erros das últimas 24h; tópicos e tools contam `tool_calls` como lista ou como `{calls: [...]}`; acima de 14 dias o gráfico agrupa em blocos de `ceil(dias/14)` dias.
+- **Pontos estranhos mantidos:** o câmbio e os preços são fixos no código (atualizar a tabela quando a OpenAI mudar); a "janela" é de 500 linhas mais recentes (o total de mensagens para nesse número); "Tópicos" no centro da rosca conta tópicos distintos, não chamadas; o `tool_calls` com nome desconhecido aparece com o nome cru.
+- **Diferenças de propósito:** erro do Supabase fica na tela e zera os números (a antiga usava toast); trocar a data durante uma consulta agora vale a última (a antiga ignorava cliques enquanto carregava); "hoje" e os atalhos usam a data local (a antiga usava `toISOString`, que vira o dia seguinte depois das 21h no Brasil); corrigido o plural "mensagems" da antiga; cores das séries, rosca e barras vêm das variáveis do tema (`--grafico-N`), com legenda própria; o modal de execução fecha também com Esc.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/IaComercial.test.tsx` (14) e `test_ia_comercial_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: Meus Atendimentos no front novo (`/app/meus_atendimentos`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `meus_atendimentos` (`_meus_atendimentos.html` + `meus_atendimentos.js`), a home do acadêmico.

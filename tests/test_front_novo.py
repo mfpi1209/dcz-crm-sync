@@ -441,3 +441,9 @@ def test_meus_atendimentos_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Meus Atendimentos está no front novo; o menu antigo só troca após a aprovação."""
     assert "meus_atendimentos" in _telas_novas()
     assert "meus_atendimentos" not in TELAS_APROVADAS
+
+
+def test_ia_comercial_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """IA Comercial está no front novo; o menu antigo só troca após a aprovação."""
+    assert "ia_comercial" in _telas_novas()
+    assert "ia_comercial" not in TELAS_APROVADAS
