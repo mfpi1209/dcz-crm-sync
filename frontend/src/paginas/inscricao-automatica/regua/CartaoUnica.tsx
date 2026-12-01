@@ -4,7 +4,7 @@ import { chamarBruto, erroDe } from "../bruto";
 import { Selo } from "../Selo";
 import { ConfirmarAcao } from "../ui/ConfirmarAcao";
 import { useAdmin } from "../ui/papel";
-import { chavesRegua } from "./dados";
+import { chavesRegua, NOME_MENSAGEM } from "./dados";
 import type { Regua, RespostaRegua } from "./tipos";
 
 interface Pedido {
@@ -50,6 +50,18 @@ export function CartaoUnica({ regua, onAviso }: { regua: Regua; onAviso: (texto:
     });
   }
 
+  function converter() {
+    setPedido({
+      titulo: "Converter a régua para gatilho + condição?",
+      texto:
+        "A automação no CRM Bwipo passa a ter um gatilho só (a tag da régua) e um nó Condição com uma regra por mensagem, do estágio mais adiantado para o primeiro. Cada mensagem continua ligada ou desligada como está.",
+      acao: "Converter",
+      rota: "orq/regua/unificar",
+      corpo: {},
+      aviso: "Régua convertida para gatilho + condição.",
+    });
+  }
+
   function alternar(ativa: boolean) {
     setPedido({
       titulo: ativa ? "Ligar a régua?" : "Desligar a régua?",
@@ -83,6 +95,21 @@ export function CartaoUnica({ regua, onAviso }: { regua: Regua; onAviso: (texto:
               </button>
             )}
           </div>
+          {u.formato === "condicao" && u.gatilho?.tagName && (
+            <p className="text-xs m-0" data-testid="unica-gatilho" style={{ color: "var(--text-secondary)" }}>
+              {`Gatilho: tag "${u.gatilho.tagName}" (o serviço coloca a cada mensagem). Condições, nesta ordem: `}
+              {(regua.ordemMensagens ?? u.rotas.map((x) => x.chave)).map((k) => NOME_MENSAGEM[k] ?? k).join(" → ")}
+              {". Senão, nada."}
+            </p>
+          )}
+          {u.formato === "tagRoutes" && (
+            <div className="flex items-center gap-2 flex-wrap text-xs" style={{ color: "var(--text-secondary)" }}>
+              <span>Formato antigo (um caminho por tag). O novo usa uma tag de gatilho e um nó Condição.</span>
+              {admin && (
+                <button type="button" className="controle" onClick={converter}>Converter para gatilho + condição</button>
+              )}
+            </div>
+          )}
           <small className="text-xs" style={{ color: "var(--text-muted)" }}>
             Desligar a régua para o envio de todas as mensagens de uma vez. Cada mensagem também tem a sua chave.
           </small>

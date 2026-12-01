@@ -45,6 +45,9 @@ export interface AutomacaoUnica {
   ativa: boolean | null;
   rotas: RotaUnica[];
   ligadas: number;
+  /** "condicao" = gatilho por uma tag + nó Condição; "tagRoutes" = formato antigo (um caminho por tag). */
+  formato?: "condicao" | "tagRoutes" | null;
+  gatilho?: { tagName: string } | null;
 }
 
 export interface EventoRegua {
@@ -91,6 +94,8 @@ export interface Regua {
   /** `null`: ainda não foi juntada (cada mensagem é uma automação). Ausente: serviço antigo. */
   unica?: AutomacaoUnica | null;
   podeUnificar?: boolean;
+  /** Ordem das condições no CRM (estágio mais adiantado primeiro). */
+  ordemMensagens?: string[];
 }
 
 export interface RespostaRegua {
