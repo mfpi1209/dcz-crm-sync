@@ -41,7 +41,16 @@ def hash_schema(t: dict) -> str:
 
 def publico(row) -> dict:
     d = {k: row[k] for k in CAMPOS_PUBLICOS if k in row}
-    d["tem_credencial"] = bool(row.get("credentials_enc")) if hasattr(row, "get") else bool(row["credentials_enc"])
+    g = row.get if hasattr(row, "get") else (lambda k: row[k])
+    d["tem_credencial"] = bool(g("credentials_enc"))
+    # OAuth: só o estado da conexão; tokens nunca saem do servidor
+    d["oauth_conectado"] = bool(g("oauth_access_enc"))
+    d["oauth_conectado_por"] = g("oauth_connected_by_name")
+    em = g("oauth_connected_at")
+    d["oauth_conectado_em"] = em.isoformat() if em else None
+    vence = g("oauth_expires_at")
+    d["oauth_expira_em"] = vence.isoformat() if vence else None
+    d["oauth_renovavel"] = bool(g("oauth_refresh_enc"))
     return d
 
 
@@ -68,8 +77,8 @@ async def validar_cadastro(dados: dict) -> dict:
             raise ValueError("Transporte suportado: streamable_http (HTTP do MCP).")
         out["transport"] = "streamable_http"
     if "auth_type" in dados:
-        if dados["auth_type"] not in ("none", "bearer", "header"):
-            raise ValueError("Autenticação: none, bearer ou header.")
+        if dados["auth_type"] not in ("none", "bearer", "header", "oauth"):
+            raise ValueError("Autenticação: none, bearer, header ou oauth.")
         out["auth_type"] = dados["auth_type"]
     if "auth_header_name" in dados:
         h = str(dados["auth_header_name"] or "").strip()
@@ -92,8 +101,8 @@ async def validar_cadastro(dados: dict) -> dict:
         out["deal_url_template"] = t or None
     if "credencial" in dados and dados["credencial"]:
         out["credentials_enc"] = crypto.cifrar(str(dados["credencial"]))
-    if out.get("auth_type") == "none":
-        out["credentials_enc"] = None  # sem autenticação: a credencial guardada é apagada
+    if out.get("auth_type") in ("none", "oauth"):
+        out["credentials_enc"] = None  # sem token fixo: a credencial guardada é apagada
     if out.get("auth_type") == "header" and not out.get("auth_header_name"):
         raise ValueError("Com autenticação por cabeçalho, informe o nome do cabeçalho.")
     return out
@@ -103,7 +112,14 @@ async def obter(conn, integ_id: int):
     return await conn.fetchrow("SELECT * FROM ai_integrations WHERE id = $1", integ_id)
 
 
-def _headers(row) -> dict:
+async def _headers(row) -> dict:
+    if row["auth_type"] == "oauth":
+        from . import oauth
+
+        try:
+            return {"Authorization": f"Bearer {await oauth.access_token(row)}"}
+        except oauth.ErroOAuth as e:
+            raise client.ErroMCP(e.mensagem, temporario=False) from e
     if row["auth_type"] == "none" or not row["credentials_enc"]:
         return {}
     cred = crypto.decifrar(row["credentials_enc"])
@@ -115,6 +131,24 @@ def _headers(row) -> dict:
 
 
 _transporte_teste: httpx.AsyncBaseTransport | None = None  # testes: MCP simulado em memória
+
+
+async def _conectar(row, cli: httpx.AsyncClient, timeout: float) -> client.Conexao:
+    """Abre a conexão MCP. Com OAuth, um 401 renova o acesso uma vez e tenta de novo."""
+    c = client.Conexao(url=row["url"], headers_auth=await _headers(row), timeout_s=timeout)
+    try:
+        return await client.conectar(c, cli)
+    except client.ErroMCP as e:
+        if row["auth_type"] != "oauth" or "credencial" not in e.mensagem:
+            raise
+    from . import oauth
+
+    try:
+        novo = await oauth.renovar(row["id"])
+    except oauth.ErroOAuth as e:
+        raise client.ErroMCP(e.mensagem, temporario=False) from e
+    c = client.Conexao(url=row["url"], headers_auth={"Authorization": f"Bearer {novo}"}, timeout_s=timeout)
+    return await client.conectar(c, cli)
 
 
 def _cliente(timeout_s: float) -> httpx.AsyncClient:
@@ -157,8 +191,7 @@ async def testar(integ_id: int) -> dict:
     inicio = time.monotonic()
     try:
         async with _cliente(row["timeout_s"]) as cli:
-            c = client.Conexao(url=row["url"], headers_auth=_headers(row), timeout_s=row["timeout_s"])
-            await client.conectar(c, cli)
+            c = await _conectar(row, cli, row["timeout_s"])
             ferramentas = await client.listar_ferramentas(c, cli)
             await client.encerrar(c, cli)
         ms = int((time.monotonic() - inicio) * 1000)
@@ -181,8 +214,7 @@ async def atualizar_catalogo(integ_id: int) -> dict:
         raise ValueError("Integração não encontrada.")
     try:
         async with _cliente(row["timeout_s"]) as cli:
-            c = client.Conexao(url=row["url"], headers_auth=_headers(row), timeout_s=row["timeout_s"])
-            await client.conectar(c, cli)
+            c = await _conectar(row, cli, row["timeout_s"])
             descobertas = await client.listar_ferramentas(c, cli)
             await client.encerrar(c, cli)
     except (client.ErroMCP, crypto.CredencialIndisponivel) as e:
@@ -256,8 +288,7 @@ async def chamar(integ_row, nome_ferramenta: str, args: dict) -> dict:
     inicio = time.monotonic()
     try:
         async with _cliente(timeout) as cli:
-            c = client.Conexao(url=integ_row["url"], headers_auth=_headers(integ_row), timeout_s=timeout)
-            await client.conectar(c, cli)
+            c = await _conectar(integ_row, cli, timeout)
             try:
                 r = await client.chamar_ferramenta(c, cli, nome_ferramenta, args)
             finally:

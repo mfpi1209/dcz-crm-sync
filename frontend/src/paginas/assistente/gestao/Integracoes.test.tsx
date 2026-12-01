@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErroIA } from "../cliente";
+import { navegacao } from "../retornoMcp";
 import { Integracoes, type Ferramenta, type Integracao } from "./Integracoes";
 import { renderizar, rotas } from "./testeUtil";
 
@@ -174,5 +175,79 @@ describe("Integrações MCP", () => {
     expect(await screen.findByText("Falhou (80 ms): 401 do servidor")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: /Atualizar catálogo/ }));
     expect(await screen.findByText(/2 nova\(s\), 1 alterada\(s\), 0 removida\(s\)/)).toBeTruthy();
+  });
+});
+
+describe("Integração com login OAuth no CRM", () => {
+  const OAUTH: Integracao = { ...INTEG, auth_type: "oauth", tem_credencial: false, last_status: null, last_error: null, oauth_conectado: false };
+
+  afterEach(() => window.history.replaceState(null, "", "/"));
+
+  it("sem conexão: mostra o aviso e Conectar leva à tela de login do CRM", async () => {
+    const ir = vi.spyOn(navegacao, "ir").mockImplementation(() => {});
+    const chamadas = rotas({
+      "GET /api/admin/integracoes": { integracoes: [OAUTH] },
+      "POST /api/admin/integracoes/3/oauth/iniciar": { url: "https://crm.exemplo.com/oauth/authorize?state=x" },
+    });
+    renderizar(<Integracoes />);
+    expect(await screen.findByText(/Não conectada/)).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Desconectar/ })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: /Conectar com o CRM/ }));
+    await waitFor(() => expect(ir).toHaveBeenCalledWith("https://crm.exemplo.com/oauth/authorize?state=x"));
+    expect(chamadas.some((c) => c.metodo === "POST" && c.caminho === "/api/admin/integracoes/3/oauth/iniciar")).toBe(true);
+  });
+
+  it("conectada: mostra quem conectou, Reconectar e Desconectar com confirmação", async () => {
+    const chamadas = rotas({
+      "GET /api/admin/integracoes": {
+        integracoes: [{ ...OAUTH, oauth_conectado: true, oauth_conectado_por: "Admin", oauth_conectado_em: "2026-12-01T10:00:00+00:00", oauth_renovavel: true }],
+      },
+      "POST /api/admin/integracoes/3/oauth/desconectar": { ok: true },
+    });
+    renderizar(<Integracoes />);
+    expect(await screen.findByText("Conectada ao CRM")).toBeTruthy();
+    expect(screen.getByText(/por Admin em .* renova sozinha/)).toBeTruthy();
+    expect(screen.getByRole("button", { name: /Reconectar/ })).toBeTruthy();
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(screen.getByRole("button", { name: /Desconectar/ }));
+    expect(chamadas.some((c) => c.caminho.endsWith("/oauth/desconectar"))).toBe(false);
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    fireEvent.click(screen.getByRole("button", { name: /Desconectar/ }));
+    await waitFor(() => expect(chamadas.some((c) => c.metodo === "POST" && c.caminho === "/api/admin/integracoes/3/oauth/desconectar")).toBe(true));
+  });
+
+  it("formulário OAuth não pede credencial e manda auth_type oauth", async () => {
+    const chamadas = rotas({
+      "GET /api/admin/integracoes": { integracoes: [] },
+      "POST /api/admin/integracoes": () => ({ ...OAUTH, id: 9 }),
+    });
+    renderizar(<Integracoes />);
+    fireEvent.click(await screen.findByRole("button", { name: /Nova integração/ }));
+    const form = screen.getByRole("form", { name: "Nova integração" });
+    fireEvent.change(screen.getByDisplayValue("Bearer (Authorization)"), { target: { value: "oauth" } });
+    expect(screen.queryByLabelText("Credencial")).toBeNull();
+    expect(screen.getByText(/Sem token para colar/)).toBeTruthy();
+    const campos = form.querySelectorAll("input");
+    fireEvent.change(campos[0], { target: { value: "Bwipo" } });
+    fireEvent.change(campos[1], { target: { value: "https://mcp.exemplo.com/mcp" } });
+    fireEvent.submit(form);
+    await waitFor(() => expect(chamadas.some((c) => c.metodo === "POST")).toBe(true));
+    const post = chamadas.find((c) => c.metodo === "POST")!.corpo as Record<string, unknown>;
+    expect(post).toMatchObject({ auth_type: "oauth", auth_header_name: "" });
+    expect(post).not.toHaveProperty("credencial");
+  });
+
+  it("volta do login: mostra o resultado uma vez e limpa o endereço", async () => {
+    rotas({ "GET /api/admin/integracoes": { integracoes: [OAUTH] } });
+    window.history.replaceState(null, "", "/app/assistente_ia?mcp=erro&motivo=access_denied");
+    renderizar(<Integracoes />);
+    expect(await screen.findByText("Não foi possível conectar ao CRM: access_denied")).toBeTruthy();
+    expect(window.location.search).toBe("");
+    fireEvent.click(screen.getByRole("button", { name: "Fechar aviso" }));
+    expect(screen.queryByText(/Não foi possível conectar/)).toBeNull();
+    cleanup();
+    window.history.replaceState(null, "", "/app/assistente_ia?mcp=conectado");
+    renderizar(<Integracoes />);
+    expect(await screen.findByText(/Integração conectada ao CRM/)).toBeTruthy();
   });
 });

@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { Fragment, useState } from "react";
+import { Fragment, useEffect, useState } from "react";
 import { ia } from "../cliente";
+import { limparRetornoMcp, navegacao, retornoMcp } from "../retornoMcp";
 import {
   AvisoErro,
   AvisoOk,
@@ -26,7 +27,7 @@ export interface Integracao {
   description: string;
   url: string;
   transport: string;
-  auth_type: "none" | "bearer" | "header";
+  auth_type: "none" | "bearer" | "header" | "oauth";
   auth_header_name: string | null;
   active: boolean;
   allowed_profiles: string[];
@@ -40,6 +41,12 @@ export interface Integracao {
   last_latency_ms: number | null;
   catalog_updated_at?: string | null;
   tem_credencial: boolean;
+  /** Login OAuth no CRM (ex.: Bwipo): só o estado; os tokens nunca saem do servidor. */
+  oauth_conectado?: boolean;
+  oauth_conectado_por?: string | null;
+  oauth_conectado_em?: string | null;
+  oauth_expira_em?: string | null;
+  oauth_renovavel?: boolean;
   ferramentas?: { total: number; ligadas: number; revisar: number };
 }
 
@@ -98,9 +105,26 @@ export function Integracoes() {
     queryFn: () => ia<{ integracoes: Integracao[] }>("/api/admin/integracoes"),
   });
   const [nova, setNova] = useState(false);
+  // Volta do login no CRM: guarda o resultado uma vez e limpa a barra de endereço.
+  const [retorno, setRetorno] = useState(retornoMcp);
+  useEffect(limparRetornoMcp, []);
 
   return (
     <div className="flex flex-col gap-4 max-w-6xl">
+      {retorno && (
+        <div className="flex items-start gap-2">
+          <div className="flex-1 min-w-0">
+            {retorno.ok ? (
+              <AvisoOk texto="Integração conectada ao CRM. Agora clique em Atualizar catálogo para trazer as ferramentas." />
+            ) : (
+              <AvisoErro erro={new Error(`Não foi possível conectar ao CRM${retorno.motivo ? `: ${retorno.motivo}` : "."}`)} />
+            )}
+          </div>
+          <button type="button" className="botao-texto" onClick={() => setRetorno(null)} aria-label="Fechar aviso">
+            <span className="material-symbols-outlined text-[18px]" aria-hidden>close</span>
+          </button>
+        </div>
+      )}
       <div className="flex flex-wrap items-center gap-2">
         <p className="text-sm mr-auto" style={{ color: "var(--text-muted)" }}>
           Servidores MCP que o assistente pode usar. Ferramenta de comunicação com clientes fica sempre bloqueada.
@@ -152,6 +176,16 @@ function CartaoIntegracao({ integ }: { integ: Integracao }) {
     mutationFn: () => ia(`/api/admin/integracoes/${integ.id}`, { method: "DELETE" }),
     onSuccess: atualizar,
   });
+  // OAuth: o servidor prepara o login e o navegador vai para a tela de login do CRM.
+  const conectar = useMutation({
+    mutationFn: () => ia<{ url: string }>(`/api/admin/integracoes/${integ.id}/oauth/iniciar`, { method: "POST" }),
+    onSuccess: (r) => navegacao.ir(r.url),
+  });
+  const desconectar = useMutation({
+    mutationFn: () => ia(`/api/admin/integracoes/${integ.id}/oauth/desconectar`, { method: "POST" }),
+    onSuccess: atualizar,
+  });
+  const oauth = integ.auth_type === "oauth";
 
   const f = integ.ferramentas ?? { total: 0, ligadas: 0, revisar: 0 };
 
@@ -179,7 +213,41 @@ function CartaoIntegracao({ integ }: { integ: Integracao }) {
             Último erro: {integ.last_error}
           </p>
         )}
+        {oauth && (
+          <div className="flex flex-wrap items-center gap-2 text-xs" aria-label="Login no CRM">
+            {integ.oauth_conectado ? (
+              <>
+                <Selo cor="positivo">Conectada ao CRM</Selo>
+                <span style={{ color: "var(--text-muted)" }}>
+                  por {integ.oauth_conectado_por || "um administrador"} em {dataHora(integ.oauth_conectado_em ?? null)}
+                  {integ.oauth_renovavel ? " · renova sozinha" : " · sem renovação: reconecte quando vencer"}
+                </span>
+              </>
+            ) : (
+              <Selo cor="aviso">Não conectada: clique em Conectar com o CRM</Selo>
+            )}
+          </div>
+        )}
         <div className="flex flex-wrap gap-2 mt-1">
+          {oauth && (
+            <button type="button" className="controle controle-primario !h-9" disabled={conectar.isPending} onClick={() => conectar.mutate()}>
+              <span className="material-symbols-outlined text-[18px]" aria-hidden>login</span>
+              {conectar.isPending ? "Abrindo login…" : integ.oauth_conectado ? "Reconectar" : "Conectar com o CRM"}
+            </button>
+          )}
+          {oauth && integ.oauth_conectado && (
+            <button
+              type="button"
+              className="botao-texto"
+              disabled={desconectar.isPending}
+              onClick={() => {
+                if (confirmar("Desconectar do CRM? As ferramentas desta integração param até conectar de novo.")) desconectar.mutate();
+              }}
+            >
+              <span className="material-symbols-outlined text-[18px]" aria-hidden>link_off</span>
+              Desconectar
+            </button>
+          )}
           <button type="button" className="botao-texto" onClick={() => setEditando((v) => !v)}>
             <span className="material-symbols-outlined text-[18px]" aria-hidden>edit</span>
             Editar
@@ -227,6 +295,8 @@ function CartaoIntegracao({ integ }: { integ: Integracao }) {
           <AvisoOk texto={`Catálogo atualizado: ${catalogo.data.novas} nova(s), ${catalogo.data.alteradas} alterada(s), ${catalogo.data.removidas} removida(s). Ferramentas novas ou alteradas ficam desligadas até revisão.`} />
         )}
         {excluir.isError && <AvisoErro erro={excluir.error} />}
+        {conectar.isError && <AvisoErro erro={conectar.error} />}
+        {desconectar.isError && <AvisoErro erro={desconectar.error} />}
       </div>
       {editando && (
         <div className="px-5 pb-4">
@@ -244,7 +314,7 @@ interface Form {
   name: string;
   description: string;
   url: string;
-  auth_type: "none" | "bearer" | "header";
+  auth_type: "none" | "bearer" | "header" | "oauth";
   auth_header_name: string;
   credencial: string;
   allowed_profiles: string[];
@@ -340,6 +410,7 @@ export function FormIntegracao({ inicial, aoFechar }: { inicial?: Integracao; ao
             <option value="none">Nenhuma</option>
             <option value="bearer">Bearer (Authorization)</option>
             <option value="header">Cabeçalho próprio</option>
+            <option value="oauth">Login no CRM (OAuth)</option>
           </select>
         </Campo>
         {f.auth_type === "header" && (
@@ -347,7 +418,14 @@ export function FormIntegracao({ inicial, aoFechar }: { inicial?: Integracao; ao
             <input className={ENTRADA} maxLength={60} value={f.auth_header_name} onChange={(e) => mudar("auth_header_name", e.target.value)} />
           </Campo>
         )}
-        {f.auth_type !== "none" && (
+        {f.auth_type === "oauth" && (
+          <p className="text-xs md:col-span-2" style={{ color: "var(--text-muted)" }}>
+            Sem token para colar: depois de salvar, clique em <strong>Conectar com o CRM</strong> e entre com uma conta do CRM
+            que enxergue todos os negócios. O acesso fica cifrado no servidor e se renova sozinho; o filtro por dono do
+            assistente continua valendo para cada usuário.
+          </p>
+        )}
+        {f.auth_type !== "none" && f.auth_type !== "oauth" && (
           <Campo
             rotulo="Credencial"
             ajuda={inicial?.tem_credencial ? "Credencial cadastrada. Deixe em branco para manter." : "Fica cifrada no servidor e nunca volta para a tela."}

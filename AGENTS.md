@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Assistente IA: login OAuth no MCP do Bwipo
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** ligar o assistente ao MCP do Bwipo (`https://mcp.bwipo.com/mcp`), que recusa token de API (401) e só aceita login OAuth.
+- **Regra:** nova autenticação `oauth` nas integrações MCP (`ai_service/app/mcp/oauth.py`, migration `003_oauth`). Só admin conecta, pelo botão "Conectar com o CRM" na aba Integrações MCP. Descoberta RFC 9728/8414, registro dinâmico RFC 7591 como cliente público, PKCE S256, `resource`, `state` de uso único no Redis (10 min) e conferência do `iss`. Acesso e renovação ficam cifrados com `AI_CREDENTIALS_KEY` e nunca saem do servidor (a API só mostra conectado/por quem/quando). Renova 60 s antes de vencer ou ao receber 401, uma vez, com trava no Redis; renovação recusada vira erro "Reconectar".
+- **Conta usada:** uma conta do comercial que enxergue todos os negócios; cada consultor continua limitado pelo filtro `por_dono` das ferramentas. Os escopos do Bwipo são todos de leitura.
+- **O que não muda:** token fixo (Bearer/cabeçalho) continua valendo para outros MCPs; comunicação com cliente segue bloqueada sempre; o retorno (`GET /ai/api/integracoes/oauth/retorno`) não usa o token do painel, só o `state`.
+- **Testes:** `ai_service/tests/test_oauth.py` (servidor de autorização e MCP simulados), `Integracoes.test.tsx` e `Gestao.test.tsx`.
+
 ### 2026-12-01 — Fase 4: IA Comercial no front novo (`/app/ia_comercial`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `ia_comercial` (`_ia_comercial.html` + `ia_comercial.js` + a tabela de preços de `openai_pricing.js`).
