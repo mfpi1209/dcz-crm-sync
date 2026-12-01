@@ -4,6 +4,16 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Sync Comercial no front novo (`/app/kommo_sync`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `kommo_sync` (`_kommo_sync.html` + `kommo_sync.js`).
+- **Mesmas rotas:** `GET /api/kommo/funnel-live` (`?force=1` só no "Atualizar Live"), `/api/kommo/status`, `/leads-by-stage`, `/recent-changes?hours=`, `POST /api/kommo/sync` `{mode}` (Full Sync com a mesma confirmação), `GET /api/kommo/task/<id>` a cada 1,5 s só enquanto a tarefa roda (único polling, igual à antiga; para ao terminar, dar erro, cancelar ou sair) e `POST /api/kommo/sync/cancel` `{task_id}`. Rotas Python não mudaram.
+- **Tela nova:** `frontend/src/paginas/KommoSync.tsx`, `lazy`, em `TELAS_NOVAS`. Reaproveita `EtapasDestaque` e `VisualFunil` do Dashboard e um gráfico de barras com cores do tema (`kommo-sync/GraficoAtividade.tsx`).
+- **Pontos estranhos mantidos:** o funil não faz polling de "aquecendo" (a antiga também não; fica a mensagem e o usuário clica em Atualizar Live); o status das entidades usa `success`/`error` (o Bwipo usa `completed`); "Ganhos" conta `status_id = 142` no período; o sync concluído recarrega também o funil.
+- **Diferenças de propósito:** trocar o período refaz só as mudanças recentes (a antiga refazia tudo, funil incluso); erros do servidor (funil, status, tarefa, iniciar, cancelar) ficam na tela (a antiga mandava o funil e o carregamento para o console) e o sucesso vai para o toast; a barra de progresso some ao terminar e o erro da tarefa aparece como alerta.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/KommoSync.test.tsx` (12) e `test_kommo_sync_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: Captação Externa no front novo (`/app/captacao`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `captacao` (`_captacao.html` + `captacao.js`).
