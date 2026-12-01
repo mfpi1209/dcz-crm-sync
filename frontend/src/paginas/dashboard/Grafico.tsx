@@ -17,12 +17,12 @@ export interface Serie {
 }
 
 /** Valor de uma variável CSS agora (muda com o tema claro/escuro). */
-function lerCor(nome: string): string {
+export function lerCor(nome: string): string {
   return getComputedStyle(document.documentElement).getPropertyValue(nome).trim() || "#64748b";
 }
 
 /** Muda quando o tema troca (classe "dark" no <html>), para redesenhar com as cores novas. */
-function useTema(): string {
+export function useTema(): string {
   const [tema, setTema] = useState(() => document.documentElement.className);
   useEffect(() => {
     const obs = new MutationObserver(() => setTema(document.documentElement.className));

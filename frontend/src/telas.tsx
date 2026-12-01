@@ -19,6 +19,9 @@ import { Repasse } from "./paginas/Repasse";
 import { Sync } from "./paginas/Sync";
 import { TrackerTarefas } from "./paginas/TrackerTarefas";
 import { Clicks } from "./paginas/Clicks";
+import { CadastroLeads } from "./paginas/CadastroLeads";
+import { ComercialDashboard } from "./paginas/ComercialDashboard";
+import { SiaaSessao } from "./paginas/SiaaSessao";
 import { UsoDoDashboard } from "./paginas/UsoDoDashboard";
 
 // Telas com gráfico carregam sob demanda: levam o chart.js, que fica num pedaço separado
@@ -28,6 +31,13 @@ const MotorAtivacoes = lazy(() => import("./paginas/MotorAtivacoes").then((m) =>
 const MateriasAlunos = lazy(() => import("./paginas/MateriasAlunos").then((m) => ({ default: m.MateriasAlunos })));
 const DisparadorWhatsapp = lazy(() => import("./paginas/DisparadorWhatsapp").then((m) => ({ default: m.DisparadorWhatsapp })));
 const MatchInadimplentes = lazy(() => import("./paginas/MatchInadimplentes").then((m) => ({ default: m.MatchInadimplentes })));
+const AprovacaoPremiacoes = lazy(() => import("./paginas/AprovacaoPremiacoes").then((m) => ({ default: m.AprovacaoPremiacoes })));
+const AcademicoInteracoes = lazy(() => import("./paginas/AcademicoInteracoes").then((m) => ({ default: m.AcademicoInteracoes })));
+const Distribuicao = lazy(() => import("./paginas/Distribuicao").then((m) => ({ default: m.Distribuicao })));
+const Captacao = lazy(() => import("./paginas/Captacao").then((m) => ({ default: m.Captacao })));
+const Feedback = lazy(() => import("./paginas/Feedback").then((m) => ({ default: m.Feedback })));
+const Update = lazy(() => import("./paginas/Update").then((m) => ({ default: m.Update })));
+const Rematricula = lazy(() => import("./paginas/Rematricula").then((m) => ({ default: m.Rematricula })));
 const Recadastros = lazy(() => import("./paginas/Recadastros").then((m) => ({ default: m.Recadastros })));
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
 const AssistenteIA = lazy(() => import("./paginas/AssistenteIA").then((m) => ({ default: m.AssistenteIA })));
@@ -74,8 +84,18 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   materias_alunos: MateriasAlunos, // 01/12: aguarda aprovação
   match_inadimplentes: MatchInadimplentes, // 01/12: aguarda aprovação
   disparador_whatsapp: DisparadorWhatsapp, // 01/12: aguarda aprovação
+  update: Update, // 01/12: aguarda aprovação
+  aprovacao_premiacoes: AprovacaoPremiacoes, // 01/12: aguarda aprovação
+  feedback: Feedback, // 01/12: aguarda aprovação
   clicks: Clicks, // 01/12: aguarda aprovação
   motor_ativacoes: MotorAtivacoes, // 01/12: aguarda aprovação
+  cadastro_leads: CadastroLeads, // 01/12: aguarda aprovação
+  comercial_dashboard: ComercialDashboard, // 01/12: aguarda aprovação
+  siaa_sessao: SiaaSessao, // 01/12: aguarda aprovação
+  rematricula: Rematricula, // 01/12: aguarda aprovação
+  academico_interacoes: AcademicoInteracoes, // 01/12: aguarda aprovação
+  distribuicao: Distribuicao, // 01/12: aguarda aprovação
+  captacao: Captacao, // 01/12: aguarda aprovação
   assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
   inscricao_automatica: InscricaoAutomatica, // etapa 1: casca e abas; o conteúdo ainda está na tela atual
 };

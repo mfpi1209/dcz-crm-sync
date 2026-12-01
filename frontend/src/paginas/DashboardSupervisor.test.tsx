@@ -253,7 +253,7 @@ describe("Painel do Supervisor Acadêmico", () => {
     expect(linhas[0].textContent).toContain("700");
     expect(linhas[1].textContent).toContain("300");
     expect(screen.getByText("Cancelado").parentElement?.textContent).toContain("150");
-    expect(screen.getByRole("link", { name: /Distribuição Acadêmica/ }).getAttribute("href")).toBe("/#distribuicao");
+    expect(screen.getByRole("link", { name: /Distribuição Acadêmica/ }).getAttribute("href")).toBe("/app/distribuicao");
     expect(screen.getByRole("link", { name: /Recadastros/ }).getAttribute("href")).toBe("/app/recadastros");
   });
 

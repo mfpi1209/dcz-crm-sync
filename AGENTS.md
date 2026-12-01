@@ -4,6 +4,108 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Captação Externa no front novo (`/app/captacao`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `captacao` (`_captacao.html` + `captacao.js`).
+- **Mesmas chamadas:** ao abrir, uma consulta por tabela de cursos no Supabase (`cursos_salesbot_nome` e `cursos_salesbot_pos_nome`, `select=content&order=content.asc`, chave anônima pública que já ia na página antiga; falha = curso livre). Ao finalizar, o mesmo corpo vai em paralelo para `POST /api/captacao/lead` (Flask, sem `exige_pagina`, como antes) e para o webhook n8n `leads_captacao_externa`; basta uma das duas dar certo. Sem polling.
+- **Regras mantidas:** só o ensino médio é validado no front (e ano, se "Sim"); nome e contato são `required`; máscara do celular; Pós esconde grau/ingresso/Semipresencial e manda ingresso "Pós-Graduação"; campos vazios vão como `---`; modo Candidato manda `tipo=candidato` e `promotor=---`. O grau escolhido continua sendo enviado se o usuário trocar para Pós depois (a antiga também só escondia o campo).
+- **Tela nova:** `frontend/src/paginas/Captacao.tsx`, `lazy`, em `TELAS_NOVAS`. Usuário vem do `/api/me` (a antiga lia `body.dataset.username`).
+- **Diferenças de propósito:** erro de validação e de envio ficam na tela (a antiga usava `alert`; o erro do Flask é anexado à mensagem); o resumo atualiza também ao escolher o ingresso (a antiga não atualizava); sucesso vai para o toast do painel.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Captacao.test.tsx` (13) e `test_captacao_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Distribuição no front novo (`/app/distribuicao`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `distribuicao` (`_distribuicao.html` + `distribuicao.js`; o resto do arquivo JS é de upload e já está no `Update`).
+- **Mesmas chamadas:** `GET /api/distribuicao` e o webhook n8n `marco_email` com `{action:"get_dist_email"}` (se falhar, ninguém marcado, como antes). Salvar: `POST /api/distribuicao` (lista de `{id,status,almoco,final_expediente,pausa,volume,tipo_atendimento}`) e, em paralelo, `{action:"set_dist_email", params:{items:[{dist_id,responsavel,distribuir_email}]}}`. Sem polling. O servidor segue exigindo a página só no POST.
+- **Pontos estranhos mantidos:** o salvamento envia só as linhas visíveis no filtro de tipo (a antiga lia o DOM); os cartões contam a lista inteira, sem o filtro; o salvar não pede confirmação; se o Flask grava e o n8n de e-mail falha, aparece erro e a lista não recarrega.
+- **Tela nova:** `frontend/src/paginas/Distribuicao.tsx`, `lazy`, em `TELAS_NOVAS`. Cores do tema.
+- **Diferenças de propósito:** o que foi digitado agora sobrevive a trocar filtro ou ordem (a antiga relia a lista e perdia); "Atualizar" e o sucesso do salvar descartam edições e consultam de novo; erro do GET aparece na tela (a antiga mostrava lista vazia); erros do salvar ficam na tela e o sucesso vai para o toast (a antiga usava `alert`).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Distribuicao.test.tsx` (11) e `test_distribuicao_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Interações Acadêmicas no front novo (`/app/academico_interacoes`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `academico_interacoes` (`_academico_interacoes.html`, JS inline).
+- **Mesmas rotas:** `GET /api/academico-interacoes/resumo[?de&ate]` (ao abrir e em Filtrar/Limpar/Atualizar), `POST .../ligacao` `{telefone,status}`, `GET .../atender-preview?telefone=`, `POST .../atender` `{telefone,rgm}` e `POST .../claims` `{telefones}` a cada 8 s (único polling, igual à antiga: só com a aba visível e a tela aberta, falha silenciosa, para ao sair). Rotas Python não mudaram (só exigem sessão).
+- **Regras mantidas:** quem já atendeu sai da lista na próxima carga, mas quem foi marcado agora fica (e pode ser desfeito); "não atendido" continua na lista e conta em "Falta ligar"; ordem meus, de outros, sem dono, data decrescente; a aba do CRM é aberta de forma síncrona no clique (antes do `await`) para o navegador não bloquear; 409 ou aba bloqueada caem num link "Abrir lead no CRM".
+- **Tela nova:** `frontend/src/paginas/AcademicoInteracoes.tsx`, `lazy`, em `TELAS_NOVAS`.
+- **Diferenças de propósito:** erro ao registrar ligação fica na tela e o sucesso vai para o toast (a antiga usava `alert`); resposta atrasada do preview/atribuição é ignorada se o modal já foi fechado; textos do servidor nunca via innerHTML.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/AcademicoInteracoes.test.tsx` (20) e `test_academico_interacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: pacote principal e `AprovacaoPremiacoes` em `lazy`
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Regra:** o `index-*.js` estava em 472 kB (limite 500). Todas as telas novas deste lote e a `AprovacaoPremiacoes` passaram a `lazy()` em `telas.tsx`. Meta: `index-*.js` abaixo de 470 kB.
+
+### 2026-12-01 — Fase 4: Feedback acadêmico no front novo (`/app/feedback`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `feedback` (`_feedback.html` + `feedback.js`).
+- **Sem rota do Flask:** como a antiga, o navegador faz `GET` direto no webhook do n8n (`.../webhook/feedback`): `?start&end&topN=5[&consultor]` e, nos exemplos, `?consultor&tipo&start&end`. Fetch puro (sem sessão). Período máximo de 16 dias; abre com os últimos 16 dias e uma consulta. Só consulta no "Buscar", ao abrir um consultor ou ao voltar.
+- **Regras repetidas:** união de nomes (acento/caixa/grafias fixas), exclusão de "Não informado"/NaN/robôs, nota de produtividade (volume em raiz + tempo contra a mediana) e nota geral, em `paginas/feedback/calculo.ts`.
+- **Tela nova:** `frontend/src/paginas/Feedback.tsx`, `lazy` (chart.js em `feedback/GraficoDia.tsx`, dois eixos, legenda e eixos legíveis no escuro com cores do tema), em `TELAS_NOVAS`.
+- **Diferenças de propósito:** texto do n8n (análise, pontos, exemplos) agora sempre como texto, só quebra de linha e **negrito** (a antiga usava innerHTML); erro do webhook fica na tela (a antiga usava um toast de 5 s); o consultor escolhido continua na lista mesmo se a resposta não o trouxer; sair da tela cancela a consulta. Ficou de fora o modal "Nova Regra" que vinha solto no HTML (sem código que o abra).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Feedback.test.tsx` (9) e `test_feedback_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Central de Aprovação de Premiações no front novo (`/app/aprovacao_premiacoes`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `aprovacao_premiacoes` (`_aprovacao_premiacoes.html` + `aprovacao_premiacoes.js`).
+- **Mesmas rotas:** `GET /api/premiacoes-internas/aprovacao/pendentes?mes&setor&q&incluir_decididos=1` (mesma ordem), `GET .../lotes/<id>` e `POST .../lotes/<id>/decidir` com `{decisao, justificativa}`. Rotas Python não mudaram; o servidor segue exigindo a página.
+- **Regras:** reprovar e pedir ajuste exigem justificativa (sem ela não chama o servidor); aprovar aceita comentário opcional; cancelar a decisão não grava; só lote `aguardando_aprovacao` tem ações. Busca por texto com 350 ms de atraso, como a antiga. Sem polling.
+- **Tela nova:** `frontend/src/paginas/AprovacaoPremiacoes.tsx`, em `TELAS_NOVAS`. Cores do tema.
+- **Diferenças de propósito:** falha ao abrir o lote ou ao decidir fica no modal (a antiga usava toast e, ao abrir, fechava o modal); sucesso vai para o toast; texto do servidor nunca via innerHTML; a lista é refeita pelo cache do React Query depois da decisão.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/AprovacaoPremiacoes.test.tsx` (15) e `test_aprovacao_premiacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Upload Acadêmico no front novo (`/app/update`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `update` (`_update.html` + `update.js`).
+- **Mesmas rotas e campos:** `GET /api/upload/info` (ao abrir e depois de cada envio), `POST /api/upload` (`file`, `tipo`, e `subtipo` em Sem Rematrícula), `POST /api/upload-batch` (`files`, `tipo=inadimplentes`, `nivel`) e `POST /api/upload-folder` (`{tipo}`). Rotas Python não mudaram; o servidor exige a página `update`. Mesmas validações de extensão (`.xlsx/.xlsm/.zip`; Sem Rematrícula só `.xlsx/.xlsm`) e mesmas mensagens.
+- **Fidelidade:** o arquivo é lido na memória antes do envio (como a antiga, por causa do OneDrive). O lote manda `nivel` como o texto `"null"`, exatamente como a antiga (`FormData.append('nivel', null)`); não corrigido de propósito para não mudar o que o servidor grava.
+- **Tela nova:** `frontend/src/paginas/Update.tsx`, `lazy`, em `TELAS_NOVAS`. Seis cartões, arrastar e soltar e clique.
+- **Diferenças de propósito:** o resultado (sucesso, aviso ou erro) fica no cartão até o próximo envio (a antiga o escondia em 3 s) e o sucesso também vai para o toast; falha ao ler `/api/upload/info` aparece na tela (a antiga ignorava); a barra de progresso mostra só as etapas (lendo, enviando, pronto), como a antiga.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Update.test.tsx` (12) e `test_update_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Rematrícula no front novo (`/app/rematricula`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `rematricula` (`_rematricula.html` + `rematricula.js`). É página própria (`helpers.ALL_PAGES` e menu Acadêmico).
+- **Mesmas rotas:** `GET /api/dashboard/ciclos-distinct?tipo=rematricula` (uma vez, limite de 45 s) e `GET /api/dashboard/timeline?granularity=month|day&scope=rematricula[&nivel][&ciclo][&from][&to]` (mesma ordem de parâmetros). Ciclo: o salvo em `dash_ciclo_v2` (mesma chave do Dashboard) vale se ainda existe; senão o mais recente. O ciclo aplicado é gravado na mesma chave. Clique num mês abre os dias dele (`from`/`to` do mês); Voltar retorna. Nível Pós-Graduação troca o rótulo para "Veteranos". Total, média por dia com dado e pico saem da série diária.
+- **Tela nova:** `frontend/src/paginas/Rematricula.tsx` + `rematricula/Evolucao.tsx` (usa `dashboard/Grafico.tsx`, chart.js sob demanda: a tela é `lazy`, pacote principal não cresce). Cores do tema, redesenho ao trocar tema, sem legenda do chart.js.
+- **Não migrado:** a seção "Fila SIAA — campanha" (iframe do Disparador) já vem com `hidden` na antiga ("oculto; reativar removendo class hidden"). Fica de fora, junto com a montagem da URL no Jinja.
+- **Diferenças de propósito:** a antiga chamava os gráficos duas vezes ao abrir (uma com o ciclo salvo, outra depois do select pronto); a nova espera os ciclos e consulta uma vez. Erros dos ciclos e das séries aparecem na tela (a antiga só no console). Sair da tela cancela consultas em andamento. O gráfico não tem preenchimento sob a linha.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Rematricula.test.tsx` (9) e `test_rematricula_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Atualizar sessão SIAA no front novo (`/app/siaa_sessao`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `siaa_sessao` (`_siaa_sessao.html`, JS inline), que lida com cookies/cURL do SIAA. Sem nada novo exposto.
+- **Mesmas rotas e campos:** `POST /siaa-sessao/testar` e `POST /siaa-sessao/salvar` com `{module, cookie}` (`academico`, `financeiro`, `inscricoes`). As rotas Python não mudaram. Mesmas mensagens e estados (VIVO, MORTO, EXPIRADA, SIAA FORA, INCONCLUSIVO, SALVO, SALVO SEM CONFIRMAR). "Testar todos"/"Salvar todos" enviam só os campos preenchidos, em paralelo, como antes. Ao abrir não chama nada.
+- **Segredos:** o texto colado só vai no corpo do POST. Não vai para log, URL, toast, storage nem para o React Query. Em Consulta de inscrições (cURL) o campo é limpo ao salvar (como na antiga). Nada do que o servidor devolve é mostrado além do que a antiga mostrava.
+- **Permissão:** só admin (o servidor devolve 403 para os outros). Quem não é admin vê o aviso de sem permissão e a tela não chama nada.
+- **Tela nova:** `frontend/src/paginas/SiaaSessao.tsx`, em `TELAS_NOVAS`. Textos do servidor sempre como texto, nunca innerHTML. Cores do tema.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/SiaaSessao.test.tsx` (10) e `test_siaa_sessao_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Dashboard de Atendimentos (IA vs Salesbot) no front novo (`/app/comercial_dashboard`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `comercial_dashboard` (`_comercial_dashboard.html`, JS inline).
+- **Sem rota do Flask:** como a antiga, o navegador faz `POST` direto no webhook do n8n (`.../webhook/dahsab2`) com `{"dataInicio","dataFim"}`. Fetch puro, sem o `api()`.
+- **Tela nova:** `frontend/src/paginas/ComercialDashboard.tsx`, em `TELAS_NOVAS`. Ao abrir: período de 1 mês até hoje e uma consulta (igual à antiga); "Atualizar Dados" consulta de novo; sem data, avisa e não chama. A função `processar` repete a regra antiga (filtro por `data_matricula`; IA por `teste_AB`/`canal` = IA; Salesbot por `SALESBOT` ou canal contendo `SALES`; matrícula = item com `id_lead` ou `RGM`; taxas com divisão segura).
+- **Diferenças de propósito:** o erro fica na tela até a próxima consulta (a antiga sumia em 5 s); o carregamento é uma linha de status, sem overlay de tela cheia; cores do tema; sair da tela cancela a consulta.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/ComercialDashboard.test.tsx` (6) e `test_comercial_dashboard_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Cadastro de Leads no front novo (`/app/cadastro_leads`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `cadastro_leads` (`_cadastro_leads.html`, JS inline).
+- **Sem rota do Flask:** como a antiga, o navegador lê os consultores do Supabase (`distribuicao_comercial`, `select=id_lead,nome&order=nome.asc`, chave anônima pública que já ia na página antiga) e faz `POST` direto no webhook do n8n com `{nome, celular, radioGroup1, tipo}`. Usa `fetch` puro, sem o `api()`.
+- **Tela nova:** `frontend/src/paginas/CadastroLeads.tsx`, em `TELAS_NOVAS`. Mesmas validações e mensagens (nome, celular, consultor, origem; sem chamada se faltar algo). Consultores repetidos ou sem id/nome ficam fora. Ao abrir, uma só consulta de consultores.
+- **Diferenças de propósito:** sucesso vai para o toast (a antiga usava a linha de feedback); o erro do envio fica na tela e o que foi digitado é mantido; nomes dos consultores nunca passam por innerHTML; sair da tela cancela a consulta de consultores.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/CadastroLeads.test.tsx` (6) e `test_cadastro_leads_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Preços no CRM: opção "Sem cota (só o Preço SIAA)" na Graduação e na Pós
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** subir a base de preço no CRM sem mexer nas cotas, tanto na Graduação quanto na Pós.
