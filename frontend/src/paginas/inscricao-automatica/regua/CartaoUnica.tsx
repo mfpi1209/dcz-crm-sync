@@ -70,10 +70,14 @@ export function CartaoUnica({ regua, onAviso }: { regua: Regua; onAviso: (texto:
       {u ? (
         <>
           <div className="flex items-center gap-2 flex-wrap text-sm">
-            <b>{u.nome}</b>
-            <Selo tom={u.ativa ? "ok" : "atencao"} ponto>{u.ativa ? "Ligada" : "Desligada"}</Selo>
-            <span data-testid="unica-contagem" className="text-xs" style={{ color: "var(--text-muted)" }}>{`${u.ligadas} de ${u.rotas} mensagens ligadas`}</span>
-            {admin && (
+            <b>{u.nome ?? "Régua da inscrição"}</b>
+            {u.ativa === null ? (
+              <Selo tom="neutro">Sem leitura do CRM Bwipo</Selo>
+            ) : (
+              <Selo tom={u.ativa ? "ok" : "atencao"} ponto>{u.ativa ? "Ligada" : "Desligada"}</Selo>
+            )}
+            <span data-testid="unica-contagem" className="text-xs" style={{ color: "var(--text-muted)" }}>{`${u.ligadas} de ${u.rotas.length} mensagens ligadas`}</span>
+            {admin && u.ativa !== null && (
               <button type="button" className={u.ativa ? "controle" : "controle controle-primario"} onClick={() => alternar(!u.ativa)}>
                 {u.ativa ? "Desligar a régua" : "Ligar a régua"}
               </button>

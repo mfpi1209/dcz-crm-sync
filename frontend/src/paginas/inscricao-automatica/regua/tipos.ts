@@ -28,11 +28,22 @@ export interface MensagemRegua {
 }
 
 /** A régua inteira como UMA automação no CRM Bwipo, com uma rota por tag. */
+/** Rota (caminho por tag) da automação única, como o serviço devolve. */
+export interface RotaUnica {
+  chave: string;
+  tagName: string;
+  ligada: boolean;
+  templateName?: string | null;
+  languageCode?: string | null;
+  ultimoEnvio?: { executedAt: string; dealId?: string | null; dealNumber?: number | null } | null;
+}
+
 export interface AutomacaoUnica {
   automacaoId: string;
-  nome: string;
-  ativa: boolean;
-  rotas: number;
+  /** null quando o serviço não conseguiu ler o CRM Bwipo agora. */
+  nome: string | null;
+  ativa: boolean | null;
+  rotas: RotaUnica[];
   ligadas: number;
 }
 

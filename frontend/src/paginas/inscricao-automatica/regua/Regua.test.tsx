@@ -4,6 +4,7 @@ import { MemoryRouter, useLocation } from "react-router-dom";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { App, FUTURO_ROUTER } from "../../../App";
 import type { Me } from "../../../me";
+import type { AutomacaoUnica } from "./tipos";
 
 vi.mock("../../../rastreio", () => ({ registrarAcesso: vi.fn() }));
 
@@ -24,7 +25,7 @@ interface Op {
   modeloStatus?: string;
   crmLido?: boolean;
   /** `undefined` = serviço sem o campo; `null` = ainda não juntada. */
-  unica?: { automacaoId: string; nome: string; ativa: boolean; rotas: number; ligadas: number } | null;
+  unica?: AutomacaoUnica | null;
   podeUnificar?: boolean;
 }
 
@@ -230,7 +231,8 @@ describe("Régua: regras e mensagens", () => {
   });
 });
 
-const UNICA = { automacaoId: "u1", nome: "Régua de comunicação", ativa: true, rotas: 5, ligadas: 2 };
+const ROTA = (chave: string, ligada: boolean) => ({ chave, tagName: chave, ligada, templateName: "m", languageCode: "pt_BR", ultimoEnvio: null });
+const UNICA: AutomacaoUnica = { automacaoId: "u1", nome: "Régua de comunicação", ativa: true, rotas: [ROTA("prova", true), ROTA("aprovado", true), ROTA("reprovado", false), ROTA("enem", false), ROTA("documentos", false)], ligadas: 2 };
 
 describe("Régua: automação única no CRM Bwipo", () => {
   it("legado (unica nulo e sem como juntar) não mostra o cartão", async () => {
