@@ -1355,3 +1355,18 @@ a.fonte-chip:hover { border-color: var(--primary); color: var(--primary); }
   background: var(--primary);
 }
 .insa-lateral-item:focus-visible { outline: 2px solid var(--primary); outline-offset: 1px; }
+
+/* IA Comercial: texto de erro e JSON de execução */
+.erro-pre {
+  white-space: pre-wrap;
+  word-break: break-word;
+  max-height: 240px;
+  overflow: auto;
+  background: var(--bg-elevated);
+  color: var(--text-primary);
+  border-radius: 8px;
+  padding: 12px 14px;
+  font-size: 11.5px;
+  font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+  line-height: 1.55;
+}

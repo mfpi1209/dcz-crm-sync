@@ -429,3 +429,21 @@ def test_captacao_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Captação Externa está no front novo; o menu antigo só troca após a aprovação."""
     assert "captacao" in _telas_novas()
     assert "captacao" not in TELAS_APROVADAS
+
+
+def test_kommo_sync_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Sync Comercial está no front novo; o menu antigo só troca após a aprovação."""
+    assert "kommo_sync" in _telas_novas()
+    assert "kommo_sync" not in TELAS_APROVADAS
+
+
+def test_meus_atendimentos_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Meus Atendimentos está no front novo; o menu antigo só troca após a aprovação."""
+    assert "meus_atendimentos" in _telas_novas()
+    assert "meus_atendimentos" not in TELAS_APROVADAS
+
+
+def test_ia_comercial_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """IA Comercial está no front novo; o menu antigo só troca após a aprovação."""
+    assert "ia_comercial" in _telas_novas()
+    assert "ia_comercial" not in TELAS_APROVADAS

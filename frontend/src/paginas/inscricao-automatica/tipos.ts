@@ -78,6 +78,7 @@ export interface ItemAcompanhamento {
   resultado?: string | null;
   abriu?: boolean;
   naoAbriu?: boolean;
+  abriuSemTerminar?: boolean;
 }
 export interface RespostaAcompanhamento { ok: boolean; acompanhamento?: { lista?: ItemAcompanhamento[] } }
 

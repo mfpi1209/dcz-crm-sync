@@ -124,7 +124,11 @@ export function camposDoEvento(r: Regua, ev: EventoRegua | null, forma: string):
   if (ev.id === "prova.abriu") c.push({ rotulo: "Tag no 1º clique", caminho: ["acompanhamento", "tags", "abriu"], tipo: "texto", max: 60 });
   if (ev.id === "prova.naoAbriu")
     c.push({ rotulo: "Lembrete depois de", caminho: ["acompanhamento", "naoAbriuHoras"], tipo: "numero", min: 0, max: 720, ajuda: "Horas sem abrir o link. 0 = sem lembrete." });
-  if (ev.id === "prova.aprovado" || ev.id === "prova.reprovado")
+  if (ev.id === "prova.abriuSemTerminar") {
+    c.push({ rotulo: "Avisar depois de", caminho: ["acompanhamento", "abriuSemTerminarHoras"], tipo: "numero", min: 0, max: 720, ajuda: "Horas desde o 1º clique no link, ainda sem resultado. 0 = sem aviso." });
+    c.push({ rotulo: "Tag do aviso", caminho: ["acompanhamento", "tags", "abriuSemTerminar"], tipo: "texto", max: 60 });
+  }
+  if (ev.id === "prova.aprovado" || ev.id === "prova.reprovado" || ev.id === "prova.abriuSemTerminar")
     c.push({ rotulo: "Mover para a fase", caminho: ["acompanhamento", "etapas", ev.id.split(".")[1]], tipo: "fase", ajuda: "Vazio: o card fica onde está." });
   if (m) {
     if (TAG_DA_MENSAGEM[m]) c.push({ rotulo: "Tag que dispara a mensagem", caminho: TAG_DA_MENSAGEM[m], tipo: "texto", max: 60, secao: "Mensagem ao aluno" });
