@@ -136,3 +136,50 @@ async def test_chaves_do_redis_sempre_com_prefixo(ambiente):
     assert chaves and all(k.startswith("dczai:") for k in chaves)
     ttls = [await ambiente["redis"].ttl(k) for k in chaves]
     assert all(t > 0 for t in ttls), dict(zip(chaves, ttls))
+
+
+def test_healthcheck_do_worker_usa_o_batimento(tmp_path, monkeypatch):
+    """O worker não abre porta: saudável = batimento recente (o Docker o derrubava a cada ~2 min)."""
+    import os
+    import time
+
+    from app import healthcheck, worker
+
+    arq = tmp_path / "batimento"
+    monkeypatch.setattr(healthcheck, "ARQUIVO_BATIMENTO", str(arq))
+    monkeypatch.setenv("AI_ROLE", "worker")
+    assert not healthcheck.saudavel()  # sem batimento
+    worker.bater()
+    assert arq.exists() and healthcheck.saudavel()
+    velho = time.time() - 600
+    os.utime(arq, (velho, velho))
+    assert not healthcheck.saudavel()  # batimento parado = processo travado
+
+
+def test_healthcheck_da_api_consulta_o_health(monkeypatch):
+    from app import healthcheck
+
+    monkeypatch.setenv("AI_ROLE", "web")
+    chamadas = []
+
+    class Resp:
+        status = 200
+
+        def __enter__(self):
+            return self
+
+        def __exit__(self, *a):
+            return False
+
+    def abrir(url, timeout):
+        chamadas.append(url)
+        return Resp()
+
+    monkeypatch.setattr(healthcheck.urllib.request, "urlopen", abrir)
+    assert healthcheck.saudavel() and chamadas == ["http://127.0.0.1:8090/health"]
+
+    def falha(url, timeout):
+        raise OSError("recusado")
+
+    monkeypatch.setattr(healthcheck.urllib.request, "urlopen", falha)
+    assert not healthcheck.saudavel()
