@@ -121,6 +121,8 @@ ROTAS = [
     ("PUT", r"manutencao/ia", "admin", False),
     ("POST", r"manutencao/aplicar", "admin", False),
     ("POST", r"orq/automacao/(ligar|desligar)", "admin", False),
+    # refila ignorando SÓ o pedido-fantasma da loja que bloqueou (JA_INSCRITO_FORMA); outras travas valem
+    ("POST", rf"orq/fila/{_J}/reprocessar-ignorando-bloqueio", "admin", False),
     ("PUT", r"orq/config", "admin", False),
     ("POST", r"orq/engines/[a-z]+/reset", "admin", False),
     ("PUT", r"orq/siaa/sessao", "admin", False),

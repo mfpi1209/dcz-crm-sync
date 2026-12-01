@@ -5,7 +5,7 @@ import { FORMA_CURTA, NOME_MOTOR, ORIGEM, STATUS_JOB, TIPO_LINK, duracao, linkSe
 import { type Acompanhamento, resultadoProva } from "./prova";
 import { type Coluna, Sub, Tabela } from "./Tabela";
 
-export type AcaoJob = "reprocessar" | "cancelar" | "devolver";
+export type AcaoJob = "reprocessar" | "cancelar" | "devolver" | "ignorarBloqueio";
 
 const COLUNAS_BASE: Coluna[] = [
   { chave: "recebida", titulo: "Recebida" },
@@ -23,13 +23,20 @@ export function acoesDoJob(j: Job, admin: boolean): AcaoJob[] {
   if (["manual", "falhou", "revisao"].includes(j.status) && j.temPayload) a.push("reprocessar");
   if (["na_fila", "manual"].includes(j.status)) a.push("cancelar");
   if (admin && j.origem === "crm1" && j.dealId && !["na_fila", "executando"].includes(j.status)) a.push("devolver");
+  if (admin && temBloqueioDaLoja(j)) a.push("ignorarBloqueio");
   return a;
+}
+
+/** Recusada por já haver inscrição na forma, com o pedido da loja que bloqueou identificado. */
+export function temBloqueioDaLoja(j: Job): boolean {
+  return j.status === "recusado" && j.code === "JA_INSCRITO_FORMA" && !!j.bloqueio?.orderId;
 }
 
 const ICONE: Record<AcaoJob, { icone: string; titulo: (id: string) => string }> = {
   reprocessar: { icone: "replay", titulo: (id) => `Inscrever ${id} de novo` },
   cancelar: { icone: "close", titulo: (id) => `Cancelar ${id}` },
   devolver: { icone: "undo", titulo: (id) => `Devolver ${id} ao CRM Bwipo` },
+  ignorarBloqueio: { icone: "lock_open", titulo: (id) => `Reprocessar ${id} ignorando o pedido da loja` },
 };
 
 function Linha({
@@ -95,6 +102,9 @@ function Linha({
             </div>
             <Sub>{`${pct}% · ${j.progresso.etapa || ""}`}</Sub>
           </>
+        )}
+        {temBloqueioDaLoja(j) && (
+          <Sub>{`Bloqueado pelo pedido ${j.bloqueio?.orderId} da loja${j.bloqueio?.inscricaoSIAA ? ` · SIAA ${j.bloqueio.inscricaoSIAA}` : ""}`}</Sub>
         )}
         {j.code && j.status !== "sucesso" && j.code !== "ENSAIO_OK" && <Sub>{j.code}</Sub>}
       </td>

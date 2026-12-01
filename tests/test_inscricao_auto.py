@@ -152,6 +152,7 @@ def test_admin_pode_unificar_a_regua(ambiente, rota):
     ("POST", "manutencao/aplicar"),
     ("POST", "orq/automacao/ligar"),
     ("POST", "orq/automacao/desligar"),
+    ("POST", "orq/fila/J000001/reprocessar-ignorando-bloqueio"),
     ("PUT", "orq/config"),
     ("POST", "orq/engines/api/reset"),
     ("PUT", "orq/siaa/sessao"),
@@ -202,6 +203,16 @@ def test_operar_pode(ambiente, metodo, rota):
     r = _cliente(app).open(f"/api/inscricao-auto/{rota}", method=metodo, data="{}" if metodo != "GET" else None)
     assert r.status_code == 200
     assert len(chamadas) == 1
+
+
+def test_admin_pode_reprocessar_ignorando_bloqueio(ambiente):
+    app, chamadas, _, paginas = ambiente
+    paginas["p"] = {"inscricao_automatica_admin"}
+    r = _cliente(app).post("/api/inscricao-auto/orq/fila/J000123/reprocessar-ignorando-bloqueio", data='{"motivo":"conferi no SIAA"}')
+    assert r.status_code == 200
+    assert len(chamadas) == 1
+    assert chamadas[0]["url"].endswith("/api/orq/fila/J000123/reprocessar-ignorando-bloqueio")
+    assert chamadas[0]["data"] == b'{"motivo":"conferi no SIAA"}'
 
 
 def test_inscricao_real_exige_admin(ambiente):
