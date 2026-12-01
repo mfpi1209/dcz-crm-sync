@@ -2295,3 +2295,10 @@ Caso Giulia Bonfante (#117659 Marketing / #76837 Publicidade): no MATRICULADO D-
 
 - Toda decisão estrutural tomada por Opus deve ser registrada neste arquivo na seção "Decisões técnicas" antes de delegar a implementação.
 - **Git (Raphael):** desenvolvimento e commits do Raphael Castro vão **sempre na branch `raphael`**, nunca direto na `master`. Fluxo: `git checkout raphael` → trabalhar/commitar → `git push origin raphael` → merge para `master` só quando o usuário pedir (ou via PR). A `master` recebe integração; não é branch de trabalho diária.
+
+### 2026-12-01 — Inscrição automática: reprocessar ignorando o pedido-fantasma da loja
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** recusa `JA_INSCRITO_FORMA` causada por pedido da loja sem registro no SIAA.
+- **Proxy:** `POST orq/fila/<J>/reprocessar-ignorando-bloqueio` só para admin (`{motivo}` opcional).
+- **Fila:** recusada com `bloqueio.orderId` mostra "Bloqueado pelo pedido X da loja" (+ SIAA); admin tem a ação com confirmação e motivo opcional. Operador só vê a linha.
+- **Testes:** `VisaoFila.test.tsx` (bloco "Bloqueio por pedido da loja") e `tests/test_inscricao_auto.py`.

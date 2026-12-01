@@ -27,6 +27,13 @@ const JOBS: Job[] = [
     resumo: { primeiroNome: "João", cpf: "***.111.222-**", curso: "Direito", polo: "Sul", forma: "ENEM" } },
   { id: "J3", status: "revisao", origem: "painel", temPayload: true, resumo: { primeiroNome: "Rita", cpf: "***.333.444-**" } },
   { id: "J4", status: "na_fila", origem: "crm1", dealId: 44, resumo: { primeiroNome: "Caio" } },
+  { id: "J5", status: "recusado", origem: "crm1", dealId: 55, code: "JA_INSCRITO_FORMA",
+    bloqueio: { orderId: "1650001-01", inscricaoSIAA: null, forma: "ENEM", ciclo: "2027/1" },
+    resumo: { primeiroNome: "Lúcia", cpf: "***.555.666-**", forma: "ENEM" } },
+  { id: "J6", status: "recusado", origem: "crm1", code: "JA_INSCRITO_FORMA",
+    bloqueio: { orderId: "1650002-01", inscricaoSIAA: "7788", forma: "ENEM", ciclo: "2027/1" },
+    resumo: { primeiroNome: "Davi", cpf: "***.777.888-**" } },
+  { id: "J7", status: "recusado", origem: "crm1", code: "CPF_INVALIDO", resumo: { primeiroNome: "Bia" } },
 ];
 
 interface Op { paginas?: string[]; ligada?: boolean; caminho?: string }
@@ -248,5 +255,43 @@ describe("Fila", () => {
     await waitFor(() => expect(posts().map((p) => p.url)).toEqual(["orq/crm1/retorno/reenviar"]));
     expect(await screen.findByText("2 negócio(s) voltaram para o envio.")).toBeTruthy();
     expect(screen.getByText("2 negócio(s) não chegaram ao CRM Bwipo. Até reenviar, devolva-os ao humano por fora.")).toBeTruthy();
+  });
+});
+
+describe("Bloqueio por pedido da loja", () => {
+  it("mostra o pedido que bloqueou, com o SIAA quando houver, só em JA_INSCRITO_FORMA", async () => {
+    abrir({ caminho: "/inscricao_automatica/fila" });
+    await screen.findByText("Lúcia");
+    expect(screen.getByText("Bloqueado pelo pedido 1650001-01 da loja")).toBeTruthy();
+    expect(screen.getByText("Bloqueado pelo pedido 1650002-01 da loja · SIAA 7788")).toBeTruthy();
+    expect(screen.getAllByText(/Bloqueado pelo pedido/)).toHaveLength(2); // J7 (outro código) não mostra
+    expect(screen.queryByRole("button", { name: /ignorando o pedido da loja/ })).toBeNull(); // operar não vê
+  });
+
+  it("regra da ação: só admin, só recusado com JA_INSCRITO_FORMA e pedido identificado", () => {
+    expect(acoesDoJob(JOBS[4], true)).toContain("ignorarBloqueio");
+    expect(acoesDoJob(JOBS[4], false)).not.toContain("ignorarBloqueio");
+    expect(acoesDoJob(JOBS[6], true)).not.toContain("ignorarBloqueio");
+    expect(acoesDoJob({ ...JOBS[4], bloqueio: null }, true)).not.toContain("ignorarBloqueio");
+    expect(acoesDoJob({ ...JOBS[4], status: "falhou" }, true)).not.toContain("ignorarBloqueio");
+  });
+
+  it("admin confirma com motivo e o POST vai para a rota certa", async () => {
+    abrir({ caminho: "/inscricao_automatica/fila", paginas: ADMIN });
+    fireEvent.click(await screen.findByRole("button", { name: "Reprocessar J5 ignorando o pedido da loja" }));
+    const dlg = await screen.findByRole("dialog", { name: "Reprocessar ignorando o pedido da loja?" });
+    expect(within(dlg).getByText("Use só se você conferiu no SIAA que não existe inscrição de ENEM em 2027/1 para este candidato. O pedido 1650001-01 da loja será ignorado nesta tentativa; as outras travas continuam valendo.")).toBeTruthy();
+    fireEvent.change(within(dlg).getByLabelText("Motivo (opcional)"), { target: { value: " conferi no SIAA " } });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Reprocessar ignorando o pedido" }));
+    await waitFor(() => expect(posts().map((p) => p.url)).toEqual(["orq/fila/J5/reprocessar-ignorando-bloqueio"]));
+    expect(JSON.parse(posts()[0].body ?? "{}")).toEqual({ motivo: "conferi no SIAA" });
+    expect(await screen.findByText("J5 voltou para a fila.")).toBeTruthy();
+  });
+
+  it("voltar não chama a API", async () => {
+    abrir({ caminho: "/inscricao_automatica/fila", paginas: ADMIN });
+    fireEvent.click(await screen.findByRole("button", { name: "Reprocessar J6 ignorando o pedido da loja" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Voltar" }));
+    expect(posts()).toHaveLength(0);
   });
 });

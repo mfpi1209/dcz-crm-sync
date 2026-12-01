@@ -40,7 +40,7 @@ export function combina(j: Job, busca: string): boolean {
   );
 }
 
-interface Pedido { acao: AcaoJob; job: Job }
+interface Pedido { acao: AcaoJob; job: Job; motivo?: string }
 
 function textosDoPedido({ acao, job }: Pedido) {
   const id = job.id;
@@ -50,6 +50,16 @@ function textosDoPedido({ acao, job }: Pedido) {
       texto: "O resultado desta inscrição é enviado ao negócio no CRM Bwipo (campos, nota, tag e etapa, conforme a configuração do retorno). Se já foi devolvido antes, nada é reenviado.",
       acao: "Devolver ao CRM Bwipo",
       perigo: false,
+      alertaTexto: false,
+    };
+  }
+  if (acao === "ignorarBloqueio") {
+    const b = job.bloqueio;
+    return {
+      titulo: "Reprocessar ignorando o pedido da loja?",
+      texto: `Use só se você conferiu no SIAA que não existe inscrição de ${b?.forma ?? "esta forma"} em ${b?.ciclo ?? "este ciclo"} para este candidato. O pedido ${b?.orderId ?? ""} da loja será ignorado nesta tentativa; as outras travas continuam valendo.`,
+      acao: "Reprocessar ignorando o pedido",
+      perigo: true,
       alertaTexto: false,
     };
   }
@@ -92,7 +102,8 @@ export function Fila() {
   });
 
   const executar = useMutation({
-    mutationFn: ({ acao, job }: Pedido): Promise<{ jaDevolvido?: boolean }> => {
+    mutationFn: ({ acao, job, motivo }: Pedido): Promise<{ jaDevolvido?: boolean }> => {
+      if (acao === "ignorarBloqueio") return postar(`orq/fila/${job.id}/reprocessar-ignorando-bloqueio`, motivo ? { motivo } : {});
       if (acao === "devolver") return postar<{ jaDevolvido?: boolean }>(`orq/crm1/retorno/devolver/${job.id}`);
       return postar(`orq/fila/${job.id}/${acao}${acao === "reprocessar" && job.status === "revisao" ? "?force=true" : ""}`);
     },
@@ -103,7 +114,7 @@ export function Fila() {
         "sucesso",
         acao === "cancelar"
           ? `${id} cancelada.`
-          : acao === "reprocessar"
+          : acao === "reprocessar" || acao === "ignorarBloqueio"
             ? `${id} voltou para a fila.`
             : r.jaDevolvido
               ? `${id} já tinha sido devolvido ao CRM Bwipo (nada a fazer).`
@@ -169,9 +180,10 @@ export function Fila() {
           acao={t.acao}
           perigo={t.perigo}
           alertaTexto={t.alertaTexto}
+          campoMotivo={pedido.acao === "ignorarBloqueio" ? "Motivo (opcional)" : undefined}
           ocupado={executar.isPending}
           erro={executar.error ? textoErro(executar.error) : null}
-          onConfirmar={() => executar.mutate(pedido)}
+          onConfirmar={(motivo) => executar.mutate({ ...pedido, motivo })}
           onCancelar={() => setPedido(null)}
         />
       )}
