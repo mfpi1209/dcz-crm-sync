@@ -34,6 +34,8 @@ export interface Chamada {
   url: string;
   metodo: string;
   corpo: string | null;
+  /** Corpo multipart (upload), quando a tela envia FormData. */
+  formulario?: FormData | null;
 }
 
 /** Monta o App na rota da tela; `resposta` atende as APIs da tela (devolve undefined para 404). */
@@ -51,6 +53,7 @@ export function abrirTela(
       metodo: (init?.method ?? "GET").toUpperCase(),
       corpo: typeof init?.body === "string" ? init.body : null,
     };
+    if (init?.body instanceof FormData) c.formulario = init.body;
     chamadas.push(c);
     if (c.url === "/api/me") return json({ ...usuario(pagina, admin, paginasDoUsuario), ...extraMe });
     if (c.url === "/api/me/fixadas") return json({ fixadas: [], mais_usadas: [] });

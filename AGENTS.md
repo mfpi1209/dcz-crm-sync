@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Matérias dos Alunos no front novo (`/app/materias_alunos`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `materias_alunos` (`_materias_alunos.html`, JS inline) com a mesma API. Só admin (o servidor também exige).
+- **Tela nova:** `frontend/src/paginas/MateriasAlunos.tsx`, registrada em `TELAS_NOVAS`. Ao abrir lê `GET /api/materias-alunos/status`. "Analisar" envia a planilha e os filtros (`POST /preview`, só conta). "Iniciar processamento" pede a mesma confirmação ("Iniciar processamento em lote? O intervalo entre alunos é 15s.") e só então faz `POST /start`. "Cancelar" pede confirmação e faz `POST /cancel`. Mesmas validações de arquivo e datas. Polling de 3 s só enquanto há job rodando, como na antiga; para ao terminar e ao sair da tela. Sessão do SIAA expirada mostra o aviso e o link `/#siaa_sessao` (tela ainda não migrada).
+- **Diferenças de propósito:** quem não é admin vê o aviso de sem permissão e a tela não chama a API (a antiga chamava e falhava). Erro ao cancelar aparece na tela e o cancelamento pedido avisa no toast (a antiga ignorava). Textos do servidor não passam por innerHTML. Sem `console.log`. Cores seguem o front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/MateriasAlunos.test.tsx` (13) e `test_materias_alunos_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-11-30 — Fase 4: Sync Bwipo no front novo (`/app/bwipo_sync`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `bwipo_sync` (`_bwipo_sync.html` + `static/js/bwipo_sync.js`). A `bwipo_comercial` não foi tocada.
