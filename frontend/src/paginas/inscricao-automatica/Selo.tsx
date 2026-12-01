@@ -11,15 +11,27 @@ const CORES: Record<Tom, { fundo: string; texto: string }> = {
 };
 
 /** Pílula de status do módulo (mesmos tons de .insa-pill da tela atual). */
-export function Selo({ tom, title, children }: { tom: Tom; title?: string; children: ReactNode }) {
+export function Selo({
+  tom,
+  title,
+  ponto,
+  children,
+}: {
+  tom: Tom;
+  title?: string;
+  /** Bolinha de status antes do texto (estado ligado/desligado, situação). */
+  ponto?: boolean;
+  children: ReactNode;
+}) {
   const c = CORES[tom];
   return (
     <span
       data-tom={tom}
       title={title}
-      className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[0.72rem] font-bold whitespace-nowrap"
+      className="inline-flex items-center gap-1.5 rounded-full px-2.5 py-1 text-[0.72rem] font-bold whitespace-nowrap"
       style={{ background: c.fundo, color: c.texto }}
     >
+      {ponto && <span className="insa-selo-ponto" aria-hidden />}
       {children}
     </span>
   );

@@ -126,12 +126,12 @@ export function Fila() {
         <div className="flex items-center justify-between gap-3 flex-wrap">
           <h3 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>Fila de inscrições</h3>
           <div className="flex items-center gap-2 flex-wrap">
-            <div role="group" aria-label="Filtrar a fila" className="flex flex-wrap gap-1.5">
+            <div role="group" aria-label="Filtrar a fila" className="insa-seg flex-wrap">
               {FILTROS_FILA.map((f) => (
                 <button
                   key={f.valor}
                   type="button"
-                  className={`controle ${f.valor === status ? "controle-primario" : ""}`}
+                  className="insa-seg-item"
                   aria-pressed={f.valor === status}
                   onClick={() => mudarParam("status", f.valor)}
                 >

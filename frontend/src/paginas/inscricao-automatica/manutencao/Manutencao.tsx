@@ -19,19 +19,12 @@ export function Manutencao() {
   return (
     <section className="cartao p-5 flex flex-col gap-4" aria-label="Manutenção">
       <nav aria-label="Seções da manutenção" className="overflow-x-auto">
-        <ul
-          className="inline-flex items-center gap-0.5 list-none p-[0.2rem] m-0 rounded-[10px]"
-          style={{ border: "1px solid var(--border)", background: "var(--bg-elevated)" }}
-        >
+        <ul className="insa-seg">
           {SUBABAS.map((s) => (
             <li key={s.rota}>
               <NavLink
                 to={`${RAIZ_MANUTENCAO}/${s.rota}`}
-                className="inline-flex items-center h-8 px-3 rounded-[7px] text-[13px] font-semibold whitespace-nowrap"
-                style={({ isActive }) => ({
-                  background: isActive ? "var(--primary)" : "transparent",
-                  color: isActive ? "var(--bg-card)" : "var(--text-secondary)",
-                })}
+                className="insa-seg-item"
               >
                 {s.nome}
               </NavLink>

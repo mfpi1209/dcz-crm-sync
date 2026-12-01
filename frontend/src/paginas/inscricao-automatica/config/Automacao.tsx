@@ -82,7 +82,7 @@ export function Automacao() {
             <li key={s.rota}>
               <NavLink
                 to={`${RAIZ_CONFIG}/automacao/${s.rota}`}
-                className={({ isActive }) => `controle w-full justify-start ${isActive ? "controle-primario" : ""}`}
+                className="insa-lateral-item"
               >
                 <span className="material-symbols-outlined" aria-hidden>{s.icone}</span>
                 {s.nome}
