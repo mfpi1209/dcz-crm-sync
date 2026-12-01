@@ -20,7 +20,8 @@ RUN tr -d '\r' < iniciar.sh > /tmp/iniciar.sh && mv /tmp/iniciar.sh iniciar.sh &
 USER assistente
 
 EXPOSE 8090
-HEALTHCHECK --interval=30s --timeout=5s --start-period=20s --retries=3 \
-    CMD python -c "import urllib.request,sys; sys.exit(0 if urllib.request.urlopen('http://127.0.0.1:8090/health', timeout=4).status == 200 else 1)" || exit 1
+# Saúde conforme o papel: API = GET /health; worker (sem porta) = batimento recente (app/healthcheck.py).
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 \
+    CMD python -m app.healthcheck || exit 1
 
 CMD ["./iniciar.sh"]

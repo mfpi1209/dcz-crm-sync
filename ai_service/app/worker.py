@@ -52,6 +52,22 @@ async def ciclo_indexacao(parar: asyncio.Event, sem: asyncio.Semaphore) -> None:
             log.info("documento %s: %s em %.1fs", doc_id, resultado, time.monotonic() - inicio)
 
 
+def bater() -> None:
+    """Batimento lido pelo HEALTHCHECK (app/healthcheck.py): o worker não abre porta."""
+    from .healthcheck import ARQUIVO_BATIMENTO
+
+    with contextlib.suppress(OSError):
+        with open(ARQUIVO_BATIMENTO, "w", encoding="ascii") as f:
+            f.write(str(int(time.time())))
+
+
+async def ciclo_batimento(parar: asyncio.Event) -> None:
+    while not parar.is_set():
+        bater()
+        with contextlib.suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(parar.wait(), timeout=30)
+
+
 async def ciclo_monitoramento(parar: asyncio.Event) -> None:
     intervalo = int(os.environ.get("AI_MCP_CHECK_MIN", "10")) * 60
     while not parar.is_set():
@@ -67,6 +83,7 @@ async def principal() -> None:
     logging.basicConfig(level=os.environ.get("AI_LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
     instalar_filtro()
+    bater()  # já conta como vivo durante as migrations do boot
     with contextlib.suppress(Exception):
         os.nice(10)
     cfg = get_config()
@@ -82,6 +99,7 @@ async def principal() -> None:
     log.info("processo de fundo no ar (indexação: %d por vez)", cfg.index_concurrency)
     tarefas = [asyncio.create_task(ciclo_indexacao(parar, sem)) for _ in range(max(1, cfg.index_concurrency))]
     tarefas.append(asyncio.create_task(ciclo_monitoramento(parar)))
+    tarefas.append(asyncio.create_task(ciclo_batimento(parar)))
     await parar.wait()
     for t in tarefas:
         t.cancel()
