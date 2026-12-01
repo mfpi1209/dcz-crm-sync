@@ -43,7 +43,7 @@ const JOBS: Job[] = [
   { id: "J12", status: "falhou", origem: "crm1", code: "BOLETIM_ENEM_IA_INDISPONIVEL", resumo: { primeiroNome: "Rui" } },
 ];
 
-interface Op { boletimPdf?: boolean; boletimErro?: boolean; paginas?: string[]; ligada?: boolean; caminho?: string }
+interface Op { boletimPdf?: boolean; boletimErro?: boolean; paginas?: string[]; ligada?: boolean; caminho?: string; jobs?: Job[] }
 let chamadas: { url: string; method: string; body?: string }[];
 
 function abrir(o: Op = {}) {
@@ -63,7 +63,8 @@ function abrir(o: Op = {}) {
     if (rota.startsWith("orq/fila?")) {
       const m = /[?&]status=([^&]+)/.exec(rota);
       const st = m ? decodeURIComponent(m[1]).split(",") : null;
-      return json({ ok: true, jobs: st ? JOBS.filter((j) => st.includes(j.status)) : JOBS });
+      const base = o.jobs ?? JOBS;
+      return json({ ok: true, jobs: st ? base.filter((j) => st.includes(j.status)) : base });
     }
     if (rota === "orq/fila/J8/boletim") return o.boletimPdf ? json({ ok: true, mimeType: "application/pdf", base64: "JVBERi0=" }) : o.boletimErro ? json({ error: "Boletim não encontrado" }, 404) : json({ ok: true, mimeType: "image/png", base64: "iVBORw0KGgo=" });
     if (rota === "orq/acompanhamento") return json({ ok: true, acompanhamento: { lista: [{ id: "J1", resultado: "aprovado" }] } });
@@ -364,5 +365,57 @@ describe("link do negócio no CRM Bwipo", () => {
     const alvo = sec ? within(sec) : screen;
     const link = (await alvo.findAllByTitle("Abrir o negócio no CRM Bwipo")).find((a) => a.textContent?.includes("11"));
     expect(link?.getAttribute("href")).toBe("https://comercialcruzeiro.bwipo.com/pipeline?deal=11");
+  });
+});
+
+describe("Ações na Visão geral", () => {
+  const ultimas = (jobs: Job[]) => ({ jobs });
+
+  it("admin vê reprocessar, devolver e o cadeado; os POSTs vão para as rotas certas", async () => {
+    abrir({ paginas: ADMIN });
+    expect(await screen.findByRole("button", { name: "Inscrever J2 de novo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Devolver J2 ao CRM Bwipo" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Devolver J3 ao CRM Bwipo" })).toBeNull(); // origem painel
+
+    fireEvent.click(screen.getByRole("button", { name: "Inscrever J2 de novo" }));
+    const d1 = await screen.findByRole("dialog");
+    fireEvent.click(within(d1).getByRole("button", { name: "Inscrever de novo" }));
+    await waitFor(() => expect(posts().map((p) => p.url)).toEqual(["orq/fila/J2/reprocessar"]));
+    expect(await screen.findByText("J2 voltou para a fila.")).toBeTruthy();
+
+    fireEvent.click(screen.getByRole("button", { name: "Reprocessar J5 ignorando o pedido da loja" }));
+    const d2 = await screen.findByRole("dialog", { name: "Reprocessar ignorando o pedido da loja?" });
+    fireEvent.click(within(d2).getByRole("button", { name: "Reprocessar ignorando o pedido" }));
+    await waitFor(() => expect(posts().map((p) => p.url)).toContain("orq/fila/J5/reprocessar-ignorando-bloqueio"));
+  });
+
+  it("devolver na Visão geral confirma e chama a rota do retorno", async () => {
+    abrir({ paginas: ADMIN });
+    fireEvent.click(await screen.findByRole("button", { name: "Devolver J2 ao CRM Bwipo" }));
+    fireEvent.click(within(await screen.findByRole("dialog")).getByRole("button", { name: "Devolver ao CRM Bwipo" }));
+    await waitFor(() => expect(posts().map((p) => p.url)).toEqual(["orq/crm1/retorno/devolver/J2"]));
+  });
+
+  it("operador vê só reprocessar e cancelar, sem devolver nem cadeado", async () => {
+    abrir();
+    expect(await screen.findByRole("button", { name: "Inscrever J2 de novo" })).toBeTruthy();
+    expect(screen.getByRole("button", { name: "Cancelar J4" })).toBeTruthy();
+    expect(screen.queryByRole("button", { name: /Devolver/ })).toBeNull();
+    expect(screen.queryByRole("button", { name: /ignorando o pedido da loja/ })).toBeNull();
+  });
+
+  it("mostra \"tentativa N\" com o histórico no title só quando passa de 1", async () => {
+    const jobs: Job[] = [
+      { id: "J000003", status: "falhou", origem: "crm1", dealId: 3, tentativa: 2, temPayload: true, resumo: { primeiroNome: "Zeca" },
+        historico: [{ status: "recusado", code: "JA_INSCRITO_FORMA", concluidoEm: "2026-11-30T12:00:00Z" }] },
+      { id: "J000004", status: "sucesso", origem: "crm1", dealId: 4, tentativa: 1, resumo: { primeiroNome: "Ana" } },
+      { id: "J000005", status: "sucesso", origem: "crm1", dealId: 5, resumo: { primeiroNome: "Bruna" } },
+    ];
+    abrir({ jobs, paginas: ADMIN });
+    const rotulo = await screen.findByText(/· tentativa 2/);
+    expect(rotulo.textContent).toBe(" · tentativa 2");
+    expect(rotulo.getAttribute("title")).toMatch(/^Tentativa 1: Recusado \(regra\) \(JA_INSCRITO_FORMA\), /);
+    expect(screen.getAllByText(/tentativa \d/)).toHaveLength(1);
+    expect(ultimas(jobs).jobs).toHaveLength(3);
   });
 });

@@ -1,7 +1,7 @@
 import { type ReactNode, useState } from "react";
 import { Selo } from "../Selo";
 import type { Job } from "../tipos";
-import { FORMA_CURTA, NOME_MOTOR, ORIGEM, STATUS_JOB, TIPO_LINK, anexosLidos, duracao, linkNegocioCrm, linkSeguro, quando, textoCodigo } from "./formato";
+import { FORMA_CURTA, NOME_MOTOR, ORIGEM, STATUS_JOB, TIPO_LINK, anexosLidos, duracao, linkNegocioCrm, linkSeguro, quando, textoCodigo, textoHistorico } from "./formato";
 import { LinhaBoletim, ModalBoletim } from "./Boletim";
 import { type Acompanhamento, resultadoProva } from "./prova";
 import { type Coluna, Sub, Tabela } from "./Tabela";
@@ -69,7 +69,11 @@ function Linha({
       <td className="whitespace-nowrap tabular-nums">
         {quando(j.criadoEm)}
         <Sub>
-          {`${j.id}, via `}
+          {`${j.id}`}
+          {(j.tentativa ?? 1) > 1 && (
+            <span title={textoHistorico(j.historico) || undefined}>{` · tentativa ${j.tentativa}`}</span>
+          )}
+          {", via "}
           {j.origem === "crm1" && linkNegocioCrm(j.dealId) ? (
             <a
               href={linkNegocioCrm(j.dealId)!}
