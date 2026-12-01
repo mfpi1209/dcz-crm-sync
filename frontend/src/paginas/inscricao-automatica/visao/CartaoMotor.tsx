@@ -46,13 +46,18 @@ export function CartaoMotor({
   return (
     <article className="cartao p-4" aria-label={`Motor ${nomeMotor}`}>
       <div className="flex items-start justify-between gap-2">
-        <div>
-          <strong style={{ color: "var(--text-primary)" }}>{nomeMotor}</strong>
-          <small className="block" style={{ color: "var(--text-muted)" }}>{papel}</small>
+        <div className="flex items-center gap-3">
+          <span className="insa-motor-icone" aria-hidden>
+            <span className="material-symbols-outlined">{nome === "browser" ? "web" : "bolt"}</span>
+          </span>
+          <div>
+            <strong style={{ color: "var(--text-primary)" }}>{nomeMotor}</strong>
+            <small className="block" style={{ color: "var(--text-muted)" }}>{papel}</small>
+          </div>
         </div>
         {selo}
       </div>
-      <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1 mt-3 text-sm">
+      <dl className="grid grid-cols-[1fr_auto] gap-x-3 gap-y-1.5 mt-4 pt-3 text-sm border-t" style={{ borderColor: "var(--border-subtle)" }}>
         <dt style={{ color: "var(--text-muted)" }}>Acerto recente</dt>
         <dd className="tabular-nums">
           {m.runs ? `${Math.round((m.score || 0) * 100)}% em ${m.runs} execuções` : "sem execuções ainda"}
