@@ -722,7 +722,7 @@ describe("Dashboard: quem vê o quê", () => {
   it("acadêmico com Meus Atendimentos vai direto para lá", async () => {
     const ir = vi.spyOn(navegador, "irPara").mockImplementation(() => {});
     abrir({ me: me({ categoria: "Acadêmico" }, ["dashboard", "meus_atendimentos"]) });
-    await waitFor(() => expect(ir).toHaveBeenCalledWith("/#meus_atendimentos"));
+    await waitFor(() => expect(ir).toHaveBeenCalledWith("/app/meus_atendimentos"));
     expect(chamadas.filter((u) => u.startsWith("/api/dashboard"))).toEqual([]);
   });
 

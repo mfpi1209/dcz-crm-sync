@@ -4,6 +4,17 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Meus Atendimentos no front novo (`/app/meus_atendimentos`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `meus_atendimentos` (`_meus_atendimentos.html` + `meus_atendimentos.js`), a home do acadêmico.
+- **Mesmas rotas:** `GET /api/meus-atendimentos/me` (uma vez; se falhar, vale "não admin"), `GET /api/meus-atendimentos?start&end&topN=5[&consultor]` do período e, em paralelo, do período anterior de mesmo tamanho (se o anterior falhar, é ignorado). Roda ao abrir, nos atalhos (7, 15, 30 dias), em "Aplicar" e ao trocar o consultor (espera 180 ms, só admin e supervisor acadêmico). Sem polling, como a antiga. Rotas Python não mudaram; o servidor segue forçando o consultor de quem não é admin.
+- **Regras mantidas (em `paginas/meus-atendimentos/calculo.ts`):** nomes unificados (`FB_CANON`, ex.: "felipe" vira "Felipe Guimarães"); nota de produtividade = volume por dia contra 15 (peso 0,4) + tempo de resposta (10 até 5 min, zera em 30 min; peso 0,3) + nota média (0,3), com pesos renormalizados; "dia" = hoje se o período inclui hoje (0 se não há ponto), senão o último ponto da série; o gráfico preenche com zero os dias sem dado; o erro do servidor usa `hint` antes de `error`.
+- **Pontos estranhos mantidos:** números com ponto decimal (`toFixed`, ex.: "8.50", "+12.5%"); o atalho de período continua marcado depois de "Aplicar" com outras datas; o rótulo do card ainda diz "Total de atendimentos do mês" mas soma o período e compara com o "período anterior"; a faixa de feedback só aparece se o n8n mandar algum texto.
+- **Diferenças de propósito:** o período anterior agora termina na véspera do início também em BRT (a antiga lia `new Date("AAAA-MM-DD")` em UTC e recuava um dia a mais no fuso do Brasil); erro de carga fica na tela; cores do tema no gráfico e na legenda; o gradiente de fundo do gráfico saiu.
+- **Dashboard:** o acadêmico com a página `meus_atendimentos` agora é levado a `/app/meus_atendimentos` (mesma regra: categoria Acadêmico e página no `/api/me`; sem a página, atalhos). Os testes de menu, busca e casca, que usavam Meus Atendimentos como exemplo de tela antiga, passaram a usar Distribuição Comercial.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/MeusAtendimentos.test.tsx` (12), o teste do Dashboard ajustado e `test_meus_atendimentos_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: Sync Comercial no front novo (`/app/kommo_sync`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `kommo_sync` (`_kommo_sync.html` + `kommo_sync.js`).

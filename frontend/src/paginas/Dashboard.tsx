@@ -19,7 +19,7 @@ const PainelSupervisorAcademico = lazy(() =>
  *
  * - supervisor comercial / supervisor acadêmico: painel próprio de cada um
  *   (paginas/dashboard-supervisor/); não busca nada da home;
- * - acadêmico: vai direto para Meus Atendimentos (se tiver a página); senão, atalhos;
+ * - acadêmico: vai direto para Meus Atendimentos, `/app/meus_atendimentos` (se tiver a página); senão, atalhos;
  * - os demais: Dashboard Acadêmico (funil, matrículas, evolução e ciclos).
  */
 

@@ -37,6 +37,7 @@ const Distribuicao = lazy(() => import("./paginas/Distribuicao").then((m) => ({ 
 const Captacao = lazy(() => import("./paginas/Captacao").then((m) => ({ default: m.Captacao })));
 const Feedback = lazy(() => import("./paginas/Feedback").then((m) => ({ default: m.Feedback })));
 const KommoSync = lazy(() => import("./paginas/KommoSync").then((m) => ({ default: m.KommoSync })));
+const MeusAtendimentos = lazy(() => import("./paginas/MeusAtendimentos").then((m) => ({ default: m.MeusAtendimentos })));
 const Update = lazy(() => import("./paginas/Update").then((m) => ({ default: m.Update })));
 const Rematricula = lazy(() => import("./paginas/Rematricula").then((m) => ({ default: m.Rematricula })));
 const Recadastros = lazy(() => import("./paginas/Recadastros").then((m) => ({ default: m.Recadastros })));
@@ -98,6 +99,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   distribuicao: Distribuicao, // 01/12: aguarda aprovação
   captacao: Captacao, // 01/12: aguarda aprovação
   kommo_sync: KommoSync, // 01/12: aguarda aprovação
+  meus_atendimentos: MeusAtendimentos, // 01/12: aguarda aprovação
   assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
   inscricao_automatica: InscricaoAutomatica, // etapa 1: casca e abas; o conteúdo ainda está na tela atual
 };
