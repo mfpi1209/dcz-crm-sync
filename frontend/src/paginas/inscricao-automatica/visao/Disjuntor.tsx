@@ -1,5 +1,5 @@
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type CSSProperties, useState } from "react";
 import type { Automacao } from "../api";
 import { chaves } from "../chaves";
 import { Confirmar } from "../ui/Confirmar";
@@ -44,16 +44,21 @@ export function Disjuntor({
   });
 
   return (
-    <section className="cartao p-5 flex flex-col gap-3" aria-label="Estado da inscrição automática">
+    <section
+      className="cartao insa-disjuntor p-5 flex flex-col gap-3"
+      aria-label="Estado da inscrição automática"
+      style={
+        {
+          "--disj-cor": ligada ? "var(--insa-ok)" : "var(--insa-err)",
+          "--disj-fundo": ligada ? "var(--insa-ok-bg)" : "var(--insa-err-bg)",
+        } as CSSProperties
+      }
+    >
       <h3 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>Inscrição automática</h3>
       <div className="grid gap-4 items-center md:grid-cols-[auto_minmax(0,1fr)_auto]">
         <div className="flex items-center gap-2">
-          <span
-            aria-hidden
-            className="inline-block w-3.5 h-3.5 rounded-full"
-            style={{ background: ligada ? "var(--insa-ok)" : "var(--insa-err)" }}
-          />
-          <strong className="text-lg" style={{ color: ligada ? "var(--text-primary)" : "var(--insa-err)" }}>
+          <span aria-hidden className="insa-bolinha-viva" data-viva={ligada} />
+          <strong className="text-xl font-headline font-extrabold" style={{ color: ligada ? "var(--text-primary)" : "var(--insa-err)" }}>
             {ligada ? "Ligada" : "Desligada"}
           </strong>
         </div>
@@ -64,7 +69,7 @@ export function Disjuntor({
               {Array.from({ length: limite }, (_, i) => (
                 <i
                   key={i}
-                  className="block w-5 h-2 rounded-sm"
+                  className="block w-6 h-2 rounded-full"
                   data-queimado={i < queimados}
                   style={{ background: i < queimados ? "var(--insa-err)" : "var(--insa-neutral-bg)" }}
                 />

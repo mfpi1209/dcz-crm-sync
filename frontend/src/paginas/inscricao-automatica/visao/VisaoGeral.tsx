@@ -1,3 +1,4 @@
+import type { CSSProperties } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { type Automacao, chamar } from "../api";
@@ -20,17 +21,48 @@ export function intervaloDaVisao(ligada: boolean, executando: boolean): number {
   return ligada || executando ? RAPIDO_MS : LENTO_MS;
 }
 
-function Kpi({ titulo, valor, detalhe, destaque }: { titulo: string; valor: string | number; detalhe?: string; destaque?: boolean }) {
+type TomKpi = "info" | "ativo" | "ok" | "erro" | "atencao";
+
+const COR_KPI: Record<TomKpi, { cor: string; fundo: string }> = {
+  info: { cor: "var(--insa-info)", fundo: "var(--insa-info-bg)" },
+  ativo: { cor: "var(--destaque)", fundo: "color-mix(in srgb, var(--destaque) 14%, transparent)" },
+  ok: { cor: "var(--insa-ok)", fundo: "var(--insa-ok-bg)" },
+  erro: { cor: "var(--insa-err)", fundo: "var(--insa-err-bg)" },
+  atencao: { cor: "var(--insa-warn)", fundo: "var(--insa-warn-bg)" },
+};
+
+function Kpi({
+  titulo,
+  valor,
+  detalhe,
+  icone,
+  tom,
+}: {
+  titulo: string;
+  valor: string | number;
+  detalhe?: string;
+  icone: string;
+  tom: TomKpi;
+}) {
+  const c = COR_KPI[tom];
+  const zerado = valor === 0 || valor === "—";
   return (
-    <div className="cartao p-4" role="group" aria-label={titulo}>
-      <p className="rotulo mb-1">{titulo}</p>
-      <p
-        className="text-2xl font-extrabold tabular-nums"
-        style={{ color: destaque ? "var(--primary)" : "var(--text-primary)" }}
-      >
-        {valor}
-      </p>
-      {detalhe && <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>{detalhe}</p>}
+    <div
+      className="cartao insa-kpi"
+      role="group"
+      aria-label={titulo}
+      style={{ "--kpi-cor": c.cor, "--kpi-fundo": c.fundo } as CSSProperties}
+    >
+      <span className="insa-kpi-icone" aria-hidden>
+        <span className="material-symbols-outlined">{icone}</span>
+      </span>
+      <div className="min-w-0">
+        <p className="rotulo">{titulo}</p>
+        <p className="insa-kpi-valor" style={{ color: zerado ? "var(--text-muted)" : "var(--text-primary)" }}>
+          {valor}
+        </p>
+        {detalhe && <p className="text-xs mt-0.5" style={{ color: "var(--text-muted)" }}>{detalhe}</p>}
+      </div>
     </div>
   );
 }
@@ -91,12 +123,12 @@ export function VisaoGeral() {
           <h3 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>Fila agora</h3>
           <span className="text-xs" style={{ color: "var(--text-muted)" }}>{ritmo}</span>
         </div>
-        <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(160px,1fr))]">
-          <Kpi destaque titulo="Aguardando" valor={s.naFila ?? "—"} detalhe={s.etaMs ? `termina em ~${duracao(s.etaMs)}` : ""} />
-          <Kpi titulo="Executando" valor={s.rodando ?? "—"} />
-          <Kpi titulo="Inscritos" valor={ps.sucesso || 0} />
-          <Kpi titulo="Falharam ou em revisão" valor={(ps.falhou || 0) + (ps.revisao || 0)} />
-          <Kpi titulo="Processo manual" valor={ps.manual || 0} />
+        <div className="grid gap-3 grid-cols-[repeat(auto-fit,minmax(190px,1fr))]">
+          <Kpi tom="info" icone="hourglass_top" titulo="Aguardando" valor={s.naFila ?? "—"} detalhe={s.etaMs ? `termina em ~${duracao(s.etaMs)}` : ""} />
+          <Kpi tom="ativo" icone="autorenew" titulo="Executando" valor={s.rodando ?? "—"} />
+          <Kpi tom="ok" icone="task_alt" titulo="Inscritos" valor={ps.sucesso || 0} />
+          <Kpi tom="erro" icone="error" titulo="Falharam ou em revisão" valor={(ps.falhou || 0) + (ps.revisao || 0)} />
+          <Kpi tom="atencao" icone="back_hand" titulo="Processo manual" valor={ps.manual || 0} />
         </div>
       </section>
 
