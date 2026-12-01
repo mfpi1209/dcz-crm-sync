@@ -13,6 +13,7 @@ import { LeadsParados } from "./paginas/LeadsParados";
 import { LeadsPromotores } from "./paginas/LeadsPromotores";
 import { Logs } from "./paginas/Logs";
 import { MateriasAlunos } from "./paginas/MateriasAlunos";
+import { MotorAtivacoes } from "./paginas/MotorAtivacoes";
 import { MeusChamadosTi } from "./paginas/MeusChamadosTi";
 import { Perfil } from "./paginas/Perfil";
 import { Pipeline } from "./paginas/Pipeline";
@@ -68,6 +69,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   recadastros: Recadastros, // 30/11: aguarda aprovação
   bwipo_sync: BwipoSync, // 30/11: aguarda aprovação
   materias_alunos: MateriasAlunos, // 01/12: aguarda aprovação
+  motor_ativacoes: MotorAtivacoes, // 01/12: aguarda aprovação
   assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
   inscricao_automatica: InscricaoAutomatica, // etapa 1: casca e abas; o conteúdo ainda está na tela atual
 };

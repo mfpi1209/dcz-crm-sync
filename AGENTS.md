@@ -4,6 +4,16 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Motor de Ativações no front novo (`/app/motor_ativacoes`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `motor_ativacoes` (`_motor_ativacoes.html` + `motor_ativacoes.js`) com os blocos de resultados (`motor_resultados.js`) e de reprise (`motor_reprise.js`). A tela liga e desliga um motor que envia mensagens a alunos: nenhuma ação nova, mesmas confirmações, mesmas travas.
+- **Tela nova:** `frontend/src/paginas/MotorAtivacoes.tsx` mais `paginas/motor-ativacoes/` (`Resultados.tsx`, `Reprise.tsx`, `comum.tsx`), registrada em `TELAS_NOVAS`. Ao abrir lê `GET /api/motor/estado`, `/api/motor/diario?limit=120`, `/api/motor/resultados` e `/api/motor/reprise/rodadas`. Estado e diário repetem a cada 30 s (mesmo intervalo; o TanStack Query para ao sair da tela e pausa com a aba escondida). Resultados lê de novo só ao trocar o ciclo (`?ciclo=`) ou depois de instalar.
+- **Ações (só gravam com o clique):** Instalar (confirmação; `POST /api/motor/instalar`, corpo `{}`), Ligar (confirmação), Desligar e Liberar parada (sem confirmação, como na antiga), Parada geral (pergunta o motivo; cancelar não grava) — todas `POST /api/motor/controle` com `{acao, motivo}` — e Aprovar plano (`POST /api/motor/plano/aprovar`, `{etiqueta}`): plano simulado pede confirmação, plano real pede a etiqueta do dia e etiqueta vazia ou cancelada não grava. Os textos das confirmações são os da antiga. Quem pode é decidido só pelo servidor (`_gate`: admin ou página `motor_ativacoes`; instalar só admin): a tela mostra a recusa do servidor.
+- **Reprise:** o bloco só aparece se `/reprise/rodadas` diz `configurada` e traz rodadas. A reprise (`POST /api/motor/reprise`) só calcula: não lê nem grava no banco e não envia nada; roda ao abrir com o padrão (como a antiga) e de novo em "Refazer a rodada" e "Voltar ao padrão". O gráfico é o mesmo, em SVG, com dica ao passar o mouse e o "filme" do dia.
+- **Diferenças de propósito:** erros das ações e das leituras ficam na tela, sucesso vai para o toast (a antiga usava toast para tudo). Textos do servidor nunca passam por innerHTML (a antiga montava HTML com valores sem escapar em alguns pontos). O filme do gráfico toca ao clicar em "Refazer a rodada" ou "Assistir de novo"; ao abrir a tela o gráfico já aparece inteiro (a antiga tocava sozinha se o gráfico estivesse visível). Botões ficam travados durante a chamada. Cores seguem o front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/MotorAtivacoes.test.tsx` (21) e `test_motor_ativacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: Matérias dos Alunos no front novo (`/app/materias_alunos`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `materias_alunos` (`_materias_alunos.html`, JS inline) com a mesma API. Só admin (o servidor também exige).

@@ -345,3 +345,9 @@ def test_materias_alunos_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Matérias dos Alunos está no front novo; o menu antigo só troca após a aprovação."""
     assert "materias_alunos" in _telas_novas()
     assert "materias_alunos" not in TELAS_APROVADAS
+
+
+def test_motor_ativacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Motor de Ativações está no front novo; o menu antigo só troca após a aprovação."""
+    assert "motor_ativacoes" in _telas_novas()
+    assert "motor_ativacoes" not in TELAS_APROVADAS
