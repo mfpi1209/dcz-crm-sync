@@ -73,18 +73,18 @@ def inject_kommo_web_base():
     return {"kommo_web_base": kommo_web_base_url()}
 
 
-def whatsapp_tool_base_url() -> str:
-    """URL base do app externo Disparador WhatsApp (sem barra final)."""
-    u = os.getenv(
-        "WHATSAPP_TOOL_BASE_URL",
-        "https://banco-disparador-whatsapp.6tqx2r.easypanel.host",
-    ).strip().rstrip("/")
-    return u
+from routes.disparador_whatsapp import whatsapp_tool_base_url, url_disparador_do_usuario
 
 
 @app.context_processor
 def inject_whatsapp_tool_base():
     return {"whatsapp_tool_base": whatsapp_tool_base_url()}
+
+
+@app.context_processor
+def inject_disparador_whatsapp_url():
+    """Chamável no Jinja: a mesma função que a API /api/disparador-whatsapp/url usa."""
+    return {"disparador_whatsapp_url": url_disparador_do_usuario}
 
 
 @app.context_processor
