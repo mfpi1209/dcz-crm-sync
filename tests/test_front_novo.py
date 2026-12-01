@@ -188,7 +188,7 @@ def test_versoes_exatas_no_package_json():
 def _telas_novas() -> set[str]:
     txt = (RAIZ / "frontend" / "src" / "telas.tsx").read_text(encoding="utf-8")
     bloco = txt.split("TELAS_NOVAS: Record<string, ComponentType> = {", 1)[1].split("};", 1)[0]
-    return set(re.findall(r"^\s*([a-z_-]+):", bloco, re.M))
+    return set(re.findall(r'^\s*"?([a-z_-]+)"?:', bloco, re.M))
 
 
 def test_ha_tela_migrada():
@@ -447,3 +447,9 @@ def test_ia_comercial_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """IA Comercial está no front novo; o menu antigo só troca após a aprovação."""
     assert "ia_comercial" in _telas_novas()
     assert "ia_comercial" not in TELAS_APROVADAS
+
+
+def test_meta_campaigns_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Campanhas Meta (chave com hífen) está no front novo; o menu antigo só troca após a aprovação."""
+    assert "meta-campaigns" in _telas_novas()
+    assert "meta-campaigns" not in TELAS_APROVADAS

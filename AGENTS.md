@@ -4,6 +4,16 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-01 — Fase 4: Campanhas Meta no front novo (`/app/meta-campaigns`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `meta-campaigns` (Campaign Performance; `_meta_campaigns.html` + `meta_campaigns.js`). A chave tem hífen e é a mesma em `helpers.ALL_PAGES`, `navegacao.py`, `titulos.ts` e `TELAS_NOVAS` (entre aspas); o regex de `_telas_novas()` em `tests/test_front_novo.py` passou a aceitar chave entre aspas.
+- **Mesmas rotas (só leitura):** `GET /api/meta/campaigns?from&to`, `/api/google/campaigns?from&to` e `/api/sem-campanha/leads?from&to`. Origem "Todos" chama as três juntas; "Apenas Meta/Google/Sem Campanha" chama só a escolhida. Consulta ao abrir (hoje a hoje), ao trocar origem ou data, nos atalhos (Hoje, 7 dias, Mês) e em "Atualizar". Sem polling. Formato, campanha e busca filtram na tela, sem chamar a API.
+- **Regras mantidas (em `paginas/campanhas-meta/calculo.ts`):** campanhas com o mesmo `utm_campaign` são somadas; total = novos + ganhos + perdidos (leads criados no período); conversão = matrículas / leads para campanhas Google, ganhos / total para as demais; a pizza de Total não inclui Sem Campanha (as de Ganhos e Perdidos incluem; os cartões somam todas as origens); o gráfico de origens só existe com "Todos" e 2 ou mais origens com dados e só desenha com o bloco aberto; o card Vendas Google soma só as campanhas visíveis e só existe com os insights do Google; status por origem ("sem dados" não é erro, "coletando origem de N contatos" vem do `pendentes`).
+- **Pontos estranhos mantidos:** percentuais com ponto decimal (`toFixed`, ex.: "13.9%") ao lado de números com vírgula nos insights; os filtros de formato e campanha voltam para "Todos" a cada nova carga (as listas são refeitas); o tipo "OTHER" só aparece quando o nome da campanha está vazio (qualquer outro nome sem palavra-chave é IMAGE); o bloco "Detalhe por campanha" começa recolhido.
+- **Diferenças de propósito:** erro de uma origem aparece na tela (linha de alerta "Meta: mensagem do servidor"; a antiga só mostrava "erro" na linha de status e o resto no console) e as outras origens seguem; 403 mostra a mensagem do front; o ícone do formato na tabela saiu (fica o texto do tipo); a tabela some enquanto carrega, como a antiga, mas os cartões mantêm os números anteriores; cores das pizzas e barras vêm do tema (claro e escuro).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/CampanhasMeta.test.tsx` (17) e `test_meta_campaigns_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-01 — Fase 4: IA Comercial no front novo (`/app/ia_comercial`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `ia_comercial` (`_ia_comercial.html` + `ia_comercial.js` + a tabela de preços de `openai_pricing.js`).
