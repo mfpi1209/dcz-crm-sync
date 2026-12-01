@@ -97,6 +97,9 @@ export function nomePolo(polo: string): string {
   if (k.includes("itapira")) return "Itapira";
   if (k.includes("freguesia")) return "Freguesia do Ó";
   if (k.includes("vila mariana")) return "Vila Mariana";
+  if (k.includes("sao mateus")) return "São Mateus";
+  if (k.includes("cidade ademar")) return "Cidade Ademar";
+  if (k.includes("vila gustavo")) return "Vila Gustavo";
   const limpo = k.replace(/_/g, " ");
   if (!limpo) return String(polo).trim();
   return limpo
