@@ -4,7 +4,7 @@
  */
 
 export type ModuloStatus = "academico" | "financeiro" | "inscricoes";
-export type ModuloRenov = "academico" | "financeiro";
+export type ModuloRenov = "academico" | "financeiro" | "inscricoes";
 
 export interface Resultado {
   em: string | null;
@@ -125,6 +125,44 @@ export interface EstadoModuloEpisodio {
   reexpirado_em?: string | null;
 }
 
+export interface Tentativas {
+  compartilhado: boolean | null;
+  usadas: number | null;
+  limite: number | null;
+  restantes: number | null;
+}
+
+/** Visão por módulo do episódio (API com a política de repetição; ausente em API antiga). */
+export interface VisaoModulo {
+  estado: string | null;
+  motivo: string | null;
+  ultima_falha: string | null;
+  proxima_tentativa: string | null;
+  proxima_verificacao: { em: string | null; motivo: string | null } | null;
+  tentativas: Tentativas | null;
+  repeticao_ativa: boolean | null;
+  acao_manual: boolean | null;
+}
+
+export interface Repeticao {
+  politica_ativa: boolean | null;
+  limite: number | null;
+  execucoes: number | null;
+  saldo: number | null;
+  proxima_tentativa_em: string | null;
+  aguardando_repeticao: string[] | null;
+  confirmando_recuperacao: string[] | null;
+  intervencao_necessaria: boolean | null;
+  ultima_falha: string | null;
+  liberacoes: number | null;
+}
+
+export interface Funcoes {
+  repeticao_automatica: boolean | null;
+  espacamento_pings: boolean | null;
+  renovacao_inscricoes: boolean | null;
+}
+
 export interface Episodio {
   id: string | null;
   desde: string | null;
@@ -135,6 +173,8 @@ export interface Episodio {
   bloqueio_motivo: string | null;
   liberado_em: string | null;
   modulos_estado?: Partial<Record<ModuloRenov, EstadoModuloEpisodio>> | null;
+  modulos_visao?: Partial<Record<ModuloRenov, VisaoModulo>> | null;
+  repeticao?: Repeticao | null;
 }
 
 export interface Alvos {
@@ -156,6 +196,7 @@ export interface StatusRenovacao {
   ultima_renovacao_ok: string | null;
   proxima_acao: string | null;
   alvos?: Alvos | null;
+  funcoes?: Funcoes | null;
 }
 
 // ── Incidentes ──

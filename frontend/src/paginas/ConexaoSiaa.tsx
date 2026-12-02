@@ -105,7 +105,7 @@ function Painel() {
   });
 
   const [hModulo, setHModulo] = useState("");
-  const [hLimite, setHLimite] = useState("50");
+  const [hLimite, setHLimite] = useState("25");
   const chaveHist = [CHAVE, "historico", hModulo, hLimite];
   const histQ = usePaginado<ItemHistorico>(chaveHist, (antes) => {
     const q = new URLSearchParams();
@@ -115,7 +115,7 @@ function Painel() {
     return `${API}/historico?${q.toString()}`;
   });
 
-  const [eLimite, setELimite] = useState("25");
+  const [eLimite, setELimite] = useState("10");
   const chaveExec = [CHAVE, "execucoes", eLimite];
   const execQ = usePaginado<Execucao>(chaveExec, (antes) => {
     const q = new URLSearchParams();

@@ -4,6 +4,19 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Conexão SIAA no front novo: atualizada com as mudanças da tela antiga
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** a branch `feat/front-conexao-siaa` ficou para trás; trazer para `/app/conexao_siaa` o que mudou na tela antiga desde `57d398d` (commits 74623b4, d871f46, 7075b00 em `conexao_siaa.js`, `_conexao_siaa.html` e `routes/conexao_siaa.py`). Servidor, rotas e permissão (`SO_ADMIN`) não mudam; a tela nova não chama nada a mais.
+- **Trazido da antiga:**
+  - **Inscrições na renovação:** `MODULOS_RENOVACAO` passa a ter os três módulos; `MODULOS_PADRAO` (Acadêmico e Financeiro) é o que vale para execução antiga sem `modulos_solicitados`. A tabela "Resultado por módulo" mostra Inscrições só se a execução a tem; o histórico de renovações ganhou a coluna Inscrições (traço quando não há) e 10 colunas; "Renovar agora" e "Liberar nova tentativa" aceitam `inscricoes` nos alvos e no corpo (`modulos`). Rótulo novo da etapa `coleta_inscricoes`.
+  - **Funções habilitadas** (`status.funcoes`): três linhas (Repetição automática, Espaçamento de pings em falhas, Renovação automática de Inscrições) com Ativada/Desativada; sem o campo, "Não informado", nunca "Desativada".
+  - **Visão por módulo** (`episodio.modulos_visao`): tabela Módulo, Situação, Última falha, Próxima (tentativa de login e verificação/ping), Tentativas; sem o campo (API antiga), continua a tabela de `modulos_estado`. Linha "Tentativas automáticas no episódio" a partir de `episodio.repeticao`.
+  - **Textos:** motivos `aguardando_repeticao`, `confirmando_recuperacao`, `orcamento_esgotado`; erros de login (`tela_desconhecida`, `desafio_expirado`, `transacao_invalida`, `credencial_rejeitada`, `conta_bloqueada`, `codigo_rejeitado`, `solicitacao_negada`); bloqueio `orcamento_esgotado`.
+  - **Padrões de página:** histórico de renovações abre com 10 por vez (era 25) e o de verificações com 25 (era 50), como o HTML da antiga.
+- **Revisão:** comparei rotas, confirmações, validações, polling (5 leituras a cada 30 s, parado ao sair), erros na tela e ausência de `innerHTML` com a antiga atual. Nada a corrigir além do que veio da antiga.
+- **Testes:** `ConexaoSiaa.test.tsx` passou de 40 para 50 (10 novos: funções com e sem o campo, visão por módulo com URLs/textos, repetição ativa e desativada, queda para a tabela antiga, coluna e linha de Inscrições, Renovar agora com Inscrições com cancelar sem gravar e corpo exato, Liberar só Inscrições, motivo novo). Os limites padrão (25 e 10) entraram nas URLs exatas dos testes existentes.
+- **Não muda:** `TELAS_APROVADAS` e o menu antigo; a tela só aparece em `/app/conexao_siaa` (`// aguarda aprovação`).
+
 ### 2026-11-28 — Fase 4: Conexão SIAA no front novo (`/app/conexao_siaa`)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** migrar a Conexão SIAA (só admin; `_conexao_siaa.html` + `conexao_siaa.js`) para o front novo, com os mesmos dados, regras, confirmações e mensagens. `routes/conexao_siaa.py` não muda (a tela usa as mesmas 12 rotas `/api/conexao-siaa/*` que a antiga chamava).

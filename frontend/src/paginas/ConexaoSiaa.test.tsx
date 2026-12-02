@@ -229,9 +229,9 @@ describe("Conexão SIAA: carga e status", () => {
       [
         `GET ${API}/status`,
         `GET ${API}/incidentes`,
-        `GET ${API}/historico?limite=50`,
+        `GET ${API}/historico?limite=25`,
         `GET ${API}/renovacao/status`,
-        `GET ${API}/renovacao/execucoes?limite=25`,
+        `GET ${API}/renovacao/execucoes?limite=10`,
       ].sort(),
     );
     expect(escritas()).toEqual([]);
@@ -313,7 +313,7 @@ describe("Conexão SIAA: carga e status", () => {
     await waitFor(() => expect(daApi()).toHaveLength(10));
     expect(urls("/status")).toHaveLength(2);
     expect(urls("/incidentes")).toHaveLength(2);
-    expect(urls("/historico")).toEqual([`${API}/historico?limite=50`, `${API}/historico?limite=50`]);
+    expect(urls("/historico")).toEqual([`${API}/historico?limite=25`, `${API}/historico?limite=25`]);
     expect(urls("/renovacao/status")).toHaveLength(2);
   });
 });
@@ -337,7 +337,7 @@ describe("Conexão SIAA: polling", () => {
 
     // "Carregar mais" no histórico: o polling deixa o histórico quieto
     fireEvent.click(cartao("Histórico recente").getByRole("button", { name: "Carregar mais" }));
-    await waitFor(() => expect(urls("/historico")).toContain(`${API}/historico?limite=50&antes=2026-11-28T11%3A50%3A00Z`));
+    await waitFor(() => expect(urls("/historico")).toContain(`${API}/historico?limite=25&antes=2026-11-28T11%3A50%3A00Z`));
     const antes = urls("/historico").length;
     await act(async () => {
       vi.advanceTimersByTime(POLL_MS + 100);
@@ -634,8 +634,198 @@ describe("Conexão SIAA: renovação automática", () => {
     expect(tabela.getByText("Automática")).toBeTruthy();
     expect(tabela.getByText("A coleta da sessão falhou.")).toBeTruthy();
     expect(rn.getByText("1 execuções exibidas (fim do histórico)")).toBeTruthy();
-    fireEvent.change(rn.getByLabelText("Quantidade de renovações por vez"), { target: { value: "10" } });
-    await waitFor(() => expect(urls("/renovacao/execucoes")).toContain(`${API}/renovacao/execucoes?limite=10`));
+    fireEvent.change(rn.getByLabelText("Quantidade de renovações por vez"), { target: { value: "50" } });
+    await waitFor(() => expect(urls("/renovacao/execucoes")).toContain(`${API}/renovacao/execucoes?limite=50`));
+  });
+});
+
+describe("Conexão SIAA: renovação com funções, visão por módulo e Inscrições (02/12)", () => {
+  const VISAO = {
+    financeiro: {
+      estado: "aguardando_tentativa", motivo: "orcamento_esgotado", ultima_falha: "credencial_rejeitada",
+      proxima_tentativa: "2026-11-28T13:00:00Z", proxima_verificacao: { em: "2026-11-28T12:30:00Z", motivo: "indisponibilidade" },
+      tentativas: { compartilhado: true, usadas: 1, limite: 3, restantes: 2 }, repeticao_ativa: true, acao_manual: false,
+    },
+    inscricoes: {
+      estado: "resolvido", motivo: null, ultima_falha: null, proxima_tentativa: null, proxima_verificacao: null,
+      tentativas: { compartilhado: false, usadas: 0, limite: 1, restantes: 1 }, repeticao_ativa: false, acao_manual: false,
+    },
+  } as const;
+
+  function comEpisodio(over: Record<string, unknown>) {
+    const base = renov();
+    return renov({ episodio: { ...base.episodio!, ...over } as StatusRenovacao["episodio"] });
+  }
+
+  it("funções habilitadas: Ativada, Desativada e Não informado (API antiga)", async () => {
+    abrir({
+      rotas: {
+        "GET /renovacao/status": () =>
+          json(renov({ funcoes: { repeticao_automatica: true, espacamento_pings: false, renovacao_inscricoes: null } })),
+      },
+    });
+    await carregada();
+    const rn = cartao("Renovação automática");
+    expect(rn.getByText("Repetição automática").nextElementSibling?.textContent).toBe("Ativada (só age quando uma renovação automática falha)");
+    expect(rn.getByText("Espaçamento de pings em falhas").nextElementSibling?.textContent).toBe("Desativada");
+    expect(rn.getByText("Renovação automática de Inscrições").nextElementSibling?.textContent).toBe("Não informado");
+  });
+
+  it("sem o campo funcoes (API antiga): as três linhas dizem Não informado, nunca Desativada", async () => {
+    abrir();
+    await carregada();
+    const rn = cartao("Renovação automática");
+    for (const rotulo of ["Repetição automática", "Espaçamento de pings em falhas", "Renovação automática de Inscrições"]) {
+      expect(rn.getByText(rotulo).nextElementSibling?.textContent).toBe("Não informado");
+    }
+  });
+
+  it("visão por módulo no episódio, com falha, próxima tentativa, verificação e tentativas", async () => {
+    abrir({
+      rotas: {
+        "GET /renovacao/status": () =>
+          json(
+            comEpisodio({
+              modulos: ["financeiro", "inscricoes"],
+              modulos_visao: VISAO,
+              repeticao: {
+                politica_ativa: true, limite: 3, execucoes: 1, saldo: 2, proxima_tentativa_em: "2026-11-28T13:00:00Z",
+                aguardando_repeticao: ["financeiro"], confirmando_recuperacao: [], intervencao_necessaria: false,
+                ultima_falha: "credencial_rejeitada", liberacoes: 0,
+              },
+            }),
+          ),
+      },
+    });
+    await carregada();
+    const rn = cartao("Renovação automática");
+    const t = within(await rn.findByRole("table", { name: "Situação dos módulos no episódio" }));
+    expect(t.getByText("Aguardando nova tentativa automática")).toBeTruthy();
+    expect(t.getByText(/tentativas automáticas esgotadas/)).toBeTruthy();
+    expect(t.getByText("A senha foi recusada.")).toBeTruthy();
+    expect(t.getByText(/Tentativa \(login\): /)).toBeTruthy();
+    expect(t.getByText(/Verificação \(ping\): .*\(SIAA indisponível\)/)).toBeTruthy();
+    expect(t.getByText("1 de 3 usadas · 2 restante(s) (orçamento do episódio)")).toBeTruthy();
+    expect(t.getByText("Resolvido")).toBeTruthy();
+    expect(t.getByText("Tentativa automática disponível")).toBeTruthy();
+    // a tabela antiga (modulos_estado) não aparece junto
+    expect(rn.queryByText("Situação no episódio")).toBeNull();
+    expect(rn.getByText("Tentativas automáticas no episódio").nextElementSibling?.textContent).toMatch(/^1 de 3 usadas · 2 restante\(s\) · próxima tentativa /);
+  });
+
+  it("repetição desativada e sem tentativa agendada; ping no ritmo normal", async () => {
+    abrir({
+      rotas: {
+        "GET /renovacao/status": () =>
+          json(
+            comEpisodio({
+              modulos_visao: { financeiro: { ...VISAO.financeiro, proxima_tentativa: null, proxima_verificacao: null, estado: "acao_manual", motivo: null } },
+              repeticao: {
+                politica_ativa: false, limite: null, execucoes: null, saldo: null, proxima_tentativa_em: null,
+                aguardando_repeticao: [], confirmando_recuperacao: [], intervencao_necessaria: true, ultima_falha: null, liberacoes: 0,
+              },
+            }),
+          ),
+      },
+    });
+    await carregada();
+    const rn = cartao("Renovação automática");
+    expect(rn.getByText("Tentativas automáticas no episódio").nextElementSibling?.textContent).toBe(
+      "Uma tentativa automática por módulo (repetição desativada)",
+    );
+    expect(rn.getByText("Ação manual necessária")).toBeTruthy();
+    expect(rn.getByText("Verificação no ritmo normal")).toBeTruthy();
+  });
+
+  it("episódio sem modulos_visao continua com a tabela antiga e sem a linha da repetição", async () => {
+    abrir();
+    await carregada();
+    const rn = cartao("Renovação automática");
+    expect(rn.getByText("Situação no episódio")).toBeTruthy();
+    expect(rn.queryByText("Tentativas automáticas no episódio")).toBeNull();
+  });
+
+  it("Inscrições na renovação: coluna no histórico, linha no resultado por módulo e coleta rotulada", async () => {
+    const ins = { coleta: "ok", http: 200, publicacao: "ok", sessao_validada: true, situacao: "ok" };
+    const ex = execucao({
+      resultado: "completo", erro: "tela_desconhecida", gatilho: { modulos: ["inscricoes"], motivo: "sessao_expirada" },
+      modulos_solicitados: ["academico", "financeiro", "inscricoes"], ultimo_progresso: { etapa: "coleta_inscricoes", em: "2026-11-28T10:01:00Z" },
+      modulos: { ...execucao().modulos!, inscricoes: ins },
+    });
+    abrir({
+      rotas: {
+        "GET /renovacao/status": () => json(renov({ ultima_execucao: ex })),
+        "GET /renovacao/execucoes": () => json({ ok: true, itens: [ex, execucao({ id: "ex0" })], proximo_antes: null }),
+      },
+    });
+    await carregada();
+    const rn = cartao("Renovação automática");
+    const hist = within(rn.getByRole("table", { name: "Histórico de renovações" }));
+    expect(hist.getByRole("columnheader", { name: "Inscrições" })).toBeTruthy();
+    // a execução antiga (sem inscricoes) mostra traço; a nova mostra a coleta
+    const linhas = hist.getAllByRole("row");
+    expect(linhas).toHaveLength(3);
+    expect(within(linhas[1]).getAllByRole("cell")).toHaveLength(10);
+    expect(within(linhas[1]).getAllByText("Sessão validada: Sim")).toHaveLength(2); // Acadêmico e Inscrições
+    expect(within(linhas[2]).getAllByRole("cell")[8].textContent).toBe("—");
+    expect(within(linhas[1]).getByText("O login parou numa tela não reconhecida.")).toBeTruthy();
+    const mods = within(rn.getByRole("table", { name: "Resultado por módulo" }));
+    expect(mods.getByText("Inscrições")).toBeTruthy();
+    expect(rn.getByText("Coleta de Inscrições")).toBeTruthy();
+    expect(rn.getByText("Módulos solicitados").nextElementSibling?.textContent).toBe("Acadêmico e Financeiro e Inscrições");
+  });
+
+  it("execução sem Inscrições mostra só Acadêmico e Financeiro no resultado por módulo", async () => {
+    abrir();
+    await carregada();
+    const mods = within(cartao("Renovação automática").getByRole("table", { name: "Resultado por módulo" }));
+    expect(mods.queryByText("Inscrições")).toBeNull();
+    expect(mods.getByText("Financeiro")).toBeTruthy();
+  });
+
+  it("Renovar agora com Inscrições no alvo: texto, corpo e cancelar não grava", async () => {
+    const confirmar = vi.spyOn(window, "confirm").mockReturnValueOnce(false).mockReturnValue(true);
+    abrir({
+      rotas: {
+        "GET /renovacao/status": () => json(renov({ alvos: { renovar_agora: ["financeiro", "inscricoes"], liberar: [], automatica: [] } })),
+        "POST /renovacao/solicitar": () => json({ ok: true }, 201),
+      },
+    });
+    await carregada();
+    const rn = cartao("Renovação automática");
+    fireEvent.click(rn.getByRole("button", { name: "Renovar agora" }));
+    expect(confirmar).toHaveBeenLastCalledWith(expect.stringContaining("Módulos atingidos: Financeiro e Inscrições. "));
+    expect(escritas()).toEqual([]);
+    fireEvent.click(rn.getByRole("button", { name: "Renovar agora" }));
+    expect(await rn.findByText("Renovação solicitada. O executor assume em instantes.")).toBeTruthy();
+    expect(escritas()).toHaveLength(1);
+    expect((escritas()[0].body as { modulos: string[] }).modulos).toEqual(["financeiro", "inscricoes"]);
+  });
+
+  it("Liberar nova tentativa só para Inscrições envia modulos: [inscricoes]", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(true);
+    abrir({
+      rotas: {
+        "GET /renovacao/status": () => json(renov({ alvos: { renovar_agora: [], liberar: ["inscricoes"], automatica: [] } })),
+        "POST /renovacao/liberar": () => json({ ok: true, modulos_liberados: ["inscricoes"] }),
+      },
+    });
+    await carregada();
+    const rn = cartao("Renovação automática");
+    fireEvent.click(rn.getByRole("button", { name: "Liberar nova tentativa (Inscrições)" }));
+    expect(await rn.findByText("Nova tentativa liberada: Inscrições.")).toBeTruthy();
+    expect(escritas()[0].body).toEqual({ episodio_id: "ep-1", versao: 4, modulos: ["inscricoes"] });
+  });
+
+  it("motivo novo do estado da renovação", async () => {
+    abrir({
+      rotas: {
+        "GET /renovacao/status": () =>
+          json(renov({ motivo_estado: "aguardando_repeticao" })),
+      },
+    });
+    await carregada();
+    expect(cartao("Renovação automática").getByText("Aguardando a próxima tentativa automática")).toBeTruthy();
   });
 });
 
@@ -647,7 +837,7 @@ describe("Conexão SIAA: histórico, incidentes e diagnóstico", () => {
     expect(h.getAllByText("Sessão expirada").length).toBeGreaterThan(0);
     expect(h.getByText("2 eventos exibidos")).toBeTruthy();
     fireEvent.change(h.getByLabelText("Módulo"), { target: { value: "academico" } });
-    await waitFor(() => expect(urls("/historico")).toContain(`${API}/historico?modulo=academico&limite=50`));
+    await waitFor(() => expect(urls("/historico")).toContain(`${API}/historico?modulo=academico&limite=25`));
     fireEvent.change(h.getByLabelText("Quantidade de eventos por vez"), { target: { value: "200" } });
     await waitFor(() => expect(urls("/historico")).toContain(`${API}/historico?modulo=academico&limite=200`));
     fireEvent.change(h.getByLabelText("Módulo"), { target: { value: "inscricoes" } });

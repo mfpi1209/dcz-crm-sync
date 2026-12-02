@@ -2,7 +2,7 @@
  * Rótulos e regras de texto da Conexão SIAA, copiados de static/js/conexao_siaa.js
  * (mesmos nomes de estado, mesmas contas de duração e de situação por módulo).
  */
-import type { Agenda, Alvos, Execucao, ModuloRenov, StatusRenovacao, Worker } from "./tipos";
+import type { Agenda, Alvos, Execucao, ModuloRenov, StatusRenovacao, Tentativas, Worker } from "./tipos";
 
 export const TZ = "America/Sao_Paulo";
 export const DIAS = ["Seg", "Ter", "Qua", "Qui", "Sex", "Sáb", "Dom"];
@@ -15,8 +15,9 @@ export const MODULOS: [string, string, string][] = [
   ["financeiro", "Financeiro", "payments"],
   ["inscricoes", "Inscrições", "how_to_reg"],
 ];
-// A renovação automática cobre só acadêmico e financeiro; inscrições é atualizada à mão (cURL).
-export const MODULOS_RENOVACAO = MODULOS.slice(0, 2);
+// Inscrições aparece na renovação quando a API a relata (SIAA_RENOVACAO_INSCRICOES=1).
+export const MODULOS_RENOVACAO = MODULOS;
+export const MODULOS_PADRAO = MODULOS.slice(0, 2);
 export const MODULOS_MANUAIS = ["inscricoes"];
 
 export const ESTADOS: MapaSelo = {
@@ -129,6 +130,9 @@ export const RN_MOTIVOS: Record<string, string> = {
   sem_evidencia: "Sessões válidas: nada a renovar", tentativa_consumida: "Tentativa automática deste episódio já usada",
   evidencia_nao_fresca: "Expiração ainda não confirmada por verificação recente", aguardando_executor: "Aguardando o executor",
   estado_ilegivel: "Estado da renovação ilegível: intervenção necessária",
+  aguardando_repeticao: "Aguardando a próxima tentativa automática",
+  confirmando_recuperacao: "Confirmando a recuperação da sessão",
+  orcamento_esgotado: "Tentativas automáticas esgotadas",
 };
 export const RN_ESTADOS: MapaSelo = {
   desativada: ["Desativada", "neutral"],
@@ -149,7 +153,7 @@ export const RN_TIPOS: Record<string, string> = { manual: "Manual", automatica: 
 export const RN_ETAPAS: Record<string, string> = {
   preparacao: "Preparação", navegador: "Abrindo o navegador", login_local: "Login local",
   login_remoto: "Login remoto", credenciais_enviadas: "Credenciais enviadas", autenticado: "Autenticado no SIAA",
-  coleta_academico: "Coleta do Acadêmico", coleta_financeiro: "Coleta do Financeiro",
+  coleta_academico: "Coleta do Acadêmico", coleta_financeiro: "Coleta do Financeiro", coleta_inscricoes: "Coleta de Inscrições",
   publicacao: "Publicação das sessões", finalizando: "Finalizando",
 };
 export const RN_ERROS: Record<string, string> = {
@@ -168,6 +172,13 @@ export const RN_ERROS: Record<string, string> = {
   prazo_excedido: "O prazo da renovação foi excedido.",
   saida_inesperada: "O executor terminou de forma inesperada.",
   desconhecido: "Falha sem causa classificada.",
+  tela_desconhecida: "O login parou numa tela não reconhecida.",
+  desafio_expirado: "O desafio de login expirou.",
+  transacao_invalida: "A transação de login ficou inválida.",
+  credencial_rejeitada: "A senha foi recusada.",
+  conta_bloqueada: "A conta está bloqueada.",
+  codigo_rejeitado: "O código de verificação foi recusado.",
+  solicitacao_negada: "A solicitação de login foi negada.",
 };
 export const RN_ACOES: Record<string, string> = {
   nenhuma: "Nenhuma ação necessária.",
@@ -182,6 +193,15 @@ export const RN_BLOQUEIOS: Record<string, string> = {
   falha_execucao: "execução falhou", resultado_incerto: "resultado incerto",
   execucao_interrompida: "execução interrompida", cancelamentos_repetidos: "cancelamentos repetidos",
   nao_executado: "não executado (a execução parou antes)",
+  orcamento_esgotado: "tentativas automáticas esgotadas",
+};
+/** Visão por módulo (API com episodio.modulos_visao). Sem o campo (API antiga), a tabela antiga. */
+export const RN_VISAO: MapaSelo = {
+  resolvido: ["Resolvido", "ok"],
+  confirmando_recuperacao: ["Confirmando recuperação", "warn"],
+  aguardando_tentativa: ["Aguardando nova tentativa automática", "warn"],
+  aguardando_primeira_tentativa: ["Aguardando renovação", "warn"],
+  acao_manual: ["Ação manual necessária", "bad"],
 };
 export const RN_GATILHOS: Record<string, string> = { sessao_expirada: "Sessão expirada", manual: "Pedido manual" };
 export const RN_RESULTADOS: MapaSelo = {
@@ -242,13 +262,22 @@ export function nomeMod(m: string): string {
 export function nomesMods(lista: string[] | null | undefined): string {
   return (lista || []).map(nomeMod).join(" e ");
 }
+/** Módulos mostrados numa execução: os dois de sempre e Inscrições só se a execução a tem. */
+export function rnModulosDaExecucao(e: Execucao | null | undefined): [string, string, string][] {
+  return MODULOS_RENOVACAO.filter((mm) => MODULOS_PADRAO.some((p) => p[0] === mm[0]) || !!e?.modulos?.[mm[0] as ModuloRenov]);
+}
+export function rnTentativasTexto(t: Tentativas | null | undefined): string {
+  if (!t) return "—";
+  if (t.compartilhado) return `${t.usadas} de ${t.limite} usadas · ${t.restantes} restante(s) (orçamento do episódio)`;
+  return t.usadas ? "Tentativa automática usada" : "Tentativa automática disponível";
+}
 export function rnValidos(lista: unknown): ModuloRenov[] | null {
   return Array.isArray(lista) ? (MODULOS_RENOVACAO.map((mm) => mm[0]).filter((m) => lista.includes(m)) as ModuloRenov[]) : null;
 }
 /** Execução antiga sem `modulos_solicitados` = os dois módulos. */
 export function rnSolicitados(e: Execucao | null | undefined): ModuloRenov[] {
   const l = rnValidos(e?.modulos_solicitados);
-  return l === null ? (MODULOS_RENOVACAO.map((mm) => mm[0]) as ModuloRenov[]) : l;
+  return l === null ? (MODULOS_PADRAO.map((mm) => mm[0]) as ModuloRenov[]) : l;
 }
 /** Situação de um módulo na execução: a da API; sem ela (backend antigo), derivada sem inventar falha. */
 export function rnSituacao(e: Execucao, m: ModuloRenov): string | null {

@@ -23,19 +23,22 @@ import {
   RN_RESULTADOS,
   RN_SITUACOES,
   RN_TIPOS,
+  RN_VISAO,
   rnAlvo,
   rnAlvoRenovarTexto,
   rnDuracao,
   rnGatilho,
   rnLabel,
+  rnModulosDaExecucao,
   rnParcialTexto,
   rnPodeLiberar,
   rnSituacao,
   rnSolicitados,
+  rnTentativasTexto,
   rnValidos,
   simNao,
 } from "./formato";
-import type { EstadoModuloEpisodio, Execucao, ModuloRenov, StatusRenovacao } from "./tipos";
+import type { EstadoModuloEpisodio, Execucao, Funcoes, ModuloRenov, Repeticao, StatusRenovacao, VisaoModulo } from "./tipos";
 import type { RespostaEscrita } from "./comum";
 
 type TomMsg = "ok" | "warn" | "bad";
@@ -79,7 +82,7 @@ function TabelaModulos({ e }: { e: Execucao }) {
           </tr>
         </thead>
         <tbody>
-          {MODULOS_RENOVACAO.map(([chave, nome]) => {
+          {rnModulosDaExecucao(e).map(([chave, nome]) => {
             const m = chave as ModuloRenov;
             const sit = rnSituacao(e, m);
             const vazio = sit === "nao_solicitado" || sit === "nao_executado";
@@ -202,6 +205,99 @@ function EpisodioModulos({ est }: { est: Partial<Record<ModuloRenov, EstadoModul
   );
 }
 
+function ProximaTexto({ v }: { v: VisaoModulo }) {
+  const pv = v.proxima_verificacao;
+  if (!v.proxima_tentativa && !pv) return <Fraco>Verificação no ritmo normal</Fraco>;
+  return (
+    <>
+      {v.proxima_tentativa && <div>Tentativa (login): {data(v.proxima_tentativa, true)}</div>}
+      {pv && (
+        <div>
+          Verificação (ping): {data(pv.em, true)} ({pv.motivo === "indisponibilidade" ? "SIAA indisponível" : "pings espaçados"})
+        </div>
+      )}
+    </>
+  );
+}
+
+/** Visão por módulo do episódio (API com a política de repetição). */
+function VisaoModulos({ visao }: { visao: Partial<Record<ModuloRenov, VisaoModulo>> }) {
+  const linhas = MODULOS_RENOVACAO.filter(([m]) => visao[m as ModuloRenov]);
+  if (!linhas.length) return null;
+  return (
+    <div className="overflow-x-auto">
+      <table className="tabela-cartao" aria-label="Situação dos módulos no episódio">
+        <thead>
+          <tr>
+            {["Módulo", "Situação", "Última falha", "Próxima", "Tentativas"].map((t) => (
+              <th key={t} className="text-left">
+                {t}
+              </th>
+            ))}
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map(([m, nome]) => {
+            const v = visao[m as ModuloRenov]!;
+            const rot = RN_VISAO[v.estado ?? ""] || [String(v.estado || "—").replace(/_/g, " "), "warn"];
+            return (
+              <tr key={m}>
+                <td>{nome}</td>
+                <td>
+                  <Selo tom={rot[1]}>{rot[0]}</Selo>
+                  {v.motivo ? " " + rnLabel(RN_BLOQUEIOS, v.motivo, "") : ""}
+                </td>
+                <td>{v.ultima_falha ? rnLabel(RN_ERROS, v.ultima_falha) : "—"}</td>
+                <td>{v.estado === "resolvido" ? "—" : <ProximaTexto v={v} />}</td>
+                <td>{rnTentativasTexto(v.tentativas)}</td>
+              </tr>
+            );
+          })}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+/** Função habilitada (configuração). Ausente = "Não informado", nunca "desativada". */
+function FuncaoTexto({ funcoes, chave, nota }: { funcoes: Funcoes | null | undefined; chave: keyof Funcoes; nota: string }) {
+  const v = funcoes && typeof funcoes === "object" ? funcoes[chave] : undefined;
+  if (v === true)
+    return (
+      <>
+        Ativada <Fraco>({nota})</Fraco>
+      </>
+    );
+  if (v === false) return <>Desativada</>;
+  return <Fraco>Não informado</Fraco>;
+}
+
+/** Atividade da repetição no episódio aberto (não a configuração). */
+function repeticaoLinha(r: Repeticao | null | undefined): [string, ReactNode] | null {
+  if (!r) return null;
+  if (!r.politica_ativa)
+    return [
+      "Tentativas automáticas no episódio",
+      <>
+        Uma tentativa automática por módulo <Fraco>(repetição desativada)</Fraco>
+      </>,
+    ];
+  return [
+    "Tentativas automáticas no episódio",
+    <>
+      {r.execucoes} de {r.limite} usadas · {r.saldo} restante(s)
+      {r.proxima_tentativa_em ? (
+        " · próxima tentativa " + data(r.proxima_tentativa_em, true)
+      ) : (
+        <>
+          {" "}
+          <Fraco>(nenhuma tentativa agendada)</Fraco>
+        </>
+      )}
+    </>,
+  ];
+}
+
 function CelulaModulo({ e, m }: { e: Execucao; m: ModuloRenov }) {
   const sit = rnSituacao(e, m);
   if (sit === "nao_solicitado" || sit === "nao_executado") return <SituacaoModulo e={e} m={m} sit={sit} />;
@@ -253,7 +349,7 @@ function HistoricoExecucoes({ h, agora }: { h: ListaExecucoes; agora: number }) 
         <table className="tabela-cartao" aria-label="Histórico de renovações">
           <thead>
             <tr>
-              {["Início", "Tipo", "Resultado", "Gatilho", "Duração", "Login", "Acadêmico", "Financeiro", "Erro"].map((t) => (
+              {["Início", "Tipo", "Resultado", "Gatilho", "Duração", "Login", "Acadêmico", "Financeiro", "Inscrições", "Erro"].map((t) => (
                 <th key={t} className="text-left">
                   {t}
                 </th>
@@ -279,12 +375,13 @@ function HistoricoExecucoes({ h, agora }: { h: ListaExecucoes; agora: number }) 
                   <td>
                     <CelulaModulo e={e} m="financeiro" />
                   </td>
+                  <td>{e.modulos?.inscricoes ? <CelulaModulo e={e} m="inscricoes" /> : <Fraco>—</Fraco>}</td>
                   <td>{e.erro ? rnLabel(RN_ERROS, e.erro) : "—"}</td>
                 </tr>
               ))
             ) : (
               <LinhaAviso
-                colunas={9}
+                colunas={10}
                 texto={h.carregando ? "Carregando…" : h.erro ? h.erro : "Nenhuma renovação registrada."}
                 erro={!h.carregando && !!h.erro}
               />
@@ -459,6 +556,7 @@ export function Renovacao({
     const ep = s.episodio;
     const ativa = renovAtiva(s);
     const estMods = ep && ep.modulos_estado && typeof ep.modulos_estado === "object" ? ep.modulos_estado : null;
+    const visaoMods = ep && ep.modulos_visao && typeof ep.modulos_visao === "object" ? ep.modulos_visao : null;
     const bloq = !!(ep && (ep.bloqueado || (estMods && MODULOS_RENOVACAO.some(([m]) => estMods[m as ModuloRenov]?.bloqueado))));
     const podeLiberar = rnPodeLiberar(s);
     const alvoLiberar = rnAlvo(s, "liberar");
@@ -493,6 +591,17 @@ export function Renovacao({
       ],
       ["Próxima ação", <strong>{rnLabel(RN_ACOES, s.proxima_acao)}</strong>],
     ];
+    kv.push(
+      ["Repetição automática", <FuncaoTexto funcoes={s.funcoes} chave="repeticao_automatica" nota="só age quando uma renovação automática falha" />],
+      [
+        "Espaçamento de pings em falhas",
+        <FuncaoTexto funcoes={s.funcoes} chave="espacamento_pings" nota="só espaça pings de módulo expirado ou bloqueado" />,
+      ],
+      [
+        "Renovação automática de Inscrições",
+        <FuncaoTexto funcoes={s.funcoes} chave="renovacao_inscricoes" nota="só renova Inscrições quando a sessão dela expira" />,
+      ],
+    );
     if (alvoAuto !== null) kv.push(["Renovação automática atingiria agora", alvoAuto.length ? nomesMods(alvoAuto) : "Nenhum módulo elegível"]);
 
     corpo = (
@@ -531,12 +640,19 @@ export function Renovacao({
                       ],
                     ] as [string, ReactNode][])
                   : []),
+                ...(repeticaoLinha(ep.repeticao) ? [repeticaoLinha(ep.repeticao)!] : []),
               ]}
             />
-            {estMods && (
+            {visaoMods ? (
               <div className="mt-2">
-                <EpisodioModulos est={estMods} />
+                <VisaoModulos visao={visaoMods} />
               </div>
+            ) : (
+              estMods && (
+                <div className="mt-2">
+                  <EpisodioModulos est={estMods} />
+                </div>
+              )
             )}
           </>
         )}
