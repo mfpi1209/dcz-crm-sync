@@ -149,6 +149,50 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Menu antigo:** continua na tela antiga até a aprovação (`TELAS_APROVADAS` e `_sidebar.html` não mudam; `// 02/12: aguarda aprovação`). Teste `test_premiacao_admin_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
 - **Testes:** `paginas/PremiacaoAdmin.test.tsx` (40): abertura (rotas e quantidade de leituras, vazios, erro e não-admin); criar (validação, corpo e ordem das chaves, limpar, erro); editar (valores da lista, equipes, corpos do PUT e do POST das equipes, falha das equipes, sem equipes, erro de leitura, fechar não grava); ativar/desativar; excluir (cancelar não chama); sem envio duplo; metas por agente (ordem por id, zeradas fora, agentes relidos); Suporte (ordem das leituras, meta, PIX, validações, 404, falha só do PIX); grupos (leitura, novo, validação, editar, excluir, relê a grade do PIX); PIX por equipe (preset, sem as faixas do Suporte, validações, erro); vínculos (validação, corpo, erro, confirmação); upload (não envia ao escolher, FormData, recusa, rede).
 
+### 2026-12-02 — Preços no CRM: cota "Valor SIAA" (valor cheio, 0% de desconto) na Graduação e na Pós
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** poder subir também o valor cheio (PREÇO SIAA) como uma cota chamada "Valor SIAA", com 0% de desconto.
+- **Regra (`routes/bwipo_precos.py`):** cota opcional com o id `SIAA_COTA = "__SIAA__"` (o mesmo "Preço SIAA" dos sites e da IA) e o nome `"Valor SIAA"`. Não é canal da planilha: `_linha_siaa` monta a linha a partir do PREÇO SIAA do curso (desconto 0, final = PREÇO SIAA). `_rows_para_subir` a coloca por último quando escolhida; a cota que já existir no CRM com o nome "Valor SIAA" é atualizada (`_pick_option` casa pelo nome), não duplicada.
+- **Onde aparece:** as prévias (`/preview` e `/pos/preview`) acrescentam o canal ao fim de `canais` (e, na Graduação, a cada `linhas[].cotas`). `/aplicar` e `/pos/aplicar` aceitam o id junto com os canais da planilha (global ou por curso).
+- **Fica de fora do histórico:** `parse_workbook`/`parse_pos_workbook` não mudam, então `bwipo_preco_item` só guarda os canais da planilha; `canais_aplicados` do snapshot registra `__SIAA__` quando ela sobe.
+- **Telas:** na Graduação entra no "+" das cotas (não vem sugerida); na Pós aparece entre as cotas, **desmarcada**. Nos seletores de canal do site e da IA ela não é repetida (já existe a opção "Preço SIAA (sem desconto)"): `_bpSemValorSiaa` na antiga e `semValorSiaa` no front novo.
+- **Testes:** `tests/test_bwipo_precos_valor_siaa.py` e `PrecosBwipo.test.tsx` ("cota Valor SIAA").
+
+### 2026-12-02 — Follow-ups da Inscrição Automática: tempo em minutos e motivo do Testar travado
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** poder usar minutos, além de horas e dias, e entender por que o Testar não habilita.
+- **Regra:** o passo continua guardado em horas (`horas`, fração para minutos); a tela mostra a maior unidade inteira e mantém a unidade escolhida enquanto a pessoa digita. Mínimo de 1 minuto. O Testar travado mostra o motivo ao lado.
+- **Formas separadas:** Múltipla, Redação, Transferência e Segunda têm abas e passos próprios (vêm do serviço). O que estava salvo junto é herdado, com a mensagem ao aluno desligada até salvar em cada forma.
+- **Não muda:** o teste só sai com passo salvo, modelo escolhido e negócio de teste no bloqueio. A precisão depende da rodada do serviço (`inscricao-completa`).
+
+### 2026-12-02 — Sites Wix da Pós: o log diz quantos já estavam iguais e o que não casou
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** Site Cruzeiro + Preço SIAA + `valorSite` fechava com "0 atualizados", e parecia que a atualização não funcionava.
+- **Causa (conferida lendo o Wix fora do painel, com Python 3.14 local):** não era defeito. Dos 575 itens, 574 casavam com a planilha e já tinham o Preço SIAA no `valorSite`; só "Ciências Jurídicas" não está na planilha. O `mix` e os canais com desconto mudariam quase todos os itens, e Eduit-ead / Eduit New mudariam 573 / 274 com o Preço SIAA.
+- **Agora:** `_atualizar_pos_canais_core` devolve também `iguais` (item que casou e já estava com o valor) e `nao_encontrados` ("curso (duração)" sem preço na planilha). As duas telas mostram "Fechou. N atualizados, M já iguais à planilha." e a lista do que não casou.
+- **Cuidado aprendido:** não chamar a prévia do Wix (`/api/preview_wix*_pos_canais`) em produção para diagnóstico: ela lê todos os itens do Wix dentro do request e, em 02/12, deixou o painel sem responder até o reinício. Para investigar, ler o Wix localmente com Python 3.14 (o `.pyc` de `atualizar_preco_app` só carrega nele).
+- **Testes:** `tests/test_site_eduit_pos.py::test_core_wix_pos_conta_iguais_e_nao_encontrados` (roda com Python 3.14, como os outros de `atualizar_preco_app`) e `PrecosBwipo.test.tsx`.
+
+### 2026-12-02 — Site eduit.com.br também na Pós (preços dos cursos)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** a Pós da tela de preços não tinha o site www.eduit.com.br, que a Graduação já tinha.
+- **Banco do site (`site_anhanguera`):** 280 cursos `tipo = 'pos'` e 350 ofertas, uma por duração (`curso_ofertas.chave` = "Curso - 6 Meses", `duracao` = "6 Meses"). O site mostra `cursos.preco` e `cursos.duracao`.
+- **Regra (`services/site_eduit_precos.py`):** `planejar_pos` casa cada oferta por `cursos.titulo` + meses da oferta (`meses_oferta`: pela `duracao`, ou pelo fim da chave quando a duração vem suja, ex. "R$ 170"). O preço vai para `curso_ofertas.valor`; `cursos.preco` só muda pela oferta da duração que o curso mostra (`preco_curso`). Gravação na mesma transação de `aplicar` (que agora só grava `cursos.preco` quando `preco_curso` não é falso; a Graduação não muda).
+- **Índice de preço (`routes/atualizar_preco_app.py`, `_eduit_pos_preco_de`):** o mesmo dos sites Wix de Pós (`_build_wix_pos_canal_index` + `_pos_price_lookup`: nome exato, canônico e aproximado), **sem** o fallback "duração única" dos Wix: no eduit.com.br a duração aparece ao lado do preço, e oferta de 12 meses não pode levar preço de 6.
+- **Rotas:** `GET /api/listar_campos_site_eduit_pos` (um campo, `valor`) e `POST /api/atualizar_site_eduit_pos_canais` (`file` + `mapping`, mesmo formato das rotas Wix de Pós). Resposta: `atualizados`, `iguais`, `linhas`, `sem_preco` (oferta cuja duração/curso não está na planilha) e `sem_duracao`.
+- **Telas:** "eduit.com.br" entra nos sites da Pós na antiga (`_bpPosSites`, select `bp-pos-site`) e no front novo (`SITES_POS`); o log mostra cada troca, o que ficou fora da planilha e oferta sem duração legível.
+- **Conferido com dados reais (só leitura, planilha de 02/12, Preço SIAA):** 100 ofertas trocam (29 mudam também `cursos.preco`), 2 iguais, 247 fora da planilha (243 de 12 meses: o site ainda mostra 12 meses para a maioria dos cursos, e a planilha traz 6 e 9) e 1 oferta com chave "#N/D".
+- **Não muda:** Graduação no eduit.com.br, sites Wix, CRM e IA.
+- **Testes:** `tests/test_site_eduit_pos.py` (os dois testes de rota só rodam com Python 3.14, como os outros de `atualizar_preco_app`) e `frontend/src/paginas/PrecosBwipo.test.tsx` ("Pós no eduit.com.br").
+
+### 2026-12-02 — Atualizar Preço não migra: IA da Pós e Educação Corporativa vão para a Preços dos cursos
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o usuário notou que Atualizar Preço (`atualizar_preco`) e Preços dos cursos (`precos_bwipo`) fazem quase a mesma coisa, e a Preços dos cursos é a que se usa hoje.
+- **Comparação (chamadas das duas telas na master):** as duas fazem os sites por canal (Graduação e Pós) e a IA da Graduação; só a Preços dos cursos faz o Bwipo, o histórico, as duplicatas e o site Eduit. Só a Atualizar Preço faz a **IA da Pós** (Supabase + Salesbot), a **Educação Corporativa** (Supabase), o **Kommo** e os **sites sem canal** (`atualizar_wix`, `wix2`, `wix3`, `wix3_pos`).
+- **Regra (escolhida pelo usuário, que confirmou que IA da Pós e Educação Corporativa continuam em uso):** a tela Atualizar Preço **não** é migrada para o `/app/`. A IA da Pós e a Educação Corporativa entram como seções novas em `/app/precos_bwipo`, com as mesmas rotas, confirmações, validações e mensagens da antiga. Kommo (o comercial saiu do Kommo) e sites sem canal (substituídos pela versão por canal) não vão. Na troca final, a Atualizar Preço sai do menu.
+- **Não muda:** nenhuma rota de `routes/atualizar_preco_app.py` (a Preços dos cursos usa várias); a tela antiga continua no menu antigo até a troca final; a permissão `atualizar_preco` continua liberando as rotas de preço (`_exige_pagina("atualizar_preco", "precos_bwipo")`).
+- **Plano:** linha da Atualizar Preço na tabela da seção 2 de `docs/superpowers/plans/2026-12-02-fases-finais-front-novo.md`.
+
 ### 2026-12-02 — Inscrição no front novo (`/app/inscricao`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela Inscrição (`templates/partials/_inscricao.html` + `static/js/inscricao.js`, página `inscricao`) com os mesmos números, filtros, mensagens e a única escrita (percentual de afiliados). Nenhuma rota Python muda e nenhuma rota nova foi criada. Fora do escopo: `inscricao_regua.js`/`_inscricao_automatica.html` (Inscrição Automática, outra frente) e `leads_inscricao`.

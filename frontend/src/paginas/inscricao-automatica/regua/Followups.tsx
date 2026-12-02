@@ -10,7 +10,7 @@ import { useAdmin } from "../ui/papel";
 import { Sub, Tabela } from "../ui/Tabela";
 import { chavesRegua } from "./dados";
 import { EscolherModelo, Balao } from "./EscolherModelo";
-import { haQuanto, NOME_GRUPO, novoId, problema, quandoEntra, saiEm, temasDe, textoData, type Tema } from "./passos";
+import { EM_HORAS, haQuanto, naoTesta, naUnidade, NOME_GRUPO, novoId, problema, quandoEntra, saiEm, temasDe, textoData, unidadeDe, type Tema, type Unidade } from "./passos";
 import type { ConfigEnvio, ConfigFollowups, ModeloMeta, PassoFollowup, PreviaTeste, Regua, RespostaRegua } from "./tipos";
 
 interface Pedido {
@@ -104,18 +104,19 @@ export function Followups({ regua, onAviso }: { regua: Regua; onAviso: (texto: s
         {admin && <button type="button" className={fu.ativo ? "controle" : "controle controle-primario"} onClick={alternar}>{fu.ativo ? "Desligar" : "Ligar"}</button>}
         {admin && (
           <label className="text-xs">
-            Máximo por aluno por dia{" "}
+            Cada aluno recebe no máximo{" "}
             <select
               className={CLASSE_CAMPO}
               style={{ width: "auto" }}
               value={fu.limiteAlunoDia ?? 1}
               onChange={(e) => {
                 const limiteAlunoDia = Number(e.target.value);
-                setPedido({ titulo: `Até ${limiteAlunoDia} por dia?`, texto: "Conta lembretes e follow-ups ao mesmo aluno. O que passar do limite espera o dia seguinte.", acao: "Salvar limite", fazer: () => salvar({ followups: { limiteAlunoDia } }, "Limite salvo.") });
+                setPedido({ titulo: `Até ${limiteAlunoDia} ${limiteAlunoDia === 1 ? "mensagem" : "mensagens"} por dia para cada aluno?`, texto: "Não limita quantos alunos recebem. Conta lembretes e follow-ups ao mesmo aluno. O que passar do limite espera o dia seguinte.", acao: "Salvar limite", fazer: () => salvar({ followups: { limiteAlunoDia } }, "Limite salvo.") });
               }}
             >
-              {[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}
-            </select>
+              {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>{" "}
+            {(fu.limiteAlunoDia ?? 1) === 1 ? "mensagem por dia" : "mensagens por dia"}
           </label>
         )}
       </div>
@@ -155,6 +156,8 @@ export function Followups({ regua, onAviso }: { regua: Regua; onAviso: (texto: s
 function CartaoTema({ tema, admin, ativo, envioDireto, modelos, carregandoModelos, erroModelos, horario, podeTestar, onSalvar, onTestar }: { tema: Tema; admin: boolean; ativo: boolean; envioDireto: boolean; modelos: ModeloMeta[]; carregandoModelos: boolean; erroModelos: string; horario: ConfigFollowups["horario"]; podeTestar: boolean; onSalvar: (p: PassoFollowup[]) => void; onTestar: (p: PassoFollowup) => void }) {
   const [passos, setPassos] = useState(tema.passos);
   const [agora] = useState(() => Date.now());
+  // unidade escolhida: fica fixa enquanto digita (60 minutos não vira 1 hora no meio)
+  const [unidades, setUnidades] = useState<Record<string, Unidade>>({});
   const mudou = JSON.stringify(passos) !== JSON.stringify(tema.passos);
   const falta = problema(passos);
   const mudar = (id: string, x: Partial<PassoFollowup>) => setPassos((l) => l.map((p) => (p.id === id ? { ...p, ...x } : p)));
@@ -172,8 +175,9 @@ function CartaoTema({ tema, admin, ativo, envioDireto, modelos, carregandoModelo
       <ol className="flex flex-col gap-2 m-0 p-0" style={{ listStyle: "none" }}>
         {ordem.map((p, i) => {
           const nome = `${p.quem === "aluno" ? "Mensagem ao aluno" : "Aviso ao atendente"} ${i + 1}`;
-          const emDias = p.horas > 0 && p.horas % 24 === 0;
+          const unidade = unidades[p.id] ?? unidadeDe(p.horas);
           const salvo = tema.passos.some((x) => JSON.stringify(x) === JSON.stringify(p));
+          const semTeste = naoTesta(p, salvo, podeTestar);
           return (
             <li key={p.id} aria-label={nome} className="flex flex-col gap-2 p-3 rounded-lg" style={{ border: "1px solid var(--border)", borderLeft: `6px solid ${p.ligado ? "var(--insa-ok)" : "var(--insa-neutral)"}`, background: p.ligado ? "var(--insa-ok-bg)" : "transparent" }}>
               <div className="flex items-center gap-3 flex-wrap">
@@ -187,12 +191,21 @@ function CartaoTema({ tema, admin, ativo, envioDireto, modelos, carregandoModelo
               </span>
               {admin && (
                 <div className="flex items-center gap-2 flex-wrap text-xs">
-                  <select className={CLASSE_CAMPO} style={{ width: "auto" }} aria-label={`Quando · ${nome}`} value={p.horas === 0 ? "agora" : emDias ? "dias" : "horas"} onChange={(e) => mudar(p.id, { horas: e.target.value === "agora" ? 0 : (e.target.value === "dias" ? 24 : 1) * Math.max(1, emDias ? p.horas / 24 : p.horas || 1) })}>
+                  <select className={CLASSE_CAMPO} style={{ width: "auto" }} aria-label={`Quando · ${nome}`} value={p.horas === 0 ? "agora" : unidade} onChange={(e) => {
+                    if (e.target.value === "agora") return mudar(p.id, { horas: 0 });
+                    const nova = e.target.value as Unidade;
+                    setUnidades((x) => ({ ...x, [p.id]: nova }));
+                    mudar(p.id, { horas: EM_HORAS[nova] * (nova === "minutos" && !p.horas ? 10 : Math.max(1, p.horas ? naUnidade(p.horas, unidade) || 1 : 1)) });
+                  }}>
                     <option value="agora">Na hora</option>
+                    <option value="minutos">Depois de minutos</option>
                     <option value="horas">Depois de horas</option>
                     <option value="dias">Depois de dias</option>
                   </select>
-                  {p.horas !== 0 && <input type="number" min={emDias ? 1 : 0.5} step="any" className={CLASSE_CAMPO} style={{ width: 80 }} aria-label={`Tempo · ${nome}`} value={Number.isFinite(p.horas) ? (emDias ? p.horas / 24 : p.horas) : ""} onChange={(e) => mudar(p.id, { horas: e.target.value === "" || Number(e.target.value) <= 0 ? NaN : Number(e.target.value) * (emDias ? 24 : 1) })} />}
+                  {p.horas !== 0 && <input type="number" min={unidade === "horas" ? 0.5 : 1} step="any" className={CLASSE_CAMPO} style={{ width: 80 }} aria-label={`Tempo · ${nome}`} value={Number.isFinite(p.horas) ? naUnidade(p.horas, unidade) : ""} onChange={(e) => {
+                    setUnidades((x) => ({ ...x, [p.id]: unidade }));
+                    mudar(p.id, { horas: e.target.value === "" || Number(e.target.value) <= 0 ? NaN : Number(e.target.value) * EM_HORAS[unidade] });
+                  }} />}
                   <label>às (opcional) <input type="time" className={CLASSE_CAMPO} style={{ width: "auto" }} aria-label={`Horário · ${nome}`} value={p.hora} onChange={(e) => mudar(p.id, { hora: e.target.value })} /></label>
                   {p.quem === "aluno" ? (
                     <>
@@ -202,8 +215,9 @@ function CartaoTema({ tema, admin, ativo, envioDireto, modelos, carregandoModelo
                   ) : (
                     <input className={CLASSE_CAMPO} style={{ maxWidth: 260 }} maxLength={200} aria-label={`Texto · ${nome}`} placeholder={tema.acao || "o que o atendente deve fazer"} value={p.texto} onChange={(e) => mudar(p.id, { texto: e.target.value })} />
                   )}
-                  {p.quem === "aluno" && <button type="button" className="controle" disabled={!podeTestar || !salvo || !p.modelo} onClick={() => onTestar(p)} aria-label={`Testar ${nome}`}>Testar</button>}
+                  {p.quem === "aluno" && <button type="button" className="controle" disabled={!!semTeste} onClick={() => onTestar(p)} aria-label={`Testar ${nome}`}>Testar</button>}
                   <button type="button" className="controle" onClick={() => setPassos((l) => l.filter((x) => x.id !== p.id))} aria-label={`Remover ${nome}`}>Remover</button>
+                  {p.quem === "aluno" && semTeste && <Sub>{semTeste}</Sub>}
                 </div>
               )}
               {p.quem === "aluno" && p.previa && !modelos.some((m) => m.nome === p.modelo) && <Balao texto={p.previa} />}

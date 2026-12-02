@@ -38,6 +38,7 @@ const _bpPosSites = {
     wix: ['Site Cruzeiro', '/api/listar_campos_wix_pos', '/api/atualizar_wix_pos_canais'],
     wix2: ['Eduit-ead', '/api/listar_campos_wix2_pos', '/api/atualizar_wix2_pos_canais'],
     wix3: ['Eduit New', '/api/listar_campos_wix3_pos', '/api/atualizar_wix3_pos_canais'],
+    eduit: ['eduit.com.br', '/api/listar_campos_site_eduit_pos', '/api/atualizar_site_eduit_pos_canais'],
 };
 
 function _bpFilePos() {
@@ -70,9 +71,10 @@ async function bpArquivoPos() {
     }
     _bpPosPreview = data;
     nota.textContent = `${data.cursos} cursos × duração. No CRM: ${data.atualizar} com produto, ${data.sem_produto} sem produto (não são criados).`;
-    const canais = data.canais || [];
-    document.getElementById('bp-pos-canais').innerHTML = canais.map(c =>
-        `<label class="inline-flex items-center gap-1"><input type="checkbox" class="bp-pos-canal" value="${_bpEsc(c.canal)}" checked> ${_bpEsc(c.label || c.canal)}</label>`
+    const canais = _bpSemValorSiaa(data.canais);
+    // Cota "Valor SIAA" (02/12): opcional, vem desmarcada.
+    document.getElementById('bp-pos-canais').innerHTML = (data.canais || []).map(c =>
+        `<label class="inline-flex items-center gap-1"><input type="checkbox" class="bp-pos-canal" value="${_bpEsc(c.canal)}" ${c.canal === _BP_SIAA ? '' : 'checked'}> ${_bpEsc(c.label || c.canal)}</label>`
     ).join('');
     bpPosSemCota();
     const sel = document.getElementById('bp-pos-canal-site');
@@ -223,7 +225,13 @@ async function bpPosAtualizarSite() {
             bpLog(nome, data.error || 'Falhou.', 'erro');
             return;
         }
-        bpLog(nome, `Fechou. ${data.atualizados || 0} atualizados${data.erros ? `, ${data.erros} erro` : ''}.`, data.erros ? 'erro' : 'ok');
+        // eduit.com.br (02/12) devolve também linhas, iguais e o que não casou.
+        (data.linhas || []).forEach(l => bpLog(nome, `${l.chave}: ${l.de == null ? '—' : l.de} → ${l.para}`, 'ok'));
+        if ((data.sem_preco || []).length) bpLog(nome, `Fora da planilha (não mudou): ${data.sem_preco.join(', ')}`, 'info');
+        if ((data.nao_encontrados || []).length) bpLog(nome, `Sem preço na planilha (não mudou): ${data.nao_encontrados.join(', ')}`, 'info');
+        if ((data.sem_duracao || []).length) bpLog(nome, `Oferta sem duração legível no site: ${data.sem_duracao.join(', ')}`, 'erro');
+        const iguais = data.iguais ? `, ${data.iguais} já iguais à planilha` : '';
+        bpLog(nome, `Fechou. ${data.atualizados || 0} atualizados${iguais}${data.erros ? `, ${data.erros} erro` : ''}.`, data.erros ? 'erro' : 'ok');
         if (data.ultimo_erro) bpLog(nome, data.ultimo_erro, 'erro');
     } catch (e) {
         bpLog(nome, e.message || 'Falhou.', 'erro');
@@ -246,6 +254,12 @@ function _bpCanal(nome) {
 // desconto e sem cota. O backend já entende o canal '__SIAA__' (SIAA_SENTINEL).
 const _BP_SIAA = '__SIAA__';
 const _BP_SIAA_LABEL = 'Preço SIAA (sem desconto)';
+
+// A cota "Valor SIAA" do CRM usa o mesmo id; nos seletores de site e IA ela já
+// aparece como a opção acima, então sai da lista de canais da planilha.
+function _bpSemValorSiaa(canais) {
+    return (canais || []).filter(c => c.canal !== _BP_SIAA);
+}
 
 function _bpOpcaoSiaa() {
     return `<option value="${_BP_SIAA}">${_BP_SIAA_LABEL}</option>`;
@@ -356,7 +370,7 @@ async function bpPreview() {
 function bpRenderCanalIa() {
     const sel = document.getElementById('bp-canal-ia');
     if (!sel) return;
-    const canais = (_bpPreview && _bpPreview.canais) || [];
+    const canais = _bpSemValorSiaa(_bpPreview && _bpPreview.canais);
     const aberto = _bpCanalMarAberto();
     sel.innerHTML = '<option value="">Canal da IA</option>' + _bpOpcaoSiaa() + canais.map(c =>
         `<option value="${_bpEsc(c.canal)}">${_bpEsc(c.label || c.canal)}</option>`
@@ -370,7 +384,7 @@ function bpRenderCanalIa() {
 function bpRenderCanalSite() {
     const sel = document.getElementById('bp-canal-site');
     if (!sel) return;
-    const canais = (_bpPreview && _bpPreview.canais) || [];
+    const canais = _bpSemValorSiaa(_bpPreview && _bpPreview.canais);
     const aberto = _bpCanalMarAberto();
     sel.innerHTML = '<option value="">Canal do site</option>' + _bpOpcaoSiaa() + canais.map(c =>
         `<option value="${_bpEsc(c.canal)}">${_bpEsc(c.label || c.canal)}</option>`

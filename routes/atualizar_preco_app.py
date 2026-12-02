@@ -2372,12 +2372,15 @@ def _atualizar_pos_canais_core(mapping, headers, rows, canal_col, siaa_col,
 
     items = get_items_fn()
     atualizados, erros, ultimo_erro = 0, 0, ''
+    # 02/12: "0 atualizados" sem mais nada parecia falha; era item já igual.
+    iguais, nao_encontrados = 0, []
 
     for item in items:
         d      = item.get('data', item) if isinstance(item, dict) else item
         iid    = d.get('_id', '')
         full   = dict(d)
         changed = False
+        achou = False
 
         for mp in mapping:
             campo = mp.get('campo', '')
@@ -2394,12 +2397,19 @@ def _atualizar_pos_canais_core(mapping, headers, rows, canal_col, siaa_col,
             price, _dur_raw = _pos_lookup_from_item(idx, d, cfg, curso_str)
             if price is None:
                 continue
+            achou = True
             novo = fmt_fn(price)
             if novo and str(novo) != str(d.get(campo) or ''):
                 full[campo] = novo
                 changed = True
 
+        if not achou:
+            dur = str(d.get('duracao') or d.get('durao') or '').strip()
+            nome = str(d.get('curso') or d.get('title') or '').strip()
+            nao_encontrados.append(f'{nome} ({dur})' if dur else nome)
+            continue
         if not changed:
+            iguais += 1
             continue
         try:
             _wix_call_with_retry(lambda: put_fn(iid, _clean_data(full)))
@@ -2409,7 +2419,8 @@ def _atualizar_pos_canais_core(mapping, headers, rows, canal_col, siaa_col,
             erros += 1
             ultimo_erro = str(e)
 
-    return {'atualizados': atualizados, 'erros': erros, 'ultimo_erro': ultimo_erro}
+    return {'atualizados': atualizados, 'erros': erros, 'ultimo_erro': ultimo_erro,
+            'iguais': iguais, 'nao_encontrados': nao_encontrados}
 
 
 # ── Wix1 Pos ──
@@ -2582,6 +2593,65 @@ def atualizar_wix3_pos_canais():
             _WIX3_PRECOPOS_CAMPOS_CFG, _fmt_val_wix3_pos,
             lambda iid, data: wix3_put_item('PrecoPos', iid, data),
         ))
+    except Exception as e:
+        return jsonify({'error': str(e)}), 500
+
+
+# ── Site www.eduit.com.br Pós (02/12) ──
+# Mesmo formato das rotas Wix de Pós (campos + mapping), para a tela só ganhar
+# o site na lista. Um campo: "valor" (curso_ofertas.valor e, na oferta da
+# duração que o curso mostra, cursos.preco). Gravação em services/site_eduit_precos.
+
+_EDUIT_POS_CAMPOS = [{'key': 'valor', 'label': 'valor'}]
+
+
+def _eduit_pos_preco_de(file_bytes, canal):
+    """(titulo, meses) -> preço inteiro da planilha de Pós, ou None. Mesmo índice
+    e mesma busca por nome (exato, canônico, aproximado) dos sites Wix, mas sempre
+    na mesma duração: sem o "duração única" dos Wix, porque no eduit.com.br a
+    duração aparece ao lado do preço (oferta de 12 meses não leva preço de 6)."""
+    headers, rows = _read_xlsx_rows(file_bytes)
+    canal_col = _find_col(headers, 'CANAL')
+    siaa_col  = _find_col(headers, 'PREÇO SIAA', 'PRECO SIAA', 'PRECO_SIAA')
+    if not canal_col:
+        raise ValueError('Coluna CANAL não encontrada')
+    idx = _build_wix_pos_canal_index(rows, headers, canal, canal_col, siaa_col)
+    idx.pop('_by_name', None)
+
+    def preco(titulo, meses):
+        p = _pos_price_lookup(idx, titulo, meses)
+        if p is None:
+            return None
+        try:
+            return int(round(float(str(p).strip().replace(',', '.').replace('R$', '').replace(' ', ''))))
+        except (TypeError, ValueError):
+            return None
+    return preco
+
+
+@app.route('/api/listar_campos_site_eduit_pos', methods=['GET'])
+def listar_campos_site_eduit_pos():
+    return jsonify(_EDUIT_POS_CAMPOS)
+
+
+@app.route('/api/atualizar_site_eduit_pos_canais', methods=['POST'])
+def atualizar_site_eduit_pos_canais():
+    from services.site_eduit_precos import SiteEduitNaoConfigurado, atualizar_site_eduit_pos
+
+    f = request.files.get('file')
+    if not f:
+        return jsonify({'error': 'Nenhum arquivo enviado'}), 400
+    try:
+        mapping = _json_mod.loads(request.form.get('mapping') or '[]')
+        canal = next((str(mp.get('canal') or '').strip() for mp in mapping
+                      if isinstance(mp, dict) and mp.get('campo') == 'valor' and mp.get('canal')), '')
+        if not canal:
+            return jsonify({'error': 'Escolha o canal do site e marque o campo valor.'}), 400
+        return jsonify(atualizar_site_eduit_pos(_eduit_pos_preco_de(f.read(), canal)))
+    except SiteEduitNaoConfigurado as e:
+        return jsonify({'error': str(e)}), 400
+    except ValueError as e:
+        return jsonify({'error': str(e)}), 400
     except Exception as e:
         return jsonify({'error': str(e)}), 500
 

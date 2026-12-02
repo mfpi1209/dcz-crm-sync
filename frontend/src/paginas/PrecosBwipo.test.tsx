@@ -204,6 +204,8 @@ function abrir(opcoes: Opcoes = {}) {
     if (url === "/api/atualizar_salesbot_canal") return r(opcoes.salesbot, ok({ atualizados: 0 }));
     if (/^\/api\/listar_campos_wix\d?_pos$/.test(url)) return r(opcoes.campos, ok(CAMPOS_WIX));
     if (/^\/api\/atualizar_wix\d?_pos_canais$/.test(url)) return r(opcoes.posSite, ok({ atualizados: 0 }));
+    if (url === "/api/listar_campos_site_eduit_pos") return json([{ key: "valor", label: "valor" }]);
+    if (url === "/api/atualizar_site_eduit_pos_canais") return r(opcoes.posSite, ok({ atualizados: 0 }));
     if (/^\/api\/atualizar_(wix\d?|site_eduit)_canal$/.test(url)) return r(opcoes.site, ok({ atualizados: 0 }));
     return json({}, 404);
   });
@@ -973,6 +975,56 @@ describe("Preços dos cursos: Pós-Graduação", () => {
       "info|Eduit-ead · Pós|Começou. Campos valor, mix; o valor é o valor com desconto do canal Pós 50%.",
       "erro|Eduit-ead · Pós|Fechou. 5 atualizados, 1 erro.",
       "erro|Eduit-ead · Pós|item X",
+    ]);
+  });
+});
+
+describe("Preços dos cursos: cota Valor SIAA", () => {
+  it("na Pós vem desmarcada e não duplica o Preço SIAA no canal do site", async () => {
+    await comPlanilhaPos({
+      posPreview: ok({ ...PREVIEW_POS, canais: [...PREVIEW_POS.canais, { canal: "__SIAA__", label: "Valor SIAA" }] }),
+    });
+    const pos = secao("Pós-Graduação");
+    expect(pos.getByRole("checkbox", { name: "Valor SIAA" })).toHaveProperty("checked", false);
+    expect(pos.getByRole("checkbox", { name: "Pós 40%" })).toHaveProperty("checked", true);
+    const opcoes = [...(pos.getByLabelText("Canal do site da Pós") as HTMLSelectElement).options].map((o) => o.value);
+    expect(opcoes.filter((v) => v === "__SIAA__")).toHaveLength(1);
+    fireEvent.click(pos.getByRole("checkbox", { name: "Valor SIAA" }));
+    confirmar();
+    fireEvent.click(pos.getByRole("button", { name: "Aplicar Pós no CRM" }));
+    await waitFor(() => expect(de("POST", "/api/bwipo-precos/pos/aplicar")).toHaveLength(1));
+    expect(de("POST", "/api/bwipo-precos/pos/aplicar")[0].corpo).toMatchObject({
+      canais: JSON.stringify(["POS 40", "POS 50", "__SIAA__"]),
+    });
+  });
+});
+
+describe("Preços dos cursos: Pós no eduit.com.br", () => {
+  it("o eduit.com.br entra nos sites da Pós, com o campo valor, e o log mostra o que mudou", async () => {
+    await comPlanilhaPos({
+      posSite: ok({
+        atualizados: 1, iguais: 2, erros: 0,
+        linhas: [{ chave: "Design de Interiores - 12 Meses", de: 170, para: 180, ok: true }],
+        sem_preco: ["Curso Fora - 12 Meses"],
+        nao_encontrados: ["Ciências Jurídicas (6 Meses)"],
+      }),
+    });
+    const pos = secao("Pós-Graduação");
+    fireEvent.change(pos.getByLabelText("Site da Pós"), { target: { value: "eduit" } });
+    await waitFor(() => expect(pos.getByLabelText("valor")).toBeTruthy());
+    fireEvent.change(pos.getByLabelText("Canal do site da Pós"), { target: { value: "POS 50" } });
+    const c = confirmar();
+    fireEvent.click(pos.getByRole("button", { name: "Atualizar este site" }));
+    expect(c).toHaveBeenCalledWith("Atualizar a Pós de eduit.com.br (campos valor) com o valor com desconto do canal Pós 50%?");
+    await waitFor(() => expect(ultimaLog()).toBe("ok|eduit.com.br · Pós|Fechou. 1 atualizados, 2 já iguais à planilha."));
+    expect(de("POST", "/api/atualizar_site_eduit_pos_canais").map((x) => x.corpo)).toEqual([
+      { file: "arquivo:precos pos.xlsx", mapping: JSON.stringify([{ campo: "valor", canal: "POS 50" }]) },
+    ]);
+    expect(linhasLog().slice(-4)).toEqual([
+      "ok|eduit.com.br · Pós|Design de Interiores - 12 Meses: 170 → 180",
+      "info|eduit.com.br · Pós|Fora da planilha (não mudou): Curso Fora - 12 Meses",
+      "info|eduit.com.br · Pós|Sem preço na planilha (não mudou): Ciências Jurídicas (6 Meses)",
+      "ok|eduit.com.br · Pós|Fechou. 1 atualizados, 2 já iguais à planilha.",
     ]);
   });
 });

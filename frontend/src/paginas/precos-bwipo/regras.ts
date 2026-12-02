@@ -20,6 +20,7 @@ export const SITES_POS = {
   wix: ["Site Cruzeiro", "/api/listar_campos_wix_pos", "/api/atualizar_wix_pos_canais"],
   wix2: ["Eduit-ead", "/api/listar_campos_wix2_pos", "/api/atualizar_wix2_pos_canais"],
   wix3: ["Eduit New", "/api/listar_campos_wix3_pos", "/api/atualizar_wix3_pos_canais"],
+  eduit: ["eduit.com.br", "/api/listar_campos_site_eduit_pos", "/api/atualizar_site_eduit_pos_canais"],
 } as const;
 export type SitePos = keyof typeof SITES_POS;
 
@@ -61,6 +62,12 @@ export function sugeridas(p: PreviewGrad | null): string[] {
 
 export function canalMarAberto(canais: CanalPlanilha[]): CanalPlanilha | undefined {
   return canais.find((c) => ehAprovados(c.canal));
+}
+
+/** A cota "Valor SIAA" do CRM (02/12) usa o mesmo id SIAA; nos seletores de site e IA
+ * ela já aparece como a opção "Preço SIAA", então sai da lista de canais da planilha. */
+export function semValorSiaa<T extends { canal: string }>(canais: T[]): T[] {
+  return canais.filter((c) => c.canal !== SIAA);
 }
 
 export function canalAlvo(valor: string, canais: CanalPlanilha[]): CanalAlvo | null {

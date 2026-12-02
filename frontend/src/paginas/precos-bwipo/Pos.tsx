@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
 import { Cartao, EscolherArquivo } from "./comum";
 import type { Logar } from "./Log";
-import { canalAlvo, descreveValor, mensagem, SIAA, SIAA_ROTULO, SITES_POS, type SitePos, statusDe } from "./regras";
+import { canalAlvo, descreveValor, mensagem, semValorSiaa, SIAA, SIAA_ROTULO, SITES_POS, type SitePos, statusDe } from "./regras";
 import { relogio } from "./relogio";
 import type { CampoSite, JobPos, PreviewPos, RespostaPosAplicar, RespostaSite } from "./tipos";
 
@@ -68,7 +68,8 @@ export function CartaoPos({ logar }: { logar: Logar }) {
       setPreview(data);
       setLeitura((n) => n + 1);
       setNota(`${data.cursos} cursos × duração. No CRM: ${data.atualizar} com produto, ${data.sem_produto} sem produto (não são criados).`);
-      const canais = data.canais || [];
+      // Cota "Valor SIAA" (02/12): opcional, vem desmarcada e fora do canal do site.
+      const canais = semValorSiaa(data.canais || []);
       setMarcadas(canais.map((c) => c.canal));
       setCanalSite(canais.length === 1 ? canais[0].canal : "");
       logar("Pós", `Planilha lida: ${data.cursos} cursos × duração, ${data.atualizar} com produto no CRM, ${data.sem_produto} sem produto.`, "info");
@@ -159,7 +160,13 @@ export function CartaoPos({ logar }: { logar: Logar }) {
         logar(nome, mensagem(e) ?? "Falhou.", "erro");
         return;
       }
-      logar(nome, `Fechou. ${data.atualizados || 0} atualizados${data.erros ? `, ${data.erros} erro` : ""}.`, data.erros ? "erro" : "ok");
+      // eduit.com.br (02/12) devolve também linhas, iguais e o que não casou.
+      (data.linhas ?? []).forEach((l) => logar(nome, `${l.chave}: ${l.de == null ? "—" : l.de} → ${l.para}`, "ok"));
+      if (data.sem_preco?.length) logar(nome, `Fora da planilha (não mudou): ${data.sem_preco.join(", ")}`, "info");
+      if (data.nao_encontrados?.length) logar(nome, `Sem preço na planilha (não mudou): ${data.nao_encontrados.join(", ")}`, "info");
+      if (data.sem_duracao?.length) logar(nome, `Oferta sem duração legível no site: ${data.sem_duracao.join(", ")}`, "erro");
+      const iguais = data.iguais ? `, ${data.iguais} já iguais à planilha` : "";
+      logar(nome, `Fechou. ${data.atualizados || 0} atualizados${iguais}${data.erros ? `, ${data.erros} erro` : ""}.`, data.erros ? "erro" : "ok");
       if (data.ultimo_erro) logar(nome, data.ultimo_erro, "erro");
     },
   });
@@ -282,7 +289,7 @@ export function CartaoPos({ logar }: { logar: Logar }) {
                 >
                   <option value="">Canal do site</option>
                   <option value={SIAA}>{SIAA_ROTULO}</option>
-                  {canais.map((c) => (
+                  {semValorSiaa(canais).map((c) => (
                     <option key={c.canal} value={c.canal}>
                       {c.label || c.canal}
                     </option>
