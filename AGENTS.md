@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Atualizar Preço não migra: IA da Pós e Educação Corporativa vão para a Preços dos cursos
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o usuário notou que Atualizar Preço (`atualizar_preco`) e Preços dos cursos (`precos_bwipo`) fazem quase a mesma coisa, e a Preços dos cursos é a que se usa hoje.
+- **Comparação (chamadas das duas telas na master):** as duas fazem os sites por canal (Graduação e Pós) e a IA da Graduação; só a Preços dos cursos faz o Bwipo, o histórico, as duplicatas e o site Eduit. Só a Atualizar Preço faz a **IA da Pós** (Supabase + Salesbot), a **Educação Corporativa** (Supabase), o **Kommo** e os **sites sem canal** (`atualizar_wix`, `wix2`, `wix3`, `wix3_pos`).
+- **Regra (escolhida pelo usuário, que confirmou que IA da Pós e Educação Corporativa continuam em uso):** a tela Atualizar Preço **não** é migrada para o `/app/`. A IA da Pós e a Educação Corporativa entram como seções novas em `/app/precos_bwipo`, com as mesmas rotas, confirmações, validações e mensagens da antiga. Kommo (o comercial saiu do Kommo) e sites sem canal (substituídos pela versão por canal) não vão. Na troca final, a Atualizar Preço sai do menu.
+- **Não muda:** nenhuma rota de `routes/atualizar_preco_app.py` (a Preços dos cursos usa várias); a tela antiga continua no menu antigo até a troca final; a permissão `atualizar_preco` continua liberando as rotas de preço (`_exige_pagina("atualizar_preco", "precos_bwipo")`).
+- **Plano:** linha da Atualizar Preço na tabela da seção 2 de `docs/superpowers/plans/2026-12-02-fases-finais-front-novo.md`.
+
 ### 2026-12-02 — Inscrição no front novo (`/app/inscricao`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela Inscrição (`templates/partials/_inscricao.html` + `static/js/inscricao.js`, página `inscricao`) com os mesmos números, filtros, mensagens e a única escrita (percentual de afiliados). Nenhuma rota Python muda e nenhuma rota nova foi criada. Fora do escopo: `inscricao_regua.js`/`_inscricao_automatica.html` (Inscrição Automática, outra frente) e `leads_inscricao`.

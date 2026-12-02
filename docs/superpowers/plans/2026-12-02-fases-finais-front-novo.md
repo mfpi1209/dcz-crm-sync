@@ -27,7 +27,7 @@ Acessos = últimos 30 dias até 28/11 (`/api/page-views/stats`). Tamanho = linha
 | A | Distribuição Consultor (`dist_consultor`) | 20 | 2.450 | |
 | A | Config (`config`) | 9 | 1.860 | só admin; mexe em configurações do painel |
 | A | Inscrição (`inscricao`) | 9 | 1.660 | |
-| B | Atualizar Preço (`atualizar_preco`) | 8 | 3.710 | a maior; grava preços |
+| B | Atualizar Preço (`atualizar_preco`) → **não migra** | 8 | ~1.000 das 3.710 | **decisão do usuário (02/12):** a tela não vai para o `/app/`; só a **IA da Pós** (Supabase + Salesbot: `preview/atualizar_pos_canal`, `preview/atualizar_salesbot_pos_canal`, `listar_canais_pos`) e a **Educação Corporativa** (`listar_campos_corporativa`, `listar_canais_corporativa`, `preview/atualizar_corporativa_canais`) entram como seções novas em `/app/precos_bwipo`, mesmas rotas, confirmações e mensagens. Kommo e sites sem canal (`atualizar_wix`, `wix2`, `wix3`, `wix3_pos`) não vão. A tela antiga sai na troca final; as rotas de `atualizar_preco_app.py` ficam (a Preços dos cursos usa várias). Grava na IA e no Supabase |
 | B | Premiação Admin (`premiacao_admin`) | 8 | 1.330 | metas e campanhas (afeta Minha Performance) |
 | B | Chamados TI (`chamados_ti`) | 7 | 1.310 | Kanban; fases Novo Ticket → Concluído |
 | B | Solicitações TI (`solicitacoes_ti`) | 6 | 1.010 | abrir chamado: só supervisor ou acima |
