@@ -4,6 +4,33 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Abrir chamado (Solicitações TI) no front novo (`/app/solicitacoes_ti`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar o formulário de abertura de chamado (`templates/partials/_solicitacoes_ti.html` + `static/js/solicitacoes_ti.js`, página `solicitacoes_ti`) com os mesmos campos, validações, corpo e mensagens. Nenhuma rota Python muda e nenhuma rota nova foi criada. O menu antigo continua apontando para a tela antiga (`_sidebar.html` e `TELAS_APROVADAS` intocados) até a aprovação.
+- **Tela nova (`frontend/src/paginas/SolicitacoesTi.tsx` + `paginas/solicitacoes-ti/briefing.ts`: campos do briefing de Marketing e regras puras; `lazy` em `telas.tsx`; classes `.sti-*` no `estilo.css`):**
+  - **Chamadas (iguais às da antiga, sem atualização periódica):** ao abrir, `GET /api/solicitacoes_ti/config` e `GET /api/solicitacoes_ti/meus?limit=8` (os "Meus recentes"); depois de um envio com sucesso, relê só os recentes. Nada a mais.
+  - **Envio (só ao clicar em Enviar ou Enter no formulário; botão desligado enquanto envia, com trava extra contra clique duplo; sem `signal`):** `POST /api/solicitacoes_ti/submit`, **JSON** (não há anexo nem multipart): `{departamento, solicitante, setor, categoria, urgencia, titulo, descricao, observacoes}` e, em Marketing, `briefing`. Textos aparados; `observacoes` vai vazio em Marketing.
+  - **Briefing (Marketing):** chaves do que a pessoa marcou/digitou (aparadas, sem vazios) + `bandeira`, `publico_alvo`, `tem_telefone` (sempre enviado, `false` sem telefone) e `telefone_contato` (só com "Sim, deve conter" e preenchido). Campos por formato (Imagem, Vídeo, UX / UI, E-book, Brinde) e as regras de quando aparecem espelham a antiga; as opções vêm do config. Clicar de novo na opção marcada a desmarca. Trocar o formato ou o departamento zera o briefing e a categoria (os outros campos ficam).
+  - **Validações (sem chamar a API):** "Preencha todos os campos obrigatórios (marcados com *)." (nome, setor, categoria, título, descrição) e, em Marketing, "Preencha bandeira / empresa e público-alvo.". Os campos continuam com `required` (o navegador avisa antes quando vazios).
+  - **Quem pode abrir:** quem decide é o servidor. Pela navegação, o item só aparece para admin e para as categorias de `CHAMADOS_ABRIR_CATEGORIAS` (Supervisor Comercial, Supervisor Acadêmico, Marketing); no front novo a rota só abre para quem tem a página no `/api/me` (senão, "Voltar ao início"). Como na antiga, a tela **não esconde o formulário por conta própria** (ignora `pode_abrir` do config): quem chega sem direito vê o formulário e, ao enviar, o 403 do servidor ("Abertura de chamado liberada apenas para ...") aparece na tela.
+  - **Resultado:** erro do servidor (`message`) na tela, em caixa de atenção; falha de rede "Falha de rede ao enviar. Tente novamente."; resposta sem mensagem "Erro HTTP <status>.". Sucesso: cartão "Chamado enviado com sucesso!" com "Protocolo: CH-xxxxx" e aviso flutuante "Chamado CH-xxxxx enviado!". "Abrir novo chamado" limpa título, descrição, observações, público-alvo, bandeira, telefone e briefing e mantém nome, setor, categoria, prioridade e departamento.
+  - **Links:** "Criar tarefa" e o "+" da Fila de chamados e "Abrir novo chamado" de Meus chamados (antes `/#solicitacoes_ti`) passam a usar `item()` do menu, que leva a `/app/solicitacoes_ti` por ela estar em `TELAS_NOVAS`. Só o href mudou; o teste de Meus chamados foi ajustado de `/#solicitacoes_ti` para `/app/solicitacoes_ti`.
+- **Pontos estranhos da antiga mantidos:**
+  - o formulário aparece para quem não pode abrir; só o envio é recusado (403);
+  - o setor é uma lista fixa na tela (não vem do config);
+  - campos do briefing que ficaram escondidos (por exemplo, o link do roteiro depois de trocar para "Não") continuam no briefing enviado; o servidor descarta o que não é do formato;
+  - trocar de departamento (mesmo clicando no que já está marcado) zera a categoria, mas não título, descrição, setor, bandeira nem público-alvo;
+  - "Abrir novo chamado" mantém a categoria e o setor do chamado anterior;
+  - em Marketing o botão diz "Enviar solicitação" e em TI "Enviar chamado de TI".
+- **Diferenças de propósito:**
+  - falha ao ler o config ou os recentes agora aparece na tela (a antiga só registrava no console e deixava o formulário sem categorias);
+  - o rótulo do formato da peça (Marketing) ganhou o `*` (o campo é obrigatório e a antiga não marcava);
+  - rótulos em sentença normal (a antiga usava caixa alta e iniciais maiúsculas); sem o título "Abertura de Chamado" repetido dentro do cartão;
+  - cores por variável CSS no lugar de hex fixos (a prioridade Crítica não pulsa mais) e os cartões de "Meus recentes" são links para Meus chamados (a antiga usava `navigate`);
+  - 401 no envio leva ao login (a antiga só mostrava "Não autenticado");
+  - o aviso flutuante de sucesso sem protocolo diz "Chamado enviado!" (a antiga deixava dois espaços).
+- **Testes:** `frontend/src/paginas/SolicitacoesTi.test.tsx` (carga com URLs exatas e sem escrita, nome padrão, erro de leitura na tela, rota só para quem tem a página, validações sem chamar a API, corpo exato do envio em TI e em Marketing, botão travado e sem envio duplo, protocolo e recentes relidos, "Abrir novo chamado", 403 do servidor, 400, resposta sem corpo e falha de rede, regras puras do briefing); `tests/test_front_novo.py::test_solicitacoes_ti_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
 ### 2026-12-02 — Fila de chamados TI e Marketing no front novo (`/app/chamados_ti`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a Fila de chamados (`templates/partials/_chamados_ti.html` + `static/js/chamados_ti.js`, página `chamados_ti`) com os mesmos dados, regras de quem vê e muda o quê, confirmações, corpos e mensagens. Nenhuma rota Python muda e nenhuma rota nova foi criada (`routes/solicitacoes_ti.py`). O menu antigo continua na tela antiga (`chamados_ti` em `TELAS_NOVAS` com `// 02/12: aguarda aprovação`; fora de `TELAS_APROVADAS`).

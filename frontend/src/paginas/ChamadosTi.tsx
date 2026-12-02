@@ -2,6 +2,8 @@ import { keepPreviousData, useMutation, useQuery } from "@tanstack/react-query";
 import { useEffect, useState } from "react";
 import type { Aviso } from "../fixadas";
 import { Toast } from "../componentes/Toast";
+import { item } from "../menu";
+import { NOMES_TELAS_NOVAS } from "../telas";
 import {
   type Chamado,
   CATEGORIAS_POR_DEPTO,
@@ -423,7 +425,7 @@ export function ChamadosTi() {
               </div>
             )}
           </div>
-          <a href="/#solicitacoes_ti" className="controle controle-primario">
+          <a href={item("solicitacoes_ti", NOMES_TELAS_NOVAS).href} className="controle controle-primario">
             Criar tarefa
           </a>
         </div>
@@ -544,7 +546,7 @@ export function ChamadosTi() {
                     <span className="text-sm font-bold" style={{ color: COR_STATUS[st] }}>
                       {st} <span className="font-normal" style={{ color: "var(--text-muted)" }}>({daColuna.length})</span>
                     </span>
-                    <a href="/#solicitacoes_ti" className="botao-icone" aria-label="Abrir novo chamado" title="Abrir novo chamado">
+                    <a href={item("solicitacoes_ti", NOMES_TELAS_NOVAS).href} className="botao-icone" aria-label="Abrir novo chamado" title="Abrir novo chamado">
                       +
                     </a>
                   </header>

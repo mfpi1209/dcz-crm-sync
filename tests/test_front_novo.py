@@ -317,6 +317,14 @@ def test_chamados_ti_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     assert 'href="/app/chamados_ti"' not in html
 
 
+def test_solicitacoes_ti_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Abrir chamado está no front novo; o menu antigo só troca após a aprovação."""
+    assert "solicitacoes_ti" in _telas_novas()
+    assert "solicitacoes_ti" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/solicitacoes_ti"' not in html
+
+
 def test_search_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Buscar está no front novo; o menu antigo só troca após a aprovação."""
     assert "search" in _telas_novas()

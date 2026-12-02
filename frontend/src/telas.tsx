@@ -69,6 +69,9 @@ const PremiacaoAdmin = lazy(() => import("./paginas/PremiacaoAdmin").then((m) =>
 // Fila de chamados (lista, Kanban e janela com checklist): também sob demanda.
 const ChamadosTi = lazy(() => import("./paginas/ChamadosTi").then((m) => ({ default: m.ChamadosTi })));
 
+// Abrir chamado (formulário de TI e briefing de Marketing): também sob demanda.
+const SolicitacoesTi = lazy(() => import("./paginas/SolicitacoesTi").then((m) => ({ default: m.SolicitacoesTi })));
+
 const InscricaoAutomatica = lazy(() =>
   import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
 );
@@ -99,6 +102,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   inscricao: Inscricao, // 02/12: aguarda aprovação; grava só o percentual de afiliados, por clique
   premiacao_admin: PremiacaoAdmin, // 02/12: aguarda aprovação; grava campanhas, metas, grupos, PIX e recebimentos só por clique
   chamados_ti: ChamadosTi, // 02/12: aguarda aprovação; muda status, quadro e responsável só por clique ou ao arrastar o cartão (TI e Marketing)
+  solicitacoes_ti: SolicitacoesTi, // 02/12: aguarda aprovação; grava o chamado (TI ou Marketing) só ao clicar em Enviar
 
   schedule: AgendamentoTela, // 30/11: aguarda aprovação
   logs: Logs, // 30/11: aguarda aprovação
