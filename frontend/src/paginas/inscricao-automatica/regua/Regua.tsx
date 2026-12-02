@@ -5,12 +5,14 @@ import { Selo } from "../Selo";
 import { chamar } from "../api";
 import { usarAviso } from "../ui/usarAviso";
 import { chavesRegua, RAIZ_REGUA } from "./dados";
+import { Followups } from "./Followups";
 import { Regras } from "./Regras";
 import { Simulador } from "./Simulador";
 import type { RespostaRegua } from "./tipos";
 
 const MODOS = [
   { rota: RAIZ_REGUA, nome: "Regras e mensagens", fim: true },
+  { rota: `${RAIZ_REGUA}/followups`, nome: "Follow-ups", fim: false },
   { rota: `${RAIZ_REGUA}/simulador`, nome: "Simulador de jornada", fim: false },
 ] as const;
 
@@ -75,6 +77,7 @@ export function Regua() {
       ) : (
         <Routes>
           <Route index element={<Regras regua={regua} onSalva={(t) => mostrar("sucesso", t)} />} />
+          <Route path="followups" element={<Followups regua={regua} onAviso={(t) => mostrar("sucesso", t)} />} />
           <Route path="simulador" element={<Simulador regua={regua} />} />
           <Route path="*" element={<Regras regua={regua} onSalva={(t) => mostrar("sucesso", t)} />} />
         </Routes>

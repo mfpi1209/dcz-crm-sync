@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Inscrição automática: aba Follow-ups na Régua
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** follow-ups em aba própria, com controle de quando sai cada mensagem e várias mensagens por tema.
+- **Tela:** Régua → Follow-ups (`regua/Followups.tsx`, contas em `regua/passos.ts`): temas por forma, passos ao aluno e ao atendente, tempo, hora marcada, modelo da Meta sem variável, ligar, testar, limite por dia e agenda. Substitui `CartaoFollowups`.
+- **Rotas:** as mesmas (`PUT orq/regua`, `POST orq/regua/testar`, `GET orq/acompanhamento`).
+- **Testes:** `regua/Followups.test.tsx`.
+
 ### 2026-12-02 — Inscrição automática: envio das mensagens da régua pelo serviço
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** o serviço decide as mensagens; o CRM só dispara e registra. Testar cada mensagem num negócio de teste.
