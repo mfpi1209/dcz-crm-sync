@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Simulador comercial (Treinamento Bwipo) vira aba do menu Comercial
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** trazer o projeto separado "Treinamento Comercial" (avaliações 01–04, AV03 com IA) para o painel, como aba **Simulador comercial** no grupo Comercial. Só local, sem subir para a `master`.
+- **Como entrou:** as páginas HTML ficam em `simulador_comercial/paginas/` e são servidas pelo Flask em `/simulador/` (`routes/simulador_comercial.py`); a aba é um iframe para `/simulador/`. As chamadas das páginas passaram de `/api/...` para `/simulador/api/...`. O `server.py` antigo (http.server + senha Basic) não entra.
+- **Chave da IA:** `simulador_comercial/simulador_ia.py` (era `ai_service.py`, renomeado porque o painel já tem o pacote `ai_service` do Assistente IA) lê toda variável com prefixo `SIMULADOR_` — `SIMULADOR_OPENAI_API_KEY`, `SIMULADOR_OPENAI_MODEL` etc. Não usa o `OPENAI_API_KEY` do Assistente IA.
+- **Permissão:** `simulador_comercial` (fazer as avaliações) e `simulador_comercial_supervisor` (central de resultados, no lugar da senha do supervisor). Admin passa sempre.
+- **IA do candidato (ajuste local, 02/12):** o candidato não recebe mais a base institucional (catálogo, polos, preços) nem a nota "conferir no catálogo" da ficha — falava "no catálogo diz que…". Só o avaliador recebe a base. O prompt `prompts/candidato.md` foi reescrito a partir de 3 conversas reais em Aceite (Bwipo #121019, #22681, #121272): mensagens curtas, dúvidas práticas (grade, polo perto, turno, reajuste, transferência), rotina que adia e volta. Resposta vazia quando o consultor perguntou algo e termo interno (catálogo, pipeline, CRM, SIAA, Mar Aberto…) fazem o servidor pedir de novo à IA (até 3 tentativas).
+- **Dados:** resultados no Postgres, tabela `simulador_tentativas` (criada na primeira gravação). Sessões/memória/consumo da IA seguem em SQLite (`SIMULADOR_AI_DB`, padrão `data/simulador/ia.sqlite3`, fora do Git); em produção esse arquivo some a cada deploy sem volume.
+
 ### 2026-12-02 — Telas aposentadas: Feedback Comercial, Macro Email e Dashboard Comercial (antigo) saem do menu, com lugar para recuperar
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** aposentar as três telas da Fase C (`auditoria_comercial`, `macro_email`, `comercial_rgm`), pouco usadas, mas com um espaço no painel para recuperá-las sem deploy.

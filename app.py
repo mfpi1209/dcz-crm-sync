@@ -258,6 +258,8 @@ from routes.motor_resultados import motor_resultados_bp
 app.register_blueprint(motor_ativacoes_bp)
 app.register_blueprint(motor_reprise_bp)
 app.register_blueprint(motor_resultados_bp)
+from routes.simulador_comercial import simulador_comercial_bp
+app.register_blueprint(simulador_comercial_bp)
 
 # Front novo (React + TS) em /app/ — Fase 4, etapa 2. Ver routes/front_novo.py.
 from routes.front_novo import front_novo_bp

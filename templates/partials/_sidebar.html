@@ -323,6 +323,12 @@
                         Leads · Promotores
                     </a>
                     {% endif %}
+                    {% if nav_can('simulador_comercial') %}
+                    <a href="#simulador_comercial" onclick="navigate('simulador_comercial')" class="sidebar-link sidebar-sub" data-page="simulador_comercial">
+                        <span class="material-symbols-outlined text-base">school</span>
+                        Simulador comercial
+                    </a>
+                    {% endif %}
                 </div>
             </div>
             {% endif %}

@@ -54,7 +54,7 @@ GRUPOS: dict[str, tuple[str, ...]] = {
         "dist_consultor", "comercial_rgm", "bwipo_comercial", "dist_comercial",
         "inscricao_automatica", "recadastros", "comercial_dashboard", "auditoria_comercial",
         "atualizar_preco", "precos_bwipo", "leads_parados", "repasse", "captacao", "clicks",
-        "leads_promotores", "premiacao_admin",
+        "leads_promotores", "premiacao_admin", "simulador_comercial",
     ),
     "vocacional": ("vocacional",),
     "meta": ("meta-campaigns",),
