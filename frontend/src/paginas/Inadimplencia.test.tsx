@@ -619,6 +619,8 @@ describe("Inadimplência: evolução e comparativo por competência", () => {
     expect(dia.value).toBe("2026-11-27");
     expect(dia.min).toBe("2026-11-20");
     expect(dia.max).toBe("2026-11-27");
+    // O gráfico é redesenhado quando o dia e os snapshots terminam de chegar: espera o estado final.
+    await waitFor(() => expect(grafico("bar").config.data.datasets[0].data).toEqual([9.5, 12.34]));
     let g = grafico("bar");
     expect(g.config.data.labels).toEqual(["Setembro/2026", "Outubro/2026"]);
     expect(g.config.data.datasets[0].data).toEqual([9.5, 12.34]);
