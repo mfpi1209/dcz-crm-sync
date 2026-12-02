@@ -47,6 +47,8 @@ const Update = lazy(() => import("./paginas/Update").then((m) => ({ default: m.U
 const Rematricula = lazy(() => import("./paginas/Rematricula").then((m) => ({ default: m.Rematricula })));
 const Recadastros = lazy(() => import("./paginas/Recadastros").then((m) => ({ default: m.Recadastros })));
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
+// Tela grande (muitos blocos de escrita): também sob demanda, fora do pacote principal.
+const PrecosBwipo = lazy(() => import("./paginas/PrecosBwipo").then((m) => ({ default: m.PrecosBwipo })));
 const AssistenteIA = lazy(() => import("./paginas/AssistenteIA").then((m) => ({ default: m.AssistenteIA })));
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
 // Tela grande (renovação, agenda, históricos): também sob demanda.
@@ -70,6 +72,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   minha_performance: MinhaPerformance, // 28/11: idem
   dashboard: Dashboard, // 28/11: idem; supervisores (comercial e acadêmico) desde 01/12
   inadimplencia: Inadimplencia, // 28/11: idem, aguarda aprovação
+  precos_bwipo: PrecosBwipo, // 28/11: idem; aguarda aprovação; grava no CRM, sites e IA só por clique
   comparar_cursos: CompararCursos, // 28/11: ferramentas em iframe (static/eduit/app.html)
   recomendacao_cursos: RecomendacaoCursos,
   localizacao_polos: LocalizacaoPolos,

@@ -296,7 +296,9 @@ describe("regras puras (iguais às da tela antiga)", () => {
 describe("Minha Performance — consultor", () => {
   it("carrega campanhas, insights e histórico com o próprio kommo_uid e nunca a lista de agentes", async () => {
     abrir();
-    await screen.findByRole("region", { name: "Saldo" });
+    // Primeira abertura do arquivo: o pacote da tela (lazy) é transformado agora; com a suíte
+    // inteira rodando em paralelo isso passa de 1 s. Só a espera é maior; as asserções são as mesmas.
+    await screen.findByRole("region", { name: "Saldo" }, { timeout: 5000 });
     expect(gets("/api/minha-performance/campanhas")).toEqual(["/api/minha-performance/campanhas"]);
     expect(gets("/api/minha-performance/insights")).toEqual(["/api/minha-performance/insights?kommo_uid=42&campanha_id=7"]);
     await waitFor(() => expect(gets("/api/minha-performance/historico")).toEqual(["/api/minha-performance/historico?kommo_uid=42&campanha_id=7"]));

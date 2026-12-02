@@ -215,6 +215,14 @@ def test_dashboard_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     assert "dashboard" not in TELAS_APROVADAS
 
 
+def test_precos_bwipo_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Preços dos cursos / Bwipo está no front novo; o link do menu antigo só troca após a aprovação."""
+    assert "precos_bwipo" in _telas_novas()
+    assert "precos_bwipo" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/precos_bwipo"' not in html
+
+
 def test_schedule_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Agendamento está no front novo; o menu antigo só troca após a aprovação."""
     assert "schedule" in _telas_novas()

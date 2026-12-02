@@ -4,6 +4,42 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Preços dos cursos no front novo: atualizada com as mudanças da tela antiga
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** a branch `feat/front-precos-bwipo` ficou para trás; trazer para `/app/precos_bwipo` o que mudou na tela antiga desde `57d398d` (commits 9ed1a56 "Preço SIAA sem cota" e 9afc4fb "nome do produto pós" em `precos_bwipo.js`, `_precos_bwipo.html` e `routes/bwipo_precos.py`). Rotas e permissão não mudam; nenhuma chamada nova, nenhum polling novo (o da Pós segue a cada 2 s, parando ao sair).
+- **Trazido da antiga:**
+  - **Sem cota (Graduação):** caixa "Sem cota (só o Preço SIAA)" no bloco "Cotas de todos os cursos" (só depois de ler a planilha). Marcada, o "Aplicar no CRM" usa a confirmação própria, manda `canais=[]`, `por_curso={}` e `sem_cota=1`, e não exige cota escolhida. As cotas ficam esmaecidas. "Só gravar histórico" ignora a caixa (mesmos `canais` e `por_curso` de antes, sem `sem_cota`). Sem a caixa marcada o corpo é o de antes, sem a chave.
+  - **Sem cota (Pós):** mesma caixa ao lado das cotas da Pós; marcada, desliga as cotas, a confirmação lista "nenhuma (só o PREÇO SIAA; as cotas do CRM ficam como estão)" e o corpo leva `canais=[]` e `sem_cota=1` (também em "Testar em 1 produto", junto de `so_sku`).
+  - **Nome do produto da Pós:** a leitura registra no log quantos produtos terão o nome corrigido pela coluna CURSOS, com exemplos (`renomear`, `renomear_exemplos`); no acompanhamento da subida, o produto renomeado aparece como `atualizado; nome: "antes" → "depois"`.
+  - **Tipos:** `resumo.sem_cota`, `renomear`, `renomear_exemplos`, `nome` e `nome_antes`.
+- **Revisão:** comparei rotas, confirmações, validações, chamadas, erros na tela e ausência de `innerHTML` com a antiga atual. Nada a corrigir além do que veio da antiga.
+- **Testes:** `PrecosBwipo.test.tsx` ganhou 7 (caixa só após a planilha; Graduação sem cota com corpo exato e log; cancelar não grava e sem cota não bloqueia; histórico ignora a caixa; corpo sem a chave quando desmarcada; Pós sem cota e "Testar em 1 produto" com corpo exato, cancelar sem gravar; renomeação no log). Os testes existentes não mudaram.
+- **Não muda:** `TELAS_APROVADAS` e o menu antigo (`// aguarda aprovação`).
+
+### 2026-11-28 — Fase 4: Preços dos cursos / Bwipo no front novo (`/app/precos_bwipo`)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** migrar a tela de preços (`_precos_bwipo.html` + `precos_bwipo.js`) para o front novo, com os mesmos dados, corpos, confirmações e mensagens. Nenhuma rota Python muda (`routes/bwipo_precos.py`, `routes/atualizar_preco_app.py`).
+- **Tela nova (`frontend/src/paginas/PrecosBwipo.tsx` + `paginas/precos-bwipo/`):**
+  - **leitura automática só do painel:** `GET /api/bwipo-precos/painel` ao abrir (sem `?canal`, o servidor usa o Balcão Estratégico), ao trocar a cota do histórico (`?canal=`) e depois de Aplicar/Só gravar histórico, sempre com `?canal=<cota do seletor>` (a do usuário ou a padrão, como o `bpPainel` lia `sel.value`). Enquanto a cota nova carrega, os indicadores ficam em "—" e o histórico em "Carregando…" (sem mostrar os números da cota anterior com o rótulo da nova). Indicadores (mais barato, mais caro, igual), histórico com cota, filtro, busca e ordenação no navegador (`regras.ts`, mesmas contas do `bpFiltrar`);
+  - **Graduação** (`Graduacao.tsx`): planilha → `POST /preview`; cotas sugeridas (Estratégico e Mar Aberto) removíveis, + para todos e + só num curso (mesmo `canais`/`por_curso` no `POST /aplicar`); Aplicar no CRM e Só gravar histórico; sites (Cruzeiro, Eduit-ead, Eduit New, eduit.com.br) com canal do site; Atualizar a IA (`/api/atualizar_grad_canal` e depois `/api/atualizar_salesbot_canal`, a segunda roda mesmo se a primeira der erro HTTP ou responder 200 com corpo que não é JSON, que vale `{}` como no `res.json().catch(() => ({}))`); Preço SIAA (`__SIAA__`) no site e na IA; resumo da planilha (`resumoPlanilha`, cópia do `bpInsights`) e lista de cursos com busca;
+  - **Pós** (`Pos.tsx`): `POST /pos/preview`, cotas marcadas, Testar em 1 produto (`so_sku`) e Aplicar Pós no CRM com o acompanhamento do job a cada 2 s (`?desde=`), que para ao sair da tela (AbortController só nas consultas de acompanhamento: nenhuma escrita leva `signal`, então sair da tela não cancela um POST já enviado); cada planilha de Pós lida volta os campos do site ao padrão (todos marcados, Mix desmarcado), mesmo com o cache por site; sites da Pós com os campos de `/api/listar_campos_wix*_pos` (Mix desmarcado) e `mapping` campo × canal;
+  - **Duplicatas** (`Duplicatas.tsx`): Procurar só no clique; Apagar com a mesma confirmação, `{"ids": [...]}` em texto (como o `value` dos checkboxes antigos) e nova procura depois;
+  - **Log** igual ao `bpLog` (hora, alvo, texto, ok/erro/info); situação da Graduação e nota da Pós como na antiga.
+  - **Escritas:** todas só por clique, com o mesmo `confirm`, mesmo corpo e mesmas mensagens; os botões do bloco ficam desligados durante a execução (Graduação e Pós separados, como `_bpBotoes`/`_bpPosBotoes`).
+  - **403 numa ação:** o log e a situação mostram o aviso padrão do front novo ("Você não tem permissão para esta tela.", do `api()`), não o texto do servidor.
+  - **Carga:** a tela entra com `lazy` em `telas.tsx` (pedaço `PrecosBwipo` à parte, ~39 kB).
+  - **Quem vê:** não há modo admin; o servidor libera admin ou quem tem a página `precos_bwipo` (as rotas de site e IA aceitam `atualizar_preco` ou `precos_bwipo`). Usuário comum com a página vê a mesma tela.
+- **Diferenças de propósito:**
+  - escolher outra planilha (Graduação ou Pós) apaga a leitura anterior até a nova chegar; se a nova falhar, nada fica liberado (a antiga mantinha a leitura velha com o arquivo novo, e na Pós deixava os botões travados);
+  - os seletores de arquivo ficam desligados enquanto o bloco grava;
+  - os campos dos sites da Pós são lidos uma vez por site (cache do TanStack; a antiga relia a cada planilha), mas as marcas voltam ao padrão a cada planilha, como na antiga;
+  - erro do painel aparece no histórico (a antiga ignorava); erro ao ler os campos da Pós aparece no lugar dos campos; erro de rede vira mensagem na situação/log (a antiga deixava "Lendo…" parado);
+  - o menu de cotas abre logo abaixo do + e fecha com Esc ou clique fora; cores por variáveis do tema (verde/vermelho do log, selos Criar/Pular/Atualizar);
+  - o subtítulo fica numa linha discreta (o título está na barra de cima).
+- **Não reproduzido:** nada da tela antiga ficou de fora.
+- **Menu antigo:** o item continua na tela antiga até o usuário aprovar (`TELAS_APROVADAS` segue só `page_views`).
+- **Testes:** `paginas/PrecosBwipo.test.tsx` (47: inclui IA com 200 não-JSON, campos da Pós ao padrão após outra planilha, POST da Pós sem `signal`, troca de cota sem dados antigos e releitura com `?canal=` depois de gravar; painel e histórico com URLs exatas, ordenação/filtro/busca, vazio, erro, 403, usuário comum, sem a página; preview, cotas e menu, cursos, resumo com os números da antiga; Aplicar/histórico com corpo `FormData` exato, cancelar, sem cota, erro e botões desligados; sites e eduit com SIAA; IA → Salesbot e IA com erro; Pós com preview, job em 2 s com `desde`, teste em 1 produto, 409, perda do acompanhamento, sair da tela, site da Pós; duplicatas com procurar, apagar, cancelar, vazio e erro). A espera do acompanhamento passa por `precos-bwipo/relogio.ts`, trocado nos testes. `MinhaPerformance.test.tsx`: a primeira abertura espera até 5 s (o pacote lazy passava de 1 s com a suíte inteira em paralelo; asserções iguais). `tests/test_front_novo.py::test_precos_bwipo_migrado_mas_menu_antigo_ainda_na_tela_antiga`. Total no vitest: 337.
+
 ### 2026-12-02 — Conexão SIAA no front novo: atualizada com as mudanças da tela antiga
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** a branch `feat/front-conexao-siaa` ficou para trás; trazer para `/app/conexao_siaa` o que mudou na tela antiga desde `57d398d` (commits 74623b4, d871f46, 7075b00 em `conexao_siaa.js`, `_conexao_siaa.html` e `routes/conexao_siaa.py`). Servidor, rotas e permissão (`SO_ADMIN`) não mudam; a tela nova não chama nada a mais.
