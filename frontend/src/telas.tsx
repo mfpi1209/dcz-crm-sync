@@ -53,6 +53,8 @@ const AssistenteIA = lazy(() => import("./paginas/AssistenteIA").then((m) => ({ 
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
 // Tela grande (renovação, agenda, históricos): também sob demanda.
 const ConexaoSiaa = lazy(() => import("./paginas/ConexaoSiaa").then((m) => ({ default: m.ConexaoSiaa })));
+// Editor de texto do post (barra, listas, histórico próprio): também sob demanda.
+const SubirBlog = lazy(() => import("./paginas/SubirBlog").then((m) => ({ default: m.SubirBlog })));
 
 const InscricaoAutomatica = lazy(() =>
   import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
@@ -78,6 +80,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   localizacao_polos: LocalizacaoPolos,
   info_cursos: InfoCursos,
   conexao_siaa: ConexaoSiaa, // aguarda aprovação
+  subir_blog: SubirBlog, // 02/12: aguarda aprovação; grava no site público só por clique
 
   schedule: AgendamentoTela, // 30/11: aguarda aprovação
   logs: Logs, // 30/11: aguarda aprovação

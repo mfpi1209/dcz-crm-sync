@@ -223,6 +223,14 @@ def test_precos_bwipo_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     assert 'href="/app/precos_bwipo"' not in html
 
 
+def test_subir_blog_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Subir Blog está no front novo; o link do menu antigo só troca após a aprovação."""
+    assert "subir_blog" in _telas_novas()
+    assert "subir_blog" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/subir_blog"' not in html
+
+
 def test_schedule_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Agendamento está no front novo; o menu antigo só troca após a aprovação."""
     assert "schedule" in _telas_novas()
