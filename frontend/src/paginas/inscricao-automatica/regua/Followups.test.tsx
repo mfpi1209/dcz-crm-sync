@@ -60,12 +60,20 @@ describe("aba Follow-ups", () => {
     const tempos = tema().getAllByLabelText(/^Tempo · Mensagem ao aluno/);
     expect(tempos).toHaveLength(2);
     fireEvent.change(tempos[1], { target: { value: "3" } });
-    await tema().findAllByRole("option", { name: "fup_nota" });
-    const sel = tema().getByLabelText("Modelo · Mensagem ao aluno 2");
-    expect(within(sel).queryByRole("option", { name: "com_variavel" })).toBeNull();
-    expect(within(sel).queryByRole("option", { name: "em_analise" })).toBeNull();
-    fireEvent.change(sel, { target: { value: "fup_nota" } });
-    fireEvent.click(tema().getByRole("button", { name: "Ligar Mensagem ao aluno 2" }));
+    fireEvent.click(tema().getByRole("button", { name: "Escolher modelo · Mensagem ao aluno 2" }));
+    fireEvent.click(await tema().findByRole("button", { name: /com_variavel · não serve: tem campo para preencher/ }));
+    expect((tema().getByRole("button", { name: "Usar este modelo" }) as HTMLButtonElement).disabled).toBe(true);
+    expect(tema().getByRole("button", { name: /em_analise · não serve: em análise na Meta/ })).toBeTruthy();
+    fireEvent.change(tema().getByLabelText(/^Buscar modelo/), { target: { value: "mande a" } });
+    expect(tema().queryByRole("button", { name: /com_variavel/ })).toBeNull();
+    fireEvent.click(tema().getByRole("button", { name: "fup_nota" }));
+    expect(tema().getByRole("figure", { name: "Prévia da mensagem" }).textContent).toContain("Mande a nota");
+    fireEvent.click(tema().getByRole("button", { name: "Usar este modelo" }));
+    const chave = tema().getByRole("switch", { name: "Mensagem ao aluno 2" });
+    expect(chave.getAttribute("aria-checked")).toBe("false");
+    expect(chave.textContent).toContain("DESLIGADO");
+    fireEvent.click(chave);
+    expect(tema().getByRole("switch", { name: "Mensagem ao aluno 2" }).textContent).toBe("LIGADO");
     fireEvent.click(tema().getByRole("button", { name: "Salvar" }));
     expect(chamadas).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Salvar passos" }));
@@ -76,7 +84,7 @@ describe("aba Follow-ups", () => {
   });
   it("não deixa salvar mensagem ligada sem modelo", () => {
     montar();
-    fireEvent.click(tema().getByRole("button", { name: "Ligar Mensagem ao aluno 1" }));
+    fireEvent.click(tema().getByRole("switch", { name: "Mensagem ao aluno 1" }));
     expect((tema().getByRole("button", { name: "Salvar" }) as HTMLButtonElement).disabled).toBe(true);
   });
   it("testa só o passo salvo e depois de confirmar", async () => {
@@ -100,9 +108,24 @@ describe("aba Follow-ups", () => {
     fireEvent.click(screen.getByRole("button", { name: "Ligar follow-ups" }));
     await waitFor(() => expect(chamadas[0]?.corpo).toEqual({ followups: { ativo: true } }));
   });
+  it("0 horas aparece como Na hora, com o texto da nota e o motivo do tema; passa para dias sem virar zero", () => {
+    montar(regua({ ativo: false, situacoes: { "enem.aguardandoNota": { passos: [passo("p1", { quem: "atendente", horas: 0, ligado: true })] } } }));
+    const q = tema().getByLabelText(/^Quando/) as HTMLSelectElement;
+    expect(q.selectedOptions[0].textContent).toBe("Na hora");
+    expect(tema().queryByLabelText(/^Tempo/)).toBeNull();
+    expect(tema().getByText(/Nota no card: ENEM · Aguardando nota \(agora\) · pedir a nota/)).toBeTruthy();
+    expect(tema().getByText("Inscrito pelo ENEM sem informar a nota.")).toBeTruthy();
+    expect(tema().getByText(/Parado: os follow-ups estão desligados/)).toBeTruthy();
+    fireEvent.change(q, { target: { value: "dias" } });
+    expect((tema().getByLabelText(/^Tempo/) as HTMLInputElement).value).toBe("1");
+    fireEvent.change(tema().getByLabelText(/^Tempo/), { target: { value: "0" } });
+    expect((tema().getByRole("button", { name: "Salvar" }) as HTMLButtonElement).disabled).toBe(true);
+  });
   it("quem só opera não edita", () => {
     estado.admin = false;
     montar();
     expect(tema().queryAllByRole("button")).toHaveLength(0);
+    expect(tema().queryAllByRole("switch")).toHaveLength(0);
+    expect(tema().getByText("LIGADO")).toBeTruthy();
   });
 });
