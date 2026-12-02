@@ -223,6 +223,30 @@ def test_precos_bwipo_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     assert 'href="/app/precos_bwipo"' not in html
 
 
+def test_subir_blog_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Subir Blog está no front novo; o link do menu antigo só troca após a aprovação."""
+    assert "subir_blog" in _telas_novas()
+    assert "subir_blog" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/subir_blog"' not in html
+
+
+def test_dist_consultor_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Distribuição Consultor está no front novo; o link do menu antigo só troca após a aprovação."""
+    assert "dist_consultor" in _telas_novas()
+    assert "dist_consultor" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/dist_consultor"' not in html
+
+
+def test_config_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Configurações (com a edição da régua) está no front novo; o link do menu antigo só troca após a aprovação."""
+    assert "config" in _telas_novas()
+    assert "config" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/config"' not in html
+
+
 def test_schedule_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Agendamento está no front novo; o menu antigo só troca após a aprovação."""
     assert "schedule" in _telas_novas()
@@ -269,6 +293,12 @@ def test_leads_inscricao_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Leads em Inscrição está no front novo; o menu antigo só troca após a aprovação."""
     assert "leads_inscricao" in _telas_novas()
     assert "leads_inscricao" not in TELAS_APROVADAS
+
+
+def test_inscricao_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Inscrição está no front novo; o menu antigo só troca após a aprovação."""
+    assert "inscricao" in _telas_novas()
+    assert "inscricao" not in TELAS_APROVADAS
 
 
 def test_search_migrado_mas_menu_antigo_ainda_na_tela_antiga():
