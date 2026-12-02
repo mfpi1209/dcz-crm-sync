@@ -3,7 +3,7 @@ import { useEffect, useRef, useState } from "react";
 import { api } from "../../api";
 import { Cartao, EscolherArquivo } from "./comum";
 import type { Logar } from "./Log";
-import { canalAlvo, descreveValor, mensagem, SIAA, SIAA_ROTULO, SITES_POS, type SitePos, statusDe } from "./regras";
+import { canalAlvo, descreveValor, mensagem, semValorSiaa, SIAA, SIAA_ROTULO, SITES_POS, type SitePos, statusDe } from "./regras";
 import { relogio } from "./relogio";
 import type { CampoSite, JobPos, PreviewPos, RespostaPosAplicar, RespostaSite } from "./tipos";
 
@@ -68,7 +68,8 @@ export function CartaoPos({ logar }: { logar: Logar }) {
       setPreview(data);
       setLeitura((n) => n + 1);
       setNota(`${data.cursos} cursos × duração. No CRM: ${data.atualizar} com produto, ${data.sem_produto} sem produto (não são criados).`);
-      const canais = data.canais || [];
+      // Cota "Valor SIAA" (02/12): opcional, vem desmarcada e fora do canal do site.
+      const canais = semValorSiaa(data.canais || []);
       setMarcadas(canais.map((c) => c.canal));
       setCanalSite(canais.length === 1 ? canais[0].canal : "");
       logar("Pós", `Planilha lida: ${data.cursos} cursos × duração, ${data.atualizar} com produto no CRM, ${data.sem_produto} sem produto.`, "info");
@@ -288,7 +289,7 @@ export function CartaoPos({ logar }: { logar: Logar }) {
                 >
                   <option value="">Canal do site</option>
                   <option value={SIAA}>{SIAA_ROTULO}</option>
-                  {canais.map((c) => (
+                  {semValorSiaa(canais).map((c) => (
                     <option key={c.canal} value={c.canal}>
                       {c.label || c.canal}
                     </option>

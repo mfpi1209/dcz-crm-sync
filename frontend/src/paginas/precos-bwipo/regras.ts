@@ -64,6 +64,12 @@ export function canalMarAberto(canais: CanalPlanilha[]): CanalPlanilha | undefin
   return canais.find((c) => ehAprovados(c.canal));
 }
 
+/** A cota "Valor SIAA" do CRM (02/12) usa o mesmo id SIAA; nos seletores de site e IA
+ * ela já aparece como a opção "Preço SIAA", então sai da lista de canais da planilha. */
+export function semValorSiaa<T extends { canal: string }>(canais: T[]): T[] {
+  return canais.filter((c) => c.canal !== SIAA);
+}
+
 export function canalAlvo(valor: string, canais: CanalPlanilha[]): CanalAlvo | null {
   if (!valor) return null;
   if (valor === SIAA) return { canal: SIAA, label: SIAA_ROTULO, siaa: true };
