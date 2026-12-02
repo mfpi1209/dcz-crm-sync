@@ -111,6 +111,11 @@ LEAK_RE = re.compile(r'(gabarito|pontua[cç][aã]o (do|da) (consultor|atendiment
 # Termos que só quem trabalha no atendimento conhece: o candidato não pode usá-los (texto já normalizado, sem acento).
 JARGAO_RE = re.compile(r'\b(catalogo|pipeline|kanban|funil|crm|bwipo|siaa|referencia institucional|oferta da sessao|'
                        r'mar aberto|balcao estrategico|etapa (de|do) (aceite|atendimento)|fila (de|do) atendimento)\b')
+# Promessa de fazer depois ("vou preencher e te aviso"): no simulador o candidato só fala quando o consultor age,
+# então a promessa sem a ação (evento) ou sem horário combinado trava o atendimento.
+PROMESSA_RE = re.compile(r'\b(vou|ja vou|irei|vou ja)( te)? (preencher|fazer|pagar|enviar|mandar|responder|ver|olhar|avisar|terminar|dar uma olhada)\b|'
+                         r'\bte (aviso|falo|mando|chamo) (quando|assim|depois|ja)\b|\bja ja (eu )?(vejo|faco|preencho|mando)\b|'
+                         r'\bquando (eu )?terminar\b|\bmais tarde\b|\bja comecei a preencher\b')
 CLAIMS = [
     ('pagamento', re.compile(r'\b(ja paguei|paguei|fiz o pagamento|efetuei o pagamento|acabei de pagar|pagamento (feito|realizado|efetuado)|boleto pago)\b'),
      lambda op: op.get('billed') or op.get('paid'), ('pague', 'pagamento', 'boleto')),
@@ -373,6 +378,17 @@ class AIService:
         op = body.get('operational') or {}; sc = body.get('scenario') or {}; out = []
         if not reply['mensagens'] and reply.get('intencao') != 'desistir' and self._precisa_responder(body):
             out.append((-1, 'você ficou sem responder a uma mensagem que pedia resposta'))
+        tipos = {e.get('tipo') for e in reply.get('eventos_solicitados') or []}
+        # Só cobra a ação quando existe uma pendente do lado do candidato (formulário, autorização, pagamento).
+        acoes = {'preencher_formulario': 'escreva algo como "Preenchido" e registre preencher_formulario',
+                 'autorizar_matricula': 'escreva "Autorizo minha matrícula" e registre autorizar_matricula',
+                 'realizar_pagamento': 'escreva "Pago" e registre realizar_pagamento'}
+        pendentes = [dica for ev, dica in acoes.items() if EVENT_REQ[ev](op)]
+        if (pendentes and not tipos and reply.get('intencao') not in ('desistir', 'adiar')
+                and any(PROMESSA_RE.search(norm(m)) or re.search(r'\b(estou|to|tô) (preenchendo|fazendo|pagando)\b|\bja ja\b', norm(m))
+                        for m in reply['mensagens'])):
+            out.append((-2, 'você prometeu fazer depois em vez de fazer agora; se vai seguir, ' + '; ou '.join(pendentes)
+                        + '. Se realmente não pode agora, diga o motivo e combine um horário (combinar_retorno)'))
         for i, m in enumerate(reply['mensagens']):
             n = norm(m)
             if LEAK_RE.search(m) or LEAK_RE.search(n): out.append((i, 'quebra de personagem/vazamento'))
