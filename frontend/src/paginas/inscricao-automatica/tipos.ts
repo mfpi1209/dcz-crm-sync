@@ -96,6 +96,8 @@ export interface ItemAcompanhamento {
   abriu?: boolean;
   naoAbriu?: boolean;
   abriuSemTerminar?: boolean;
+  /** Matrícula concluída na loja (vestibular). */
+  matriculado?: boolean;
   /** Inscrição sem prova (ENEM, Segunda Graduação, Transferência, Pós): só o status da loja. */
   semProva?: boolean;
   enemComNota?: boolean;

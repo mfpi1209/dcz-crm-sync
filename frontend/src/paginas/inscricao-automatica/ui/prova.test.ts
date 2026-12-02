@@ -47,3 +47,19 @@ describe("próximo follow-up na Fila", () => {
     expect(textoFollowup(null)).toBeNull();
   });
 });
+
+describe("vestibular: o estado final da loja vale na tela", () => {
+  const r = (o: Partial<ItemAcompanhamento>) => resultadoProva(job("J1", "Vestibular Múltipla Escolha"), { ok: true, porJob: { J1: { id: "J1", consultadoEm: "2026-12-02T11:47:00Z", ...o } as ItemAcompanhamento } });
+  it("matriculado aparece mesmo sem ter passado por aprovado, e vence o aprovado", () => {
+    expect(r({ status: 5, abriu: true })).toEqual(["ok", "Matriculado", "matrícula finalizada"]);
+    expect(r({ status: 5, resultado: "aprovado", matriculado: true })).toEqual(["ok", "Matriculado", "matrícula finalizada"]);
+    expect(r({ status: 1, resultado: "aprovado", matriculado: true })).toEqual(["ok", "Matriculado", "matrícula finalizada"]);
+  });
+  it("outros estados finais usam o nome da loja; o resto continua igual", () => {
+    expect(r({ status: 11 })).toEqual(["atencao", "Ausente", "nova inscrição"]);
+    expect(r({ status: 1, resultado: "aprovado" })).toEqual(["ok", "Aprovado", ""]);
+    expect(r({ status: 0, abriu: true })).toEqual(["ativo", "Abriu a prova", "aguardando nota"]);
+    expect(r({ status: 0 })).toEqual(["neutro", "Prova liberada", "ainda não abriu"]);
+    expect(r({ status: 4, regresso: true })).toEqual(["neutro", "Regresso", "sem prova"]);
+  });
+});

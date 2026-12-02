@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Inscrição automática: "Matriculado" também no vestibular
+- **Modelo usado:** Claude Opus 5.5.
+- **Problema:** a loja pulou de inscrito para matriculado entre duas consultas e o painel ficou em "Abriu a prova, aguardando nota".
+- **Tela:** `ui/prova.ts` mostra "Matriculado" (código 5) e os outros estados finais com o nome da loja.
+- **Testes:** `ui/prova.test.ts`.
+
 ### 2026-12-02 — Inscrição automática: teste de leitura do boletim do ENEM
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** testar a leitura da foto sem criar inscrição.

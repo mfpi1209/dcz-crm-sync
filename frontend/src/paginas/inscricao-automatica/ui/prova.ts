@@ -86,6 +86,9 @@ export function resultadoProva(j: Job, acomp: Acompanhamento): [Tom, string, str
   if (a?.semProva) return resultadoSemProva(forma, a);
   if (a) {
     if (a.regresso) return ["neutro", "Regresso", "sem prova"];
+    // a loja pode pular direto para "matriculado" (5) ou mostrar outro estado final: vale o nome da loja
+    if (a.matriculado || a.status === 5) return resultadoSemProva(forma, { ...a, status: 5 });
+    if (a.status != null && ![0, 1, 2, 4].includes(a.status)) return resultadoSemProva(forma, a);
     if (a.resultado === "aprovado") return ["ok", "Aprovado", ""];
     if (a.resultado === "reprovado") return ["erro", "Reprovado", ""];
     if (a.resultado) return ["neutro", String(a.resultado), ""];
