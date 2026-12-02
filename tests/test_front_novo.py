@@ -215,6 +215,14 @@ def test_dashboard_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     assert "dashboard" not in TELAS_APROVADAS
 
 
+def test_precos_bwipo_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Preços dos cursos / Bwipo está no front novo; o link do menu antigo só troca após a aprovação."""
+    assert "precos_bwipo" in _telas_novas()
+    assert "precos_bwipo" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/precos_bwipo"' not in html
+
+
 def test_schedule_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Agendamento está no front novo; o menu antigo só troca após a aprovação."""
     assert "schedule" in _telas_novas()
@@ -317,6 +325,14 @@ def test_menu_antigo_leva_as_telas_migradas_ao_front_novo():
             assert "onclick=" not in a, a   # sem o navigate() do painel antigo
 
 
+def test_conexao_siaa_migrada_mas_menu_antigo_ainda_na_tela_antiga():
+    """Conexão SIAA (só admin) está no front novo; o link do menu antigo só troca após a aprovação."""
+    assert "conexao_siaa" in _telas_novas()
+    assert "conexao_siaa" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/conexao_siaa"' not in html
+
+
 def test_avisos_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Avisos está no front novo; o menu antigo só troca após a aprovação."""
     assert "avisos" in _telas_novas()
@@ -387,6 +403,18 @@ def test_siaa_sessao_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Atualizar sessão SIAA está no front novo; o menu antigo só troca após a aprovação."""
     assert "siaa_sessao" in _telas_novas()
     assert "siaa_sessao" not in TELAS_APROVADAS
+
+
+def test_siaa_consulta_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Consulta SIAA está no front novo; o menu antigo só troca após a aprovação."""
+    assert "siaa_consulta" in _telas_novas()
+    assert "siaa_consulta" not in TELAS_APROVADAS
+
+
+def test_intelligence_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Inteligência está no front novo; o menu antigo só troca após a aprovação."""
+    assert "intelligence" in _telas_novas()
+    assert "intelligence" not in TELAS_APROVADAS
 
 
 def test_rematricula_migrado_mas_menu_antigo_ainda_na_tela_antiga():
