@@ -1054,3 +1054,138 @@ describe("Preços dos cursos: duplicatas", () => {
     expect(linhasLog()).toEqual(["erro|Duplicatas|CRM sem resposta"]);
   });
 });
+
+describe("Preços dos cursos: subir só o Preço SIAA, sem cota (01/12)", () => {
+  const MSG_GRAD =
+    "Atualizar só o PREÇO SIAA de 3 cursos no CRM, sem cota? As cotas que já estão no produto ficam como estão. Curso que não existe no CRM não é criado.";
+
+  it("Graduação: o quadro não aparece antes da planilha e começa desmarcado", async () => {
+    abrir();
+    await carregado();
+    expect(screen.queryByLabelText("Sem cota (só o Preço SIAA)")).toBeNull();
+    fireEvent.change(screen.getByLabelText("Planilha de Graduação"), { target: { files: [ARQ] } });
+    await screen.findByRole("button", { name: /Cursos da planilha/ });
+    expect(screen.getByLabelText("Sem cota (só o Preço SIAA)")).toHaveProperty("checked", false);
+  });
+
+  it("Graduação sem cota: confirmação própria, canais e por_curso vazios, sem_cota=1 e log", async () => {
+    await comPlanilha({ aplicar: ok({ ok: true, snapshot_id: 42, resumo: { ok: 2, pulado: 1, sem_cota: true }, resultados: [] }) });
+    // uma cota por curso marcada antes: com sem cota ela não vai
+    fireEvent.click(screen.getByRole("button", { name: /Cursos da planilha/ }));
+    const adm = within(screen.getByRole("listitem", { name: "Administração" }));
+    fireEvent.click(adm.getByRole("button", { name: "Adicionar bolsa só neste curso" }));
+    fireEvent.click(within(screen.getByRole("menu")).getByRole("menuitem", { name: "Promo 30" }));
+    fireEvent.click(screen.getByLabelText("Sem cota (só o Preço SIAA)"));
+    const c = confirmar();
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar no CRM" }));
+    expect(c).toHaveBeenCalledWith(MSG_GRAD);
+    await waitFor(() => expect(situacao()).toBe("Aplicado. 2 ok, 0 erro, 1 pulados."));
+    expect(de("POST", "/api/bwipo-precos/aplicar").map((x) => x.corpo)).toEqual([
+      { file: "arquivo:precos grad.xlsx", somente_historico: "0", canais: "[]", por_curso: "{}", sem_cota: "1" },
+    ]);
+    expect(linhasLog()).toContain("info|CRM|Começou. 3 cursos. Cotas: nenhuma cota (só o PREÇO SIAA; as cotas do CRM ficam como estão).");
+  });
+
+  it("Graduação sem cota: cancelar não grava; sem cota nenhuma escolhida não bloqueia", async () => {
+    await comPlanilha();
+    const cotas = within(screen.getByRole("group", { name: "Cotas de todos os cursos" }));
+    fireEvent.click(cotas.getByRole("button", { name: "Remover Balcão Estratégico" }));
+    fireEvent.click(cotas.getByRole("button", { name: "Remover Mar Aberto" }));
+    fireEvent.click(screen.getByLabelText("Sem cota (só o Preço SIAA)"));
+    const c = confirmar(false);
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar no CRM" }));
+    expect(c).toHaveBeenCalledWith(MSG_GRAD);
+    expect(de("POST", "/api/bwipo-precos/aplicar")).toEqual([]);
+    expect(situacao()).not.toBe("Escolha ao menos uma cota para subir.");
+  });
+
+  it("Graduação: 'Só gravar histórico' ignora o Sem cota (sem sem_cota e com os canais de sempre)", async () => {
+    await comPlanilha({ aplicar: ok({ ok: true, snapshot_id: 42, resumo: {}, resultados: [] }) });
+    fireEvent.click(screen.getByLabelText("Sem cota (só o Preço SIAA)"));
+    const c = confirmar();
+    fireEvent.click(screen.getByRole("button", { name: "Só gravar histórico" }));
+    expect(c).toHaveBeenCalledWith("Gravar o histórico de 3 cursos, sem mexer no CRM?");
+    await waitFor(() => expect(situacao()).toBe("Histórico 42 gravado."));
+    expect(de("POST", "/api/bwipo-precos/aplicar")[0].corpo).toEqual({
+      file: "arquivo:precos grad.xlsx",
+      somente_historico: "1",
+      canais: JSON.stringify([BE, AP]),
+      por_curso: "{}",
+    });
+  });
+
+  it("Graduação sem o Sem cota: o corpo continua sem a chave sem_cota", async () => {
+    await comPlanilha();
+    confirmar();
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar no CRM" }));
+    await waitFor(() => expect(de("POST", "/api/bwipo-precos/aplicar")).toHaveLength(1));
+    expect(Object.keys(de("POST", "/api/bwipo-precos/aplicar")[0].corpo as object)).not.toContain("sem_cota");
+  });
+
+  it("Pós sem cota: desliga as cotas, confirmação com o texto novo, canais [] e sem_cota=1", async () => {
+    await comPlanilhaPos({
+      posStatus: ok({ ok: true, status: "fim", total: 2, feitos: 2, resultados: [], resumo: { ok: 2 }, erro: null }),
+    });
+    const pos = secao("Pós-Graduação");
+    fireEvent.click(pos.getByLabelText("Sem cota (só o Preço SIAA)"));
+    expect(pos.getByLabelText("Pós 40%")).toHaveProperty("disabled", true);
+    expect(pos.getByLabelText("Pós 50%")).toHaveProperty("disabled", true);
+    const c = confirmar();
+    fireEvent.click(pos.getByRole("button", { name: "Aplicar Pós no CRM" }));
+    expect(c).toHaveBeenCalledWith(
+      "Atualizar 2 produtos de Pós no CRM? Cotas: nenhuma (só o PREÇO SIAA; as cotas do CRM ficam como estão). Produto que não existe não é criado.",
+    );
+    await waitFor(() => expect(ultimaLog()).toBe("ok|Pós · CRM|Fechou. 2 ok, 0 erro, 0 sem produto."));
+    expect(de("POST", "/api/bwipo-precos/pos/aplicar").map((x) => x.corpo)).toEqual([
+      { file: "arquivo:precos pos.xlsx", canais: "[]", sem_cota: "1" },
+    ]);
+  });
+
+  it("Pós sem cota: testar em 1 produto leva sem_cota e so_sku; cancelar não grava; desmarcar volta às cotas", async () => {
+    await comPlanilhaPos({
+      posStatus: ok({ ok: true, status: "fim", total: 1, feitos: 1, resultados: [], resumo: { ok: 1 }, erro: null }),
+    });
+    const pos = secao("Pós-Graduação");
+    fireEvent.click(pos.getByLabelText("Sem cota (só o Preço SIAA)"));
+    const c = confirmar(false);
+    fireEvent.click(pos.getByRole("button", { name: "Testar em 1 produto" }));
+    expect(c).toHaveBeenCalledWith(
+      'Atualizar só "MBA Gestão · 12 meses" (SKU SKU1) no CRM? Cotas: nenhuma (só o PREÇO SIAA; as cotas do CRM ficam como estão). Depois confira o produto no Bwipo.',
+    );
+    expect(de("POST", "/api/bwipo-precos/pos/aplicar")).toEqual([]);
+    c.mockReturnValue(true);
+    fireEvent.click(pos.getByRole("button", { name: "Testar em 1 produto" }));
+    await waitFor(() => expect(de("POST", "/api/bwipo-precos/pos/aplicar")).toHaveLength(1));
+    expect(de("POST", "/api/bwipo-precos/pos/aplicar")[0].corpo).toEqual({
+      file: "arquivo:precos pos.xlsx", canais: "[]", sem_cota: "1", so_sku: "SKU1",
+    });
+    await waitFor(() => expect(pos.getByRole("button", { name: "Testar em 1 produto" })).toHaveProperty("disabled", false));
+    fireEvent.click(pos.getByLabelText("Sem cota (só o Preço SIAA)"));
+    expect(pos.getByLabelText("Pós 40%")).toHaveProperty("disabled", false);
+    expect(pos.getByLabelText("Pós 40%")).toHaveProperty("checked", true);
+  });
+
+  it("Pós: a leitura avisa os nomes que vão ser corrigidos (CURSOS) e o resultado mostra de → para", async () => {
+    const posPreview = ok({
+      ...PREVIEW_POS,
+      renomear: 2,
+      renomear_exemplos: [{ de: "Mba Gestao", para: "MBA Gestão" }, { de: "Tea Basico", para: "TEA Básico" }],
+    });
+    await comPlanilhaPos({
+      posPreview,
+      posStatus: ok({
+        ok: true, status: "fim", total: 1, feitos: 1,
+        resultados: [{ curso: "MBA Gestão", duracao: "12 meses", ok: true, nome: "MBA Gestão", nome_antes: "Mba Gestao" }],
+        resumo: { ok: 1 }, erro: null,
+      }),
+    });
+    expect(linhasLog()).toContain(
+      'info|Pós|2 produtos vão ter o nome corrigido pela coluna CURSOS (acento e maiúsculas). Ex.: "Mba Gestao" → "MBA Gestão"; "Tea Basico" → "TEA Básico"',
+    );
+    // sem renomear (padrão do fixture): nenhuma linha dessas
+    confirmar();
+    fireEvent.click(secao("Pós-Graduação").getByRole("button", { name: "Aplicar Pós no CRM" }));
+    await waitFor(() => expect(ultimaLog()).toBe("ok|Pós · CRM|Fechou. 1 ok, 0 erro, 0 sem produto."));
+    expect(linhasLog()).toContain('ok|Pós · CRM|MBA Gestão · 12 meses — atualizado; nome: "Mba Gestao" → "MBA Gestão"');
+  });
+});

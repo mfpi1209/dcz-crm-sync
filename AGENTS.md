@@ -4,6 +4,18 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Preços dos cursos no front novo: atualizada com as mudanças da tela antiga
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** a branch `feat/front-precos-bwipo` ficou para trás; trazer para `/app/precos_bwipo` o que mudou na tela antiga desde `57d398d` (commits 9ed1a56 "Preço SIAA sem cota" e 9afc4fb "nome do produto pós" em `precos_bwipo.js`, `_precos_bwipo.html` e `routes/bwipo_precos.py`). Rotas e permissão não mudam; nenhuma chamada nova, nenhum polling novo (o da Pós segue a cada 2 s, parando ao sair).
+- **Trazido da antiga:**
+  - **Sem cota (Graduação):** caixa "Sem cota (só o Preço SIAA)" no bloco "Cotas de todos os cursos" (só depois de ler a planilha). Marcada, o "Aplicar no CRM" usa a confirmação própria, manda `canais=[]`, `por_curso={}` e `sem_cota=1`, e não exige cota escolhida. As cotas ficam esmaecidas. "Só gravar histórico" ignora a caixa (mesmos `canais` e `por_curso` de antes, sem `sem_cota`). Sem a caixa marcada o corpo é o de antes, sem a chave.
+  - **Sem cota (Pós):** mesma caixa ao lado das cotas da Pós; marcada, desliga as cotas, a confirmação lista "nenhuma (só o PREÇO SIAA; as cotas do CRM ficam como estão)" e o corpo leva `canais=[]` e `sem_cota=1` (também em "Testar em 1 produto", junto de `so_sku`).
+  - **Nome do produto da Pós:** a leitura registra no log quantos produtos terão o nome corrigido pela coluna CURSOS, com exemplos (`renomear`, `renomear_exemplos`); no acompanhamento da subida, o produto renomeado aparece como `atualizado; nome: "antes" → "depois"`.
+  - **Tipos:** `resumo.sem_cota`, `renomear`, `renomear_exemplos`, `nome` e `nome_antes`.
+- **Revisão:** comparei rotas, confirmações, validações, chamadas, erros na tela e ausência de `innerHTML` com a antiga atual. Nada a corrigir além do que veio da antiga.
+- **Testes:** `PrecosBwipo.test.tsx` ganhou 7 (caixa só após a planilha; Graduação sem cota com corpo exato e log; cancelar não grava e sem cota não bloqueia; histórico ignora a caixa; corpo sem a chave quando desmarcada; Pós sem cota e "Testar em 1 produto" com corpo exato, cancelar sem gravar; renomeação no log). Os testes existentes não mudaram.
+- **Não muda:** `TELAS_APROVADAS` e o menu antigo (`// aguarda aprovação`).
+
 ### 2026-11-28 — Fase 4: Preços dos cursos / Bwipo no front novo (`/app/precos_bwipo`)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** migrar a tela de preços (`_precos_bwipo.html` + `precos_bwipo.js`) para o front novo, com os mesmos dados, corpos, confirmações e mensagens. Nenhuma rota Python muda (`routes/bwipo_precos.py`, `routes/atualizar_preco_app.py`).

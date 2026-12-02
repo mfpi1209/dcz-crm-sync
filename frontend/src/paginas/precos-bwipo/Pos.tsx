@@ -23,6 +23,8 @@ export function CartaoPos({ logar }: { logar: Logar }) {
   const [arquivo, setArquivo] = useState<File | null>(null);
   const [preview, setPreview] = useState<PreviewPos | null>(null);
   const [nota, setNota] = useState(NOTA_INICIAL);
+  // Sem cota (01/12): só o PREÇO SIAA vai para o produto; as cotas do CRM ficam.
+  const [semCota, setSemCota] = useState(false);
   const [marcadas, setMarcadas] = useState<string[]>([]);
   const [site, setSite] = useState<SitePos>("wix");
   const [canalSite, setCanalSite] = useState("");
@@ -75,6 +77,10 @@ export function CartaoPos({ logar }: { logar: Logar }) {
       if ((data.conflitos || []).length) logar("Pós", `Valores diferentes para o mesmo SKU e canal: ${data.conflitos.join(", ")}`, "erro");
       const sem = (data.linhas || []).filter((l) => l.acao === "sem_produto");
       if (sem.length) logar("Pós", `Sem produto no CRM: ${sem.map((l) => l.sku).join(", ")}`, "erro");
+      if (data.renomear) {
+        const ex = (data.renomear_exemplos || []).map((r) => `"${r.de}" → "${r.para}"`).join("; ");
+        logar("Pós", `${data.renomear} produtos vão ter o nome corrigido pela coluna CURSOS (acento e maiúsculas). Ex.: ${ex}`, "info");
+      }
       if (data.amostra) {
         const a = data.amostra;
         logar("Pós", `Produto de Pós no CRM (ex.: ${a.produto}): nível ${a.level || "—"}, cotas ${(a.cotas || []).join(", ") || "—"}.`, "info");
@@ -83,11 +89,12 @@ export function CartaoPos({ logar }: { logar: Logar }) {
   });
 
   const aplicar = useMutation({
-    mutationFn: async ({ canais, soSku }: { canais: string[]; soSku: string | null }) => {
+    mutationFn: async ({ canais, soSku, sem }: { canais: string[]; soSku: string | null; sem: boolean }) => {
       if (!arquivo) return;
       const sinal = (parar.current ?? new AbortController()).signal;
       const A = "Pós · CRM";
       const corpo: Record<string, string | File> = { file: arquivo, canais: JSON.stringify(canais) };
+      if (sem) corpo.sem_cota = "1";
       if (soSku) corpo.so_sku = soSku;
       let inicio: RespostaPosAplicar;
       try {
@@ -115,7 +122,7 @@ export function CartaoPos({ logar }: { logar: Logar }) {
         }
         (job.resultados || []).forEach((r) => {
           const nome = `${r.curso || ""} · ${r.duracao || ""}`;
-          if (r.ok) logar(A, `${nome} — atualizado`, "ok");
+          if (r.ok) logar(A, r.nome_antes ? `${nome} — atualizado; nome: "${r.nome_antes}" → "${r.nome}"` : `${nome} — atualizado`, "ok");
           else if (r.acao === "erro") logar(A, `${nome} — ${r.erro || "erro"}`, "erro");
         });
         desde += (job.resultados || []).length;
@@ -164,11 +171,11 @@ export function CartaoPos({ logar }: { logar: Logar }) {
   function pedirAplicar(teste: boolean) {
     if (!arquivo || !preview || ocupado) return;
     const escolhidas = canais.map((c) => c.canal).filter((c) => marcadas.includes(c));
-    if (!escolhidas.length) {
+    if (!semCota && !escolhidas.length) {
       logar("Pós · CRM", "Nenhuma cota escolhida.", "erro");
       return;
     }
-    const nomes = escolhidas.map(rotulo);
+    const nomes = semCota ? ["nenhuma (só o PREÇO SIAA; as cotas do CRM ficam como estão)"] : escolhidas.map(rotulo);
     const alvo = teste ? (preview.linhas || []).find((l) => l.acao === "atualizar") : null;
     if (teste && !alvo) {
       logar("Pós · CRM", "Nenhum produto de Pós com SKU no CRM para testar.", "erro");
@@ -183,7 +190,7 @@ export function CartaoPos({ logar }: { logar: Logar }) {
       alvo ? `Teste em 1 produto: ${alvo.curso} · ${alvo.duracao}.` : `Começou. ${preview.atualizar} produtos. Cotas: ${nomes.join(", ")}.`,
       "info",
     );
-    aplicar.mutate({ canais: escolhidas, soSku: alvo ? alvo.sku : null });
+    aplicar.mutate({ canais: semCota ? [] : escolhidas, soSku: alvo ? alvo.sku : null, sem: semCota });
   }
 
   function pedirSite() {
@@ -226,11 +233,19 @@ export function CartaoPos({ logar }: { logar: Logar }) {
                     <input
                       type="checkbox"
                       checked={marcadas.includes(c.canal)}
+                      disabled={semCota}
                       onChange={() => setMarcadas((m) => alternar(m, c.canal))}
                     />
                     {c.label || c.canal}
                   </label>
                 ))}
+                <label
+                  className="inline-flex items-center gap-1.5 text-sm"
+                  title="Só o PREÇO SIAA vai para o produto. As cotas que já estão no CRM ficam com o canal e o desconto delas."
+                >
+                  <input type="checkbox" checked={semCota} disabled={ocupado} onChange={(e) => setSemCota(e.target.checked)} />
+                  Sem cota (só o Preço SIAA)
+                </label>
                 <div className="flex flex-wrap gap-2 md:ml-auto">
                   <button
                     type="button"

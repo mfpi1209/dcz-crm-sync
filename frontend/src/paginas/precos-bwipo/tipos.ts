@@ -51,7 +51,7 @@ export interface RespostaAplicar {
   ok: boolean;
   error?: string;
   snapshot_id: number;
-  resumo: { cursos?: number; ok?: number; erro?: number; pulado?: number; ignorados?: number; somente_historico?: boolean };
+  resumo: { cursos?: number; ok?: number; erro?: number; pulado?: number; ignorados?: number; somente_historico?: boolean; sem_cota?: boolean };
   resultados: { curso?: string; grau?: string; ok: boolean; acao?: string; erro?: string }[];
 }
 
@@ -123,6 +123,9 @@ export interface PreviewPos {
   cursos: number;
   atualizar: number;
   sem_produto: number;
+  /** Produtos que vão ter o nome corrigido pela coluna CURSOS (acento e maiúsculas). */
+  renomear?: number;
+  renomear_exemplos?: { de: string; para: string }[];
   inativos: number;
   sem_sku: string[];
   conflitos: string[];
@@ -151,7 +154,7 @@ export interface JobPos {
   status: "rodando" | "fim" | "erro";
   total: number;
   feitos: number;
-  resultados: { sku?: string; curso?: string; duracao?: string; ok: boolean; acao?: string; erro?: string }[];
+  resultados: { sku?: string; curso?: string; duracao?: string; ok: boolean; acao?: string; erro?: string; nome?: string; nome_antes?: string }[];
   resumo: { ok?: number; erro?: number; sem_produto?: number } | null;
   erro: string | null;
 }

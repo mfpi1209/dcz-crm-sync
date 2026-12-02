@@ -40,6 +40,8 @@ export function useGraduacao(logar: Logar, aoAplicar: () => void) {
   const [canalSite, setCanalSite] = useState("");
   const [canalIa, setCanalIa] = useState("");
   const [status, setStatus] = useState("");
+  // Sem cota (01/12): só o PREÇO SIAA vai para o produto; as cotas do CRM ficam.
+  const [semCota, setSemCota] = useState(false);
   // undefined = fechado; null = cota para todos; texto = chave do curso.
   const [menu, setMenu] = useState<string | null | undefined>(undefined);
 
@@ -88,7 +90,7 @@ export function useGraduacao(logar: Logar, aoAplicar: () => void) {
   });
 
   const aplicar = useMutation({
-    mutationFn: async ({ somenteHistorico, lista }: { somenteHistorico: boolean; lista: string }) => {
+    mutationFn: async ({ somenteHistorico, lista, semCota: sem }: { somenteHistorico: boolean; lista: string; semCota: boolean }) => {
       if (!arquivo || !preview) return;
       const n = preview.cursos || 0;
       const alvo = somenteHistorico ? "Histórico" : "CRM";
@@ -101,8 +103,9 @@ export function useGraduacao(logar: Logar, aoAplicar: () => void) {
           body: formulario({
             file: arquivo,
             somente_historico: somenteHistorico ? "1" : "0",
-            canais: JSON.stringify(globais),
-            por_curso: JSON.stringify(porCurso),
+            canais: JSON.stringify(sem ? [] : globais),
+            por_curso: JSON.stringify(sem ? {} : porCurso),
+            ...(sem ? { sem_cota: "1" } : {}),
           }),
         });
         if (!data.ok) throw new Error(data.error || "");
@@ -215,19 +218,24 @@ export function useGraduacao(logar: Logar, aoAplicar: () => void) {
   function pedirAplicar(somenteHistorico: boolean) {
     if (!arquivo || !preview || ocupado) return;
     const n = preview.cursos || 0;
+    const sem = !somenteHistorico && semCota;
     const nomes = globais.map((c) => rotuloCanal(canais, c));
     const temPorCurso = Object.values(porCurso).some((l) => l && l.length);
-    if (!somenteHistorico && !nomes.length && !temPorCurso) {
+    if (!somenteHistorico && !sem && !nomes.length && !temPorCurso) {
       setStatus("Escolha ao menos uma cota para subir.");
       logar("CRM", "Nenhuma cota escolhida.", "erro");
       return;
     }
-    const lista = nomes.join(", ") + (temPorCurso ? " (e cotas marcadas por curso)" : "");
-    const msg = somenteHistorico
-      ? `Gravar o histórico de ${n} cursos, sem mexer no CRM?`
-      : `Aplicar ${n} cursos no CRM? Sobem: ${lista || "só as cotas marcadas por curso"}. Grade e imagem ficam.`;
+    const lista = sem
+      ? "nenhuma cota (só o PREÇO SIAA; as cotas do CRM ficam como estão)"
+      : nomes.join(", ") + (temPorCurso ? " (e cotas marcadas por curso)" : "");
+    let msg: string;
+    if (somenteHistorico) msg = `Gravar o histórico de ${n} cursos, sem mexer no CRM?`;
+    else if (sem)
+      msg = `Atualizar só o PREÇO SIAA de ${n} cursos no CRM, sem cota? As cotas que já estão no produto ficam como estão. Curso que não existe no CRM não é criado.`;
+    else msg = `Aplicar ${n} cursos no CRM? Sobem: ${lista || "só as cotas marcadas por curso"}. Grade e imagem ficam.`;
     if (!window.confirm(msg)) return;
-    aplicar.mutate({ somenteHistorico, lista });
+    aplicar.mutate({ somenteHistorico, lista, semCota: sem });
   }
 
   function pedirSite() {
@@ -292,6 +300,8 @@ export function useGraduacao(logar: Logar, aoAplicar: () => void) {
     canalIa,
     setCanalIa,
     status,
+    semCota,
+    setSemCota,
     ocupado,
     menu,
     setMenu,
@@ -391,7 +401,12 @@ export function CartaoGraduacao({ g }: { g: Graduacao }) {
         {g.preview && (
           <div>
             <p className="rotulo mb-2">Cotas de todos os cursos</p>
-            <div role="group" aria-label="Cotas de todos os cursos" className="flex flex-wrap items-center gap-2">
+            <div
+              role="group"
+              aria-label="Cotas de todos os cursos"
+              className="flex flex-wrap items-center gap-2"
+              style={g.semCota ? { opacity: 0.4 } : undefined}
+            >
               {g.globais.map((c) => {
                 const nome = rotuloCanal(g.canais, c);
                 return (
@@ -415,6 +430,13 @@ export function CartaoGraduacao({ g }: { g: Graduacao }) {
                 {g.menu === null && <MenuCotas opcoes={g.opcoesMenu(null)} onEscolher={g.escolherCota} onFechar={g.fecharMenu} />}
               </span>
             </div>
+            <label
+              className="inline-flex items-center gap-1.5 text-sm mt-2"
+              title="Só o PREÇO SIAA vai para o produto. As cotas que já estão no CRM ficam com o canal e o desconto delas. Curso que não existe no CRM não é criado."
+            >
+              <input type="checkbox" checked={g.semCota} disabled={g.ocupado} onChange={(e) => g.setSemCota(e.target.checked)} />
+              Sem cota (só o Preço SIAA)
+            </label>
           </div>
         )}
 
