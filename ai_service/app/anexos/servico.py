@@ -69,3 +69,10 @@ async def publicos_por_mensagem(conn, msg_ids: list[int]) -> dict[int, list[dict
             {"id": str(r["id"]), "tipo": r["tipo"], "nome": r["nome"], "tamanho": r["tamanho"],
              "expirado": bool(r["expirado"])})
     return out
+
+
+async def expirar(conn, anexo_id: str) -> None:
+    """Apaga o conteúdo e marca o anexo como apagado; a linha fica para a mensagem mostrar "expirado"."""
+    await conn.execute("DELETE FROM ai_attachment_blobs WHERE attachment_id = $1::uuid", anexo_id)
+    await conn.execute("UPDATE ai_attachments SET texto_extraido = NULL, "
+                       "apagado_em = COALESCE(apagado_em, NOW()) WHERE id = $1::uuid", anexo_id)

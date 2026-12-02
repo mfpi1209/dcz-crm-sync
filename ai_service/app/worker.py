@@ -80,6 +80,39 @@ async def ciclo_monitoramento(parar: asyncio.Event) -> None:
             await mcp_service.verificar_todas()
 
 
+async def limpar_anexos() -> tuple[int, int]:
+    """Anexo vencido perde o conteúdo (a linha fica, marcada como apagada); anexo solto há mais de 24 h some."""
+    from .anexos import servico
+
+    async with db.pool().acquire() as conn:
+        vencidos = [str(r["id"]) for r in await conn.fetch(
+            "SELECT id FROM ai_attachments WHERE apagado_em IS NULL AND expira_em < NOW()")]
+        for aid in vencidos:
+            async with conn.transaction():
+                await servico.expirar(conn, aid)
+        soltos = await conn.fetch(
+            """DELETE FROM ai_attachments a WHERE a.conversation_id IS NULL AND a.criado_em < NOW() - INTERVAL '24 hours'
+               AND NOT EXISTS (SELECT 1 FROM ai_message_attachments ma WHERE ma.attachment_id = a.id) RETURNING a.id""")
+    return len(vencidos), len(soltos)
+
+
+async def ciclo_anexos(parar: asyncio.Event) -> None:
+    intervalo = float(os.environ.get("AI_ATTACH_CLEAN_HOURS", "6")) * 3600
+    espera = 60.0  # o primeiro ciclo roda 60 s depois de subir
+    while not parar.is_set():
+        with contextlib.suppress(asyncio.TimeoutError):
+            await asyncio.wait_for(parar.wait(), timeout=espera)
+        if parar.is_set():
+            return
+        espera = intervalo
+        try:
+            vencidos, soltos = await limpar_anexos()
+            if vencidos or soltos:
+                log.info("anexos: %d vencidos, %d soltos apagados", vencidos, soltos)
+        except Exception:  # noqa: BLE001
+            log.exception("falha na limpeza de anexos")
+
+
 async def principal() -> None:
     logging.basicConfig(level=os.environ.get("AI_LOG_LEVEL", "INFO"),
                         format="%(asctime)s %(levelname)s %(name)s: %(message)s")
@@ -100,6 +133,7 @@ async def principal() -> None:
     log.info("processo de fundo no ar (indexação: %d por vez)", cfg.index_concurrency)
     tarefas = [asyncio.create_task(ciclo_indexacao(parar, sem)) for _ in range(max(1, cfg.index_concurrency))]
     tarefas.append(asyncio.create_task(ciclo_monitoramento(parar)))
+    tarefas.append(asyncio.create_task(ciclo_anexos(parar)))
     tarefas.append(asyncio.create_task(ciclo_batimento(parar)))
     await parar.wait()
     for t in tarefas:

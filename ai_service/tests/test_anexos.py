@@ -710,3 +710,75 @@ async def test_modelo_que_nao_le_imagem():
             pass
     assert e.value.mensagem == "O modelo configurado não lê imagens. Escolha outro em Gestão → Geral."
     assert e.value.temporario is False
+
+
+# ---------------------------------------------------------------- liga/desliga, limpeza, saúde
+async def test_ligar_anexos_testa_imagem(cliente, ambiente, monkeypatch):
+    from app.routers import admin
+
+    _usuarios_api(ambiente["painel"])
+    await ligar(cliente)
+
+    async def recusa(model):
+        return "não aceita imagem"
+
+    monkeypatch.setattr(admin, "testar_imagem", recusa)
+    r = await cliente.put("/api/admin/config", json={"attachments_enabled": True}, headers=cab(1))
+    assert r.status_code == 400
+    assert "O modelo simulado-1 não leu a imagem de teste: não aceita imagem" in r.text
+    assert "attachments_enabled" in r.text
+    assert (await settings_store.todas())["attachments_enabled"] is False
+
+    async def ok(model):
+        return None
+
+    monkeypatch.setattr(admin, "testar_imagem", ok)
+    r = await cliente.put("/api/admin/config", json={"attachments_enabled": True}, headers=cab(1))
+    assert r.status_code == 200 and r.json()["config"]["attachments_enabled"] is True
+
+
+async def test_testar_imagem_registra_uso(cliente, ambiente):
+    from app.routers import admin
+
+    _usuarios_api(ambiente["painel"])
+    await ligar(cliente)
+    admin._ator_teste.set(1)
+    assert await admin.testar_imagem("simulado-1") is None
+    async with ambiente["pool"].acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM ai_usage WHERE kind = 'teste_modelo'") >= 1
+
+
+async def test_eu_informa_anexos(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await ligar(cliente)
+    d = (await cliente.get("/api/eu", headers=cab(10))).json()["assistente"]["anexos"]
+    assert d["ligado"] is False and d["imagem_mb"] == 16 and d["max_total"] == 5
+    assert ".png" in d["tipos_imagem"] and ".pdf" in d["tipos_arquivo"]
+
+
+async def test_limpeza_apaga_vencidos_e_soltos(cliente, ambiente):
+    from app import worker
+
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    vencido, _ = await _anexo_ligado(ambiente, cliente, 10)
+    solto = (await _enviar(cliente, 10)).json()["id"]
+    async with ambiente["pool"].acquire() as conn:
+        await conn.execute("UPDATE ai_attachments SET expira_em = NOW() - INTERVAL '1 hour' WHERE id = $1::uuid", vencido)
+        await conn.execute("UPDATE ai_attachments SET criado_em = NOW() - INTERVAL '25 hours' WHERE id = $1::uuid", solto)
+    assert await worker.limpar_anexos() == (1, 1)
+    async with ambiente["pool"].acquire() as conn:
+        assert await conn.fetchval("SELECT apagado_em IS NOT NULL FROM ai_attachments WHERE id = $1::uuid", vencido)
+        assert await conn.fetchval("SELECT count(*) FROM ai_attachment_blobs WHERE attachment_id = $1::uuid", vencido) == 0
+        assert await conn.fetchval("SELECT count(*) FROM ai_attachments WHERE id = $1::uuid", solto) == 0
+    assert await worker.limpar_anexos() == (0, 0)
+
+
+async def test_saude_mostra_anexos(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    aid = (await _enviar(cliente, 10)).json()["id"]
+    async with ambiente["pool"].acquire() as conn:
+        await conn.execute("UPDATE ai_attachments SET expira_em = NOW() + INTERVAL '3 days' WHERE id = $1::uuid", aid)
+    a = (await cliente.get("/api/admin/saude", headers=cab(1))).json()["anexos"]
+    assert a["quantidade"] == 1 and a["vencendo_7d"] == 1 and isinstance(a["mb"], float)

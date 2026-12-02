@@ -73,9 +73,16 @@ def _erro(e: runs.RunErro):
 async def eu(u: perm.Usuario = Depends(usuario_atual)):
     s = await settings_store.todas()
     niveis = await agent.niveis_do(u)
+    cfg = get_config()
     return {
         "usuario": {"id": u.id, "nome": u.nome, "perfil": u.perfil, "equipes": u.equipes},
-        "assistente": {"nome": s["assistant_name"], "ligado": bool(s["enabled"]), "modelo_definido": bool(s["model"])},
+        "assistente": {"nome": s["assistant_name"], "ligado": bool(s["enabled"]), "modelo_definido": bool(s["model"]),
+                      "anexos": {"ligado": bool(s["attachments_enabled"]), "imagem_mb": cfg.attach_image_max_mb,
+                                 "arquivo_mb": cfg.upload_max_mb, "max_imagens": cfg.attach_max_images,
+                                 "max_arquivos": cfg.attach_max_files, "max_total": cfg.attach_max_per_msg,
+                                 "tipos_imagem": [".png", ".jpg", ".jpeg", ".webp"],
+                                 "tipos_arquivo": [".xlsx", ".csv", ".pdf", ".docx", ".pptx", ".txt", ".md",
+                                                   ".json"]}},
         "pode": {
             "configurar": niveis["configuracao"] == "total",
             "supervisionar": niveis["supervisao"] in ("equipe", "total"),

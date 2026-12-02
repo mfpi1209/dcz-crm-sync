@@ -78,9 +78,7 @@ async def apagar(anexo_id: str, request: Request, u: perm.Usuario = Depends(exig
         async with db.pool().acquire() as conn, conn.transaction():
             a = await conn.fetchrow("SELECT user_id, nome FROM ai_attachments WHERE id = $1::uuid", anexo_id)
             if a:
-                await conn.execute("DELETE FROM ai_attachment_blobs WHERE attachment_id = $1::uuid", anexo_id)
-                await conn.execute("UPDATE ai_attachments SET texto_extraido = NULL, "
-                                   "apagado_em = COALESCE(apagado_em, NOW()) WHERE id = $1::uuid", anexo_id)
+                await servico.expirar(conn, anexo_id)
     except asyncpg.DataError:
         a = None  # id que não é UUID
     if not a:
