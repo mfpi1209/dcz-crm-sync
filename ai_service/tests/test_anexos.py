@@ -763,7 +763,10 @@ async def test_limpeza_apaga_vencidos_e_soltos(cliente, ambiente):
     await _ligar_anexos(cliente)
     vencido, _ = await _anexo_ligado(ambiente, cliente, 10)
     solto = (await _enviar(cliente, 10)).json()["id"]
+    vivo, _ = await _anexo_ligado(ambiente, cliente, 10)  # ligado e dentro do prazo
+    recente = (await _enviar(cliente, 10)).json()["id"]  # solto há menos de 24 h
     async with ambiente["pool"].acquire() as conn:
+        await conn.execute("UPDATE ai_attachments SET criado_em = NOW() - INTERVAL '23 hours' WHERE id = $1::uuid", recente)
         await conn.execute("UPDATE ai_attachments SET expira_em = NOW() - INTERVAL '1 hour' WHERE id = $1::uuid", vencido)
         await conn.execute("UPDATE ai_attachments SET criado_em = NOW() - INTERVAL '25 hours' WHERE id = $1::uuid", solto)
     assert await worker.limpar_anexos() == (1, 1)
@@ -771,7 +774,54 @@ async def test_limpeza_apaga_vencidos_e_soltos(cliente, ambiente):
         assert await conn.fetchval("SELECT apagado_em IS NOT NULL FROM ai_attachments WHERE id = $1::uuid", vencido)
         assert await conn.fetchval("SELECT count(*) FROM ai_attachment_blobs WHERE attachment_id = $1::uuid", vencido) == 0
         assert await conn.fetchval("SELECT count(*) FROM ai_attachments WHERE id = $1::uuid", solto) == 0
+    async with ambiente["pool"].acquire() as conn:
+        for intacto in (vivo, recente):
+            assert await conn.fetchval("SELECT count(*) FROM ai_attachments WHERE id = $1::uuid AND apagado_em IS NULL",
+                                       intacto) == 1
+            assert await conn.fetchval("SELECT count(*) FROM ai_attachment_blobs WHERE attachment_id = $1::uuid",
+                                       intacto) == 1
     assert await worker.limpar_anexos() == (0, 0)
+
+
+async def _stub_teste(monkeypatch, resposta=None):
+    from app.routers import admin
+
+    chamadas: list[str] = []
+
+    async def stub(model):
+        chamadas.append(model)
+        return resposta
+
+    monkeypatch.setattr(admin, "testar_imagem", stub)
+    return chamadas
+
+
+async def test_trocar_modelo_com_anexos_ligados_testa_o_novo(cliente, ambiente, monkeypatch):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    chamadas = await _stub_teste(monkeypatch)
+    r = await cliente.put("/api/admin/config", json={"model": "novo-1"}, headers=cab(1))
+    assert r.status_code == 200 and chamadas == ["novo-1"]
+    chamadas = await _stub_teste(monkeypatch, "sem imagem")
+    r = await cliente.put("/api/admin/config", json={"model": "outro-2"}, headers=cab(1))
+    assert r.status_code == 400 and chamadas == ["outro-2"]
+    assert (await settings_store.todas())["model"] == "novo-1"
+
+
+async def test_ligar_e_trocar_modelo_juntos_testa_uma_vez(cliente, ambiente, monkeypatch):
+    _usuarios_api(ambiente["painel"])
+    await ligar(cliente)
+    chamadas = await _stub_teste(monkeypatch)
+    r = await cliente.put("/api/admin/config", json={"attachments_enabled": True, "model": "novo-1"}, headers=cab(1))
+    assert r.status_code == 200 and chamadas == ["novo-1"]
+
+
+async def test_mudanca_alheia_nao_testa_imagem(cliente, ambiente, monkeypatch):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    chamadas = await _stub_teste(monkeypatch)
+    r = await cliente.put("/api/admin/config", json={"history_messages": 20}, headers=cab(1))
+    assert r.status_code == 200 and chamadas == []
 
 
 async def test_saude_mostra_anexos(cliente, ambiente):
