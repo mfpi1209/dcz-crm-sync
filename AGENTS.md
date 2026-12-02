@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Follow-ups da Inscrição Automática: tempo em minutos e motivo do Testar travado
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** poder usar minutos, além de horas e dias, e entender por que o Testar não habilita.
+- **Regra:** o passo continua guardado em horas (`horas`, fração para minutos); a tela mostra a maior unidade inteira e mantém a unidade escolhida enquanto a pessoa digita. Mínimo de 1 minuto. O Testar travado mostra o motivo ao lado.
+- **Formas separadas:** Múltipla, Redação, Transferência e Segunda têm abas e passos próprios (vêm do serviço). O que estava salvo junto é herdado, com a mensagem ao aluno desligada até salvar em cada forma.
+- **Não muda:** o teste só sai com passo salvo, modelo escolhido e negócio de teste no bloqueio. A precisão depende da rodada do serviço (`inscricao-completa`).
+
 ### 2026-12-02 — Sites Wix da Pós: o log diz quantos já estavam iguais e o que não casou
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** Site Cruzeiro + Preço SIAA + `valorSite` fechava com "0 atualizados", e parecia que a atualização não funcionava.

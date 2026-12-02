@@ -4,8 +4,12 @@ const H = 3600000;
 const FUSO = -3 * H; // Brasília
 
 export const NOME_GRUPO: Record<string, string> = {
-  prova: "Vestibular",
+  multipla: "Múltipla Escolha",
+  redacao: "Redação",
+  prova: "Vestibular", // serviço antigo (formas juntas)
   enem: "ENEM",
+  transferencia: "Transferência",
+  segunda: "Segunda Graduação",
   documentos: "Transferência e Segunda",
   pos: "Pós e MBA",
 };
@@ -44,7 +48,7 @@ export function temasDe(r: Regua, fu: ConfigFollowups): Tema[] {
 
 /** Quando o passo sai, se a inscrição entrar na situação em `desde` (mesma conta do serviço). */
 export function saiEm(desde: number, p: PassoFollowup, horario?: ConfigFollowups["horario"]): number | null {
-  let t = desde + p.horas * H;
+  let t = desde + Math.round(p.horas * 60) * 60000;
   if (p.hora) {
     const [h, m] = p.hora.split(":").map(Number);
     const meiaNoite = Math.floor((t + FUSO) / (24 * H)) * 24 * H - FUSO;
@@ -76,6 +80,7 @@ export function textoData(t: number | null): string {
 export function problema(passos: PassoFollowup[]): string {
   for (const p of passos) {
     if (!Number.isFinite(p.horas) || p.horas < 0 || p.horas > 1440) return "O tempo vai de 0 a 60 dias.";
+    if (p.horas > 0 && Math.round(p.horas * 60) < 1) return "O tempo mínimo é 1 minuto.";
     if (p.quem === "aluno" && p.ligado && !p.modelo) return "Escolha o modelo antes de ligar a mensagem ao aluno.";
   }
   return passos.length > 12 ? "São até 12 passos por tema." : "";
@@ -106,11 +111,34 @@ export const QUANDO: Record<string, string> = {
 };
 export const quandoEntra = (id: string) => QUANDO[id.split(".")[1] ?? ""] ?? "";
 
-/** "agora", "há 3 horas", "há 1 dia" (como na nota do card). */
+export type Unidade = "minutos" | "horas" | "dias";
+
+/** Horas que cabem em uma unidade (o passo guarda sempre em horas). */
+export const EM_HORAS: Record<Unidade, number> = { minutos: 1 / 60, horas: 1, dias: 24 };
+
+/** Maior unidade em que o tempo é um número inteiro. */
+export function unidadeDe(horas: number): Unidade {
+  if (!Number.isFinite(horas)) return "horas";
+  const min = Math.round(horas * 60);
+  return min % 1440 === 0 ? "dias" : min % 60 === 0 ? "horas" : "minutos";
+}
+
+/** O tempo do passo na unidade, sem sobra de arredondamento. */
+export const naUnidade = (horas: number, u: Unidade) => Math.round((horas / EM_HORAS[u]) * 10000) / 10000;
+
+/** Por que o teste não pode sair; "" = pode. */
+export function naoTesta(p: PassoFollowup, salvo: boolean, temNegocio: boolean): string {
+  if (!temNegocio) return "Para testar, defina o negócio de teste no bloqueio da Régua.";
+  if (!p.modelo) return "Para testar, escolha o modelo e salve.";
+  return salvo ? "" : "Para testar, salve antes.";
+}
+
+/** "agora", "há 10 minutos", "há 3 horas", "há 1 dia" (como na nota do card). */
 export function haQuanto(horas: number): string {
   if (!horas) return "agora";
-  const n = horas % 24 === 0 ? horas / 24 : horas;
-  const u = horas % 24 === 0 ? "dia" : "hora";
+  const unidade = unidadeDe(horas);
+  const n = naUnidade(horas, unidade);
+  const u = unidade.slice(0, -1);
   return `há ${n} ${u}${n === 1 ? "" : "s"}`;
 }
 
