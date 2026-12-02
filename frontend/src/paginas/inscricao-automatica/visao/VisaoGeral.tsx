@@ -87,7 +87,7 @@ export function VisaoGeral() {
   const config = useQuery({ queryKey: chaves.config, queryFn: () => chamar<ConfigMotores>("orq/config") });
   const ultimas = useQuery({
     queryKey: chaves.ultimas,
-    queryFn: () => chamar<RespostaFila>("orq/fila?limite=8"),
+    queryFn: () => chamar<RespostaFila>("orq/fila?limite=100"),
     refetchInterval: (q) =>
       intervaloDaVisao(ligada, !!q.state.data?.jobs?.some((j) => j.status === "executando") || (saude.data?.fila?.rodando ?? 0) > 0),
   });
@@ -165,6 +165,7 @@ export function VisaoGeral() {
         </div>
         <TabelaJobs
           compacta
+          porPagina={8}
           jobs={ultimas.data?.jobs ?? []}
           acomp={acomp}
           carregando={ultimas.isPending}

@@ -245,6 +245,30 @@ function Linha({
   );
 }
 
+/** "1–20 de 57" e Anterior / Próxima. */
+export function Paginacao({ atual, paginas, total, porPagina, onIr }: { atual: number; paginas: number; total: number; porPagina: number; onIr: (p: number) => void }) {
+  const ini = (atual - 1) * porPagina + 1;
+  const fim = Math.min(atual * porPagina, total);
+  return (
+    <nav className="flex items-center justify-between gap-2 flex-wrap pt-2" aria-label="Páginas das inscrições">
+      <span className="text-sm" style={{ color: "var(--text-secondary)" }} aria-live="polite">
+        {ini}–{fim} de {total}
+      </span>
+      <div className="flex items-center gap-2">
+        <button type="button" className="controle" disabled={atual <= 1} onClick={() => onIr(atual - 1)}>
+          Anterior
+        </button>
+        <span className="text-sm" style={{ color: "var(--text-muted)" }}>
+          Página {atual} de {paginas}
+        </span>
+        <button type="button" className="controle" disabled={atual >= paginas} onClick={() => onIr(atual + 1)}>
+          Próxima
+        </button>
+      </div>
+    </nav>
+  );
+}
+
 /** Tabela de inscrições da Visão geral (compacta) e da Fila (completa, com ações). */
 export function TabelaJobs({
   jobs,
@@ -254,6 +278,7 @@ export function TabelaJobs({
   carregando,
   erro,
   vazio = "Nenhuma inscrição por aqui ainda. Elas aparecem quando a regra do CRM Bwipo dispara.",
+  porPagina = 20,
 }: {
   jobs: Job[];
   compacta?: boolean;
@@ -262,18 +287,25 @@ export function TabelaJobs({
   carregando?: boolean;
   erro?: string | null;
   vazio?: string;
+  /** Linhas por página; a paginação só aparece com mais de uma página. */
+  porPagina?: number;
 }) {
   const [boletim, setBoletim] = useState<string | null>(null);
+  const [pagina, setPagina] = useState(1);
+  const paginas = Math.max(1, Math.ceil(jobs.length / porPagina));
+  const atual = Math.min(pagina, paginas);
+  const visiveis = jobs.slice((atual - 1) * porPagina, atual * porPagina);
   const colunas: Coluna[] = [...COLUNAS_BASE];
   if (!compacta) colunas.push({ chave: "siaa", titulo: "Nº SIAA" }, { chave: "duracao", titulo: "Duração" });
   if (acoes) colunas.push({ chave: "acoes", titulo: "", rotuloSr: "Ações", fixa: true });
   return (
     <>
       <Tabela legenda="Inscrições" colunas={colunas} vazio={vazio} carregando={carregando} erro={erro}>
-        {jobs.map((j) => (
+        {visiveis.map((j) => (
           <Linha key={j.id} j={j} compacta={compacta} acomp={acomp} acoes={acoes} onBoletim={setBoletim} />
         ))}
       </Tabela>
+      {paginas > 1 && <Paginacao atual={atual} paginas={paginas} total={jobs.length} porPagina={porPagina} onIr={setPagina} />}
       {boletim && <ModalBoletim id={boletim} onFechar={() => setBoletim(null)} />}
     </>
   );
