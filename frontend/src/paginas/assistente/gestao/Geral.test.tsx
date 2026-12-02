@@ -1,4 +1,4 @@
-import { cleanup, fireEvent, screen } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { ErroIA } from "../cliente";
 import { Geral, mudancas, type RespostaConfig } from "./Geral";
@@ -34,6 +34,8 @@ const CONFIG = {
   action_ttl_minutes: 15,
   rate_per_minute: 6,
   knowledge_top_k: 6,
+  attachments_enabled: false,
+  attachments_retention_days: 90,
 };
 
 const RESPOSTA: RespostaConfig = {
@@ -99,6 +101,39 @@ describe("Geral", () => {
     fireEvent.click(screen.getByRole("button", { name: /Salvar configurações/ }));
     expect(await screen.findByText("texto de até 100 caracteres")).toBeTruthy();
     expect(screen.getByText("Configuração inválida.")).toBeTruthy();
+  });
+
+  it("Aceitar anexos manda attachments_enabled e os dias de guarda", async () => {
+    const chamadas = rotas({
+      "GET /api/admin/config": RESPOSTA,
+      "PUT /api/admin/config": (c: { corpo: unknown }) => ({ config: { ...CONFIG, ...(c.corpo as object) } }),
+    });
+    renderizar(<Geral />);
+    expect(await screen.findByDisplayValue("90")).toBeTruthy();
+    fireEvent.click(screen.getByLabelText("Aceitar anexos"));
+    fireEvent.change(screen.getByLabelText("Dias de guarda dos anexos"), { target: { value: "30" } });
+    fireEvent.click(screen.getByRole("button", { name: /Salvar configurações/ }));
+    await screen.findByText("Configurações salvas.");
+    expect(chamadas.find((c) => c.metodo === "PUT")?.corpo).toEqual({ attachments_enabled: true, attachments_retention_days: 30 });
+    expect((screen.getByLabelText("Aceitar anexos") as HTMLInputElement).checked).toBe(true);
+  });
+
+  it("o erro do teste de imagem aparece junto da chave Aceitar anexos", async () => {
+    const msg = "O modelo gpt-x não leu a imagem de teste: o modelo não aceita imagem";
+    rotas({
+      "GET /api/admin/config": RESPOSTA,
+      "PUT /api/admin/config": () => {
+        throw new ErroIA(400, msg, undefined, { erro: msg, campos: ["attachments_enabled"] });
+      },
+    });
+    renderizar(<Geral />);
+    fireEvent.click(await screen.findByLabelText("Aceitar anexos"));
+    fireEvent.click(screen.getByRole("button", { name: /Salvar configurações/ }));
+    // no campo e no aviso geral do formulário
+    await waitFor(() => expect(screen.getAllByText(msg)).toHaveLength(2));
+    const erros = screen.getAllByText(msg);
+    expect(erros.some((e) => e.id === "erro-attachments_enabled")).toBe(true);
+    expect(screen.getByLabelText("Aceitar anexos").getAttribute("aria-describedby")).toBe("erro-attachments_enabled");
   });
 
   it("verifica os modelos e testa o modelo escolhido", async () => {

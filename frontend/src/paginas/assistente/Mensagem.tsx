@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { AnexosMensagem } from "./Anexos";
 import { type Acao, ErroIA, type Fonte, ia, type Mensagem as Msg } from "./cliente";
 import { Copiar, Markdown, linkSeguro } from "./Markdown";
 
@@ -146,8 +147,9 @@ export function Mensagem({
   if (m.papel === "user") {
     return (
       <div className="flex justify-end">
-        <div className="balao-usuario">
-          <p className="whitespace-pre-wrap break-words text-sm">{m.conteudo}</p>
+        <div className="balao-usuario flex flex-col gap-2">
+          {m.anexos && m.anexos.length > 0 && <AnexosMensagem anexos={m.anexos} />}
+          {m.conteudo && <p className="whitespace-pre-wrap break-words text-sm">{m.conteudo}</p>}
         </div>
       </div>
     );

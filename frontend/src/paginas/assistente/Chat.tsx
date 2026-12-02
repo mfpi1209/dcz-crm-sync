@@ -1,14 +1,19 @@
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { type ChipAnexo, ChipsDaPergunta } from "./Anexos";
 import {
   acompanhar,
   type Conversa,
   type ConversaAberta,
+  enviarAnexo,
   ErroIA,
   type Eu,
   type Execucao,
+  extensao,
   ia,
   type Mensagem as Msg,
+  nomeDoPrint,
+  validarAnexo,
 } from "./cliente";
 import { Mensagem, type MensagemTela } from "./Mensagem";
 
@@ -174,6 +179,88 @@ export function Chat({ eu }: { eu: Eu }) {
   const fim = useRef<HTMLDivElement>(null);
   const [gerando, setGerando] = useState(false);
 
+  // ── anexos da pergunta ──
+  const regras = eu.assistente.anexos?.ligado ? eu.assistente.anexos : null;
+  const [chips, setChips] = useState<ChipAnexo[]>([]);
+  const chipsRef = useRef<ChipAnexo[]>([]);
+  chipsRef.current = chips;
+  const envios = useRef(new Map<string, AbortController>());
+  const seqChip = useRef(0);
+  const entradaArquivo = useRef<HTMLInputElement>(null);
+  const [arrastando, setArrastando] = useState(false);
+  const subindo = chips.some((c) => c.estado === "enviando");
+  const temPronto = chips.some((c) => c.estado === "pronto");
+
+  useEffect(
+    () => () => {
+      envios.current.forEach((c) => c.abort());
+      chipsRef.current.forEach((c) => c.previa && URL.revokeObjectURL(c.previa));
+    },
+    [],
+  );
+
+  async function subir(chave: string, arquivo: File) {
+    const ctrl = new AbortController();
+    envios.current.set(chave, ctrl);
+    try {
+      const r = await enviarAnexo(arquivo, ctrl.signal);
+      setChips((cs) => cs.map((c) => (c.chave === chave ? { ...c, estado: "pronto", id: r.id } : c)));
+    } catch (e) {
+      if (ctrl.signal.aborted || (e as Error).name === "AbortError") return;
+      // 403: o admin desligou os anexos; relê /api/eu para o clipe sumir.
+      if (e instanceof ErroIA && e.status === 403) void qc.invalidateQueries({ queryKey: ["ia-eu"] });
+      setChips((cs) => cs.map((c) => (c.chave === chave ? { ...c, estado: "erro", erro: (e as Error).message } : c)));
+    } finally {
+      envios.current.delete(chave);
+    }
+  }
+
+  /** Confere cada arquivo e já começa a subir os válidos; os recusados ficam como chip com o erro. */
+  function adicionar(arquivos: File[]) {
+    if (!regras || !arquivos.length) return;
+    const novos: ChipAnexo[] = [];
+    const paraSubir: [string, File][] = [];
+    for (const arquivo of arquivos) {
+      const validos = [...chipsRef.current, ...novos].filter((c) => c.estado !== "erro");
+      const ja = {
+        imagens: validos.filter((c) => c.tipo === "imagem").length,
+        arquivos: validos.filter((c) => c.tipo === "arquivo").length,
+      };
+      const erro = validarAnexo(arquivo, regras, ja);
+      const tipo = regras.tipos_imagem.includes(extensao(arquivo.name)) ? "imagem" : "arquivo";
+      const chave = `anexo-${++seqChip.current}`;
+      const previa = !erro && tipo === "imagem" && typeof URL.createObjectURL === "function" ? URL.createObjectURL(arquivo) : undefined;
+      novos.push({ chave, nome: arquivo.name, tamanho: arquivo.size, tipo, estado: erro ? "erro" : "enviando", erro: erro ?? undefined, previa });
+      if (!erro) paraSubir.push([chave, arquivo]);
+    }
+    chipsRef.current = [...chipsRef.current, ...novos];
+    setChips((cs) => [...cs, ...novos]);
+    for (const [chave, arquivo] of paraSubir) void subir(chave, arquivo);
+  }
+
+  function soltarChips(chaves: Set<string>) {
+    envios.current.forEach((c, chave) => chaves.has(chave) && c.abort());
+    chipsRef.current.forEach((c) => chaves.has(c.chave) && c.previa && URL.revokeObjectURL(c.previa));
+    setChips((cs) => cs.filter((c) => !chaves.has(c.chave)));
+  }
+
+  function aoColar(e: React.ClipboardEvent<HTMLTextAreaElement>) {
+    const cd = e.clipboardData;
+    if (!regras || !cd) return;
+    // Células do Excel/Word vêm com uma imagem junto do texto: aí vale o texto.
+    if (typeof cd.getData === "function" && cd.getData("text/plain")) return;
+    const arquivos = Array.from(cd.items ?? [])
+      .filter((i) => i.kind === "file")
+      .map((i) => i.getAsFile())
+      .filter((f): f is File => !!f);
+    if (!arquivos.length) return;
+    e.preventDefault();
+    // Print colado chega como "image.png" ou sem nome: ganha um nome com data e hora.
+    adicionar(arquivos.map((f) => (f.type.startsWith("image/") ? new File([f], nomeDoPrint(), { type: f.type }) : f)));
+  }
+
+  const comArquivos = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
+
   const atualizar = useCallback((id: number, mud: (m: MensagemTela) => MensagemTela) => {
     setMensagens((ms) => ms.map((m) => (m.id === id ? mud(m) : m)));
   }, []);
@@ -273,7 +360,9 @@ export function Chat({ eu }: { eu: Eu }) {
 
   async function enviar(pergunta: string) {
     const p = pergunta.trim();
-    if (!p || gerando) return;
+    // Anexo ainda subindo trava o envio; anexo com erro não vai junto.
+    const prontos = chipsRef.current.filter((c) => c.estado === "pronto" && c.id);
+    if ((!p && !prontos.length) || gerando || chipsRef.current.some((c) => c.estado === "enviando")) return;
     setErro(null);
     let conversaId = ativa;
     try {
@@ -283,20 +372,27 @@ export function Chat({ eu }: { eu: Eu }) {
         setAtiva(c.id);
         ativaRef.current = c.id;
       }
-      const run = await ia<Execucao>(`/api/conversas/${conversaId}/mensagens`, { method: "POST", corpo: { texto: p } });
+      const corpo = prontos.length ? { texto: p, anexos: prontos.map((c) => c.id as string) } : { texto: p };
+      const run = await ia<Execucao>(`/api/conversas/${conversaId}/mensagens`, { method: "POST", corpo });
       setTexto("");
+      // saem os enviados e os recusados; um anexo adicionado durante o envio fica
+      const enviados = new Set(prontos.map((c) => c.chave));
+      soltarChips(new Set(chipsRef.current.filter((c) => c.estado === "erro" || enviados.has(c.chave)).map((c) => c.chave)));
       const agora = new Date().toISOString();
       const base = { erro: null, run_id: null, criada_em: agora, oculta: false, fontes: [], acoes: [], sem_fundamento: false, avaliacao: null };
+      const anexos = prontos.map((c) => ({ id: c.id as string, tipo: c.tipo, nome: c.nome, tamanho: c.tamanho, expirado: false }));
       setMensagens((ms) => [
         ...ms,
-        { ...base, id: run.mensagem_usuario_id, papel: "user", status: "ok", conteudo: p },
+        { ...base, id: run.mensagem_usuario_id, papel: "user", status: "ok", conteudo: p, anexos },
         { ...base, id: run.mensagem_id, papel: "assistant", status: "fila", conteudo: "", run_id: run.run_id, andamento: "Na fila" },
       ]);
       qc.invalidateQueries({ queryKey: ["ia-conversas"] });
       void seguir(run.run_id, run.mensagem_id, conversaId);
     } catch (e) {
+      // 409/402/400: texto e anexos continuam na barra para tentar de novo.
       const ei = e as ErroIA;
       setErro(ei.message);
+      if (ei.codigo === "anexos_desligados") void qc.invalidateQueries({ queryKey: ["ia-eu"] });
       if (conversaId !== null) qc.invalidateQueries({ queryKey: ["ia-conversas"] });
     }
   }
@@ -346,7 +442,35 @@ export function Chat({ eu }: { eu: Eu }) {
         <ListaConversas ativa={ativa} aoAbrir={abrir} aoNova={nova} busca={busca} setBusca={setBusca} />
       </aside>
       {gaveta && <button type="button" className="chat-fundo" aria-label="Fechar histórico" onClick={() => setGaveta(false)} />}
-      <section className="chat-principal" aria-label="Conversa">
+      <section
+        className="chat-principal relative"
+        aria-label="Conversa"
+        onDragOver={(e) => {
+          if (!regras || !comArquivos(e)) return;
+          e.preventDefault();
+          setArrastando(true);
+        }}
+        onDragLeave={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) setArrastando(false);
+        }}
+        onDrop={(e) => {
+          if (!regras) return;
+          const arquivos = Array.from(e.dataTransfer?.files ?? []);
+          setArrastando(false);
+          if (!arquivos.length) return;
+          e.preventDefault();
+          adicionar(arquivos);
+        }}
+      >
+        {arrastando && (
+          <div
+            className="absolute inset-0 z-10 flex items-center justify-center rounded-xl border-2 border-dashed pointer-events-none"
+            style={{ borderColor: "var(--primary)", background: "var(--primary-light)" }}
+            aria-hidden
+          >
+            <p className="font-semibold text-sm" style={{ color: "var(--primary)" }}>Solte para anexar à pergunta</p>
+          </div>
+        )}
         <div className="flex items-center gap-2 lg:hidden mb-2">
           <button type="button" className="controle" onClick={() => setGaveta(true)}>
             <span className="material-symbols-outlined text-[18px]" aria-hidden>history</span>
@@ -397,36 +521,72 @@ export function Chat({ eu }: { eu: Eu }) {
           </p>
         )}
         <form
-          className="chat-entrada"
+          className="chat-entrada !flex-col !items-stretch !gap-1"
           onSubmit={(e) => {
             e.preventDefault();
             void enviar(texto);
           }}
         >
-          <textarea
-            aria-label="Sua pergunta"
-            placeholder="Pergunte sobre suas vendas, metas, cursos, preços ou processos…"
-            value={texto}
-            maxLength={8000}
-            rows={Math.min(6, Math.max(1, texto.split("\n").length))}
-            onChange={(e) => setTexto(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                void enviar(texto);
-              }
-            }}
-          />
-          {gerando ? (
-            <button type="button" className="controle" onClick={cancelar} aria-label="Parar a resposta">
-              <span className="material-symbols-outlined text-[18px]" aria-hidden>stop_circle</span>
-              Parar
-            </button>
-          ) : (
-            <button type="submit" className="controle controle-primario" disabled={!texto.trim()} aria-label="Enviar">
-              <span className="material-symbols-outlined text-[18px]" aria-hidden>send</span>
-            </button>
-          )}
+          <ChipsDaPergunta chips={chips} aoRemover={(chave) => soltarChips(new Set([chave]))} />
+          <div className="flex items-end gap-2">
+            {regras && (
+              <>
+                <button
+                  type="button"
+                  className="botao-icone flex-none"
+                  aria-label="Anexar arquivo ou imagem"
+                  title="Anexar arquivo ou imagem (também dá para arrastar ou colar um print)"
+                  onClick={() => entradaArquivo.current?.click()}
+                >
+                  <span className="material-symbols-outlined text-[20px]" aria-hidden>attach_file</span>
+                </button>
+                <input
+                  ref={entradaArquivo}
+                  type="file"
+                  multiple
+                  hidden
+                  aria-label="Arquivos para anexar"
+                  accept={[...regras.tipos_imagem, ...regras.tipos_arquivo].join(",")}
+                  onChange={(e) => {
+                    const arquivos = Array.from(e.target.files ?? []);
+                    e.target.value = "";
+                    adicionar(arquivos);
+                  }}
+                />
+              </>
+            )}
+            <textarea
+              aria-label="Sua pergunta"
+              placeholder="Pergunte sobre suas vendas, metas, cursos, preços ou processos…"
+              value={texto}
+              maxLength={8000}
+              rows={Math.min(6, Math.max(1, texto.split("\n").length))}
+              onChange={(e) => setTexto(e.target.value)}
+              onPaste={aoColar}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  void enviar(texto);
+                }
+              }}
+            />
+            {gerando ? (
+              <button type="button" className="controle" onClick={cancelar} aria-label="Parar a resposta">
+                <span className="material-symbols-outlined text-[18px]" aria-hidden>stop_circle</span>
+                Parar
+              </button>
+            ) : (
+              <button
+                type="submit"
+                className="controle controle-primario"
+                disabled={(!texto.trim() && !temPronto) || subindo}
+                title={subindo ? "Aguarde os anexos terminarem de subir" : undefined}
+                aria-label="Enviar"
+              >
+                <span className="material-symbols-outlined text-[18px]" aria-hidden>send</span>
+              </button>
+            )}
+          </div>
         </form>
         <p className="text-[11px] mt-1 text-center" style={{ color: "var(--text-muted)" }}>
           O assistente pode errar. Confira números importantes no painel. Alterações no CRM sempre pedem sua confirmação.

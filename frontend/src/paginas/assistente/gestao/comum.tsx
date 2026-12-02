@@ -140,10 +140,23 @@ export function Campo({
   );
 }
 
-export function Caixa({ marcado, onChange, children, desligado }: { marcado: boolean; onChange: (v: boolean) => void; children: ReactNode; desligado?: boolean }) {
+export function Caixa({
+  marcado,
+  onChange,
+  children,
+  desligado,
+  descritoPor,
+}: {
+  marcado: boolean;
+  onChange: (v: boolean) => void;
+  children: ReactNode;
+  desligado?: boolean;
+  /** id do texto de erro/ajuda ligado à caixa. */
+  descritoPor?: string;
+}) {
   return (
     <label className="inline-flex items-center gap-2 text-sm cursor-pointer">
-      <input type="checkbox" checked={marcado} disabled={desligado} onChange={(e) => onChange(e.target.checked)} />
+      <input type="checkbox" checked={marcado} disabled={desligado} aria-describedby={descritoPor} onChange={(e) => onChange(e.target.checked)} />
       <span>{children}</span>
     </label>
   );

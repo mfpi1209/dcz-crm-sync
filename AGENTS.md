@@ -4,6 +4,20 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Assistente IA: anexos no chat (imagens e documentos)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** anexar imagens e documentos à pergunta do Assistente IA (clipe, arrastar e soltar, colar print com Ctrl+V), ver os anexos na conversa e na supervisão, e o admin ligar/desligar e definir a guarda.
+- **Regra:**
+  - Imagem PNG/JPG/WEBP pela assinatura, até 16 MB, até 4 por mensagem; recodificada com Pillow para o modelo (lado maior 2048 px, sem EXIF, JPEG ou PNG com transparência). Arquivo XLSX, CSV, PDF, DOCX, PPTX, TXT, MD, JSON até 15 MB (`AI_UPLOAD_MAX_MB`), até 3 por mensagem; no máximo 5 anexos. Limites nas variáveis `AI_ATTACH_*`.
+  - Bytes no `dcz_ai` (migration `004_anexos`), não em disco nem em serviço à parte. Guarda padrão de 90 dias (`attachments_retention_days`); ao vencer, o worker apaga bytes e `texto_extraido` e mantém a linha com `apagado_em` (a conversa mostra "expirado"). Upload solto há mais de 24 h é apagado.
+  - Chave "Aceitar anexos" (`attachments_enabled`) desligada por padrão. Ligar (ou trocar o modelo com ela ligada) roda antes um teste com uma imagem 8x8 no modelo; se ele não ler, o `PUT /api/admin/config` volta 400 com `campos: ["attachments_enabled"]` e a tela mostra o erro junto da chave.
+  - Quem vê: o dono e quem pode supervisionar a conversa (regras de `sup_abrir`). Só admin apaga antes do prazo (`DELETE /api/supervisao/anexos/{id}`, na auditoria). Respostas de anexo com `Cache-Control: no-store`.
+  - CPF, telefone e e-mail do anexo podem ser usados para conferir, mas aparecem mascarados na resposta. Anexo é material a conferir, não fonte de verdade.
+  - Teto de entrada padrão passou de 24.000 para 40.000 tokens; imagem estimada em 1.500. Corte para caber: histórico mais antigo, texto de arquivo do histórico, texto de arquivo da mensagem atual; a pergunta atual e as imagens dela nunca saem.
+  - Tela (`frontend/src/paginas/assistente/Anexos.tsx`, `Chat.tsx`, `Mensagem.tsx`): o clipe só aparece com `eu.assistente.anexos.ligado`; cada anexo sobe na hora; Enviar travado enquanto algum sobe; anexo recusado mostra o erro no chip e não vai junto; print colado vira `print-AAAAMMDD-HHMMSS.png` (colar texto, como células do Excel que trazem imagem junto, continua colando texto); recusa da mensagem (409/402) mantém texto e anexos. Miniatura da barra vem do próprio arquivo (URL local); a da conversa vem de `GET /api/anexos/{id}/miniatura` com o token; toda URL local é liberada ao remover/enviar/sair.
+- **O que não muda:** pergunta sem anexo manda o mesmo corpo de antes (`{texto}`); desligar a chave não apaga nada (anexos antigos seguem na conversa, mas não vão mais ao modelo); permissões da supervisão e a auditoria de abertura de conversa (apagar anexo na supervisão não relê a conversa).
+- **Testes:** `ai_service/tests/test_anexos.py`; `frontend/src/paginas/AssistenteIA.test.tsx` (colar print, tipo/tamanho na tela, envio travado, recusa mantém, sem clipe com a chave desligada, miniatura/arquivo/expirado) e `gestao/Geral.test.tsx`, `Saude.test.tsx`, `Conversas.test.tsx`.
+
 ### 2026-12-02 — Telas aposentadas: Feedback Comercial, Macro Email e Dashboard Comercial (antigo) saem do menu, com lugar para recuperar
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** aposentar as três telas da Fase C (`auditoria_comercial`, `macro_email`, `comercial_rgm`), pouco usadas, mas com um espaço no painel para recuperá-las sem deploy.
