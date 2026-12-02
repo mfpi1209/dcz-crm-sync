@@ -4,6 +4,33 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Fila de chamados TI e Marketing no front novo (`/app/chamados_ti`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a Fila de chamados (`templates/partials/_chamados_ti.html` + `static/js/chamados_ti.js`, página `chamados_ti`) com os mesmos dados, regras de quem vê e muda o quê, confirmações, corpos e mensagens. Nenhuma rota Python muda e nenhuma rota nova foi criada (`routes/solicitacoes_ti.py`). O menu antigo continua na tela antiga (`chamados_ti` em `TELAS_NOVAS` com `// 02/12: aguarda aprovação`; fora de `TELAS_APROVADAS`).
+- **Tela nova (`frontend/src/paginas/ChamadosTi.tsx` + `paginas/chamados-ti/`: `base.ts` (tipos, `chamar`, regras puras), `Ficha.tsx` (janela do chamado); `lazy` em `telas.tsx`; `Briefing` de `MeusChamadosTi.tsx` passou a ser exportado, sem mudar o comportamento dela):**
+  - **TI × Marketing:** é a mesma tela. `chamados_ti` mostra a fila de TI e `chamados_marketing` (só permissão, abre a mesma página) a de Marketing; quem escopa é o servidor (`fila_departamentos`, `abertos_por_departamento`, `departamentos_exclusivos`, `is_admin`, `user_id` vêm na resposta da lista). Com duas filas aparecem as abas "Todas as filas (soma)", "TI (n)", "Marketing (n)"; com uma só a aba some e o subtítulo vira "Fila de X · altere o status conforme o andamento". Os tipos do filtro seguem a fila (TI: Erros/Bugs, Processos Novos, Ideias Novas; Marketing: Imagem, Vídeo, UX / UI, E-book, Brinde); trocar de fila zera o tipo que deixou de existir.
+  - **Quem muda o status** (espelha `_pode_alterar_status`, só para decidir o que mostrar; o servidor decide de verdade): admin sempre; fila exclusiva (Marketing) só o responsável; chamado livre é de quem pegar (mexer nele no servidor já o assume); outras filas, qualquer operador. No cartão do Kanban, quem não pode não arrasta e não vê o seletor de fase. Na janela, `can_manage`, `can_assumir`, `can_liberar`, `sou_responsavel` e `is_admin` vêm de `GET /chamados/<id>`.
+  - **Chamadas (iguais às da antiga, sem atualização periódica):** ao abrir e a cada filtro, `GET /api/solicitacoes_ti/chamados?status=<abertos|todos|fase>[&urgencia][&setor][&categoria][&departamento][&q]&limit=150` (a busca espera 250 ms; os filtros de responsável e prazo são do navegador e não chamam a API). Abrir um chamado: `GET /api/solicitacoes_ti/chamados/<id>`. Fases: Novo Ticket, A Fazer, Em Produção, Pausado, Concluído; abas Abertos (4 primeiras), Todos e uma por fase; os cinco números do topo seguem o escopo do servidor e clicar neles escolhe a aba.
+  - **Escritas (só por clique ou ao arrastar o cartão; botão desligado enquanto envia; sem `signal`):**
+    - Mudar fase no Kanban (arrastar para outra coluna, ou o seletor "Mudar fase de ..." no cartão, caminho novo por clique/teclado): `PATCH /chamados/<id>/status` `{"status": <fase>, "nota": ""}`, sem confirmação. Sucesso: aviso com a mensagem do servidor ("Status atualizado.") e relê só a lista. Erro: texto na tela e o cartão fica onde estava (a antiga movia o cartão antes e o devolvia).
+    - Salvar alterações (janela): `PATCH /chamados/<id>/quadro` `{"link_demanda": <aparado>, "observacoes": <aparado>, "checklist": [{"id","texto","feito"}]}` e, só se a fase escolhida mudou, `PATCH /chamados/<id>/status` `{"status": <fase>, "nota": ""}`. Se o quadro falha, o status não é enviado. Se o quadro grava e o status é recusado, mostra o motivo, relê chamado e lista. Sucesso: "Alterações salvas." e relê chamado e lista. Link (500) e observação (300) com os mesmos limites; checklist: marcar, remover e "Adicionar" (180).
+    - Puxar chamado `POST /chamados/<id>/assumir` e Devolver à fila / Liberar (admin) `POST /chamados/<id>/liberar`, sem corpo e sem confirmação. Erro (por exemplo 409, outra pessoa puxou antes): mostra o motivo, fecha a janela e relê a lista.
+    - Excluir (só admin) `DELETE /chamados/<id>` com `confirm("Excluir este chamado? Essa ação não volta.")`; cancelar não chama a API. Copiar usa a área de transferência (não grava).
+  - **Erros:** a antiga mostrava a mensagem do servidor também no 403 ("Chamado é de fulano — só o responsável altera o status."). O `api()` comum troca o 403 por um texto genérico, então esta tela usa `chamar()` (mesmo 401 → login) para manter a mensagem do servidor. Erro na tela; sucesso no aviso flutuante. Descrição, notas e briefing são texto puro (sem HTML).
+- **Pontos estranhos da antiga mantidos:**
+  - mudar a fase (arrastar ou salvar) envia sempre `nota: ""`, e o servidor grava `status_nota = NULL`: a nota do cartão some a cada mudança de fase;
+  - o campo "Prazo de entrega" só existe em Marketing (`prazo_desejado`); em TI o cartão mostra "Sem prazo";
+  - mexer num chamado livre da fila de Marketing o atribui a quem mexeu (regra do servidor, `patch_status`);
+  - a busca do servidor olha protocolo, título, solicitante e descrição, mas o campo diz só "protocolo, título ou solicitante";
+  - o filtro de responsável lista só quem aparece nos chamados já carregados (até 150).
+- **Diferenças de propósito:**
+  - fase pelo seletor do cartão (além de arrastar), para quem usa teclado ou toque; o corpo enviado é o mesmo;
+  - o visual do cartão e das abas usa as classes do front novo e cores por variável CSS (as cores das fases viraram variáveis);
+  - erros que a antiga mostrava em aviso flutuante (mudar fase, salvar, puxar, excluir) agora aparecem como texto na tela ou na janela; o aviso flutuante ficou só para sucesso;
+  - abrir um chamado com erro mostra a janela com o motivo (a antiga só avisava e não abria);
+  - "Criar tarefa" e o "+" das colunas viram links para `/#solicitacoes_ti` (a antiga chamava `navigate`).
+- **Testes:** `frontend/src/paginas/ChamadosTi.test.tsx` (carga e URLs exatas, TI × Marketing, filtros no navegador, Kanban por arrastar e por seletor com corpo exato, regra de quem pode mudar, salvar quadro + status, falhas parciais, puxar/devolver, excluir com e sem confirmação, erros na tela, badge de prazo) e `test_chamados_ti_migrado_mas_menu_antigo_ainda_na_tela_antiga` em `tests/test_front_novo.py`.
+
 ### 2026-12-02 — Premiação (admin) no front novo (`/app/premiacao_admin`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela Premiação (`templates/partials/_premiacao_admin.html` + `static/js/premiacao_admin.js`, página `premiacao_admin`) com os mesmos dados, confirmações, validações, corpos e mensagens. **Sensível:** campanhas, metas, grupos e faixas de PIX alimentam a Minha Performance e o que os consultores recebem. Nenhuma rota Python muda e nenhuma rota nova foi criada (`routes/minha_performance.py`).

@@ -309,6 +309,14 @@ def test_premiacao_admin_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     assert 'href="/app/premiacao_admin"' not in html
 
 
+def test_chamados_ti_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Fila de chamados (TI e Marketing) está no front novo; o menu antigo só troca após a aprovação."""
+    assert "chamados_ti" in _telas_novas()
+    assert "chamados_ti" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/chamados_ti"' not in html
+
+
 def test_search_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Buscar está no front novo; o menu antigo só troca após a aprovação."""
     assert "search" in _telas_novas()

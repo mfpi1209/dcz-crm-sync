@@ -66,6 +66,9 @@ const Inscricao = lazy(() => import("./paginas/Inscricao").then((m) => ({ defaul
 // Tela com muitos blocos de gravação (campanhas, metas, grupos, PIX): também sob demanda.
 const PremiacaoAdmin = lazy(() => import("./paginas/PremiacaoAdmin").then((m) => ({ default: m.PremiacaoAdmin })));
 
+// Fila de chamados (lista, Kanban e janela com checklist): também sob demanda.
+const ChamadosTi = lazy(() => import("./paginas/ChamadosTi").then((m) => ({ default: m.ChamadosTi })));
+
 const InscricaoAutomatica = lazy(() =>
   import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
 );
@@ -95,6 +98,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   config: Configuracoes, // 02/12: aguarda aprovação; grava ciclos, turmas, usuários e régua só por clique
   inscricao: Inscricao, // 02/12: aguarda aprovação; grava só o percentual de afiliados, por clique
   premiacao_admin: PremiacaoAdmin, // 02/12: aguarda aprovação; grava campanhas, metas, grupos, PIX e recebimentos só por clique
+  chamados_ti: ChamadosTi, // 02/12: aguarda aprovação; muda status, quadro e responsável só por clique ou ao arrastar o cartão (TI e Marketing)
 
   schedule: AgendamentoTela, // 30/11: aguarda aprovação
   logs: Logs, // 30/11: aguarda aprovação

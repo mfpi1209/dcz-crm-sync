@@ -140,7 +140,7 @@ function Selo({ texto, cor }: { texto: string; cor?: string }) {
   );
 }
 
-function Briefing({ brief, categoria }: { brief?: Record<string, unknown> | null; categoria?: string }) {
+export function Briefing({ brief, categoria }: { brief?: Record<string, unknown> | null; categoria?: string }) {
   if (!brief || typeof brief !== "object") return null;
   const linhas = Object.keys(ROTULOS_BRIEFING)
     .filter((k) => brief[k] !== undefined && brief[k] !== "")
