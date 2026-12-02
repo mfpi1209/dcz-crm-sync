@@ -81,6 +81,21 @@ export interface AutomacaoCrm {
 
 export type Editavel = Record<string, unknown>;
 
+/** Config `followups` do serviço (em `editavel.followups`). */
+export interface ConfigFollowups {
+  ativo: boolean;
+  horario?: { inicio: string; fim: string; dias: number[] };
+  tagAtendente?: string;
+  situacoes?: Record<string, { atendente?: number[]; tag?: string }>;
+}
+
+/** Situações de uma forma, com a tag e a cadência padrão (dias) do aviso ao atendente. */
+export interface SituacoesDaForma {
+  forma: string;
+  grupo: string;
+  situacoes: { id: string; rotulo: string; tag: string; acao: string; cadenciaPadrao: number[] }[];
+}
+
 export interface Regua {
   geradoEm?: string;
   crm1?: { ok: boolean; motivo?: string };
@@ -96,6 +111,8 @@ export interface Regua {
   podeUnificar?: boolean;
   /** Ordem das condições no CRM (estágio mais adiantado primeiro). */
   ordemMensagens?: string[];
+  /** Ausente: serviço sem follow-ups. */
+  situacoesFollowup?: SituacoesDaForma[];
 }
 
 export interface RespostaRegua {

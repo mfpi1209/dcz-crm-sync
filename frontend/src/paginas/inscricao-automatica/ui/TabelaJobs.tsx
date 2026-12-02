@@ -3,7 +3,7 @@ import { Selo } from "../Selo";
 import type { Job } from "../tipos";
 import { FORMA_CURTA, NOME_MOTOR, ORIGEM, STATUS_JOB, TIPO_LINK, anexosLidos, duracao, linkNegocioCrm, linkSeguro, quando, textoCodigo, textoHistorico } from "./formato";
 import { LinhaBoletim, ModalBoletim } from "./Boletim";
-import { type Acompanhamento, resultadoProva } from "./prova";
+import { type Acompanhamento, resultadoProva, textoFollowup } from "./prova";
 import { type Coluna, Sub, Tabela } from "./Tabela";
 
 export type AcaoJob =
@@ -83,6 +83,7 @@ function Linha({
   const poloTitulo = res.polo && r.polo && res.polo !== r.polo ? `Pedido: ${r.polo} · usado: ${res.polo}` : polo;
   const pct = Math.max(0, Math.min(100, Number(j.progresso?.pct) || 0));
   const rp = resultadoProva(j, acomp);
+  const fu = textoFollowup(acomp.porJob[j.id]?.situacao);
   const link = linkSeguro(res.linkAluno);
   let motor: ReactNode = j.engine ? (NOME_MOTOR[j.engine] ?? j.engine) : "—";
   if (j.failoverUsado) motor = <>{motor}<Sub>após contingência</Sub></>;
@@ -196,6 +197,7 @@ function Linha({
           <>
             <Selo tom={rp[0]}>{rp[1]}</Selo>
             {rp[2] && <Sub>{rp[2]}</Sub>}
+            {fu && <Sub>{fu}</Sub>}
           </>
         ) : (
           <span style={{ color: "var(--text-muted)" }}>—</span>
