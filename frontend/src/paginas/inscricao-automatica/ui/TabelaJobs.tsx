@@ -16,7 +16,7 @@ const COLUNAS_BASE: Coluna[] = [
   { chave: "curso", titulo: "Curso e polo" },
   { chave: "forma", titulo: "Forma de ingresso" },
   { chave: "situacao", titulo: "Situação" },
-  { chave: "prova", titulo: "Resultado da prova" },
+  { chave: "prova", titulo: "Resultado" },
   { chave: "motor", titulo: "Motor" },
 ];
 

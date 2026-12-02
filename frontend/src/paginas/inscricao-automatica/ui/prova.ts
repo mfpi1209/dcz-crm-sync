@@ -23,11 +23,59 @@ export function useAcompanhamento(): Acompanhamento {
   return { ok: !!lista, porJob: lista ? Object.fromEntries(lista.map((x) => [x.id, x])) : {} };
 }
 
+/**
+ * Inscrição sem prova (ENEM, Segunda Graduação, Transferência, Pós): o status da loja (statusGraduacao), com os
+ * mesmos nomes que o aluno vê em "Minhas inscrições" (tabela da loja, app my-account-custom), detalhados pela forma.
+ */
+export function resultadoSemProva(forma: string, a: ItemAcompanhamento): [Tom, string, string] {
+  const enem = /ENEM/i.test(forma);
+  const semNota = /sem nota/i.test(forma);
+  const docs = /Segunda|Transfer/i.test(forma);
+  const pos = /P[oó]s|MBA/i.test(forma);
+  const s = a.status;
+  if ((s === null || s === undefined) && !a.consultadoEm) return ["neutro", "Sem prova", "consultando a loja"];
+  switch (s) {
+    case null:
+    case undefined:
+      return ["ativo", "Pré-inscrito", pos ? "aguardando pagamento" : "a loja ainda não processou"];
+    case 0:
+      if (enem && semNota) return ["ativo", "Aguardando nota do ENEM", "inscrito"];
+      if (enem) return ["atencao", "Inscrito", "nota do ENEM ainda não aplicada"];
+      if (docs) return ["ativo", "Inscrito", "análise de documentos"];
+      return ["ativo", "Inscrito", "aguardando processo seletivo"];
+    case 1:
+      return ["ok", "Aprovado", enem ? "pela nota do ENEM · realizar matrícula" : docs ? "documentos aprovados · realizar matrícula" : "realizar matrícula"];
+    case 2:
+      return docs ? ["erro", "Não aprovado", "análise de documentos"] : ["erro", "Reprovado", "nova inscrição"];
+    case 3:
+      return ["atencao", "Desistente", "ausente"];
+    case 4:
+      return ["atencao", "Lista de espera", ""];
+    case 5:
+      return ["ok", "Matriculado", "matrícula finalizada"];
+    case 6:
+      return ["erro", "Não classificado", "prazo de matrícula encerrado"];
+    case 7:
+      return ["ok", "Convocado", "realizar matrícula"];
+    case 8:
+      return ["erro", "Não classificado", "curso extinto"];
+    case 9:
+      return ["neutro", "Transferido", "para o vestibular Atua"];
+    case 10:
+      return ["ok", "Aprovado", "iniciar matrícula"];
+    case 11:
+      return ["atencao", "Ausente", "nova inscrição"];
+    default:
+      return ["neutro", `Código ${s} na loja`, ""];
+  }
+}
+
 /** [tom, rótulo, detalhe] ou null quando não há o que mostrar. */
 export function resultadoProva(j: Job, acomp: Acompanhamento): [Tom, string, string] | null {
   if (j.status !== "sucesso" || j.modo === "ensaio") return null;
   const forma = j.resumo?.forma ?? "";
   const a = acomp.porJob[j.id];
+  if (a?.semProva) return resultadoSemProva(forma, a);
   if (a) {
     if (a.regresso) return ["neutro", "Regresso", "sem prova"];
     if (a.resultado === "aprovado") return ["ok", "Aprovado", ""];
