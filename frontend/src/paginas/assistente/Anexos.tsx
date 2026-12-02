@@ -116,6 +116,8 @@ function Miniatura({ a }: { a: AnexoPublico }) {
   const [falha, setFalha] = useState<"expirado" | "erro" | null>(null);
   const [grande, setGrande] = useState<string | null>(null);
   const grandeRef = useRef<string | null>(null);
+  const montado = useRef(false);
+  const baixando = useRef(false);
 
   useEffect(() => {
     let vivo = true;
@@ -140,12 +142,14 @@ function Miniatura({ a }: { a: AnexoPublico }) {
     };
   }, [a.id]);
 
-  useEffect(
-    () => () => {
+  useEffect(() => {
+    montado.current = true;
+    return () => {
+      montado.current = false;
       if (grandeRef.current) URL.revokeObjectURL(grandeRef.current);
-    },
-    [],
-  );
+      grandeRef.current = null;
+    };
+  }, []);
 
   function fechar() {
     if (grandeRef.current) URL.revokeObjectURL(grandeRef.current);
@@ -153,13 +157,21 @@ function Miniatura({ a }: { a: AnexoPublico }) {
     setGrande(null);
   }
 
+  /** Baixa o original (até 16 MB) uma vez por clique; clique repetido durante o download é ignorado. */
   async function ampliar() {
+    if (baixando.current) return;
+    baixando.current = true;
     try {
-      const url = URL.createObjectURL(await baixar(`/api/anexos/${encodeURIComponent(a.id)}`));
+      const blob = await baixar(`/api/anexos/${encodeURIComponent(a.id)}`);
+      if (!montado.current) return; // saiu da tela durante o download: nem cria a URL
+      const url = URL.createObjectURL(blob);
+      if (grandeRef.current) URL.revokeObjectURL(grandeRef.current);
       grandeRef.current = url;
       setGrande(url);
     } catch (e) {
-      if (e instanceof ErroIA && e.status === 410) setFalha("expirado");
+      if (montado.current && e instanceof ErroIA && e.status === 410) setFalha("expirado");
+    } finally {
+      baixando.current = false;
     }
   }
 
