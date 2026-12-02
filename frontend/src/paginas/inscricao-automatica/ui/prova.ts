@@ -105,5 +105,5 @@ export function textoFollowup(s: ItemAcompanhamento["situacao"]): string | null 
   const d = new Date(p.em);
   if (Number.isNaN(d.getTime())) return null;
   const dia = d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
-  return `aviso ao atendente ${p.passo}/${p.total} em ${dia}`;
+  return `${p.quem === "aluno" ? "mensagem ao aluno" : "aviso ao atendente"} ${p.passo}/${p.total} em ${dia}`;
 }

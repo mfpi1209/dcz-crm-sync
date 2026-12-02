@@ -208,7 +208,7 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
           {itens.map((i) => (
             <tr key={i.chave}>
               <td>{i.jobId}<Sub>{new Date(i.tentadoEm ?? i.criadoEm).toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo" })}</Sub></td>
-              <td>{nome(i.mensagem)}</td>
+              <td>{i.mensagem === "followup" ? <>Follow-up<Sub>{i.rotulo}</Sub></> : nome(i.mensagem)}</td>
               <td>
                 {ESTADO_ENVIO[i.estado] ?? i.estado}
                 {i.motivo && <Sub>{i.motivo}</Sub>}

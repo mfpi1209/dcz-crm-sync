@@ -81,12 +81,27 @@ export interface AutomacaoCrm {
 
 export type Editavel = Record<string, unknown>;
 
+/** Um passo de follow-up: aviso ao atendente ou mensagem ao aluno, `horas` depois de entrar na situação. */
+export interface PassoFollowup {
+  id: string;
+  quem: "aluno" | "atendente";
+  horas: number;
+  /** "HH:MM" = espera esse horário do dia; vazio = assim que vencer. */
+  hora: string;
+  ligado: boolean;
+  modelo: string;
+  previa: string;
+  botaoProva: boolean;
+  texto: string;
+}
+
 /** Config `followups` do serviço (em `editavel.followups`). */
 export interface ConfigFollowups {
   ativo: boolean;
   horario?: { inicio: string; fim: string; dias: number[] };
   tagAtendente?: string;
-  situacoes?: Record<string, { atendente?: number[]; tag?: string }>;
+  limiteAlunoDia?: number;
+  situacoes?: Record<string, { passos?: PassoFollowup[]; atendente?: number[]; tag?: string }>;
 }
 
 /** Config `regua` do serviço no que toca ao envio direto (em `editavel.regua`). */
@@ -102,6 +117,8 @@ export interface ItemEnvio {
   chave: string;
   jobId: string;
   mensagem: string;
+  /** Follow-up: a situação ("ENEM · Aguardando nota"). */
+  rotulo?: string;
   estado: string;
   motivo?: string | null;
   tentadoEm?: string;
@@ -120,7 +137,7 @@ export interface PreviaTeste {
 export interface SituacoesDaForma {
   forma: string;
   grupo: string;
-  situacoes: { id: string; rotulo: string; tag: string; acao: string; cadenciaPadrao: number[] }[];
+  situacoes: { id: string; rotulo: string; tag: string; acao: string; cadenciaPadrao: number[]; passosPadrao?: PassoFollowup[] }[];
 }
 
 export interface Regua {
