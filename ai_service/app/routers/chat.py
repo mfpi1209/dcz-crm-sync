@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from redis.exceptions import TimeoutError as RedisTimeout
 
 from .. import actions, agent, audit, concurrency, db, perm, runs, settings_store
+from ..anexos import servico as anexos_servico
 from ..config import get_config
 from ..deps import usuario_atual, usuario_com_assistente_ligado
 from ..redis_client import chave, redis
@@ -55,7 +56,8 @@ class Renomear(BaseModel):
 
 
 class NovaMensagem(BaseModel):
-    texto: str = Field(min_length=1, max_length=8000)
+    texto: str = Field(default="", max_length=8000)
+    anexos: list[str] = Field(default_factory=list, max_length=5)
 
 
 class Avaliacao(BaseModel):
@@ -144,6 +146,7 @@ async def mensagens_para_tela(u_visor: perm.Usuario, conversa_id: int, *, superv
             """SELECT id, role, content, status, error, run_id, sources, scopes, tools_used, actions, ungrounded,
                       created_at, completed_at, latency_ms, input_tokens, output_tokens, model
                FROM ai_messages WHERE conversation_id = $1 ORDER BY id""", conversa_id)
+        anexos = await anexos_servico.publicos_por_mensagem(conn, [r["id"] for r in linhas if r["role"] == "user"])
         ids_acoes = [a for r in linhas for a in (r["actions"] or [])]
         acoes = {}
         if ids_acoes:
@@ -166,6 +169,8 @@ async def mensagens_para_tela(u_visor: perm.Usuario, conversa_id: int, *, superv
             "acoes": [acoes[a] for a in (r["actions"] or []) if a in acoes] if visivel else [],
             "sem_fundamento": r["ungrounded"], "avaliacao": notas.get(r["id"]),
         }
+        if r["role"] == "user":
+            item["anexos"] = anexos.get(r["id"], [])
         if supervisao:
             item.update(ferramentas=r["tools_used"], latencia_ms=r["latency_ms"], tokens_entrada=r["input_tokens"],
                         tokens_saida=r["output_tokens"], modelo=r["model"])
@@ -187,7 +192,7 @@ async def abrir(conversa_id: int, u: perm.Usuario = Depends(usuario_atual)):
 @router.post("/conversas/{conversa_id}/mensagens")
 async def enviar(conversa_id: int, dados: NovaMensagem, u: perm.Usuario = Depends(usuario_com_assistente_ligado)):
     try:
-        return await runs.iniciar(u, conversa_id, dados.texto)
+        return await runs.iniciar(u, conversa_id, dados.texto, dados.anexos)
     except runs.RunErro as e:
         _erro(e)
 
@@ -202,13 +207,18 @@ async def tentar_de_novo(mensagem_id: int, u: perm.Usuario = Depends(usuario_com
             mensagem_id, u.id)
         if not m or m["status"] not in ("erro", "cancelada"):
             raise HTTPException(404, "Não há resposta com erro para tentar de novo.")
-        pergunta = await conn.fetchval(
-            """SELECT content FROM ai_messages WHERE conversation_id = $1 AND id < $2 AND role = 'user'
+        original = await conn.fetchrow(
+            """SELECT id, content FROM ai_messages WHERE conversation_id = $1 AND id < $2 AND role = 'user'
                ORDER BY id DESC LIMIT 1""", m["conversation_id"], mensagem_id)
-    if not pergunta:
+        anexos = []
+        if original:
+            anexos = [str(r["attachment_id"]) for r in await conn.fetch(
+                "SELECT attachment_id FROM ai_message_attachments WHERE message_id = $1 ORDER BY ordem",
+                original["id"])]
+    if not original:
         raise HTTPException(404, "Pergunta original não encontrada.")
     try:
-        return await runs.iniciar(u, m["conversation_id"], pergunta)
+        return await runs.iniciar(u, m["conversation_id"], original["content"], anexos)
     except runs.RunErro as e:
         _erro(e)
 

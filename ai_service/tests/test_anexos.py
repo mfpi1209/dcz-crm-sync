@@ -242,3 +242,124 @@ async def test_admin_apaga_anexo(cliente, ambiente):
         assert await conn.fetchval("SELECT count(*) FROM ai_attachment_blobs") == 0
         assert await conn.fetchval("SELECT count(*) FROM ai_audit_logs WHERE action = 'anexo_apagado'") == 1
     assert pub[mid][0]["expirado"] is True and pub[mid][0]["id"] == aid
+
+
+# ---------------------------------------------------------------- mensagem com anexos
+from conftest import esperar_fim
+
+
+async def _conversa(cliente, uid=10):
+    return (await cliente.post("/api/conversas", json={}, headers=cab(uid))).json()["id"]
+
+
+async def test_mensagem_so_com_anexo(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    aid = (await _enviar(cliente, 10)).json()["id"]
+    cid = await _conversa(cliente)
+    r = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "", "anexos": [aid]}, headers=cab(10))
+    assert r.status_code == 200, r.text
+    await esperar_fim(cliente, 10, r.json()["run_id"])
+    msgs = (await cliente.get(f"/api/conversas/{cid}", headers=cab(10))).json()["mensagens"]
+    assert msgs[0]["conteudo"] == "Confira o anexo."
+    assert msgs[0]["anexos"][0]["nome"] == "foto.png" and msgs[0]["anexos"][0]["id"] == aid
+    assert msgs[1]["papel"] == "assistant" and "anexos" not in msgs[1]
+
+
+async def test_texto_vazio_sem_anexo_continua_recusado(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    cid = await _conversa(cliente)
+    r = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": ""}, headers=cab(10))
+    assert r.status_code == 400 and "Escreva uma pergunta." in r.text
+
+
+async def test_anexo_de_outro_usuario_recusado(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    aid = (await _enviar(cliente, 11)).json()["id"]
+    cid = await _conversa(cliente)
+    r = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi", "anexos": [aid]}, headers=cab(10))
+    assert r.status_code == 400 and "Anexo não encontrado." in r.text
+    r = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi", "anexos": ["lixo"]}, headers=cab(10))
+    assert r.status_code == 400 and "Anexo não encontrado." in r.text
+
+
+async def test_anexos_desligados_recusa_mensagem(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    aid = (await _enviar(cliente, 10)).json()["id"]
+    await ligar(cliente, attachments_enabled=False)
+    cid = await _conversa(cliente)
+    r = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi", "anexos": [aid]}, headers=cab(10))
+    assert r.status_code == 403 and "Anexos desligados pelo administrador." in r.text
+
+
+async def test_limites_por_mensagem(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    cid = await _conversa(cliente)
+    ids = [(await _enviar(cliente, 10, _png(cor=(i, 5, 5)))).json()["id"] for i in range(6)]
+    r = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi", "anexos": ids[:5]}, headers=cab(10))
+    assert r.status_code == 400 and "Até 4 imagens por mensagem." in r.text
+    r = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi", "anexos": ids}, headers=cab(10))
+    assert r.status_code in (400, 422)
+    r = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi", "anexos": ids[:4]}, headers=cab(10))
+    assert r.status_code == 200, r.text
+
+
+async def test_recusa_mantem_anexo_solto(cliente, ambiente):
+    from app.llm import provider
+
+    provider.set_provedor(provider.ProvedorSimulado(atraso_s=0.3, pedacos=20))
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    aid = (await _enviar(cliente, 10)).json()["id"]
+    cid = await _conversa(cliente)
+    r1 = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "longa"}, headers=cab(10))
+    assert r1.status_code == 200
+    r2 = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi", "anexos": [aid]}, headers=cab(10))
+    assert r2.status_code == 409
+    async with ambiente["pool"].acquire() as conn:
+        assert await conn.fetchval("SELECT conversation_id FROM ai_attachments WHERE id = $1::uuid", aid) is None
+        assert await conn.fetchval("SELECT count(*) FROM ai_message_attachments") == 0
+    await cliente.post(f"/api/execucoes/{r1.json()['run_id']}/cancelar", headers=cab(10))
+    await esperar_fim(cliente, 10, r1.json()["run_id"])
+    provider.set_provedor(provider.ProvedorSimulado())
+    r3 = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi", "anexos": [aid]}, headers=cab(10))
+    assert r3.status_code == 200, r3.text
+    async with ambiente["pool"].acquire() as conn:
+        assert await conn.fetchval("SELECT conversation_id FROM ai_attachments WHERE id = $1::uuid", aid) == cid
+
+
+async def test_anexo_de_outra_conversa_recusado(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    aid = (await _enviar(cliente, 10)).json()["id"]
+    c1, c2 = await _conversa(cliente), await _conversa(cliente)
+    r = await cliente.post(f"/api/conversas/{c1}/mensagens", json={"texto": "a", "anexos": [aid]}, headers=cab(10))
+    assert r.status_code == 200
+    await esperar_fim(cliente, 10, r.json()["run_id"])
+    r = await cliente.post(f"/api/conversas/{c2}/mensagens", json={"texto": "b", "anexos": [aid]}, headers=cab(10))
+    assert r.status_code == 400 and "Anexo não encontrado." in r.text
+
+
+async def test_tentar_de_novo_leva_os_anexos(cliente, ambiente):
+    from app.llm import provider
+
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    provider.set_provedor(provider.ProvedorSimulado(falhar="A OpenAI não respondeu. Tente de novo."))
+    aid = (await _enviar(cliente, 10)).json()["id"]
+    cid = await _conversa(cliente)
+    run = (await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "veja", "anexos": [aid]},
+                              headers=cab(10))).json()
+    assert (await esperar_fim(cliente, 10, run["run_id"]))[-1][0] == "erro"
+    provider.set_provedor(provider.ProvedorSimulado())
+    r = await cliente.post(f"/api/mensagens/{run['mensagem_id']}/tentar-de-novo", headers=cab(10))
+    assert r.status_code == 200, r.text
+    assert (await esperar_fim(cliente, 10, r.json()["run_id"]))[-1][0] == "fim"
+    msgs = (await cliente.get(f"/api/conversas/{cid}", headers=cab(10))).json()["mensagens"]
+    users = [m for m in msgs if m["papel"] == "user"]
+    assert len(users) == 2
+    assert [a["id"] for a in users[0]["anexos"]] == [aid] and [a["id"] for a in users[1]["anexos"]] == [aid]
