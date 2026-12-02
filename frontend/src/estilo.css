@@ -407,6 +407,45 @@ h1, h2, h3 {
   cursor: not-allowed;
 }
 
+/* Botão de ação perigosa (ex.: Renovar agora, Ativar pausa): mesmo formato do .controle. */
+.controle-perigo {
+  background: var(--danger);
+  border-color: var(--danger);
+  color: var(--texto-sobre-cor);
+}
+.controle-perigo:hover {
+  filter: brightness(1.08);
+}
+
+/* Selo de estado (Conexão SIAA): tom pelo atributo data-tom, cores só por variáveis. */
+.selo {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.3rem;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  white-space: nowrap;
+}
+.selo[data-tom="ok"] { color: var(--positivo); background: var(--fundo-positivo); }
+.selo[data-tom="warn"] { color: var(--aviso); background: color-mix(in srgb, var(--aviso) 14%, transparent); }
+.selo[data-tom="bad"] { color: var(--negativo); background: color-mix(in srgb, var(--negativo) 12%, transparent); }
+.selo[data-tom="neutral"] { color: var(--text-secondary); background: var(--surface-variant); }
+
+/* Caixa de aviso dentro de um cartão (erro, sucesso, atenção). */
+.caixa-aviso {
+  padding: 0.6rem 0.875rem;
+  border-radius: 12px;
+  font-size: 0.8125rem;
+  border: 1px solid var(--border);
+  background: var(--surface-variant);
+  color: var(--text-primary);
+}
+.caixa-aviso[data-tom="ok"] { color: var(--positivo); background: var(--fundo-positivo); border-color: color-mix(in srgb, var(--positivo) 35%, transparent); }
+.caixa-aviso[data-tom="warn"] { color: var(--aviso); background: color-mix(in srgb, var(--aviso) 12%, transparent); border-color: color-mix(in srgb, var(--aviso) 35%, transparent); }
+.caixa-aviso[data-tom="bad"] { color: var(--negativo); background: color-mix(in srgb, var(--negativo) 10%, transparent); border-color: color-mix(in srgb, var(--negativo) 35%, transparent); }
+
 /* Períodos: um bloco só, com a opção escolhida em destaque. */
 .segmentado {
   display: inline-flex;

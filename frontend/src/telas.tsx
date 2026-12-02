@@ -41,12 +41,19 @@ const MeusAtendimentos = lazy(() => import("./paginas/MeusAtendimentos").then((m
 const IaComercial = lazy(() => import("./paginas/IaComercial").then((m) => ({ default: m.IaComercial })));
 const CampanhasMeta = lazy(() => import("./paginas/CampanhasMeta").then((m) => ({ default: m.CampanhasMeta })));
 const PremiacoesInternas = lazy(() => import("./paginas/PremiacoesInternas").then((m) => ({ default: m.PremiacoesInternas })));
+const SiaaConsulta = lazy(() => import("./paginas/SiaaConsulta").then((m) => ({ default: m.SiaaConsulta })));
+const Intelligence = lazy(() => import("./paginas/Intelligence").then((m) => ({ default: m.Intelligence })));
 const Update = lazy(() => import("./paginas/Update").then((m) => ({ default: m.Update })));
 const Rematricula = lazy(() => import("./paginas/Rematricula").then((m) => ({ default: m.Rematricula })));
 const Recadastros = lazy(() => import("./paginas/Recadastros").then((m) => ({ default: m.Recadastros })));
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
+// Tela grande (muitos blocos de escrita): também sob demanda, fora do pacote principal.
+const PrecosBwipo = lazy(() => import("./paginas/PrecosBwipo").then((m) => ({ default: m.PrecosBwipo })));
 const AssistenteIA = lazy(() => import("./paginas/AssistenteIA").then((m) => ({ default: m.AssistenteIA })));
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
+// Tela grande (renovação, agenda, históricos): também sob demanda.
+const ConexaoSiaa = lazy(() => import("./paginas/ConexaoSiaa").then((m) => ({ default: m.ConexaoSiaa })));
+
 const InscricaoAutomatica = lazy(() =>
   import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
 );
@@ -65,10 +72,13 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   minha_performance: MinhaPerformance, // 28/11: idem
   dashboard: Dashboard, // 28/11: idem; supervisores (comercial e acadêmico) desde 01/12
   inadimplencia: Inadimplencia, // 28/11: idem, aguarda aprovação
+  precos_bwipo: PrecosBwipo, // 28/11: idem; aguarda aprovação; grava no CRM, sites e IA só por clique
   comparar_cursos: CompararCursos, // 28/11: ferramentas em iframe (static/eduit/app.html)
   recomendacao_cursos: RecomendacaoCursos,
   localizacao_polos: LocalizacaoPolos,
   info_cursos: InfoCursos,
+  conexao_siaa: ConexaoSiaa, // aguarda aprovação
+
   schedule: AgendamentoTela, // 30/11: aguarda aprovação
   logs: Logs, // 30/11: aguarda aprovação
   pipeline: Pipeline, // 30/11: aguarda aprovação
@@ -97,6 +107,8 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   cadastro_leads: CadastroLeads, // 01/12: aguarda aprovação
   comercial_dashboard: ComercialDashboard, // 01/12: aguarda aprovação
   siaa_sessao: SiaaSessao, // 01/12: aguarda aprovação
+  siaa_consulta: SiaaConsulta, // 01/12: aguarda aprovação
+  intelligence: Intelligence, // 01/12: aguarda aprovação
   rematricula: Rematricula, // 01/12: aguarda aprovação
   academico_interacoes: AcademicoInteracoes, // 01/12: aguarda aprovação
   distribuicao: Distribuicao, // 01/12: aguarda aprovação
