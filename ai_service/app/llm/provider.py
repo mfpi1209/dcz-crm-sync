@@ -52,6 +52,24 @@ class ErroModelo(Exception):
         self.temporario = temporario
 
 
+MSG_SEM_IMAGEM = "O modelo configurado não lê imagens. Escolha outro em Gestão → Geral."
+
+
+def _recusa_de_imagem(e: Exception) -> bool:
+    """`BadRequestError` cuja mensagem (ou parâmetro) cita image/input_image."""
+    texto = " ".join(str(x or "") for x in (getattr(e, "message", None) or str(e), getattr(e, "param", None)))
+    return "image" in texto.lower()
+
+
+def _sem_imagens(item: dict) -> tuple[dict, int]:
+    """O item sem as partes `input_image` e quantas eram (para contar imagem por valor fixo, não pelo base64)."""
+    c = item.get("content")
+    if not isinstance(c, list):
+        return item, 0
+    fica = [x for x in c if not (isinstance(x, dict) and x.get("type") == "input_image")]
+    return {**item, "content": fica}, len(c) - len(fica)
+
+
 def _uso_de(usage: Any) -> Uso:
     if usage is None:
         return Uso()
@@ -128,6 +146,8 @@ class ProvedorOpenAI:
         except openai.NotFoundError as e:
             raise ErroModelo("Modelo não encontrado na conta da OpenAI. Avise o administrador.", temporario=False) from e
         except openai.BadRequestError as e:
+            if _recusa_de_imagem(e):
+                raise ErroModelo(MSG_SEM_IMAGEM, temporario=False) from e
             raise ErroModelo(f"A OpenAI recusou o pedido: {getattr(e, 'code', None) or 'parâmetro inválido'}.",
                              temporario=False) from e
         except openai.RateLimitError as e:
@@ -194,13 +214,16 @@ class ProvedorSimulado:
         for item in p.input:
             if item.get("role") == "user":
                 c = item.get("content")
-                ultimo_usuario = c if isinstance(c, str) else json.dumps(c, ensure_ascii=False)
+                ultimo_usuario = c if isinstance(c, str) else "\n".join(
+                    x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "input_text")
             if item.get("type") == "function_call_output":
                 tem_resultado = True
         import re
 
         m = re.search(r"\[ferramenta:([\w.:-]+)\s*(\{.*?\})?\]", ultimo_usuario)
-        uso = Uso(input_tokens=sum(len(json.dumps(i, ensure_ascii=False)) for i in p.input) // 4 + 50,
+        sem = [_sem_imagens(i) for i in p.input]
+        uso = Uso(input_tokens=sum(len(json.dumps(i, ensure_ascii=False)) for i, _ in sem) // 4 + 50
+                  + sum(n for _, n in sem) * get_config().attach_image_tokens,
                   output_tokens=40)
         if m and not tem_resultado and p.tools:
             chamada = {"call_id": f"call_{self.chamadas}", "name": m.group(1), "arguments": m.group(2) or "{}"}
