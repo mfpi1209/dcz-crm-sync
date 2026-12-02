@@ -26,6 +26,52 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
 - **Testes:** `frontend/src/paginas/SiaaConsulta.test.tsx` (12) e `test_siaa_consulta_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
 
+### 2026-12-02 — Inscrição automática: teste de leitura do boletim do ENEM
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** testar a leitura da foto sem criar inscrição.
+- **Proxy:** `GET orq/regua/boletim-teste` para operar; `POST` só admin. Roda em segundo plano (a leitura passa dos 60 s do proxy).
+- **Tela:** Régua → Regras, no cartão "Envio das mensagens" (`TesteBoletim.tsx`), só com negócio no bloqueio. Só lê: não inscreve e não grava.
+- **Follow-ups (mesmo PR):** chave liga/desliga visível, "Na hora" no lugar de 0 horas, explicação de cada tema, busca e prévia do modelo (`EscolherModelo.tsx`).
+- **Testes:** `TesteBoletim.test.tsx` e `tests/test_inscricao_auto.py`.
+
+### 2026-12-02 — Inscrição automática: aba Follow-ups na Régua
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** follow-ups em aba própria, com controle de quando sai cada mensagem e várias mensagens por tema.
+- **Tela:** Régua → Follow-ups (`regua/Followups.tsx`, contas em `regua/passos.ts`): temas por forma, passos ao aluno e ao atendente, tempo, hora marcada, modelo da Meta sem variável, ligar, testar, limite por dia e agenda. Substitui `CartaoFollowups`.
+- **Rotas:** as mesmas (`PUT orq/regua`, `POST orq/regua/testar`, `GET orq/acompanhamento`).
+- **Testes:** `regua/Followups.test.tsx`.
+
+### 2026-12-02 — Inscrição automática: envio das mensagens da régua pelo serviço
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o serviço decide as mensagens; o CRM só dispara e registra. Testar cada mensagem num negócio de teste.
+- **Proxy:** `GET orq/regua/envios` para operar; `POST orq/regua/(testar|reenviar|bloqueio)` só admin.
+- **Tela:** Régua → Regras: cartão "Envio das mensagens" (`CartaoEnvio.tsx`): modo (Pelo CRM, Sombra, Direto), bloqueio por negócio (fechado por padrão: só o negócio definido recebe; liberar todos pede confirmação), chave por mensagem, "Testar no negócio" (prévia com o final do telefone, depois confirmação) e últimos envios. Some com serviço antigo.
+- **Testes:** `CartaoEnvio.test.tsx` e `tests/test_inscricao_auto.py`.
+
+### 2026-12-02 — Front novo: plano das fases finais e setup global dos testes do front
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** registrar o que falta migrar e o escopo das próximas fases, para qualquer máquina continuar; e acabar com os timeouts intermitentes dos testes do front.
+- **Plano:** `docs/superpowers/plans/2026-12-02-fases-finais-front-novo.md` (o que falta, por fase e por uso; regras de migração; troca final do painel inteiro; pendências que não são migração). Regra do usuário: migrar **todas** as telas antes de trocar o menu, e trocar tudo de uma vez.
+- **Testes do front:** `frontend/src/teste-setup.ts` (em `test.setupFiles` do `vite.config.ts`) define `configure({ asyncUtilTimeout: 5000 })`: com a suíte em paralelo o jsdom fica lento e o 1 s padrão do `findBy*`/`waitFor` estourava sem motivo. Saiu o `{ timeout: 5000 }` avulso do `Dashboard.test.tsx`; `Inadimplencia.test.tsx` passa a esperar os dados finais do gráfico antes de capturar (era uma corrida).
+- **Não muda:** nenhuma tela, rota ou regra; menu antigo intacto.
+
+### 2026-12-01 — Preços da Pós: o nome do produto no CRM vem da coluna CURSOS (acento e maiúsculas)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** os produtos de Pós estavam no CRM sem acento e em caixa alta (ex.: "ADMINISTRACAO DE RECURSOS HUMANOS"). A subida de Pós mandava de volta o nome que já estava no CRM, então nunca corrigia.
+- **Regra (escolhida pelo usuário: "cada palavra"):** `nome_curso_pos` monta o nome a partir de CURSOS: maiúscula no começo de cada palavra; conectivos minúsculos (`_CONECTIVOS_POS`: a, o, de, da, do, e, em, na, no, com, para, por…); siglas em maiúsculas (`_SIGLAS_POS`: MBA, TEA, IA, BI, ESG, EJA, TED, CDO, CIO, DPO…; `_SIGLAS_POS_ESCRITA`: IoT, DevOps). Palavra depois de " - " volta a ser a primeira. Ex.: "Mba Em Chief Data Officer (Cdo)" → "MBA em Chief Data Officer (CDO)".
+- **Troca só a parte do curso:** `nome_produto_pos` compara o nome do CRM com CURSOS sem acento e sem caixa. Igual → nome novo; começa pelo curso → nome novo + o resto que já estava no CRM; diferente → não mexe.
+- **Onde vale:** `_apply_prices_pos` (com e sem cota, inclusive "Testar em 1 produto"). O resultado leva `nome`/`nome_antes` quando trocou, e a prévia (`/pos/preview`) devolve `renomear` e até 5 exemplos, que a tela mostra no log antes de subir.
+- **Não muda:** Graduação, sites e IA. Sigla nova que aparecer na planilha precisa entrar em `_SIGLAS_POS`.
+- **Testes:** `tests/test_bwipo_precos_nome_pos.py`. Os nomes de produto dos testes de Pós existentes passaram a usar o nome já corrigido.
+
+### 2026-12-01 — Assistente IA: login OAuth no MCP do Bwipo
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** ligar o assistente ao MCP do Bwipo (`https://mcp.bwipo.com/mcp`), que recusa token de API (401) e só aceita login OAuth.
+- **Regra:** nova autenticação `oauth` nas integrações MCP (`ai_service/app/mcp/oauth.py`, migration `003_oauth`). Só admin conecta, pelo botão "Conectar com o CRM" na aba Integrações MCP. Descoberta RFC 9728/8414, registro dinâmico RFC 7591 como cliente público, PKCE S256, `resource`, `state` de uso único no Redis (10 min) e conferência do `iss`. Acesso e renovação ficam cifrados com `AI_CREDENTIALS_KEY` e nunca saem do servidor (a API só mostra conectado/por quem/quando). Renova 60 s antes de vencer ou ao receber 401, uma vez, com trava no Redis; renovação recusada vira erro "Reconectar".
+- **Conta usada:** uma conta do comercial que enxergue todos os negócios; cada consultor continua limitado pelo filtro `por_dono` das ferramentas. Os escopos do Bwipo são todos de leitura.
+- **O que não muda:** token fixo (Bearer/cabeçalho) continua valendo para outros MCPs; comunicação com cliente segue bloqueada sempre; o retorno (`GET /ai/api/integracoes/oauth/retorno`) não usa o token do painel, só o `state`.
+- **Testes:** `ai_service/tests/test_oauth.py` (servidor de autorização e MCP simulados), `Integracoes.test.tsx` e `Gestao.test.tsx`.
+
 ### 2026-12-01 — Fase 4: Premiações Internas (gestor) no front novo (`/app/premiacoes_internas`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `premiacoes_internas` (`_premiacoes_internas.html` + `premiacoes_internas.js`), o lado do gestor. A decisão do aprovador já estava em `aprovacao_premiacoes`; a nova reaproveita `mesRotulo` dela.

@@ -23,11 +23,67 @@ export function useAcompanhamento(): Acompanhamento {
   return { ok: !!lista, porJob: lista ? Object.fromEntries(lista.map((x) => [x.id, x])) : {} };
 }
 
+/** " · nova consulta às 14:00" (Transferência e Segunda Graduação, consultadas em horários fixos). */
+function proxima(a: ItemAcompanhamento): string {
+  if (!a.proximaConsulta) return "";
+  const d = new Date(a.proximaConsulta);
+  if (Number.isNaN(d.getTime())) return "";
+  return ` · nova consulta às ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}`;
+}
+
+/**
+ * Inscrição sem prova (ENEM, Segunda Graduação, Transferência, Pós): o status da loja (statusGraduacao), com os
+ * mesmos nomes que o aluno vê em "Minhas inscrições" (tabela da loja, app my-account-custom), detalhados pela forma.
+ */
+export function resultadoSemProva(forma: string, a: ItemAcompanhamento): [Tom, string, string] {
+  const enem = /ENEM/i.test(forma);
+  const semNota = /sem nota/i.test(forma);
+  const docs = /Segunda|Transfer/i.test(forma);
+  const pos = /P[oó]s|MBA/i.test(forma);
+  const s = a.status;
+  if ((s === null || s === undefined) && !a.consultadoEm) return ["neutro", "Sem prova", "consultando a loja"];
+  switch (s) {
+    case null:
+    case undefined:
+      return ["ativo", "Pré-inscrito", pos ? "aguardando pagamento" : "a loja ainda não processou"];
+    case 0:
+      if (enem && semNota) return ["ativo", "Aguardando nota do ENEM", "inscrito"];
+      if (enem) return ["atencao", "Inscrito", "nota do ENEM ainda não aplicada"];
+      if (docs) return ["ativo", "Inscrito", `análise de documentos${proxima(a)}`];
+      return ["ativo", "Inscrito", "aguardando processo seletivo"];
+    case 1:
+      return ["ok", "Aprovado", enem ? "pela nota do ENEM · realizar matrícula" : docs ? "documentos aprovados · realizar matrícula" : "realizar matrícula"];
+    case 2:
+      return docs ? ["erro", "Não aprovado", "análise de documentos"] : ["erro", "Reprovado", "nova inscrição"];
+    case 3:
+      return ["atencao", "Desistente", "ausente"];
+    case 4:
+      return ["atencao", "Lista de espera", ""];
+    case 5:
+      return ["ok", "Matriculado", "matrícula finalizada"];
+    case 6:
+      return ["erro", "Não classificado", "prazo de matrícula encerrado"];
+    case 7:
+      return ["ok", "Convocado", "realizar matrícula"];
+    case 8:
+      return ["erro", "Não classificado", "curso extinto"];
+    case 9:
+      return ["neutro", "Transferido", "para o vestibular Atua"];
+    case 10:
+      return ["ok", "Aprovado", "iniciar matrícula"];
+    case 11:
+      return ["atencao", "Ausente", "nova inscrição"];
+    default:
+      return ["neutro", `Código ${s} na loja`, ""];
+  }
+}
+
 /** [tom, rótulo, detalhe] ou null quando não há o que mostrar. */
 export function resultadoProva(j: Job, acomp: Acompanhamento): [Tom, string, string] | null {
   if (j.status !== "sucesso" || j.modo === "ensaio") return null;
   const forma = j.resumo?.forma ?? "";
   const a = acomp.porJob[j.id];
+  if (a?.semProva) return resultadoSemProva(forma, a);
   if (a) {
     if (a.regresso) return ["neutro", "Regresso", "sem prova"];
     if (a.resultado === "aprovado") return ["ok", "Aprovado", ""];
@@ -40,4 +96,14 @@ export function resultadoProva(j: Job, acomp: Acompanhamento): [Tom, string, str
   }
   if (SEM_PROVA.test(forma)) return ["neutro", "Sem prova", ""];
   return acomp.ok ? ["neutro", "—", "fora do acompanhamento"] : null;
+}
+
+/** "aviso ao atendente 1/2 em 03/12" (follow-ups ligados); null sem próximo aviso. */
+export function textoFollowup(s: ItemAcompanhamento["situacao"]): string | null {
+  const p = s?.proximo;
+  if (!p) return null;
+  const d = new Date(p.em);
+  if (Number.isNaN(d.getTime())) return null;
+  const dia = d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
+  return `${p.quem === "aluno" ? "mensagem ao aluno" : "aviso ao atendente"} ${p.passo}/${p.total} em ${dia}`;
 }

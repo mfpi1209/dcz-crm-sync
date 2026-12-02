@@ -67,10 +67,10 @@ export function normalizar(cfg: Obj): Obj {
   ret.campos ??= { numeroInscricao: "", situacao: "", polo: "", cursoNaoEncontrado: "" };
   ret.tags ??= { inscrito: "", pendencia: "", manual: "", revisao: "" };
   const enem = ((c.enem as Obj) ??= {});
-  const CAMPOS_PADRAO = { ano: "ano_enem", linguagens: "nota_enem_linguagens", humanas: "nota_enem_humanas", natureza: "nota_enem_natureza", matematica: "nota_enem_matematica", redacao: "nota_enem_redacao", media: "media_enem" };
+  const CAMPOS_PADRAO = { ano: "Ano do ENEM", linguagens: "Nota ENEM - Linguagens", humanas: "Nota ENEM - Ciências Humanas", natureza: "Nota ENEM - Ciências da Natureza", matematica: "Nota ENEM - Matemática", redacao: "Nota ENEM - Redação", media: "" };
   // mesmos padrões do serviço (config.js enem.boletim)
   const bol = (enem.boletim as Obj) ?? {};
-  enem.boletim = { ativo: false, dias: 7, maxAnexos: 5, modelo: "claude-opus-5-5", anosAceitos: 5, ...bol, campos: { ...CAMPOS_PADRAO, ...((bol.campos as Obj) ?? {}) } };
+  enem.boletim = { ativo: false, dias: 7, maxAnexos: 5, modelo: "claude-opus-5-5", anosAceitos: 10, ...bol, campos: { ...CAMPOS_PADRAO, ...((bol.campos as Obj) ?? {}) } };
   return c;
 }
 
@@ -86,7 +86,7 @@ export function validarBoletim(cfg: Obj | null): string | null {
   if (typeof b.modelo !== "string" || !/^[\w.:-]{1,80}$/.test(b.modelo.trim())) return "Não salvei: informe o modelo da IA (ex.: claude-opus-5-5).";
   const campos = (b.campos as Obj) ?? {};
   for (const [k, v] of Object.entries(campos))
-    if (typeof v !== "string" || (v !== "" && !/^[a-z0-9_]{1,60}$/.test(v))) return `Não salvei: o campo do card para "${k}" usa só letras minúsculas, números e _ (ou fica vazio).`;
+    if (typeof v !== "string" || v.length > 80) return `Não salvei: o nome do campo do card para "${k}" tem no máximo 80 caracteres.`;
   return null;
 }
 

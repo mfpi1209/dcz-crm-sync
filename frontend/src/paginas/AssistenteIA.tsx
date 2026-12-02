@@ -2,6 +2,7 @@ import { useQuery } from "@tanstack/react-query";
 import { lazy, Suspense, useState } from "react";
 import { Chat } from "./assistente/Chat";
 import { type Eu, ErroIA, ia } from "./assistente/cliente";
+import { retornoMcp } from "./assistente/retornoMcp";
 
 // A gestão (admin/coordenador) carrega só quando aberta.
 const Gestao = lazy(() => import("./assistente/gestao/Gestao").then((m) => ({ default: m.Gestao })));
@@ -17,7 +18,7 @@ export function AssistenteIA() {
     queryFn: ({ signal }) => ia<Eu>("/api/eu", { signal }),
     staleTime: 60_000,
   });
-  const [aba, setAba] = useState<"conversa" | "gestao">("conversa");
+  const [aba, setAba] = useState<"conversa" | "gestao">(() => (retornoMcp() ? "gestao" : "conversa"));
 
   if (q.isPending) {
     return <p className="py-16 text-center text-sm" style={{ color: "var(--text-muted)" }}>Abrindo o assistente…</p>;

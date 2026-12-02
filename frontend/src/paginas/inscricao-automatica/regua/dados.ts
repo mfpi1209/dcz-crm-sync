@@ -121,6 +121,8 @@ export function camposDoEvento(r: Regua, ev: EventoRegua | null, forma: string):
     c.push({ rotulo: "Tag quando não inicia", caminho: ["crm1", "retorno", "tags", "naoIniciou"], tipo: "texto", max: 60 });
     c.push({ rotulo: "Devolver para a fase", caminho: ["crm1", "retorno", "etapas", "naoIniciou"], tipo: "fase", ajuda: "Vale para dados faltando e fila cheia." });
   }
+  if (ev.id === "link.documentos")
+    c.push({ rotulo: "Consultar o resultado na loja às", caminho: ["acompanhamento", "documentosHorarios"], tipo: "lista", max: 12, ajuda: "Horários de Brasília (HH:MM), um por linha. A análise de documentos leva dias: a loja é consultada só nesses horários. Vazio: a cada 15 min." });
   if (ev.id === "prova.abriu") c.push({ rotulo: "Tag no 1º clique", caminho: ["acompanhamento", "tags", "abriu"], tipo: "texto", max: 60 });
   if (ev.id === "prova.naoAbriu")
     c.push({ rotulo: "Lembrete depois de", caminho: ["acompanhamento", "naoAbriuHoras"], tipo: "numero", min: 0, max: 720, ajuda: "Horas sem abrir o link. 0 = sem lembrete." });

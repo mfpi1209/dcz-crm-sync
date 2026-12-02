@@ -270,8 +270,8 @@ describe("Configuração: boletim do ENEM", () => {
     expect((screen.getByLabelText("Ler o boletim do ENEM automaticamente") as HTMLInputElement).checked).toBe(false);
     expect((screen.getByLabelText(/Procurar anexos dos últimos/) as HTMLInputElement).value).toBe("7");
     expect((screen.getByLabelText(/Ler até/) as HTMLInputElement).value).toBe("5");
-    expect((screen.getByLabelText(/Anos do ENEM aceitos/) as HTMLInputElement).value).toBe("5");
-    expect((screen.getByLabelText("Linguagens") as HTMLInputElement).value).toBe("nota_enem_linguagens");
+    expect((screen.getByLabelText(/Anos do ENEM aceitos/) as HTMLInputElement).value).toBe("10");
+    expect((screen.getByLabelText("Linguagens") as HTMLInputElement).value).toBe("Nota ENEM - Linguagens");
     expect((screen.getByLabelText("Modelo da IA") as HTMLInputElement).value).toBe("claude-opus-5-5");
     expect(screen.getByText(/o padrão é o Claude Opus 5.5; troque só se decidir por custo/i)).toBeTruthy();
   });
@@ -285,8 +285,8 @@ describe("Configuração: boletim do ENEM", () => {
     expect(Object.keys(puts()[0].corpo ?? {})).toEqual(["enem"]);
     expect(puts()[0].corpo?.enem).toEqual({
       boletim: {
-        ativo: true, dias: 14, maxAnexos: 5, modelo: "claude-opus-5-5", anosAceitos: 5,
-        campos: { ano: "ano_enem", linguagens: "nota_enem_linguagens", humanas: "nota_enem_humanas", natureza: "nota_enem_natureza", matematica: "nota_enem_matematica", redacao: "nota_enem_redacao", media: "media_enem" },
+        ativo: true, dias: 14, maxAnexos: 5, modelo: "claude-opus-5-5", anosAceitos: 10,
+        campos: { ano: "Ano do ENEM", linguagens: "Nota ENEM - Linguagens", humanas: "Nota ENEM - Ciências Humanas", natureza: "Nota ENEM - Ciências da Natureza", matematica: "Nota ENEM - Matemática", redacao: "Nota ENEM - Redação", media: "" },
       },
     });
   });
@@ -296,7 +296,7 @@ describe("Configuração: boletim do ENEM", () => {
     [/Ler até/, "0", /de 1 a 10 anexos/],
     [/Anos do ENEM aceitos/, "", /Anos do ENEM aceitos/],
     ["Modelo da IA", "  ", /informe o modelo/],
-    ["Linguagens", "Nota Linguagens", /letras minúsculas, números e _/],
+    ["Linguagens", "x".repeat(81), /no máximo 80 caracteres/],
   ])("valor fora da faixa (%s = %s) não é enviado", async (campo, valor, msg) => {
     abrir({ admin: true, caminho: CAM });
     fireEvent.change(await screen.findByLabelText(campo), { target: { value: valor } });

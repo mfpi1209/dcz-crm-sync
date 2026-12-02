@@ -133,6 +133,24 @@ def test_filtro_por_dono_devolve_so_a_lista():
     assert filtrado == {"deals": [{"id": 1, "o": "b10"}]} and removidos == 1
 
 
+def test_filtro_por_dono_com_dono_forcado_mantem_contagens():
+    """Formato do Bwipo (list_leads): com o dono forçado na consulta, total/hasMore/cursor são do
+    próprio escopo e ficam; listas e objetos irmãos continuam saindo."""
+    from app import perm
+    from app.tools.mcp_tools import filtrar_por_dono
+
+    esc = perm.Escopo("crm_leitura", "proprio", bwipo_ids=["b10"])
+    dados = {"scope": "all", "page": 1, "total": 37, "hasMore": True, "nextCursor": "abc", "lostReason": None,
+             "items": [{"id": "x", "owner": {"id": "b10"}}, {"id": "y", "owner": {"id": "b11"}}],
+             "owners": [{"id": "b11"}], "meta": {"outros": 900}}
+    filtrado, removidos = filtrar_por_dono(dados, "items", "owner.id", esc, manter_escalares=True)
+    assert removidos == 1
+    assert filtrado == {"scope": "all", "page": 1, "total": 37, "hasMore": True, "nextCursor": "abc",
+                        "lostReason": None, "items": [{"id": "x", "owner": {"id": "b10"}}]}
+    # sem dono forçado, nada além da lista
+    assert filtrar_por_dono(dados, "items", "owner.id", esc)[0] == {"items": [{"id": "x", "owner": {"id": "b10"}}]}
+
+
 def test_classificacao_endurecida():
     from app.mcp.classificar import args_parecem_comunicacao, classificar
 

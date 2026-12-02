@@ -87,6 +87,10 @@ async function bpArquivoPos() {
     if ((data.conflitos || []).length) bpLog('Pós', `Valores diferentes para o mesmo SKU e canal: ${data.conflitos.join(', ')}`, 'erro');
     const sem = (data.linhas || []).filter(l => l.acao === 'sem_produto');
     if (sem.length) bpLog('Pós', `Sem produto no CRM: ${sem.map(l => l.sku).join(', ')}`, 'erro');
+    if (data.renomear) {
+        const ex = (data.renomear_exemplos || []).map(r => `"${r.de}" → "${r.para}"`).join('; ');
+        bpLog('Pós', `${data.renomear} produtos vão ter o nome corrigido pela coluna CURSOS (acento e maiúsculas). Ex.: ${ex}`, 'info');
+    }
     if (data.amostra) {
         const a = data.amostra;
         bpLog('Pós', `Produto de Pós no CRM (ex.: ${a.produto}): nível ${a.level || '—'}, cotas ${(a.cotas || []).join(', ') || '—'}.`, 'info');
@@ -166,7 +170,7 @@ async function bpPosAplicar(teste) {
             }
             (job.resultados || []).forEach(r => {
                 const nome = `${r.curso || ''} · ${r.duracao || ''}`;
-                if (r.ok) bpLog('Pós · CRM', `${nome} — atualizado`, 'ok');
+                if (r.ok) bpLog('Pós · CRM', r.nome_antes ? `${nome} — atualizado; nome: "${r.nome_antes}" → "${r.nome}"` : `${nome} — atualizado`, 'ok');
                 else if (r.acao === 'erro') bpLog('Pós · CRM', `${nome} — ${r.erro || 'erro'}`, 'erro');
             });
             desde += (job.resultados || []).length;

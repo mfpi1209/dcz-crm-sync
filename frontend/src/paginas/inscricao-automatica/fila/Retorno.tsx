@@ -4,7 +4,7 @@ import { chaves } from "../chaves";
 import { Selo, type Tom } from "../Selo";
 import type { RespostaRetorno } from "../tipos";
 import { postar } from "../ui/chamarOk";
-import { quando, textoErro } from "../ui/formato";
+import { linkNegocioCrm, quando, textoErro } from "../ui/formato";
 import { Sub, Tabela } from "../ui/Tabela";
 
 const DESFECHO: Record<string, { rotulo: string; tom: Tom }> = {
@@ -101,7 +101,22 @@ export function Retorno({
                 {quando(i.ultimaEm || i.criadoEm)}
                 {i.jobId && <Sub>{i.jobId}</Sub>}
               </td>
-              <td className="tabular-nums font-mono">{i.dealId ?? "—"}</td>
+              <td className="tabular-nums font-mono">
+                {linkNegocioCrm(i.dealId) ? (
+                  <a
+                    href={linkNegocioCrm(i.dealId)!}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="underline inline-flex items-center gap-0.5"
+                    title="Abrir o negócio no CRM Bwipo"
+                  >
+                    {i.dealId}
+                    <span className="material-symbols-outlined" aria-hidden style={{ fontSize: 12 }}>open_in_new</span>
+                  </a>
+                ) : (
+                  i.dealId ?? "—"
+                )}
+              </td>
               <td><Selo tom={des.tom}>{des.rotulo}</Selo></td>
               <td>
                 <Selo tom={ent.tom}>{ent.rotulo}</Selo>

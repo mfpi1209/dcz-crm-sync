@@ -82,7 +82,7 @@ export function InscricaoAutomatica() {
   const erro = automacao.error ?? saude.error;
 
   return (
-    <div className="insa flex flex-col gap-4 max-w-7xl">
+    <div className="insa flex flex-col gap-4 w-full">
       <header className="insa-topo">
         <div className="flex items-center gap-4 min-w-0">
           <span className="insa-topo-icone" aria-hidden>

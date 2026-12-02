@@ -249,3 +249,87 @@ async def alterar_ferramenta(tool_id: int, d: MudancaFerramenta, request: Reques
                           alvo_id=f"{atual['integration_id']}:{atual['name']}", detalhes=sets,
                           ip=request.client.host if request.client else None)
     return _ferramenta_publica(r)
+
+
+# ── OAuth (MCP que exige login no CRM, ex.: Bwipo) ───────────────────────────
+retorno_oauth = APIRouter(prefix="/api/integracoes")
+
+
+def _base_publica(request: Request) -> tuple[str, str]:
+    """(endereço do retorno do login, tela para onde o navegador volta), no domínio em que o admin está."""
+    import os
+
+    proto = (request.headers.get("x-forwarded-proto") or request.url.scheme or "https").split(",")[0].strip()
+    host = (request.headers.get("x-forwarded-host") or request.headers.get("host") or "").split(",")[0].strip()
+    if not host or "/" in host or "@" in host:
+        raise HTTPException(400, "Não foi possível identificar o endereço do painel.")
+    prefixo = os.environ.get("AI_PATH_PREFIX", "/ai").rstrip("/")
+    return (f"{proto}://{host}{prefixo}/api/integracoes/oauth/retorno", f"{proto}://{host}/app/assistente_ia")
+
+
+@router.post("/{integ_id}/oauth/iniciar")
+async def oauth_iniciar(integ_id: int, request: Request, u: perm.Usuario = Depends(exige_admin)):
+    from ..mcp import oauth
+
+    redirect_uri, tela = _base_publica(request)
+    try:
+        url = await oauth.iniciar(integ_id, redirect_uri, u.id, u.nome or u.username, tela)
+    except oauth.ErroOAuth as e:
+        await service._registrar_erro(integ_id, "oauth", e.mensagem)
+        raise HTTPException(400, e.mensagem) from e
+    await audit.registrar("integracao_alterada", ator_id=u.id, ator_nome=u.username, alvo_tipo="integracao",
+                          alvo_id=integ_id, detalhes={"oauth": "login iniciado"},
+                          ip=request.client.host if request.client else None)
+    return {"url": url}
+
+
+@router.post("/{integ_id}/oauth/desconectar")
+async def oauth_desconectar(integ_id: int, request: Request, u: perm.Usuario = Depends(exige_admin)):
+    from ..mcp import oauth
+
+    await oauth.desconectar(integ_id)
+    await audit.registrar("integracao_alterada", ator_id=u.id, ator_nome=u.username, alvo_tipo="integracao",
+                          alvo_id=integ_id, detalhes={"oauth": "desconectado"},
+                          ip=request.client.host if request.client else None)
+    return {"ok": True}
+
+
+@retorno_oauth.get("/oauth/retorno")
+async def oauth_retorno(request: Request, state: str = "", code: str = "", iss: str | None = None,
+                        error: str | None = None, error_description: str | None = None):
+    """O CRM devolve o navegador aqui depois do login. Sem token do painel: quem autentica é o
+    `state` de uso único, criado por um admin há menos de 10 min."""
+    import json
+    from html import escape
+    from urllib.parse import quote
+
+    from fastapi.responses import HTMLResponse, RedirectResponse
+
+    from ..mcp import oauth
+    from ..redis_client import chave, redis
+    from ..security.redact import redigir
+
+    def voltar(destino: str | None, ok: bool, motivo: str = ""):
+        if not destino:
+            texto = "Conexão feita. Pode fechar esta aba." if ok else f"Não foi possível conectar: {escape(motivo)}"
+            return HTMLResponse(f"<!doctype html><meta charset=utf-8><p>{texto}</p>", status_code=200 if ok else 400)
+        sufixo = "mcp=conectado" if ok else f"mcp=erro&motivo={quote(motivo[:200])}"
+        return RedirectResponse(f"{destino}?{sufixo}", status_code=302)
+
+    destino = None
+    if state:
+        bruto = await redis().get(chave("oauth", "estado", state))
+        if bruto:
+            destino = json.loads(bruto).get("retorno")
+    if error:
+        if state:
+            await redis().delete(chave("oauth", "estado", state))
+        return voltar(destino, False, redigir(error_description or error, 200))
+    try:
+        r = await oauth.concluir(state, code, iss)
+    except oauth.ErroOAuth as e:
+        return voltar(destino, False, e.mensagem)
+    await service._status(r["integ_id"], True, 0, None)
+    await audit.registrar("integracao_alterada", ator_id=r["user_id"], alvo_tipo="integracao", alvo_id=r["integ_id"],
+                          detalhes={"oauth": "conectado"}, ip=request.client.host if request.client else None)
+    return voltar(r["retorno"], True)

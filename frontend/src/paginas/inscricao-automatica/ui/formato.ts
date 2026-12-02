@@ -16,6 +16,15 @@ export const STATUS_JOB: Record<string, { rotulo: string; tom: Tom }> = {
 
 export const ORIGEM: Record<string, string> = { crm1: "CRM Bwipo", api: "API", painel: "Painel" };
 
+/** Endereço do CRM Bwipo (o mesmo que o painel antigo usa em match_merge.js). */
+export const CRM_BWIPO_WEB = "https://comercialcruzeiro.bwipo.com";
+
+/** Link do negócio no CRM Bwipo (abre o card no Kanban); null se o id não parecer um id de negócio. */
+export function linkNegocioCrm(dealId?: string | number | null): string | null {
+  const id = String(dealId ?? "").trim();
+  return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? `${CRM_BWIPO_WEB}/pipeline?deal=${encodeURIComponent(id)}` : null;
+}
+
 export const FORMA_CURTA: Record<string, string> = {
   "Vestibular Múltipla Escolha": "Múltipla Escolha",
   "Vestibular Redação": "Redação",
@@ -74,3 +83,16 @@ export const anexosLidos = (n: number): string => `${n} ${n === 1 ? "anexo lido"
 
 /** Média com uma casa e vírgula (741,2). */
 export const mediaBr = (n: number): string => n.toLocaleString("pt-BR", { minimumFractionDigits: 1, maximumFractionDigits: 1 });
+
+/** Texto do tooltip "tentativa N": uma linha por tentativa anterior (situação, motivo e data). */
+export function textoHistorico(historico?: { status: string; code?: string | null; concluidoEm?: string | null }[] | null): string {
+  return (historico ?? [])
+    .map((h, i) => {
+      const s = STATUS_JOB[h.status]?.rotulo ?? h.status;
+      return `Tentativa ${i + 1}: ${s}${h.code ? ` (${textoCodigo(h.code)})` : ""}${h.concluidoEm ? `, ${quando(h.concluidoEm)}` : ""}`;
+    })
+    .join("\n");
+}
+
+/** Texto dos códigos SEM_PEDIDO e SEM_PAYLOAD (a rota devolve 409 com `code`; ver `TEXTO_POR_CODIGO` em api.ts). */
+export { TEXTO_POR_CODIGO as TEXTO_REESCRITA } from "../../../api";

@@ -10,6 +10,7 @@ import time
 from fastapi import APIRouter, Depends, HTTPException, Query, Request
 from fastapi.responses import StreamingResponse
 from pydantic import BaseModel, Field
+from redis.exceptions import TimeoutError as RedisTimeout
 
 from .. import actions, agent, audit, concurrency, db, perm, runs, settings_store
 from ..config import get_config
@@ -17,6 +18,11 @@ from ..deps import usuario_atual, usuario_com_assistente_ligado
 from ..redis_client import chave, redis
 
 router = APIRouter(prefix="/api")
+
+# Espera por evento novo no Redis. Precisa ficar abaixo do socket_timeout do cliente (5 s,
+# redis_client.py): com 5000 ms o Redis estourava o tempo quando o modelo passava 5 s sem
+# mandar nada (pensando ou chamando ferramenta) e a tela ficava presa em "Pensando".
+ESPERA_EVENTO_MS = 2000
 
 SUGESTOES = {
     "consultor": [
@@ -234,16 +240,25 @@ async def eventos(run_id: str, request: Request, u: perm.Usuario = Depends(usuar
         ultimo = desde
         k = chave("run", run_id, "ev")
         ultimo_batimento = time.monotonic()
+        falhas = 0
         try:
             yield "retry: 2000\n\n"
             while True:
                 if await request.is_disconnected():
                     return
                 try:
-                    resp = await redis().xread({k: ultimo}, count=100, block=5000)
+                    resp = await redis().xread({k: ultimo}, count=100, block=ESPERA_EVENTO_MS)
+                    falhas = 0
+                except RedisTimeout:
+                    resp = None  # só demorou: a geração continua
                 except Exception:  # noqa: BLE001
-                    yield "event: erro\ndata: {\"erro\": \"Conexão com a fila de eventos perdida.\"}\n\n"
-                    return
+                    # Falha da fila de eventos não é falha da resposta: nunca manda "erro" aqui.
+                    # Depois de 3 tentativas fecha o stream e a tela reconecta do último evento.
+                    falhas += 1
+                    if falhas >= 3:
+                        return
+                    await asyncio.sleep(0.5)
+                    continue
                 if not resp:
                     if not await redis().exists(k):
                         async with db.pool().acquire() as conn:

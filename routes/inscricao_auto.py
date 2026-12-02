@@ -101,9 +101,11 @@ ROTAS = [
     ("GET", r"orq/agente", "operar", False),
     ("GET", r"orq/simulacao", "operar", False),
     ("GET", r"orq/regua", "operar", False),  # régua de comunicação (?renovar=1 relê o crm1)
+    ("GET", r"orq/regua/(envios|boletim-teste)", "operar", False),  # mensagens enviadas pelo serviço
     ("GET", r"orq/regua/modelos", "operar", True),  # modelos da Meta com status (crm1 → Graph)
     # ── ações sem efeito na loja / da operação do dia a dia (operar) ──
     # POST inscricoes: modo "real" exige admin (conferido no corpo, ver _papel_exigido).
+    ("POST", rf"orq/fila/{_J}/arquivar", "operar", False),  # arquiva/desarquiva job terminado
     ("POST", r"inscricoes", "operar", False),
     ("POST", r"cupom/validar", "operar", False),
     ("POST", r"polos/testar", "operar", False),
@@ -124,6 +126,9 @@ ROTAS = [
     ("POST", r"orq/automacao/(ligar|desligar)", "admin", False),
     # refila ignorando SÓ o pedido-fantasma da loja que bloqueou (JA_INSCRITO_FORMA); outras travas valem
     ("POST", rf"orq/fila/{_J}/reprocessar-ignorando-bloqueio", "admin", False),
+    # marcação "não vinculou ao SIAA" libera reescrever a inscrição na loja (mesmo job)
+    ("POST", rf"orq/fila/{_J}/nao-vinculou", "admin", False),
+    ("POST", rf"orq/fila/{_J}/reescrever", "admin", False),
     ("PUT", r"orq/config", "admin", False),
     ("POST", r"orq/engines/[a-z]+/reset", "admin", False),
     ("PUT", r"orq/siaa/sessao", "admin", False),
@@ -138,6 +143,8 @@ ROTAS = [
     ("POST", r"orq/regua/(sincronizar|estado)/\w+", "admin", True),
     # régua numa automação só (uma rota por tag): juntar e liga/desliga geral
     ("POST", r"orq/regua/(unificar|unica/estado)", "admin", True),
+    # mensagens enviadas pelo serviço: bloqueio por negócio, teste e reenvio manual (confirmado)
+    ("POST", r"orq/regua/(testar|reenviar|bloqueio|boletim-teste)", "admin", True),
     ("POST", r"orq/inscricao/simulada", "admin", False),
 ]
 _ROTAS_RE = [(m, re.compile(rf"^{rx}$"), papel, lenta) for m, rx, papel, lenta in ROTAS]

@@ -113,7 +113,7 @@ describe("Régua: modos na URL", () => {
   it("o índice é Regras e mensagens e o seletor reflete a URL", async () => {
     abrir();
     const nav = await modos();
-    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Regras e mensagens", "Simulador de jornada"]);
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Regras e mensagens", "Follow-ups", "Simulador de jornada"]);
     expect(within(nav).getByRole("link", { name: "Regras e mensagens" }).getAttribute("aria-current")).toBe("page");
     expect(await screen.findByText("Link da prova")).toBeTruthy();
     fireEvent.click(within(nav).getByRole("link", { name: "Simulador de jornada" }));
@@ -343,5 +343,22 @@ describe("Régua: simulador", () => {
     expect(screen.getByTestId("local").textContent).toContain("comparar=1");
     expect(screen.getAllByTestId("veredito")).toHaveLength(2);
     expect(screen.getByText(/Cenário B · Prova · nunca abre/)).toBeTruthy();
+  });
+});
+
+describe("cartão da régua: gatilho e condições", () => {
+  it("formato condição mostra a tag do gatilho e a ordem das condições", async () => {
+    abrir({ unica: { ...UNICA, formato: "condicao", gatilho: { tagName: "Régua: enviar mensagem" } } });
+    const g = await screen.findByTestId("unica-gatilho");
+    expect(g.textContent).toContain('Gatilho: tag "Régua: enviar mensagem"');
+    expect(g.textContent).toContain("Senão, nada.");
+  });
+
+  it("formato antigo oferece converter (admin) e posta orq/regua/unificar", async () => {
+    abrir({ admin: true, unica: { ...UNICA, formato: "tagRoutes", gatilho: null } });
+    fireEvent.click(await screen.findByRole("button", { name: "Converter para gatilho + condição" }));
+    const dialogo = await screen.findByRole("dialog");
+    fireEvent.click(within(dialogo).getByRole("button", { name: "Converter" }));
+    await waitFor(() => expect(chamadas.some((c) => c.url === "orq/regua/unificar" && c.metodo === "POST")).toBe(true));
   });
 });

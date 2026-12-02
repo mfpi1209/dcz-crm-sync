@@ -8,6 +8,7 @@ import { duracao, textoErro, NOME_MOTOR } from "../ui/formato";
 import { postar } from "../ui/chamarOk";
 import { useAcompanhamento } from "../ui/prova";
 import { useAdmin } from "../ui/papel";
+import { useAcoesJob } from "../ui/AcoesJob";
 import { TabelaJobs } from "../ui/TabelaJobs";
 import { usarAviso } from "../ui/usarAviso";
 import { CartaoMotor } from "./CartaoMotor";
@@ -72,6 +73,7 @@ export function VisaoGeral() {
   const cliente = useQueryClient();
   const { mostrar, toast } = usarAviso();
   const acomp = useAcompanhamento();
+  const { acoes, confirmacao } = useAcoesJob(mostrar);
 
   // Mesmas chaves da casca: compartilham o cache; o menor intervalo vence.
   const automacao = useQuery({ queryKey: chaves.automacao, queryFn: () => chamar<Automacao>("orq/automacao") });
@@ -85,7 +87,7 @@ export function VisaoGeral() {
   const config = useQuery({ queryKey: chaves.config, queryFn: () => chamar<ConfigMotores>("orq/config") });
   const ultimas = useQuery({
     queryKey: chaves.ultimas,
-    queryFn: () => chamar<RespostaFila>("orq/fila?limite=8"),
+    queryFn: () => chamar<RespostaFila>("orq/fila?limite=100"),
     refetchInterval: (q) =>
       intervaloDaVisao(ligada, !!q.state.data?.jobs?.some((j) => j.status === "executando") || (saude.data?.fila?.rodando ?? 0) > 0),
   });
@@ -163,12 +165,15 @@ export function VisaoGeral() {
         </div>
         <TabelaJobs
           compacta
+          porPagina={8}
           jobs={ultimas.data?.jobs ?? []}
           acomp={acomp}
           carregando={ultimas.isPending}
           erro={erroUltimas}
+          acoes={acoes}
         />
       </section>
+      {confirmacao}
       {toast}
     </div>
   );

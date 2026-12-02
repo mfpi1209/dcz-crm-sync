@@ -132,7 +132,8 @@ def criar_app() -> FastAPI:
             return JSONResponse({"ok": False}, status_code=503)
         return {"ok": True}
 
-    for r in (chat.router, admin.router, admin.supervisao, integracoes.router, conhecimento.router):
+    for r in (chat.router, admin.router, admin.supervisao, integracoes.router, integracoes.retorno_oauth,
+              conhecimento.router):
         app.include_router(r)
     return app
 

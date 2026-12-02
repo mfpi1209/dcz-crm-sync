@@ -203,7 +203,7 @@ const grupo = (nome: string) => within(screen.getByRole("group", { name: nome })
 
 async function aberto() {
   // A tela é carregada sob demanda (lazy): a primeira abertura importa o módulo.
-  await screen.findByRole("button", { name: /^Novos/ }, { timeout: 5000 });
+  await screen.findByRole("button", { name: /^Novos/ });
   await waitFor(() => expect(ciclos().length).toBeGreaterThan(0));
 }
 
