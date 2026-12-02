@@ -38,6 +38,7 @@ const _bpPosSites = {
     wix: ['Site Cruzeiro', '/api/listar_campos_wix_pos', '/api/atualizar_wix_pos_canais'],
     wix2: ['Eduit-ead', '/api/listar_campos_wix2_pos', '/api/atualizar_wix2_pos_canais'],
     wix3: ['Eduit New', '/api/listar_campos_wix3_pos', '/api/atualizar_wix3_pos_canais'],
+    eduit: ['eduit.com.br', '/api/listar_campos_site_eduit_pos', '/api/atualizar_site_eduit_pos_canais'],
 };
 
 function _bpFilePos() {
@@ -223,7 +224,12 @@ async function bpPosAtualizarSite() {
             bpLog(nome, data.error || 'Falhou.', 'erro');
             return;
         }
-        bpLog(nome, `Fechou. ${data.atualizados || 0} atualizados${data.erros ? `, ${data.erros} erro` : ''}.`, data.erros ? 'erro' : 'ok');
+        // eduit.com.br (02/12) devolve também linhas, iguais e o que não casou.
+        (data.linhas || []).forEach(l => bpLog(nome, `${l.chave}: ${l.de == null ? '—' : l.de} → ${l.para}`, 'ok'));
+        if ((data.sem_preco || []).length) bpLog(nome, `Fora da planilha (não mudou): ${data.sem_preco.join(', ')}`, 'info');
+        if ((data.sem_duracao || []).length) bpLog(nome, `Oferta sem duração legível no site: ${data.sem_duracao.join(', ')}`, 'erro');
+        const iguais = data.iguais ? `, ${data.iguais} iguais` : '';
+        bpLog(nome, `Fechou. ${data.atualizados || 0} atualizados${iguais}${data.erros ? `, ${data.erros} erro` : ''}.`, data.erros ? 'erro' : 'ok');
         if (data.ultimo_erro) bpLog(nome, data.ultimo_erro, 'erro');
     } catch (e) {
         bpLog(nome, e.message || 'Falhou.', 'erro');

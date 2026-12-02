@@ -4,6 +4,18 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Site eduit.com.br também na Pós (preços dos cursos)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** a Pós da tela de preços não tinha o site www.eduit.com.br, que a Graduação já tinha.
+- **Banco do site (`site_anhanguera`):** 280 cursos `tipo = 'pos'` e 350 ofertas, uma por duração (`curso_ofertas.chave` = "Curso - 6 Meses", `duracao` = "6 Meses"). O site mostra `cursos.preco` e `cursos.duracao`.
+- **Regra (`services/site_eduit_precos.py`):** `planejar_pos` casa cada oferta por `cursos.titulo` + meses da oferta (`meses_oferta`: pela `duracao`, ou pelo fim da chave quando a duração vem suja, ex. "R$ 170"). O preço vai para `curso_ofertas.valor`; `cursos.preco` só muda pela oferta da duração que o curso mostra (`preco_curso`). Gravação na mesma transação de `aplicar` (que agora só grava `cursos.preco` quando `preco_curso` não é falso; a Graduação não muda).
+- **Índice de preço (`routes/atualizar_preco_app.py`, `_eduit_pos_preco_de`):** o mesmo dos sites Wix de Pós (`_build_wix_pos_canal_index` + `_pos_price_lookup`: nome exato, canônico e aproximado), **sem** o fallback "duração única" dos Wix: no eduit.com.br a duração aparece ao lado do preço, e oferta de 12 meses não pode levar preço de 6.
+- **Rotas:** `GET /api/listar_campos_site_eduit_pos` (um campo, `valor`) e `POST /api/atualizar_site_eduit_pos_canais` (`file` + `mapping`, mesmo formato das rotas Wix de Pós). Resposta: `atualizados`, `iguais`, `linhas`, `sem_preco` (oferta cuja duração/curso não está na planilha) e `sem_duracao`.
+- **Telas:** "eduit.com.br" entra nos sites da Pós na antiga (`_bpPosSites`, select `bp-pos-site`) e no front novo (`SITES_POS`); o log mostra cada troca, o que ficou fora da planilha e oferta sem duração legível.
+- **Conferido com dados reais (só leitura, planilha de 02/12, Preço SIAA):** 100 ofertas trocam (29 mudam também `cursos.preco`), 2 iguais, 247 fora da planilha (243 de 12 meses: o site ainda mostra 12 meses para a maioria dos cursos, e a planilha traz 6 e 9) e 1 oferta com chave "#N/D".
+- **Não muda:** Graduação no eduit.com.br, sites Wix, CRM e IA.
+- **Testes:** `tests/test_site_eduit_pos.py` (os dois testes de rota só rodam com Python 3.14, como os outros de `atualizar_preco_app`) e `frontend/src/paginas/PrecosBwipo.test.tsx` ("Pós no eduit.com.br").
+
 ### 2026-12-02 — Preços no CRM: a subida não apaga mais a grade curricular do curso
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** a grade curricular sumiu de boa parte dos cursos de Graduação. Às 10h24 de 02/12, a subida de preços de Graduação regravou 113 cursos e apagou a grade de todos.
