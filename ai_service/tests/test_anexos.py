@@ -659,6 +659,32 @@ def test_ajustar_ao_teto_preserva_pares_e_pergunta():
     assert agent.ajustar_ao_teto(entrada, 10**6, 1500) == entrada
 
 
+def test_ajustar_ao_teto_tira_texto_de_arquivo_antes_das_mensagens_recentes():
+    arquivo = ("Arquivo anexado: dados.xlsx (planilha, 400 linhas; mostrando as primeiras 300)\nNome | Valor\n"
+               + "\n".join(f"Aluno {i} | {i}" for i in range(600)))[:8000]
+    entrada = [{"role": "user", "content": "u1 " + "a" * 1000},
+               {"role": "assistant", "content": "a1 " + "b" * 1000},
+               {"role": "user", "content": [{"type": "input_text", "text": "u2"},
+                                            {"type": "input_text", "text": arquivo}]},
+               {"role": "assistant", "content": "a2 resposta sobre a planilha"},
+               {"role": "user", "content": "u3 e o total?"},
+               {"role": "assistant", "content": "a3 o total é 42"},
+               {"role": "user", "content": "atual"}]
+    teto = 1000
+    sem_u1_a1 = agent.estimar_entrada(entrada[2:], 1500)
+    assert sem_u1_a1 > teto  # tirar u1/a1 não basta: o passo 2 precisa entrar
+    saida = agent.ajustar_ao_teto(entrada, teto, 1500)
+    assert agent.estimar_entrada(saida, 1500) <= teto
+    texto = json.dumps(saida, ensure_ascii=False)
+    assert "u1 " not in texto and "a1 " not in texto
+    assert "a2 resposta sobre a planilha" in texto and "u3 e o total?" in texto and "a3 o total é 42" in texto
+    u2 = [i for i in saida if isinstance(i.get("content"), list)][0]
+    assert u2["content"] == [{"type": "input_text", "text": "u2"},
+                             {"type": "input_text", "text": "[arquivo enviado antes: dados.xlsx]"}]
+    assert saida[-1] == {"role": "user", "content": "atual"}
+    assert saida[0]["content"] == "[parte do histórico/arquivo omitida para caber no limite]"
+
+
 def test_estimar_entrada_conta_imagem_pelo_teto():
     img = {"type": "input_image", "image_url": "data:image/jpeg;base64," + "A" * 400000, "detail": "auto"}
     assert agent.estimar_entrada([{"role": "user", "content": [img]}], 1500) < 1600

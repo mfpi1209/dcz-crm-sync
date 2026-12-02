@@ -436,14 +436,14 @@ def _e_texto_de_arquivo(k: int, p) -> bool:
 
 
 def _sem_texto_de_arquivo(item: dict) -> dict:
-    """O item com o texto dos arquivos trocado por nome + nota."""
+    """O item com o texto dos arquivos trocado pelo marcador `[arquivo enviado antes: nome]`."""
     novas = []
     for k, p in enumerate(item["content"]):
         if _e_texto_de_arquivo(k, p):
             cab = p["text"].split("\n", 1)[0]
             m = _CABECALHO_ARQUIVO.match(cab)
             nome = m.group(1) if m else cab[len(_PREFIXO_ARQUIVO):]
-            p = {**p, "text": f"{_PREFIXO_ARQUIVO}{nome}\n{NOTA_OMITIDA}"}
+            p = {**p, "text": f"[arquivo enviado antes: {nome}]"}
         novas.append(p)
     return {**item, "content": novas}
 
@@ -503,13 +503,12 @@ def ajustar_ao_teto(entrada: list[dict], teto: int, tokens_imagem: int) -> list[
         else:
             del hist[k]
 
-    # 1) histórico mais antigo (a mensagem com texto de arquivo fica para o passo 2)
-    k = 0
-    while total() > alvo and k < len(hist):
-        if _tem_texto_de_arquivo(hist[k]):
-            k += 1
-            continue
-        tirar_grupo(k)
+    def primeira_com_arquivo() -> int:
+        return next((k for k, i in enumerate(hist) if _tem_texto_de_arquivo(i)), len(hist))
+
+    # 1) histórico mais antigo: só o que vem ANTES da mensagem com texto de arquivo (ou tudo, se não houver)
+    while total() > alvo and primeira_com_arquivo() > 0:
+        tirar_grupo(0)
         marcar = True
     # 2) texto de arquivo do histórico
     for k in range(len(hist)):
