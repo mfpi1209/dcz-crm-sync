@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Plano: manutenção do backend e Fase 5 (backend em TypeScript) registradas
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o usuário perguntou pela Fase 5 (backend) e pediu para acrescentá-la ao plano.
+- **O que mudou:** `docs/superpowers/plans/2026-12-02-fases-finais-front-novo.md` ganhou a seção 5 (manutenção do backend sem reescrever: rota lenta `/api/comercial-rgm/data` com opções A/B, `--workers 2`, checagem de admin no resolver conflito do Bwipo, bug do `"null"` no lote de inadimplentes, segredos) e a seção 6 (Fase 5: só se as medições mostrarem gargalo no Python; até 02/12 o gargalo medido é entrega/consulta, não a linguagem; reavaliar depois da troca final, serviço por serviço, decisão do arquiteto).
+- **Não muda:** nenhum código.
+
 ### 2026-12-02 — Front novo: plano das fases finais e setup global dos testes do front
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** registrar o que falta migrar e o escopo das próximas fases, para qualquer máquina continuar; e acabar com os timeouts intermitentes dos testes do front.

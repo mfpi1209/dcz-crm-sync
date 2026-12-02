@@ -63,9 +63,27 @@ Só quando **todas** as telas acima estiverem na master (ou aposentadas por deci
 2. Num PR só: todos os links do menu passam a abrir `/app/<tela>`; a tela inicial vira `/app/`; `TELAS_APROVADAS` passa a conter todas.
 3. As telas antigas continuam no código por um período, para voltar se precisar. Depois, num PR separado, remover partials/JS antigos e o que ficou sem uso.
 
-## 5. Pendências que não são migração (decisão do usuário)
+## 5. Manutenção do backend (sem reescrever)
 
-1. **Rota lenta** `/api/comercial-rgm/data` (20–60 s; só os KPIs levam ~27 s), usada pela visão "Equipe Suporte" da Minha Performance. Opções: (A) job em segundo plano pré-calcula os KPIs da campanha ativa a cada 10 min; (B) a tela chama só `/api/comercial-rgm/data/kpis`; ou mudar a regra para usar os números do Bwipo.
-2. **Segurança:** a rota de resolver conflito do Dashboard Bwipo não confere no servidor se a pessoa é admin (já era assim).
-3. **Bug antigo:** no lote de inadimplentes (Atualizações) o nível vai como o texto `"null"`.
-4. Trocar os segredos expostos em conversas anteriores.
+Pode correr em paralelo com a migração das telas. Cada item é um PR próprio, com testes e entrada no AGENTS.md; nenhum muda regra de negócio sem o usuário decidir.
+
+1. **Rota lenta** `/api/comercial-rgm/data` (20–60 s em produção; só os KPIs levam ~27 s e o ranking de agentes ~52 s; cache de 2 min apagado por qualquer gravação no comercial). Usada pela visão "Equipe Suporte" da Minha Performance, que só precisa de vendas, média diária e evolução. Causa: cada chamada relê **todos** os snapshots de matriculados em `xl_rows` (`_crgm_periodo_data(..., all_snapshots=True)`), com o filtro de data aplicado depois do dedupe. Opções (decisão do usuário):
+   - **(A, recomendada)** job no worker pré-calcula os KPIs do período da campanha ativa a cada 10 min (como o Dashboard Bwipo faz com `bwipo_painel_base`); a Minha Performance lê o resultado pronto. Mesmos números.
+   - **(B)** a tela chama só `/api/comercial-rgm/data/kpis` (já existe): ~60 s → ~27 s e um terço do banco. Mesmos números.
+   - Ou mudar a regra para a visão de suporte usar os números do Bwipo (oficial hoje).
+2. **Gunicorn com 2 processos** (`--workers 2`): passo que ficou anotado no fim da Fase 3. Os jobs que gravam já estão só no worker; os jobs de cache do site rodam em cada processo, de propósito. Medir antes e depois (tempo do login e do `/api/me` com a rota lenta rodando).
+3. **Segurança:** a rota de resolver conflito do Dashboard Bwipo não confere no servidor se a pessoa é admin (já era assim). Decidir se só admin pode resolver e, se sim, checar no servidor com teste negativo.
+4. **Bug antigo:** no lote de inadimplentes (Atualizações) o nível vai como o texto `"null"` e é gravado assim em `xl_snapshots`. Corrigir avaliando o efeito no "mais recente por nível".
+5. Trocar os segredos expostos em conversas anteriores (só o usuário pode fazer).
+
+## 6. Fase 5 da modernização: backend em TypeScript (só se os números justificarem)
+
+Definição original (plano de modernização, 25/11): só entra se as medições depois das Fases 2 a 4 mostrarem que o **gargalo é o Python**; se entrar, vai **um serviço por vez**, nunca reescrevendo tudo; **a decisão é do arquiteto (ChatGPT), com base nas métricas**.
+
+**O que as medições mostram até 02/12: o gargalo não é o Python.**
+- Fase 0: os 52–70 s para abrir o painel vinham da entrega dos arquivos (sem compressão, presos nas 4 threads); o Python montava a página em menos de 1 s.
+- A rota lenta do item 5.1 gasta o tempo na consulta (histórico inteiro a cada chamada) e no cache curto. Em TypeScript a consulta seria a mesma e levaria o mesmo tempo; a solução é pré-calcular.
+
+**Portanto, hoje a Fase 5 não se justifica.** Quando voltar a ser avaliada:
+1. Depois da troca final do painel (seção 4) e dos itens 5.1 e 5.2, medir de novo em produção com o front novo em uso por todos: tempo de cada rota `/api/*` (p50/p95), fila do Gunicorn, CPU do processo, tempo de banco por request.
+2. Só se aparecer um serviço em que o tempo esteja no Python (e não no banco, na rede ou em API externa), levar os números ao arquiteto e discutir **aquele serviço**: extrair para um serviço separado em TypeScript, com o mesmo contrato de API, testes de paridade e troca gradual (Strangler Fig), mantendo o Flask para o resto.
