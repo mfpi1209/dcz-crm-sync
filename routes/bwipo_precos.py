@@ -30,6 +30,9 @@ PAGE = "precos_bwipo"
 BASE_CANAL = "BALCÃO ESTRATÉGICO"
 APROVADOS_CANAL = "APROVADOS"
 MAR_ABERTO = "Mar Aberto"
+# Subida sem cota (01/12): só o PREÇO SIAA vai para o produto; as cotas que já
+# estão no CRM ficam com o canal e o desconto delas. Nome gravado no histórico.
+SEM_COTA_ROTULO = "Preço SIAA (sem cota)"
 _MONEY = Decimal("0.01")
 _PCT = Decimal("0.01")
 
@@ -446,11 +449,21 @@ def _rows_para_subir(item: dict, selected: set[str]) -> list[dict]:
     return rows
 
 
-def _apply_prices(product: dict | None, item: dict, selected: set[str]) -> dict:
+def _linhas_e_base(item: dict, selected: set[str], sem_cota: bool) -> tuple[list[dict], dict]:
+    """Cotas a subir e a linha que dá o preço base. Sem cota: nenhuma cota, e o
+    PREÇO SIAA vem da linha principal (é o mesmo em todos os canais)."""
+    if sem_cota:
+        return [], _linha_principal(item["canais"].values())
     selected_rows = _rows_para_subir(item, selected)
     if not selected_rows:
         raise BwipoComercialError("Nenhuma cota escolhida para este curso.", 400)
-    base_row = selected_rows[0]
+    return selected_rows, selected_rows[0]
+
+
+def _apply_prices(product: dict | None, item: dict, selected: set[str], sem_cota: bool = False) -> dict:
+    if sem_cota and not product:
+        raise BwipoComercialError("Sem cota não cria produto: o curso não existe no CRM.", 400)
+    selected_rows, base_row = _linhas_e_base(item, selected, sem_cota)
     base_num = float(base_row["base"])
     if product:
         cc = product.get("courseConfig") or {}
@@ -487,8 +500,8 @@ def _apply_prices(product: dict | None, item: dict, selected: set[str]) -> dict:
                 "semester": cc.get("semester") if cc.get("semester") is not None else item.get("duracao"),
                 "gradeUrl": cc.get("gradeUrl"),
                 "postSalePipelineId": cc.get("postSalePipelineId"),
-                "channel": base_row["label"],
-                "discountPercent": float(base_row["desconto"]),
+                "channel": cc.get("channel") if sem_cota else base_row["label"],
+                "discountPercent": cc.get("discountPercent") if sem_cota else float(base_row["desconto"]),
                 "pricingOptions": options,
             },
         }
@@ -664,13 +677,68 @@ def _pos_index(products: list[dict]) -> dict:
     return idx
 
 
-def _apply_prices_pos(product: dict, item: dict, selected: set[str]) -> dict:
+# Nome do produto de Pós (01/12): vem da coluna CURSOS (com acento). Maiúscula no
+# começo de cada palavra, conectivos minúsculos e siglas em maiúsculas. A planilha
+# traz as siglas como palavra comum ("Mba", "Tea", "(Cdo)"), por isso a lista.
+_CONECTIVOS_POS = {"a", "o", "as", "os", "à", "às", "ao", "aos", "de", "da", "do", "das", "dos",
+                   "e", "em", "na", "no", "nas", "nos", "com", "para", "por"}
+_SIGLAS_POS = {"mba", "tea", "ia", "bi", "esg", "eja", "ted", "cdo", "cio", "dpo", "tdah", "aba",
+               "sus", "ti", "rh", "nr", "lgpd", "erp", "crm", "ux", "ui", "ead"}
+_SIGLAS_POS_ESCRITA = {"iot": "IoT", "devops": "DevOps"}
+
+
+def _parte_pos(parte: str) -> str:
+    f = _fold(parte)
+    if f in _SIGLAS_POS_ESCRITA:
+        return _SIGLAS_POS_ESCRITA[f]
+    if f in _SIGLAS_POS:
+        return parte.upper()
+    return parte[:1].upper() + parte[1:].lower()
+
+
+def _palavra_pos(palavra: str, primeira: bool) -> str:
+    m = re.match(r"^(\W*)(.*?)(\W*)$", palavra)
+    antes, miolo, depois = m.groups()
+    if not miolo:
+        return palavra
+    if not primeira and not antes and miolo.lower() in _CONECTIVOS_POS:
+        return antes + miolo.lower() + depois
+    return antes + "-".join(_parte_pos(p) for p in miolo.split("-")) + depois
+
+
+def nome_curso_pos(curso) -> str:
+    """'Mba Em Chief Data Officer (Cdo)' → 'MBA em Chief Data Officer (CDO)'."""
+    saida, primeira = [], True
+    for palavra in str(curso or "").split():
+        if not re.search(r"\w", palavra):
+            saida.append(palavra)
+            primeira = True
+            continue
+        saida.append(_palavra_pos(palavra, primeira))
+        primeira = False
+    return " ".join(saida)
+
+
+def nome_produto_pos(nome_crm, curso) -> str:
+    """Troca no nome do produto só a parte que é o curso (comparada sem acento e sem
+    caixa). O que vem depois no CRM fica. Nome que não começa pelo curso não muda."""
+    atual = re.sub(r"\s+", " ", str(nome_crm or "")).strip()
+    alvo = nome_curso_pos(curso)
+    chave = _fold(re.sub(r"\s+", " ", str(curso or "")))
+    if not alvo or not chave:
+        return nome_crm
+    fa = _fold(atual)
+    if fa == chave:
+        return alvo
+    if fa.startswith(chave) and len(fa) == len(atual) and not fa[len(chave)].isalnum():
+        return alvo + atual[len(chave):]
+    return nome_crm
+
+
+def _apply_prices_pos(product: dict, item: dict, selected: set[str], sem_cota: bool = False) -> dict:
     """Atualiza preço e cotas do produto de Pós. O resto do courseConfig fica como
-    está no CRM (o que não é preço volta igual no PUT)."""
-    selected_rows = _rows_para_subir(item, selected)
-    if not selected_rows:
-        raise BwipoComercialError("Nenhuma cota escolhida para este curso.", 400)
-    base_row = selected_rows[0]
+    está no CRM (o que não é preço volta igual no PUT). Sem cota: só o preço."""
+    selected_rows, base_row = _linhas_e_base(item, selected, sem_cota)
     base_num = float(base_row["base"])
     cc = product.get("courseConfig") or {}
     options = [dict(o) for o in (cc.get("pricingOptions") or []) if isinstance(o, dict)]
@@ -693,12 +761,14 @@ def _apply_prices_pos(product: dict, item: dict, selected: set[str]) -> dict:
     course = {k: cc.get(k) for k in _POS_COURSE_FIXOS}
     course.update({k: v for k, v in cc.items() if k not in _POS_COURSE_FORA and k not in course})
     course.update({
-        "channel": base_row["label"],
-        "discountPercent": float(base_row["desconto"]),
+        "channel": cc.get("channel") if sem_cota else base_row["label"],
+        "discountPercent": cc.get("discountPercent") if sem_cota else float(base_row["desconto"]),
         "pricingOptions": options,
     })
+    nome_antes = product.get("name")
+    nome = nome_produto_pos(nome_antes, item.get("curso"))
     body = {
-        "name": product.get("name"),
+        "name": nome,
         "description": product.get("description") or "",
         "sku": product.get("sku"),
         "price": f"{base_row['base']:.2f}",
@@ -709,7 +779,10 @@ def _apply_prices_pos(product: dict, item: dict, selected: set[str]) -> dict:
         "course": course,
     }
     bwipo_request("PUT", f"/api/products/{product['id']}", body)
-    return {"acao": "atualizado", "id": product["id"]}
+    done = {"acao": "atualizado", "id": product["id"]}
+    if nome != nome_antes:
+        done.update({"nome": nome, "nome_antes": nome_antes})
+    return done
 
 
 def _save_snapshot(conn, filename: str, parsed: dict, canais_aplicados: list[str] | None, resumo: dict) -> int:
@@ -826,6 +899,7 @@ def api_aplicar():
     if not f:
         return jsonify({"ok": False, "error": "Envie a planilha."}), 400
     somente_historico = str(request.form.get("somente_historico") or "") in ("1", "true", "sim")
+    sem_cota = str(request.form.get("sem_cota") or "") in ("1", "true", "sim")
     try:
         selected = set(json.loads(request.form.get("canais") or "[]"))
     except json.JSONDecodeError:
@@ -843,7 +917,7 @@ def api_aplicar():
     file_canais = {c["canal"] for c in parsed["canais"]}
     selected = {c for c in selected if c in file_canais}
     tem_por_curso = any(isinstance(v, list) and v for v in por_curso.values())
-    if not somente_historico and not selected and not tem_por_curso:
+    if not somente_historico and not sem_cota and not selected and not tem_por_curso:
         return jsonify({"ok": False, "error": "Escolha ao menos uma cota para subir."}), 400
 
     resultados = []
@@ -858,16 +932,18 @@ def api_aplicar():
             extras = por_curso.get(chave) or []
             if not isinstance(extras, list):
                 extras = []
-            do_curso = {c for c in (selected | set(extras)) if c in item["canais"]}
+            do_curso = set() if sem_cota else {c for c in (selected | set(extras)) if c in item["canais"]}
             prod = index.get((_fold(item["curso"]), _fold(item["grau"])))
-            if _acao_item(item, prod) == "pular":
+            acao = _acao_item(item, prod)
+            if acao == "pular" or (sem_cota and acao == "criar"):
+                motivo = "sem cota não cria produto" if acao == "criar" else "variante não cria produto"
                 resultados.append({
                     "curso": item["curso"], "grau": item["grau"], "ok": False, "acao": "pulado",
-                    "erro": f"Pulado: não há \"{item['curso']}\" no CRM e variante não cria produto.",
+                    "erro": f"Pulado: não há \"{item['curso']}\" no CRM e {motivo}.",
                 })
                 continue
             try:
-                done = _apply_prices(prod, item, do_curso)
+                done = _apply_prices(prod, item, do_curso, sem_cota=sem_cota)
                 resultados.append({"curso": item["curso"], "grau": item["grau"], "ok": True, **done})
             except BwipoComercialError as e:
                 resultados.append({
@@ -883,14 +959,21 @@ def api_aplicar():
         "pulado": sum(1 for r in resultados if r.get("acao") == "pulado"),
         "ignorados": len(parsed["ignorados"]),
         "somente_historico": somente_historico,
+        "sem_cota": sem_cota and not somente_historico,
     }
+    if somente_historico:
+        canais_aplicados = None
+    elif sem_cota:
+        canais_aplicados = [SEM_COTA_ROTULO]
+    else:
+        canais_aplicados = sorted(selected)
     conn = get_conn()
     try:
         snap_id = _save_snapshot(
             conn,
             f.filename or "",
             parsed,
-            None if somente_historico else sorted(selected),
+            canais_aplicados,
             resumo,
         )
     finally:
@@ -1068,10 +1151,15 @@ def api_pos_preview():
             "base": float(b["base"]), "desconto": float(b["desconto"]), "final": float(b["final"]),
             "acao": "atualizar" if prod else "sem_produto",
             "produto": (prod or {}).get("name"),
+            "nome_novo": nome_produto_pos(prod.get("name"), item["curso"]) if prod else None,
         })
     n_up = sum(1 for l in linhas if l["acao"] == "atualizar")
+    renomear = [{"de": l["produto"], "para": l["nome_novo"]} for l in linhas
+                if l["acao"] == "atualizar" and l["nome_novo"] != l["produto"]]
     return jsonify({
         "ok": True,
+        "renomear": len(renomear),
+        "renomear_exemplos": renomear[:5],
         "cursos": len(linhas),
         "atualizar": n_up,
         "sem_produto": len(linhas) - n_up,
@@ -1100,8 +1188,9 @@ def api_pos_aplicar():
         parsed = parse_pos_workbook(f)
     except ValueError as e:
         return jsonify({"ok": False, "error": str(e)}), 400
-    selected &= {c["canal"] for c in parsed["canais"]}
-    if not selected:
+    sem_cota = str(request.form.get("sem_cota") or "") in ("1", "true", "sim")
+    selected = set() if sem_cota else selected & {c["canal"] for c in parsed["canais"]}
+    if not selected and not sem_cota:
         return jsonify({"ok": False, "error": "Escolha ao menos uma cota para subir."}), 400
     so_sku = _sku_key(request.form.get("so_sku") or "")
     if so_sku:  # "Testar em 1 produto": só esse SKU
@@ -1118,7 +1207,7 @@ def api_pos_aplicar():
         _POS_JOBS[job_id] = job
         for velho in [k for k, j in _POS_JOBS.items() if k != job_id and j["status"] != "rodando"][:-5]:
             _POS_JOBS.pop(velho, None)
-    _rodar_em_segundo_plano(lambda: _job_pos(job, parsed, selected))
+    _rodar_em_segundo_plano(lambda: _job_pos(job, parsed, selected, sem_cota))
     return jsonify({"ok": True, "job_id": job_id, "total": job["total"]})
 
 
@@ -1141,10 +1230,10 @@ def _erro_passageiro(e: Exception) -> bool:
     return True
 
 
-def _aplicar_pos_com_retry(prod: dict, item: dict, selected: set[str]) -> dict:
+def _aplicar_pos_com_retry(prod: dict, item: dict, selected: set[str], sem_cota: bool = False) -> dict:
     for tentativa in range(1, _POS_TENTATIVAS + 1):
         try:
-            return _apply_prices_pos(prod, item, selected)
+            return _apply_prices_pos(prod, item, selected, sem_cota=sem_cota)
         except Exception as e:  # noqa: BLE001 — qualquer falha vira linha, nunca derruba o job
             if tentativa == _POS_TENTATIVAS or not _erro_passageiro(e):
                 raise
@@ -1153,7 +1242,7 @@ def _aplicar_pos_com_retry(prod: dict, item: dict, selected: set[str]) -> dict:
     raise RuntimeError("inalcançável")
 
 
-def _job_pos(job: dict, parsed: dict, selected: set[str]) -> None:
+def _job_pos(job: dict, parsed: dict, selected: set[str], sem_cota: bool = False) -> None:
     try:
         index = _pos_index(_list_products())
         for item in parsed["cursos"]:
@@ -1165,7 +1254,7 @@ def _job_pos(job: dict, parsed: dict, selected: set[str]) -> None:
             else:
                 do_curso = {c for c in selected if c in item["canais"]}
                 try:
-                    linha = {**info, "ok": True, **_aplicar_pos_com_retry(prod, item, do_curso)}
+                    linha = {**info, "ok": True, **_aplicar_pos_com_retry(prod, item, do_curso, sem_cota)}
                 except Exception as e:  # noqa: BLE001
                     linha = {**info, "ok": False, "acao": "erro", "erro": f"{type(e).__name__}: {e}"[:300]}
                 time.sleep(0.2)

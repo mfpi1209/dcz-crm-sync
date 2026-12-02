@@ -23,9 +23,9 @@ function me(): Me {
       is_comercial: false,
       is_suporte_comercial: false,
       pagina_inicial: "dashboard",
-      paginas: ["dashboard", "avisos", "meus_atendimentos", "page_views"],
+      paginas: ["dashboard", "avisos", "dist_comercial", "page_views"],
       secoes: { comercial: true, ti: true },
-      grupos: { comercial: ["meus_atendimentos"], ti: ["page_views"] },
+      grupos: { comercial: ["dist_comercial"], ti: ["page_views"] },
     },
   };
 }
@@ -95,11 +95,11 @@ describe("casca nova", () => {
     const menu = await menuPrincipal();
     const grupo = menu.getByRole("button", { name: "Comercial" });
     expect(grupo.getAttribute("aria-expanded")).toBe("false");
-    expect(menu.queryByRole("link", { name: "Meus Atendimentos" })).toBeNull();
+    expect(menu.queryByRole("link", { name: "Distribuição Comercial" })).toBeNull();
 
     fireEvent.click(grupo);
     expect(grupo.getAttribute("aria-expanded")).toBe("true");
-    expect(menu.getByRole("link", { name: "Meus Atendimentos" }).getAttribute("href")).toBe("/#meus_atendimentos");
+    expect(menu.getByRole("link", { name: "Distribuição Comercial" }).getAttribute("href")).toBe("/#dist_comercial");
     expect(JSON.parse(localStorage.getItem("eduit-menu-grupos") ?? "[]")).toContain("comercial");
 
     unmount();
@@ -142,6 +142,16 @@ describe("casca nova", () => {
     expect(barra.getByText("TI")).toBeTruthy();
   });
 
+  it("sub-rota da tela (/<pagina>/algo) mantém título, grupo, menu e estrela", async () => {
+    abrir({ caminho: "/page_views/algo" });
+    const barra = within(await screen.findByRole("banner", { name: "Barra da tela" }));
+    expect(barra.getByRole("heading", { level: 1, name: "Uso do Dashboard" })).toBeTruthy();
+    expect(barra.getByText("TI")).toBeTruthy();
+    expect(barra.getByRole("button", { name: /Fixar/ })).toBeTruthy();
+    const menu = await menuPrincipal();
+    expect(within(menu.getByRole("list", { name: "TI" })).getByRole("link", { name: "Uso do Dashboard" }).getAttribute("aria-current")).toBe("page");
+  });
+
   it("início: título Início, sem estrela", async () => {
     abrir();
     const barra = within(await screen.findByRole("banner", { name: "Barra da tela" }));
@@ -174,7 +184,7 @@ describe("casca nova", () => {
     abrir({ avisos: 3 });
     const barra = within(await screen.findByRole("banner", { name: "Barra da tela" }));
     const sino = await barra.findByRole("link", { name: "Avisos, 3 não lidos" });
-    expect(sino.getAttribute("href")).toBe("/#avisos");
+    expect(sino.getAttribute("href")).toBe("/avisos");
     expect(within(sino).getByText("3")).toBeTruthy();
   });
 
@@ -182,7 +192,7 @@ describe("casca nova", () => {
     abrir({ avisos: 0 });
     const barra = within(await screen.findByRole("banner", { name: "Barra da tela" }));
     const sino = barra.getByRole("link", { name: "Avisos" });
-    expect(sino.getAttribute("href")).toBe("/#avisos");
+    expect(sino.getAttribute("href")).toBe("/avisos");
     await new Promise((r) => setTimeout(r, 20));
     expect(within(sino).queryByText("0")).toBeNull();
     expect(sino.querySelector("[data-bolinha]")).toBeNull();

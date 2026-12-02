@@ -71,7 +71,7 @@
         ausente: { rotulo: 'Não está no SIAA', tom: 'erro' },
         pendente: { rotulo: 'A conferir', tom: 'neutro' },
     };
-    const ORIGEM = { crm1: 'crm1', api: 'API', painel: 'Painel' };
+    const ORIGEM = { crm1: 'CRM Bwipo', api: 'API', painel: 'Painel' };
     const DESFECHO = {
         inscrito: { rotulo: 'Inscrito', tom: 'ok' },
         pendencia: { rotulo: 'Pendência', tom: 'neutro' },
@@ -80,7 +80,7 @@
     };
     const ENTREGA = {
         pendente: { rotulo: 'Enviando', tom: 'ativo' },
-        enviado: { rotulo: 'No crm1', tom: 'ok' },
+        enviado: { rotulo: 'No CRM Bwipo', tom: 'ok' },
         falhou: { rotulo: 'Não entregue', tom: 'erro' },
         pulado: { rotulo: 'Não enviado', tom: 'erro' },
     };
@@ -96,7 +96,7 @@
         automacao_desligada: 'Desligamentos',
         automacao_ligada: 'Religamentos',
         alerta: 'Avisos aos gestores',
-        crm1: 'crm1',
+        crm1: 'CRM Bwipo',
         job: 'Inscrições',
         conferencia: 'Conferência SIAA',
         config_alterada: 'Configuração',
@@ -133,9 +133,10 @@
     const sub = (texto) => (texto ? `<small>${h(texto)}</small>` : '');
     const alerta = (tom, html) => `<div class="insa-alert t-${tom}"${tom === 'erro' ? ' role="alert"' : ''}>${html}</div>`;
     const icone = (nome) => `<span class="material-symbols-outlined">${nome}</span>`;
-    function botao(texto, { acao, classe = 'btn-secondary', mini = true, dados = {}, desab = false, titulo = '' } = {}) {
+    function botao(texto, { acao, classe = 'btn-secondary', mini = true, dados = {}, desab = false, titulo = '', icone = '' } = {}) {
         const attrs = Object.entries(dados).map(([k, v]) => ` data-${k}="${h(v)}"`).join('');
-        return `<button type="button" class="${classe} insa-btn${mini ? ' mini' : ''}" data-acao="${h(acao)}"${attrs}${desab ? ' disabled' : ''}${titulo ? ` title="${h(titulo)}"` : ''}>${h(texto)}</button>`;
+        const ic = icone ? `<span class="material-symbols-outlined" aria-hidden="true">${h(icone)}</span>` : '';
+        return `<button type="button" class="${classe} insa-btn${mini ? ' mini' : ''}${texto ? '' : ' so-icone'}" data-acao="${h(acao)}"${attrs}${desab ? ' disabled' : ''}${titulo ? ` title="${h(titulo)}" aria-label="${h(titulo)}"` : ''}>${ic}${h(texto)}</button>`;
     }
     function tabela(colunas, linhasHtml, vazio) {
         const corpo = linhasHtml && linhasHtml.length
@@ -195,12 +196,13 @@
         secaoDoGrupo: {}, // última sub-aba vista em cada grupo
     };
     const ehAdmin = () => st.papel === 'admin';
-    const ABAS = ['visao', 'fila', 'nova', 'painel', 'cadastros', 'afiliados', 'siaa', 'agente', 'manutencao', 'config', 'eventos', 'simulacao'];
+    const ABAS = ['visao', 'fila', 'nova', 'regua', 'painel', 'cadastros', 'afiliados', 'siaa', 'agente', 'manutencao', 'config', 'eventos', 'simulacao'];
     // Abas de cima (grupos) → seções. Grupo com mais de uma seção mostra sub-abas.
     const GRUPOS = {
         visao: ['visao'],
         fila: ['fila'],
         nova: ['nova'],
+        regua: ['regua'],
         relatorios: ['painel', 'siaa'],
         manutencao: ['manutencao', 'agente', 'eventos', 'simulacao'],
         config: ['config', 'cadastros', 'afiliados'],
@@ -259,7 +261,8 @@
             if (!a) { p.className = 'insa-pill t-neutro'; p.textContent = 'Automação: —'; }
             else {
                 p.className = `insa-pill t-${a.ligada ? 'ok' : 'erro'}`;
-                p.textContent = `Automação ${a.ligada ? 'ligada' : 'desligada'}${st.saude ? ` · modo ${st.saude.simulacao ? 'simulação' : st.saude.modo}` : ''}`;
+                p.textContent = `Automação CRM Bwipo: ${a.ligada ? 'ligada' : 'desligada'}${st.saude ? ` · modo ${st.saude.simulacao ? 'simulação' : st.saude.modo}` : ''}`;
+                p.title = 'Inscrições que chegam sozinhas do CRM Bwipo. O formulário da aba Nova inscrição tem modo próprio.';
             }
         }
     }
@@ -313,8 +316,8 @@
         confirmar({
             titulo: ligada ? 'Desligar a inscrição automática?' : 'Religar a inscrição automática?',
             texto: ligada
-                ? 'A fila para, os leads que ainda não começaram voltam para o processo manual e a regra no crm1 é desativada. Inscrições em andamento terminam normalmente.'
-                : 'A regra no crm1 é reativada e a fila volta a inscrever automaticamente. Os contadores de falha começam do zero.',
+                ? 'A fila para, os leads que ainda não começaram voltam para o processo manual e a regra no CRM Bwipo é desativada. Inscrições em andamento terminam normalmente.'
+                : 'A regra no CRM Bwipo é reativada e a fila volta a inscrever automaticamente. Os contadores de falha começam do zero.',
             acao: ligada ? 'Desligar' : 'Religar',
             perigo: ligada,
             campoMotivo: ligada ? 'Motivo (aparece no aviso aos gestores)' : null,
@@ -333,11 +336,40 @@
     // =======================================================================
     // Tabela de inscrições (visão geral e fila)
     // =======================================================================
+    // acompanhamento da prova (GET orq/acompanhamento): resultado por inscrição; relido no máximo a cada 60 s
+    const acomp = { porJob: {}, em: 0, ok: false };
+    async function carregarAcomp() {
+        if (Date.now() - acomp.em < 60000) return;
+        acomp.em = Date.now();
+        const r = await chamar('orq/acompanhamento');
+        acomp.ok = !!(r.ok && r.acompanhamento);
+        acomp.porJob = acomp.ok ? Object.fromEntries((r.acompanhamento.lista || []).map((x) => [x.id, x])) : {};
+    }
+    const FORMA_CURTA = { 'Vestibular Múltipla Escolha': 'Múltipla Escolha', 'Vestibular Redação': 'Redação', 'Pós-Graduação': 'Pós', 'Pós Graduação': 'Pós' };
+    const SEM_PROVA = /ENEM|Segunda|Transfer|Pós|R2|Forma[cç][aã]o Pedag/i;
+    /** Resultado da prova para a tabela: [tom, rótulo, detalhe]. */
+    function resultadoProva(j) {
+        if (j.status !== 'sucesso' || j.modo === 'ensaio') return null;
+        const forma = (j.resumo && j.resumo.forma) || '';
+        const a = acomp.porJob[j.id];
+        if (a) {
+            if (a.regresso) return ['neutro', 'Regresso', 'sem prova'];
+            if (a.resultado === 'aprovado') return ['ok', 'Aprovado', ''];
+            if (a.resultado === 'reprovado') return ['erro', 'Reprovado', ''];
+            if (a.resultado) return ['neutro', String(a.resultado), ''];
+            if (a.abriu) return ['ativo', 'Abriu a prova', 'aguardando nota'];
+            if (a.naoAbriu) return ['atencao', 'Não abriu', 'lembrete enviado'];
+            return ['neutro', 'Prova liberada', 'ainda não abriu'];
+        }
+        if (SEM_PROVA.test(forma)) return ['neutro', 'Sem prova', ''];
+        return acomp.ok ? ['neutro', '—', 'fora do acompanhamento'] : null;
+    }
     function linhaJob(j, { compacta, acoes }) {
         const r = j.resumo || {};
         const res = j.resultado || {};
         const s = j.code === 'ENSAIO_OK' ? { rotulo: 'Ensaio OK (sem pedido)', tom: 'ok' } : STATUS_JOB[j.status] || { rotulo: j.status, tom: 'neutro' };
-        const polo = res.polo && res.polo !== r.polo ? `${r.polo || ''} → ${res.polo}` : r.polo || '';
+        const poloFinal = res.polo || r.polo || '';
+        const poloTitulo = res.polo && r.polo && res.polo !== r.polo ? `Pedido: ${r.polo} · usado: ${res.polo}` : poloFinal;
         let situacao = pill(s.tom, s.rotulo);
         if (j.modo === 'ensaio' && j.code !== 'ENSAIO_OK') situacao += sub('ensaio');
         // andamento da inscrição em execução (o motor anuncia as etapas: login, cadastro, pedido, nº SIAA)
@@ -349,11 +381,15 @@
         if (j.code && j.status !== 'sucesso' && j.code !== 'ENSAIO_OK') situacao += sub(j.code);
         let motor = h(j.engine ? NOME_MOTOR[j.engine] || j.engine : '—');
         if (j.failoverUsado) motor += sub('após contingência');
+        const rp = resultadoProva(j);
+        const resultado = rp ? `${pill(rp[0], rp[1])}${rp[2] ? sub(rp[2]) : ''}` : '<span class="insa-muted">—</span>';
         let tr = `<tr>
             <td class="num">${h(fmt.quando(j.criadoEm))}${sub(`${j.id}, via ${ORIGEM[j.origem] || j.origem || '—'}`)}</td>
             <td>${h(r.primeiroNome || '—')}${sub(r.cpf || '')}</td>
-            <td>${h(r.curso || '—')}${sub(polo)}</td>
+            <td>${h(r.curso || '—')}${poloFinal ? `<span class="insa-chip" title="${h(poloTitulo)}">${h(poloFinal)}</span>` : ''}</td>
+            <td>${h(FORMA_CURTA[r.forma] || r.forma || '—')}</td>
             <td>${situacao}</td>
+            <td>${resultado}</td>
             <td>${motor}</td>`;
         if (!compacta) {
             const link = linkSeguro(res.linkAluno);
@@ -363,21 +399,21 @@
         if (acoes) {
             const b = [];
             if (['manual', 'falhou', 'revisao'].includes(j.status) && j.temPayload) {
-                b.push(botao('Inscrever de novo', { acao: 'job-reprocessar', classe: j.status === 'revisao' ? 'btn-danger' : 'btn-secondary', dados: { job: j.id } }));
+                b.push(botao('', { acao: 'job-reprocessar', classe: j.status === 'revisao' ? 'btn-danger' : 'btn-secondary', dados: { job: j.id }, icone: 'replay', titulo: `Inscrever ${j.id} de novo` }));
             }
-            if (['na_fila', 'manual'].includes(j.status)) b.push(botao('Cancelar', { acao: 'job-cancelar', dados: { job: j.id } }));
+            if (['na_fila', 'manual'].includes(j.status)) b.push(botao('', { acao: 'job-cancelar', dados: { job: j.id }, icone: 'close', titulo: `Cancelar ${j.id}` }));
             if (ehAdmin() && j.origem === 'crm1' && j.dealId && !['na_fila', 'executando'].includes(j.status)) {
-                b.push(botao('Devolver ao crm1', { acao: 'job-devolver', dados: { job: j.id } }));
+                b.push(botao('', { acao: 'job-devolver', dados: { job: j.id }, icone: 'undo', titulo: `Devolver ${j.id} ao CRM Bwipo` }));
             }
             tr += `<td class="acoes">${b.join('')}</td>`;
         }
         return tr + '</tr>';
     }
     function tabelaJobs(jobs, { compacta = false, acoes = false } = {}) {
-        const cols = ['Recebida', 'Candidato', 'Curso e polo', 'Situação', 'Motor'];
+        const cols = ['Recebida', 'Candidato', 'Curso e polo', 'Forma de ingresso', 'Situação', 'Resultado da prova', 'Motor'];
         if (!compacta) cols.push('Nº SIAA', 'Duração');
         if (acoes) cols.push('');
-        return tabela(cols, (jobs || []).map((j) => linhaJob(j, { compacta, acoes })), 'Nenhuma inscrição por aqui ainda. Elas aparecem quando a regra do crm1 dispara.');
+        return tabela(cols, (jobs || []).map((j) => linhaJob(j, { compacta, acoes })), 'Nenhuma inscrição por aqui ainda. Elas aparecem quando a regra do CRM Bwipo dispara.');
     }
 
     // =======================================================================
@@ -387,9 +423,9 @@
         async atualizar({ abriu, lento }) {
             desenharModo();
             desenharDisjuntor();
-            const pedidos = [chamar('orq/fila?limite=8')];
+            const pedidos = [chamar('orq/fila?limite=8'), carregarAcomp()];
             if (abriu || lento || !st.config) pedidos.push(chamar('orq/config'));
-            const [fila, cfg] = await Promise.all(pedidos);
+            const [fila, , cfg] = await Promise.all(pedidos);
             if (cfg && cfg.ok) st.config = cfg.config;
             const hh = st.saude || {};
             const ordem = (st.config && st.config.motores && st.config.motores.ordem) || ['api', 'browser'];
@@ -410,7 +446,7 @@
             ];
             if (mudou('ov-kpis', kpis)) $('insa-ov-kpis').innerHTML = kpis.map((k) => kpiCard(k)).join('');
             if (!fila.ok) return setStatus('insa-ov-status', erroDe(fila), 'erro');
-            if (mudou('ov-jobs', [fila.jobs, st.papel])) $('insa-ov-jobs').innerHTML = tabelaJobs(fila.jobs, { compacta: true });
+            if (mudou('ov-jobs', [fila.jobs, st.papel, acomp.porJob])) $('insa-ov-jobs').innerHTML = tabelaJobs(fila.jobs, { compacta: true });
         },
     };
     function cardMotor(nome, i, habilitado, s) {
@@ -437,7 +473,7 @@
     }
 
     // =======================================================================
-    // Aba: Fila (+ devolvidos ao crm1)
+    // Aba: Fila (+ devolvidos ao CRM Bwipo)
     // =======================================================================
     const fila = {
         filtro: '',
@@ -449,13 +485,13 @@
         async atualizar() {
             if (!$('insa-fl-filtros').children.length) this.desenharFiltros();
             const pedido = this.filtro;
-            const [f, r] = await Promise.all([chamar(`orq/fila?limite=300${pedido ? `&status=${encodeURIComponent(pedido)}` : ''}`), chamar('orq/crm1/retorno')]);
+            const [f, r] = await Promise.all([chamar(`orq/fila?limite=300${pedido ? `&status=${encodeURIComponent(pedido)}` : ''}`), chamar('orq/crm1/retorno'), carregarAcomp()]);
             if (pedido !== this.filtro) return; // o filtro mudou enquanto a resposta vinha
             if (!f.ok) setStatus('insa-fl-status', erroDe(f), 'erro');
             else {
                 this.jobs = f.jobs || [];
                 this.retornoAtivo = !!(r.ok && r.retorno && r.retorno.ativo);
-                if (mudou('fl-jobs', [pedido, f.jobs, st.papel, this.retornoAtivo])) $('insa-fl-jobs').innerHTML = tabelaJobs(this.jobs, { acoes: true });
+                if (mudou('fl-jobs', [pedido, f.jobs, st.papel, this.retornoAtivo, acomp.porJob])) $('insa-fl-jobs').innerHTML = tabelaJobs(this.jobs, { acoes: true });
             }
             const ret = $('insa-ret');
             ret.classList.toggle('hidden', !r.ok || !r.retorno);
@@ -467,9 +503,9 @@
         const problemas = (c.falhou || 0) + (c.pulado || 0);
         $('insa-ret-acao').innerHTML = problemas > 0 && ehAdmin() ? botao(`Reenviar ${problemas} não entregue(s)`, { acao: 'ret-reenviar', classe: 'btn-primary' }) : '';
         const avisos = [];
-        if (!d.ativo) avisos.push(alerta('atencao', 'O retorno está desligado: os negócios ficam só neste painel. Ligue em Configuração → Retorno ao crm1.'));
-        if (d.ativo && !d.crm1Configurado) avisos.push(alerta('erro', 'Retorno ligado, mas falta o endereço ou o token do crm1: nada chega ao crm1.'));
-        if (problemas > 0) avisos.push(alerta('erro', h(`${problemas} negócio(s) não chegaram ao crm1. Até reenviar, devolva-os ao humano por fora.`)));
+        if (!d.ativo) avisos.push(alerta('atencao', 'O retorno está desligado: os negócios ficam só neste painel. Ligue em Configuração → Retorno ao CRM Bwipo.'));
+        if (d.ativo && !d.crm1Configurado) avisos.push(alerta('erro', 'Retorno ligado, mas falta o endereço ou o token do CRM Bwipo: nada chega ao CRM Bwipo.'));
+        if (problemas > 0) avisos.push(alerta('erro', h(`${problemas} negócio(s) não chegaram ao CRM Bwipo. Até reenviar, devolva-os ao humano por fora.`)));
         $('insa-ret-avisos').innerHTML = avisos.join('');
         const linhas = (d.itens || []).map((i) => {
             const des = DESFECHO[i.desfecho] || { rotulo: i.desfecho, tom: 'neutro' };
@@ -482,19 +518,19 @@
                 <td class="insa-muted">${h(i.motivo || (i.etapaId ? `etapa ${i.etapaId}` : 'sem mudar de etapa'))}</td>
             </tr>`;
         });
-        $('insa-ret-tabela').innerHTML = tabela(['Quando', 'Negócio no crm1', 'Resultado', 'Entrega', 'Detalhe'], linhas, 'Nenhum negócio devolvido ainda.');
+        $('insa-ret-tabela').innerHTML = tabela(['Quando', 'Negócio no CRM Bwipo', 'Resultado', 'Entrega', 'Detalhe'], linhas, 'Nenhum negócio devolvido ainda.');
     }
     function acaoJob(acao, id) {
         const job = fila.jobs.find((j) => j.id === id) || { id, resumo: {} };
         if (acao === 'devolver') {
             return confirmar({
-                titulo: `Devolver ${id} ao crm1?`,
-                texto: 'O resultado desta inscrição é enviado ao negócio no crm1 (campos, nota, tag e etapa, conforme a configuração do retorno). Se já foi devolvido antes, nada é reenviado.',
-                acao: 'Devolver ao crm1',
+                titulo: `Devolver ${id} ao CRM Bwipo?`,
+                texto: 'O resultado desta inscrição é enviado ao negócio no CRM Bwipo (campos, nota, tag e etapa, conforme a configuração do retorno). Se já foi devolvido antes, nada é reenviado.',
+                acao: 'Devolver ao CRM Bwipo',
                 async executar() {
                     const r = await chamar(`orq/crm1/retorno/devolver/${id}`, { method: 'POST' });
                     if (!r.ok) return erroDe(r);
-                    setStatus('insa-fl-status', r.jaDevolvido ? `${id} já tinha sido devolvido ao crm1 (nada a fazer).` : `${id} enviado para devolução ao crm1.`, 'ok');
+                    setStatus('insa-fl-status', r.jaDevolvido ? `${id} já tinha sido devolvido ao CRM Bwipo (nada a fazer).` : `${id} enviado para devolução ao CRM Bwipo.`, 'ok');
                     fila.atualizar();
                 },
             });
@@ -600,9 +636,9 @@
         const loja = s.loja || { producao: true };
         const partes = [];
         if (!loja.producao) partes.push(`Loja ${loja.conta || '?'} (não é a produção)`);
-        partes.push(m.real ? 'Inscrição REAL ligada no serviço' : m.ensaio ? 'Ensaio ligado · real desligado' : 'Só validação (seguro): ensaio e real estão desligados no serviço');
+        partes.push(m.real ? 'Formulário manual: inscrição REAL liberada' : m.ensaio ? 'Formulário manual: ensaio liberado, real travado' : 'Formulário manual: só validação (seguro), ensaio e real travados no servidor');
         const tom = m.real ? 'erro' : m.ensaio || !loja.producao ? 'atencao' : 'info';
-        let texto = `<strong>${h(partes.join(' · '))}.</strong>`;
+        let texto = `<strong>${h(partes.join(' · '))}.</strong> Vale só para esta aba; a automação do CRM Bwipo, no topo, tem modo próprio.`;
         if (m.real && !ehAdmin()) texto += ' A inscrição real é só de quem administra; você pode validar e ensaiar.';
         if (s.operador === false) texto += ' Falta cadastrar o atendente (aba Cadastros).';
         $('insa-nv-modos').innerHTML = alerta(tom, texto);
@@ -1137,6 +1173,7 @@
         original: null,
         edit: null,
         segredos: {},
+        opcoes: { fases: [], automacoes: null }, // do GET orq/regua (CRM Bwipo lido pelo serviço, cache de 60 s)
         alteradas() {
             return this.edit && this.original ? Object.keys(this.edit).filter((k) => !igual(this.edit[k], this.original[k])) : [];
         },
@@ -1149,9 +1186,12 @@
             if (!abriu || !ehAdmin()) return; // não recarrega por cima do que está sendo editado
             carregarHistoricoConfig();
             if (this.edit && this.alteradas().length) return;
-            const r = await chamar('orq/config');
+            const [r, rg] = await Promise.all([chamar('orq/config'), chamar('orq/regua')]);
             if (!r.ok) return setStatus('insa-cf-status', erroDe(r), 'erro');
             if (this.edit && this.alteradas().length) return;
+            // nomes das etapas e automações do CRM Bwipo; sem eles, os campos voltam a pedir o id
+            const rv = rg.ok ? rg.regua || rg : {}; // GET orq/regua devolve { ok, regua: { fasesCrm1, automacoesCrm1, … } }
+            this.opcoes = { fases: rv.fasesCrm1 || [], automacoes: Array.isArray(rv.automacoesCrm1) ? rv.automacoesCrm1 : null };
             this.original = clone(r.config);
             this.edit = clone(r.config);
             this.segredos = r.segredos || {};
@@ -1204,6 +1244,32 @@
         const v = lerCaminho(config.edit, caminho);
         return `<label class="insa-field"><span>${h(rotulo)}</span><select data-cf="${h(caminho)}" data-cf-tipo="txt" class="input-glass px-3 py-2 text-sm">${opcoes.map(([o, t]) => `<option value="${h(o)}"${o === v ? ' selected' : ''}>${h(t)}</option>`).join('')}</select></label>`;
     }
+    /** Etapa do CRM Bwipo por nome (agrupada por funil). Sem a lista do CRM Bwipo, volta ao campo de id. */
+    function cfFase(rotulo, caminho, { ajuda, vazio = '— não move —' } = {}) {
+        const fases = config.opcoes.fases || [];
+        if (!fases.length) return cfCampo(rotulo, caminho, 'txt', { placeholder: 'id da etapa no CRM Bwipo (vazio = não move)', ajuda: `${ajuda ? ajuda + ' ' : ''}Lista do CRM Bwipo indisponível agora.` });
+        const v = lerCaminho(config.edit, caminho) || '';
+        const funis = [...new Set(fases.map((f) => f.funil || ''))];
+        const opts = funis.map((fu) => {
+            const itens = fases.filter((f) => (f.funil || '') === fu).map((f) => `<option value="${h(f.id)}"${f.id === v ? ' selected' : ''}>${h(f.nome)}</option>`).join('');
+            return fu ? `<optgroup label="${h(fu)}">${itens}</optgroup>` : itens;
+        }).join('');
+        const perdida = v && !fases.some((f) => f.id === v) ? `<option value="${h(v)}" selected>${h(`Etapa não encontrada no CRM Bwipo (id ${v})`)}</option>` : '';
+        return `<label class="insa-field"><span>${h(rotulo)}</span><select data-cf="${h(caminho)}" data-cf-tipo="txt" class="input-glass px-3 py-2 text-sm"><option value="">${h(vazio)}</option>${perdida}${opts}</select>${ajuda ? `<small>${h(ajuda)}</small>` : ''}</label>`;
+    }
+    /** Automações do CRM Bwipo por nome, marcáveis. Sem a lista do CRM Bwipo, volta ao campo de ids. */
+    function cfAutomacoes(rotulo, caminho, ajuda) {
+        const lista = config.opcoes.automacoes;
+        if (!lista) return cfCampo(rotulo, caminho, 'lista', { placeholder: 'ids separados por vírgula', ajuda: `${ajuda} Lista do CRM Bwipo indisponível agora.` });
+        const marcadas = lerCaminho(config.edit, caminho) || [];
+        const perdidas = marcadas.filter((id) => !lista.some((a) => a.id === id));
+        const item = (id, nome, extra) => `<label class="insa-check"><input type="checkbox" data-cf-auto="${h(caminho)}" value="${h(id)}"${marcadas.includes(id) ? ' checked' : ''}> <span>${h(nome)}${extra ? ` <span class="insa-muted">${h(extra)}</span>` : ''}</span></label>`;
+        const linhas = [
+            ...perdidas.map((id) => item(id, `Não encontrada no CRM Bwipo (id ${id})`, '')),
+            ...lista.map((a) => item(a.id, a.nome, a.ativa ? '· ligada' : '· desligada')),
+        ].join('');
+        return `<div class="insa-field"><span>${h(rotulo)}</span><div class="insa-lista-marcar">${linhas || '<span class="insa-muted">Nenhuma automação no CRM Bwipo.</span>'}</div>${ajuda ? `<small>${h(ajuda)}</small>` : ''}</div>`;
+    }
     const cfBloco = (titulo, descricao, ...filhos) => `<section class="insa-bloco"><h3 class="insa-h3 mb-1">${h(titulo)}</h3>${descricao ? `<p class="insa-desc">${h(descricao)}</p>` : ''}${filhos.join('')}</section>`;
     const cfGrade = (...filhos) => `<div class="insa-grid mb-3">${filhos.join('')}</div>`;
     const CAMPUS = [['18', '18, UNICID EAD'], ['16', '16, Cruzeiro do Sul EAD']];
@@ -1232,13 +1298,15 @@
             ['pendencia', 'Pendência', 'Regra da loja: já inscrito, CPF inválido, polo sem vaga.'],
             ['manual', 'Inscrição manual', 'Falha técnica ou automação desligada: o humano faz.'],
             ['revisao', 'Conferir inscrição', 'Pode ter pedido sem SIAA: conferir antes de refazer.'],
-        ].map(([k, rotulo, ajuda]) => cfCampo(`Etapa para "${rotulo}"`, `crm1.retorno.etapas.${k}`, 'txt', { placeholder: 'id da etapa no crm1 (vazio = não move)', ajuda }));
+        ].map(([k, rotulo, ajuda]) => cfFase(`Etapa para "${rotulo}"`, `crm1.retorno.etapas.${k}`, { ajuda }));
         const camposDef = [
             ['numeroInscricao', 'Campo do nº de inscrição SIAA', 'Ex.: nro_da_inscricao (Nro. da Inscrição). Só no inscrito.'],
             ['situacao', 'Campo da situação', "Ex.: situacao. Recebe 'Inscrito pela automação', 'Pendência: …', 'Inscrição manual: …' ou 'Conferir: …'."],
             ['polo', 'Campo do polo usado', 'Ex.: polo. O polo em que a inscrição foi feita (útil quando veio pelo CEP).'],
             ['cursoNaoEncontrado', 'Campo do curso não encontrado', 'Ex.: curso_nao_encontrado. Quando o curso não existe ou é ambíguo.'],
         ];
+        // bloco "Link da prova" só quando o serviço já tem prova/shortio na configuração (versão com o #33)
+        const temLinkProva = !!(e.prova && e.shortio && 'excluiDias' in e.shortio);
         if (temLinkAluno) camposDef.push(['linkAluno', 'Campo do link para o aluno', 'Ex.: link_do_aluno. Link da prova, do pagamento ou do envio de documentos, conforme a forma. Só no inscrito.']);
         const camposRetorno = camposDef.map(([k, rotulo, ajuda]) => cfCampo(rotulo, `crm1.retorno.campos.${k}`, 'txt', { placeholder: 'vazio = não preenche', ajuda }));
         const tagsRetorno = [
@@ -1257,7 +1325,7 @@
                 <td class="acoes">${botao('Remover', { acao: 'cf-campus-remover', dados: { polo } })}</td></tr>`;
         });
 
-        const papeis = ['ADMIN', 'MANAGER'].map((r) => `<label class="insa-check"><input type="checkbox" data-cf-papel="${r}"${(e.alertas.roles || []).includes(r) ? ' checked' : ''}> ${r === 'ADMIN' ? 'Administradores' : 'Gestores'} do crm1</label>`).join('<br>');
+        const papeis = ['ADMIN', 'MANAGER'].map((r) => `<label class="insa-check"><input type="checkbox" data-cf-papel="${r}"${(e.alertas.roles || []).includes(r) ? ' checked' : ''}> ${r === 'ADMIN' ? 'Administradores' : 'Gestores'} do CRM Bwipo</label>`).join('<br>');
 
         $('insa-cf-form').innerHTML = [
             cfBloco('Ordem de execução', 'Quem tenta primeiro e quem assume se ele falhar por erro técnico. Regra de negócio (ex.: CPF já inscrito) não passa para o outro motor.',
@@ -1275,7 +1343,7 @@
             cfBloco('Fila', 'Quantas inscrições rodam ao mesmo tempo. Todas usam o mesmo login de atendente; comece com 1 e suba aos poucos.',
                 cfGrade(
                     cfCampo('Inscrições ao mesmo tempo', 'fila.concorrencia', 'num', { min: 1, max: 10 }),
-                    cfCampo('Limite da fila', 'fila.maxFila', 'num', { min: 1, max: 100000, ajuda: "Acima disso o crm1 recebe 'fila cheia' e tenta de novo." }),
+                    cfCampo('Limite da fila', 'fila.maxFila', 'num', { min: 1, max: 100000, ajuda: "Acima disso o CRM Bwipo recebe 'fila cheia' e tenta de novo." }),
                 )),
             cfBloco('Desligamento automático', 'Quando a inscrição começa a falhar, a automação desliga sozinha, os leads voltam para o processo manual e os gestores são avisados. Religar é sempre manual.',
                 cfGrade(
@@ -1285,31 +1353,46 @@
                     cfCampo('Nas últimas', 'turnOff.janela', 'num', { min: 1, max: 500, sufixo: 'inscrições' }),
                     cfCampo('Mínimo de inscrições para avaliar a taxa', 'turnOff.minAmostras', 'num', { min: 1, max: 500 }),
                     cfCampo('Pedido sem SIAA conta como falha', 'turnOff.contarRevisao', 'chk', { ajuda: 'Recomendado: é o sinal de que o vínculo quebrou.' }),
-                    cfCampo('Desativar a regra no crm1 ao desligar', 'turnOff.desativarRegraCrm', 'chk'),
+                    cfCampo('Desativar a regra no CRM Bwipo ao desligar', 'turnOff.desativarRegraCrm', 'chk'),
                     cfCampo('Avisar os gestores ao desligar e religar', 'turnOff.alertarGestores', 'chk'),
                 )),
-            cfBloco('crm1', 'A regra do crm1 chama este serviço; ao desligar, o serviço desativa essas automações no crm1.',
+            cfBloco('CRM Bwipo', 'A regra do CRM Bwipo chama este serviço; ao desligar, o serviço desativa essas automações no CRM Bwipo.',
                 cfGrade(
-                    cfCampo('Endereço do crm1', 'crm1.baseUrl', 'txt', { inputType: 'url', placeholder: 'https://crm1.suaempresa.com.br' }),
-                    cfCampo('Automações da inscrição', 'crm1.automacaoIds', 'lista', { placeholder: 'ids separados por vírgula' }),
-                    `<div class="insa-field"><span>Credenciais no servidor</span><div class="insa-row">${pill(seg.crm1Token ? 'ok' : 'atencao', seg.crm1Token ? 'Token do crm1 definido' : 'Falta CRM1_TOKEN')} ${pill(seg.webhookSegredo ? 'ok' : 'atencao', seg.webhookSegredo ? 'Segredo do webhook definido' : 'Falta WEBHOOK_SEGREDO')}</div><small>Ficam no .env do servidor, nunca no painel.</small></div>`,
+                    cfCampo('Endereço do CRM Bwipo', 'crm1.baseUrl', 'txt', { inputType: 'url', placeholder: 'https://crm1.suaempresa.com.br' }),
+                    cfAutomacoes('Automações da inscrição', 'crm1.automacaoIds', 'As que o serviço desliga no CRM Bwipo quando a inscrição automática se desliga.'),
+                    `<div class="insa-field"><span>Credenciais no servidor</span><div class="insa-row">${pill(seg.crm1Token ? 'ok' : 'atencao', seg.crm1Token ? 'Token do CRM Bwipo definido' : 'Falta CRM1_TOKEN')} ${pill(seg.webhookSegredo ? 'ok' : 'atencao', seg.webhookSegredo ? 'Segredo do webhook definido' : 'Falta WEBHOOK_SEGREDO')}</div><small>Ficam no .env do servidor, nunca no painel.</small></div>`,
                 )),
-            cfBloco('Retorno ao crm1', 'Cada negócio que veio do crm1 volta para lá com o resultado: preenche os campos do negócio, ganha nota e tag e, se você configurar, muda de etapa. Usa rotas que já existem no crm1 (endereço da API pública + CRM1_TOKEN).',
-                cfGrade(cfCampo('Devolver os negócios ao crm1', 'crm1.retorno.ativo', 'chk', { ajuda: 'Desligado: o resultado fica só neste painel.' })),
+            cfBloco('Retorno ao CRM Bwipo', 'Cada negócio que veio do CRM Bwipo volta para lá com o resultado: preenche os campos do negócio, ganha nota e tag e, se você configurar, muda de etapa. Usa rotas que já existem no CRM Bwipo (endereço da API pública + CRM1_TOKEN).',
+                cfGrade(cfCampo('Devolver os negócios ao CRM Bwipo', 'crm1.retorno.ativo', 'chk', { ajuda: 'Desligado: o resultado fica só neste painel.' })),
                 cfGrade(...etapas,
-                    cfCampo('Etapa que dispara a automação', 'crm1.retorno.etapaGatilho', 'txt', { placeholder: 'id da etapa gatilho', ajuda: 'Nenhuma etapa de retorno pode ser esta: o negócio entraria em loop.' }),
+                    cfFase('Etapa que dispara a automação', 'crm1.retorno.etapaGatilho', { vazio: '— escolha a etapa —', ajuda: 'Nenhuma etapa de retorno pode ser esta: o negócio entraria em loop.' }),
                     cfCampo('Tag em todos os negócios devolvidos', 'crm1.retorno.tag', 'txtcru')),
                 `<h3 class="insa-h3 mb-2 mt-2">Campos do negócio</h3>`,
                 cfGrade(...camposRetorno),
                 temLinkAluno ? '' : `<p class="insa-muted mb-3">O campo do link para o aluno aparece aqui quando o serviço de inscrição for atualizado.</p>`,
                 `<h3 class="insa-h3 mb-2 mt-2">Tags por resultado</h3>`,
                 cfGrade(...tagsRetorno)),
-            cfBloco('Aviso aos gestores', 'Mensagem de WhatsApp com template aprovado na Meta, enviada pelo crm1 aos perfis escolhidos.',
+            temLinkProva ? cfBloco('Link da prova', 'O link que o aluno recebe abre o nosso serviço, que pede à loja um acesso novo à prova (vale 30 min). Se a loja não responder, tenta de novo; se todas falharem, o aluno vê uma página de erro e o negócio pode voltar ao CRM Bwipo para alguém reenviar o link.',
+                cfGrade(
+                    cfCampo('Tentativas na loja', 'prova.tentativas', 'num', { min: 1, max: 3, ajuda: 'De 1 a 3, antes de mostrar a página de erro.' }),
+                    cfCampo('Pausa entre tentativas', 'prova.intervaloMs', 'seg', { min: 0, max: 30, sufixo: 'segundos' }),
+                    cfCampo('Avisar no CRM Bwipo se todas falharem', 'prova.fallbackCrm1', 'chk', { ajuda: 'Uma vez por inscrição: cliques repetidos não repetem.' }),
+                    cfCampo('Tag no CRM Bwipo ao falhar', 'prova.tagFalha', 'txtcru', { placeholder: 'vazio = nenhuma' }),
+                    cfFase('Etapa no CRM Bwipo ao falhar', 'prova.etapaFalha', { ajuda: 'Não pode ser a etapa que dispara a automação.' }),
+                ),
+                `<h3 class="insa-h3 mb-2 mt-2">Link curto (short.io)</h3>`,
+                cfGrade(
+                    cfCampo('Expira em', 'shortio.vidaDias', 'num', { min: 0, max: 365, sufixo: 'dias', ajuda: '0 = não expira. Expirado, para de abrir a prova, mas continua contando na conta do short.io.' }),
+                    cfCampo('Apagado de vez em', 'shortio.excluiDias', 'num', { min: 0, max: 730, sufixo: 'dias', ajuda: '0 = nunca. De 7 em diante (mínimo do short.io); não pode ser menor que "Expira em". Vale para os links criados depois de salvar.' }),
+                    cfCampo('Endereço para link expirado', 'shortio.urlExpirada', 'txt', { inputType: 'url', placeholder: 'https://… (vazio = página do short.io)' }),
+                ),
+                `<p class="insa-muted mb-3">Links antigos não mudam. Para apagá-los de vez, use o script <code>scripts/shortio-apagar.js</code> do serviço (ensaio por padrão).</p>`) : '',
+            cfBloco('Aviso aos gestores', 'Mensagem de WhatsApp com template aprovado na Meta, enviada pelo CRM Bwipo aos perfis escolhidos.',
                 cfGrade(
                     cfCampo('Template', 'alertas.template', 'txt', { ajuda: 'Variáveis: o que aconteceu, motivo, quando, link do painel.' }),
                     cfCampo('Idioma do template', 'alertas.idioma', 'txt'),
                     `<div class="insa-field"><span>Quem recebe</span>${papeis}</div>`,
-                    cfCampo('Ou só estes usuários', 'alertas.userIds', 'lista', { placeholder: 'ids do crm1, separados por vírgula' }),
+                    cfCampo('Ou só estes usuários', 'alertas.userIds', 'lista', { placeholder: 'ids do CRM Bwipo, separados por vírgula' }),
                     `<div class="insa-field"><span>Envio</span><div>${pill(seg.alertaGestores ? 'ok' : 'atencao', seg.alertaGestores ? 'Liberado no servidor' : 'Travado (ALERTA_GESTORES)')}</div><small>Travado, o aviso aparece só em Eventos.</small></div>`,
                 )),
             cfBloco('Conferência no SIAA', 'Confere se cada inscrição feita aparece no SIAA (relatório SVREL28), polo a polo.',
@@ -1477,11 +1560,14 @@
                 afValor = ap ? fmtN(ap.afiliados) : '—';
                 afDet = `${ap ? `de ${fmtN(ap.inscricoes)} inscrições · ` : ''}indicação em ${af.valor == null ? '?' : af.valor}% · total ${fmtN(af.totalIndicados)}`;
             }
+            const afConectado = !!(af.ok && af.chave);
             const kpis = [
                 { title: 'Tempo médio', value: hms(p.tempoMedioS), subtitle: p.tempoMedioS != null ? `${p.tempoMedioS} s por inscrição` : 'sem execuções no período', variant: 'primary' },
                 { title: 'Registros', value: fmtN(p.total), subtitle: `${fmtN(p.sucesso)} ok · ${fmtN(p.falha)} erro · ${fmtN(p.real)} real · ${fmtN(p.ensaio)} ensaio` },
-                { title: 'Afiliados', value: afValor, subtitle: afDet },
+                ...(afConectado ? [{ title: 'Afiliados', value: afValor, subtitle: afDet }] : []),
             ];
+            // sem a integração, nada de card vazio: só um aviso discreto na linha do período
+            if (!afConectado) $('insa-pn-periodo').textContent += ' · Afiliados: integração não configurada (Configuração → Afiliados)';
             if (mudou('pn-kpis', kpis)) $('insa-pn-kpis').innerHTML = kpis.map((k) => kpiCard(k)).join('');
             if (!mudou('pn-dados', [pedido, p])) return;
             barras('insa-pn-lista-erros', p.erros);
@@ -1714,7 +1800,9 @@
     // =======================================================================
     // Abas, ciclo de atualização e visibilidade
     // =======================================================================
-    const PAINEIS = { visao, fila, nova, painel, cadastros, afiliados, siaa, agente, manutencao, config, eventos, simulacao };
+    // Régua de comunicação: painel em inscricao_regua.js (window.insaRegua), carregado antes deste arquivo
+    const regua = { atualizar: (o) => (window.insaRegua ? window.insaRegua.atualizar(o) : undefined) };
+    const PAINEIS = { visao, fila, nova, regua, painel, cadastros, afiliados, siaa, agente, manutencao, config, eventos, simulacao };
 
     function abaPermitida(nome) {
         if (!PAINEIS[nome]) return false;
@@ -2066,6 +2154,9 @@
             if (!config.edit) return;
             if (t.dataset.cf && (t.dataset.cfTipo === 'chk' || t.tagName === 'SELECT')) {
                 gravarCaminho(config.edit, t.dataset.cf, valorDaTela(t.dataset.cfTipo, t));
+            } else if (t.dataset.cfAuto) {
+                const atual = lerCaminho(config.edit, t.dataset.cfAuto) || [];
+                gravarCaminho(config.edit, t.dataset.cfAuto, t.checked ? [...new Set([...atual, t.value])] : atual.filter((x) => x !== t.value));
             } else if (t.dataset.cfMotor) {
                 const n = t.dataset.cfMotor;
                 const hab = config.edit.motores.habilitados;
@@ -2092,6 +2183,7 @@
         st.iniciado = true;
         aplicarPapel();
         ligarEventos();
+        if (window.insaRegua) window.insaRegua.ligar({ chamar, confirmar, ehAdmin, erroDe });
         const lembrada = lerLS('insa.aba');
         st.aba = lembrada && lembrada !== 'simulacao' && PAINEIS[lembrada] ? lembrada : 'visao';
         if (!abaPermitida(st.aba)) st.aba = 'visao';
@@ -2118,6 +2210,7 @@
         st.timer = null;
         if (nova.poll) { clearInterval(nova.poll); nova.poll = null; }
         if (manutencao.poll) { clearInterval(manutencao.poll); manutencao.poll = null; }
+        if (window.insaRegua) window.insaRegua.parar();
         const dlg = $('insa-dlg');
         if (dlg && dlg.open && !dlgOcupado) dlg.close();
     };

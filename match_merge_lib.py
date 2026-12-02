@@ -505,6 +505,15 @@ POLO_MAP_FALLBACK = {
     "taboao": "Taboão da Serra",
 }
 
+# Polos que o SIAA passou a mandar em 30/11/2026. O nome é o da alternativa
+# cadastrada no campo Polo do CRM (comercial e acadêmico), por isso "Sao mateus".
+POLOS_NOVOS_CRM = {
+    "mateo bei": "Sao mateus", "são mateus": "Sao mateus", "sao mateus": "Sao mateus",
+    "cidade ademar": "Cidade Ademar",
+    "vila gustavo": "Vila Gustavo",
+}
+POLO_MAP_FALLBACK.update(POLOS_NOVOS_CRM)
+
 POLO_PRIORITY = [
     "mituzi", "santos dumont", "ouro verde", "moinho velho",
     "vila ema", "progredior", "indianópolis", "indianopolis",
@@ -521,7 +530,8 @@ def _normalizar_polo_fallback(val):
     for keyword, polo in POLO_MAP_FALLBACK.items():
         if keyword in lower:
             return polo
-    return limpar_nome(val)
+    # Polo fora do mapa: tira código e prefixo ("9999 - POLO SP_X (Y)" → "X").
+    return limpar_polo_display(val) or limpar_nome(val)
 
 
 def calcular_situacao_final(situacao, data_pagamento):
@@ -2242,6 +2252,10 @@ def limpar_polo_display(polo_raw):
     if not polo_raw:
         return ""
     s = str(polo_raw).strip()
+    lower = s.lower()
+    for chave, nome in POLOS_NOVOS_CRM.items():
+        if chave in lower:
+            return nome
     s = re.sub(r"^\d+\s*-\s*", "", s)
     s = re.sub(r"^POLO\s+", "", s, flags=re.IGNORECASE)
     s = re.sub(r"^SP_", "", s, flags=re.IGNORECASE)

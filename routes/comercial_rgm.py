@@ -45,6 +45,38 @@ MM_TIPO_MAT_VALIDOS = (
     'INGRESSANTE', 'NOVA MATRICULA', 'NOVA MATRÃCULA', 'RETORNO', 'RECOMPRA'
 )
 
+# Negócios Ganho no Pipeline Principal do Bwipo (subconsulta não correlacionada:
+# o Postgres a executa uma vez e consulta como hash).
+_RGMS_GANHO_BWIPO_SQL = (
+    "SELECT d.rgm_norm FROM bwipo_deals d"
+    " JOIN bwipo_stages s ON s.id = d.stage_id"
+    " WHERE NOT d.is_deleted AND COALESCE(s.is_won, FALSE)"
+    " AND length(COALESCE(d.rgm_norm, '')) = 8"
+    " AND (position('principal' in lower(COALESCE(d.pipeline_name, ''))) > 0"
+    " OR COALESCE(d.pipeline_name, '') = '')"
+)
+
+
+def _tipo_venda_sql(a: str = "r") -> str:
+    """Filtro de venda sobre xl_rows (alias `a`).
+
+    Venda = NOVA MATRICULA, RECOMPRA ou RETORNO. Desde 26/11/2026 também conta a
+    REMATRICULA de Pós-Graduação na série 1 (curso novo de quem já tinha RGM) com
+    negócio Ganho no Pipeline Principal do Bwipo. Rematrícula de graduação continua fora.
+    Sem '%' nem chaves: entra em SQL com parâmetros e em f-strings.
+    """
+    tipo = f"UPPER(TRIM(COALESCE({a}.data->>'tipo_matricula','')))"
+    rgm = f"regexp_replace(COALESCE({a}.data->>'rgm',''), '[^0-9]', '', 'g')"
+    return (
+        f"({tipo} = ANY(ARRAY['NOVA MATRICULA','RECOMPRA','RETORNO'])"
+        f" OR ({tipo} = 'REMATRICULA'"
+        f" AND TRIM(COALESCE({a}.data->>'serie','')) = '1'"
+        f" AND (COALESCE({a}.data->>'negocio','') ~* 'p[oó]s'"
+        f" OR COALESCE({a}.data->>'nivel','') ~* 'p[oó]s')"
+        f" AND {rgm} IN ({_RGMS_GANHO_BWIPO_SQL})))"
+    )
+
+
 DB_DSN = dict(
     host=os.getenv("DB_HOST", "localhost"),
     port=os.getenv("DB_PORT", "5432"),
@@ -640,8 +672,7 @@ def _crgm_periodo_data(
                 JOIN xl_snapshots s ON s.id = r.snapshot_id
                 WHERE {snapshot_cond}
                   AND COALESCE(r.data->>'rgm','') ~ '[0-9]'
-                  AND UPPER(TRIM(COALESCE(r.data->>'tipo_matricula','')))
-                      = ANY(ARRAY['NOVA MATRICULA','RECOMPRA','RETORNO'])
+                  AND {_tipo_venda_sql("r")}
                   AND TRIM(COALESCE(r.data->>'empresa','')) ~ '^(12|7) -'
                 ORDER BY
                     regexp_replace(COALESCE(r.data->>'rgm',''), '[^0-9]', '', 'g'),
@@ -1110,8 +1141,7 @@ def _crgm_ciclo_dominant_prefix():
             WHERE s.tipo = 'matriculados'
               AND COALESCE(r.data->>'rgm','') ~ '[0-9]'
               AND UPPER(TRIM(COALESCE(r.data->>'situacao',''))) = 'EM CURSO'
-              AND UPPER(TRIM(COALESCE(r.data->>'tipo_matricula','')))
-                  = ANY(ARRAY['NOVA MATRICULA','RECOMPRA','RETORNO'])
+              AND """ + _tipo_venda_sql("r") + """
               AND TRIM(COALESCE(r.data->>'empresa','')) ~ '^(12|7) -'
               AND NULLIF(TRIM(COALESCE(r.data->>'ciclo','')), '')
                   IN (SELECT ciclo FROM ciclo_atual_comercial)
@@ -1951,8 +1981,7 @@ def crgm_turmas_stats():
                 FROM xl_rows r
                 WHERE r.snapshot_id = %s
                   AND upper(trim(coalesce(r.data->>'situacao',''))) = 'EM CURSO'
-                  AND upper(trim(coalesce(r.data->>'tipo_matricula','')))
-                      = ANY(ARRAY['NOVA MATRICULA','RECOMPRA','RETORNO'])
+                  AND {_tipo_venda_sql("r")}
                   AND {_EMP_SQL}
                   AND coalesce(r.data->>'rgm','') ~ '[0-9]'
                   AND {_NIVEL_SQL} = %s
@@ -5793,8 +5822,7 @@ def crgm_rgm_atribuicao():
                         JOIN xl_snapshots s ON s.id = r.snapshot_id
                         WHERE s.tipo = 'matriculados'
                           AND regexp_replace(COALESCE(r.data->>'rgm',''), '[^0-9]', '', 'g') = %s
-                          AND UPPER(TRIM(COALESCE(r.data->>'tipo_matricula','')))
-                              = ANY(ARRAY['NOVA MATRICULA','RECOMPRA','RETORNO'])
+                          AND """ + _tipo_venda_sql("r") + """
                           AND TRIM(COALESCE(r.data->>'empresa','')) ~ '^(12|7) -'
                         ORDER BY
                             regexp_replace(COALESCE(r.data->>'rgm',''), '[^0-9]', '', 'g'),

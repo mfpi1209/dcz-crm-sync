@@ -1,17 +1,25 @@
-import { useEffect } from "react";
+import { lazy, useEffect } from "react";
 import { navegador } from "../api";
 import { useMe } from "../me";
 import { item } from "../menu";
 import { NOMES_TELAS_NOVAS } from "../telas";
 import { DashboardAcademico } from "./dashboard/Academico";
 
+// Painéis dos supervisores (com gráficos): carregam só para quem é dessa categoria.
+const PainelSupervisorComercial = lazy(() =>
+  import("./dashboard-supervisor/Comercial").then((m) => ({ default: m.PainelSupervisorComercial })),
+);
+const PainelSupervisorAcademico = lazy(() =>
+  import("./dashboard-supervisor/Academico").then((m) => ({ default: m.PainelSupervisorAcademico })),
+);
+
 /**
  * Dashboard (página `dashboard`), a home de quem não é comercial. Escolhe o painel
  * pela categoria do usuário, como o loadDashboard antigo (static/js/dashboard.js):
  *
- * - supervisor comercial / supervisor acadêmico: o painel próprio deles ainda não foi
- *   migrado; a tela leva ao painel atual e não busca nada da home;
- * - acadêmico: vai direto para Meus Atendimentos (se tiver a página); senão, atalhos;
+ * - supervisor comercial / supervisor acadêmico: painel próprio de cada um
+ *   (paginas/dashboard-supervisor/); não busca nada da home;
+ * - acadêmico: vai direto para Meus Atendimentos, `/app/meus_atendimentos` (se tiver a página); senão, atalhos;
  * - os demais: Dashboard Acadêmico (funil, matrículas, evolução e ciclos).
  */
 
@@ -23,27 +31,12 @@ export function Dashboard() {
   const me = useMe();
   if (!me.data) return null;
   const cat = categoria(me.data.categoria);
-  if (cat === "supervisor comercial" || cat === "supervisor acadêmico" || cat === "supervisor academico") {
-    return <PainelSupervisor />;
-  }
+  if (cat === "supervisor comercial") return <PainelSupervisorComercial />;
+  if (cat === "supervisor acadêmico" || cat === "supervisor academico") return <PainelSupervisorAcademico />;
   if (cat === "acadêmico" || cat === "academico") {
     return <AcademicoSimples username={me.data.username} paginas={me.data.nav.paginas} />;
   }
   return <DashboardAcademico />;
-}
-
-function PainelSupervisor() {
-  return (
-    <section className="cartao p-5 max-w-3xl flex flex-col gap-3">
-      <h2 className="text-base">Painel do supervisor</h2>
-      <p className="text-sm" style={{ color: "var(--text-secondary)" }}>
-        O painel do supervisor ainda não chegou ao front novo. Ele continua no painel atual, com o mesmo login.
-      </p>
-      <p>
-        <a className="controle controle-primario" href={item("dashboard", new Set()).href}>Abrir no painel atual</a>
-      </p>
-    </section>
-  );
 }
 
 const ATALHOS = [

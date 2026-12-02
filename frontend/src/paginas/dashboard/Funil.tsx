@@ -258,7 +258,7 @@ export function FunilVendas() {
       ) : null}
 
       {mostrarCartoes && <EtapasDestaque etapas={dados.stages ?? []} />}
-      {mostrarCartoes && <Visual dados={dados} />}
+      {mostrarCartoes && <VisualFunil dados={dados} />}
     </section>
   );
 }
@@ -300,7 +300,7 @@ function Tendencia({ valor, texto }: { valor: number; texto: string }) {
   );
 }
 
-function EtapasDestaque({ etapas }: { etapas: Etapa[] }) {
+export function EtapasDestaque({ etapas }: { etapas: Etapa[] }) {
   const destaque = etapas.filter((s) => s.highlight);
   if (!destaque.length) {
     return <p className="py-6 text-center text-sm" style={{ color: "var(--text-muted)" }}>Nenhum dado de funil</p>;
@@ -340,7 +340,7 @@ function EtapasDestaque({ etapas }: { etapas: Etapa[] }) {
   );
 }
 
-function Visual({ dados }: { dados: DadosFunil }) {
+export function VisualFunil({ dados }: { dados: DadosFunil }) {
   const porChave: Record<string, Etapa> = {};
   (dados.stages ?? []).forEach((s) => (porChave[s.key] = s));
   const ordem = ORDEM_VISUAL.map((k) => porChave[k]).filter(Boolean);

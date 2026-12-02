@@ -82,6 +82,8 @@ ALL_PAGES = [
     # sub vê a página (app._nav_load_user_data promove sub → master).
     "inscricao_automatica",
     "inscricao_automatica_admin",
+    # Assistente IA (30/11/2026): tela só no front novo; some do menu sem ASSISTENTE_IA_ENABLED=1.
+    "assistente_ia",
     # Sub-permissoes do Disparador WhatsApp (uma por aba do iframe do
     # tool_whatsapp_alunos). Quem tem 'disparador_whatsapp' mas nenhuma
     # sub abaixo => ve TUDO (compat). Quem tem 1+ sub => ve so as marcadas.
@@ -635,6 +637,12 @@ def normalize_polo_display(polo: str) -> str:
         return "Freguesia do Ó"
     if "vila mariana" in k:
         return "Vila Mariana"
+    if "sao mateus" in k:
+        return "São Mateus"
+    if "cidade ademar" in k:
+        return "Cidade Ademar"
+    if "vila gustavo" in k:
+        return "Vila Gustavo"
 
     # Fallback: limpa prefixos e aplica title case simples
     cleaned = _polo_raw_key(polo).replace("_", " ")

@@ -73,18 +73,18 @@ def inject_kommo_web_base():
     return {"kommo_web_base": kommo_web_base_url()}
 
 
-def whatsapp_tool_base_url() -> str:
-    """URL base do app externo Disparador WhatsApp (sem barra final)."""
-    u = os.getenv(
-        "WHATSAPP_TOOL_BASE_URL",
-        "https://banco-disparador-whatsapp.6tqx2r.easypanel.host",
-    ).strip().rstrip("/")
-    return u
+from routes.disparador_whatsapp import whatsapp_tool_base_url, url_disparador_do_usuario
 
 
 @app.context_processor
 def inject_whatsapp_tool_base():
     return {"whatsapp_tool_base": whatsapp_tool_base_url()}
+
+
+@app.context_processor
+def inject_disparador_whatsapp_url():
+    """Chamável no Jinja: a mesma função que a API /api/disparador-whatsapp/url usa."""
+    return {"disparador_whatsapp_url": url_disparador_do_usuario}
 
 
 @app.context_processor
@@ -202,6 +202,7 @@ from routes.inscricao import inscricao_bp
 from routes.inscricao_auto import inscricao_auto_bp
 from routes.tracker_tarefas import tracker_tarefas_bp
 from routes.conexao_siaa import conexao_siaa_bp
+from routes.assistente_ia import assistente_ia_bp
 from routes.dist_comercial_schedule import (
     dist_comercial_schedule_bp,
     register_dist_comercial_schedule_job,
@@ -231,6 +232,7 @@ app.register_blueprint(premiacoes_internas_bp)
 app.register_blueprint(inadimplencia_bp)
 app.register_blueprint(disparador_whatsapp_bp)
 app.register_blueprint(page_views_bp)
+app.register_blueprint(assistente_ia_bp)
 app.register_blueprint(solicitacoes_ti_bp)
 app.register_blueprint(captacao_bp)
 app.register_blueprint(siaa_bp)
@@ -311,6 +313,7 @@ from db import (
     _ensure_engagement_tables,
     _ensure_avisos_tables,
     _ensure_siaa_incidentes_table,
+    _ensure_inscricao_alerta_table,
     _ensure_page_views_table,
     _ensure_nav_fixadas_table,
     _ensure_funnel_log_table,
@@ -345,6 +348,7 @@ _ensure_xl_snapshots_table()
 _ensure_engagement_tables()
 _ensure_avisos_tables()
 _ensure_siaa_incidentes_table()
+_ensure_inscricao_alerta_table()
 _ensure_page_views_table()
 _ensure_nav_fixadas_table()
 _ensure_funnel_log_table()
@@ -408,6 +412,9 @@ register_conversao_backfill_job(scheduler)
 # Incidentes SIAA -> Avisos (so age com SIAA_AVISOS_INCIDENTES=1; ver siaa_avisos.py)
 from siaa_avisos import register_siaa_avisos_job
 register_siaa_avisos_job(scheduler)
+# Inscrição - Automática desligada/religada -> Avisos (INSCRICAO_AVISOS=0 desliga; ver inscricao_avisos.py)
+from inscricao_avisos import register_inscricao_avisos_job
+register_inscricao_avisos_job(scheduler)
 # Cache da rota de alunos da home (~30 s sem cache): aquece por processo do site.
 from routes.dashboard import register_alunos_warm_job
 register_alunos_warm_job(scheduler, app)

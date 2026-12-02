@@ -1,7 +1,9 @@
 {# Disparador WhatsApp — embeda o app externo tool_whatsapp_alunos via iframe.
    A página só é acessível para usuários com permissão 'disparador_whatsapp'
    (controle feito por nav_can() na sidebar e pelo proxy em routes/disparador_whatsapp.py).
-   A URL base vem do context_processor `whatsapp_tool_base` (app.py).
+   A URL vem de `montar_url_disparador` (routes/disparador_whatsapp.py), via
+   context processor `disparador_whatsapp_url`; a mesma função serve a API
+   /api/disparador-whatsapp/url do front novo.
 
    Identidade passada via query param pro app externo:
      - theme=dark           → ativa dark mode (auto-detect tambem em iframe)
@@ -16,27 +18,6 @@
                                                        no Meu Painel igual admin
                                                        (decisão 10/06/2026).
 #}
-{%- set _u = session.get('username', '') -%}
-{%- set _role = session.get('role', '') -%}
-{# session.get('categoria') NUNCA foi setado no login — vem do context_processor
-   inject_nav_perms() (app.py) que lê app_users.categoria a cada render. #}
-{%- set _categoria = nav_categoria | default('', true) -%}
-{%- set _u_local = _u.split('@')[0] -%}
-{%- set _nome = _u_local.replace('.', ' ').replace('_', ' ').replace('-', ' ').title() -%}
-{%- set _iframe_url = whatsapp_tool_base ~ '/?theme=dark&consultor=' ~ (_u | urlencode) ~ '&consultor_nome=' ~ (_nome | urlencode) ~ '&role=' ~ (_role | urlencode) ~ '&categoria=' ~ (_categoria | urlencode) -%}
-{# Admin / Supervisor Acadêmico: catálogo de consultores do CRM (Metas + Meu Painel). #}
-{%- if consultores_academicos_admin -%}
-  {%- set _consultores_str = consultores_academicos_admin | map(attribute='nome') | join('|') -%}
-  {%- set _iframe_url = _iframe_url ~ '&consultores=' ~ (_consultores_str | urlencode) -%}
-  {%- set _iframe_url = _iframe_url ~ '&consultores_json=' ~ (consultores_academicos_admin | tojson | urlencode) -%}
-{%- endif -%}
-{# Filtragem de abas: quando o usuario nao-admin tem sub-permissoes
-   disparador_whatsapp_<aba> setadas, passamos a lista (separados por '|')
-   pro tool esconder as demais. None = sem filtro = ve tudo. #}
-{%- if abas_disparador_permitidas is not none and abas_disparador_permitidas -%}
-  {%- set _abas_str = abas_disparador_permitidas | join('|') -%}
-  {%- set _iframe_url = _iframe_url ~ '&abas_permitidas=' ~ (_abas_str | urlencode) -%}
-{%- endif -%}
 <div id="page-disparador_whatsapp" class="hidden">
     <div class="px-4 md:px-6 pt-2 pb-1 flex items-center justify-between gap-3">
         <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--primary)] flex items-center gap-1.5">
@@ -54,7 +35,7 @@
     <div style="height: calc(100vh - 60px); min-height: 600px;">
         <iframe id="dw-iframe"
                 title="Disparador WhatsApp"
-                data-src="{{ _iframe_url }}"
+                data-src="{{ disparador_whatsapp_url() }}"
                 src="about:blank"
                 style="width: 100%; height: 100%; border: 0; display: block; background: #0b1623;"
                 referrerpolicy="no-referrer-when-downgrade"

@@ -127,6 +127,16 @@ def test_sub_permissao_admin_administra(ambiente):
     assert chamadas[0]["headers"]["X-Inscricao-Papel"] == "admin"
 
 
+@pytest.mark.parametrize("rota", ["orq/regua/unificar", "orq/regua/unica/estado"])
+def test_admin_pode_unificar_a_regua(ambiente, rota):
+    app, chamadas, _, paginas = ambiente
+    paginas["p"] = {"inscricao_automatica_admin"}
+    r = _cliente(app).post(f"/api/inscricao-auto/{rota}", data="{}")
+    assert r.status_code == 200
+    assert chamadas[0]["url"].endswith(f"/api/{rota}")
+    assert chamadas[0]["headers"]["X-Inscricao-Papel"] == "admin"
+
+
 @pytest.mark.parametrize("metodo,rota", [
     ("PUT", "campanha"),
     ("PUT", "atendente"),
@@ -142,15 +152,29 @@ def test_sub_permissao_admin_administra(ambiente):
     ("POST", "manutencao/aplicar"),
     ("POST", "orq/automacao/ligar"),
     ("POST", "orq/automacao/desligar"),
+    ("POST", "orq/fila/J000001/reprocessar-ignorando-bloqueio"),
+    ("POST", "orq/fila/J000001/nao-vinculou"),
+    ("POST", "orq/fila/J000001/reescrever"),
     ("PUT", "orq/config"),
     ("POST", "orq/engines/api/reset"),
     ("PUT", "orq/siaa/sessao"),
     ("POST", "orq/conferencia/siaa"),
     ("POST", "orq/agente/verificar"),
+    ("POST", "orq/manutencao/zerar-execucoes"),
     ("POST", "orq/crm1/retorno/reenviar"),
     ("POST", "orq/crm1/retorno/devolver/J000001"),
     ("PUT", "orq/simulacao"),
     ("POST", "orq/inscricao/simulada"),
+    ("PUT", "orq/regua"),
+    ("POST", "orq/regua/modelos"),
+    ("POST", "orq/regua/sincronizar/aprovado"),
+    ("POST", "orq/regua/estado/aprovado"),
+    ("POST", "orq/regua/unificar"),
+    ("POST", "orq/regua/unica/estado"),
+    ("POST", "orq/regua/testar"),
+    ("POST", "orq/regua/reenviar"),
+    ("POST", "orq/regua/bloqueio"),
+    ("POST", "orq/regua/boletim-teste"),
 ])
 def test_operar_nao_chama_rota_de_admin(ambiente, metodo, rota):
     app, chamadas, _, paginas = ambiente
@@ -166,6 +190,7 @@ def test_operar_nao_chama_rota_de_admin(ambiente, metodo, rota):
     ("POST", "manutencao/diagnosticos"),
     ("POST", "orq/fila/J000123/reprocessar"),
     ("POST", "orq/fila/J000123/cancelar"),
+    ("GET", "orq/fila/J000123/boletim"),
     ("GET", "orq/relatorio/inscricoes"),
     ("GET", "orq/conferencia/siaa"),
     ("GET", "inscricoes/0f8fad5b-d9cb-469f-a165-70867728950e"),
@@ -175,6 +200,10 @@ def test_operar_nao_chama_rota_de_admin(ambiente, metodo, rota):
     ("GET", "afiliados"),
     ("GET", "manutencao"),
     ("GET", "manutencao/diagnosticos/0f8fad5b-d9cb-469f-a165-70867728950e"),
+    # aba Régua: leitura e simulação (no navegador) são de quem opera
+    ("GET", "orq/regua"),
+    ("GET", "orq/regua/modelos"),
+    ("GET", "orq/regua/envios"),
 ])
 def test_operar_pode(ambiente, metodo, rota):
     app, chamadas, _, paginas = ambiente
@@ -182,6 +211,43 @@ def test_operar_pode(ambiente, metodo, rota):
     r = _cliente(app).open(f"/api/inscricao-auto/{rota}", method=metodo, data="{}" if metodo != "GET" else None)
     assert r.status_code == 200
     assert len(chamadas) == 1
+
+
+@pytest.mark.parametrize("rota,corpo", [
+    ("nao-vinculou", '{"motivo":"conferi no SIAA"}'),
+    ("nao-vinculou", '{"desfazer":true}'),
+    ("reescrever", '{"motivo":"reescrever"}'),
+])
+def test_admin_pode_marcar_nao_vinculou_e_reescrever(ambiente, rota, corpo):
+    app, chamadas, _, paginas = ambiente
+    paginas["p"] = {"inscricao_automatica_admin"}
+    r = _cliente(app).post(f"/api/inscricao-auto/orq/fila/J000123/{rota}", data=corpo)
+    assert r.status_code == 200
+    assert chamadas[0]["url"].endswith(f"/api/orq/fila/J000123/{rota}")
+    assert chamadas[0]["data"] == corpo.encode()
+
+
+@pytest.mark.parametrize("desfazer", [False, True])
+def test_operar_pode_arquivar_e_listar_arquivados(ambiente, desfazer):
+    app, chamadas, _, paginas = ambiente
+    paginas["p"] = {"inscricao_automatica"}
+    c = _cliente(app)
+    r = c.post("/api/inscricao-auto/orq/fila/J000123/arquivar", data='{"desfazer":true}' if desfazer else "{}")
+    assert r.status_code == 200
+    assert chamadas[0]["url"].endswith("/api/orq/fila/J000123/arquivar")
+    r = c.get("/api/inscricao-auto/orq/fila?arquivados=1&limite=300")
+    assert r.status_code == 200
+    assert "arquivados=1" in chamadas[1]["url"]
+
+
+def test_admin_pode_reprocessar_ignorando_bloqueio(ambiente):
+    app, chamadas, _, paginas = ambiente
+    paginas["p"] = {"inscricao_automatica_admin"}
+    r = _cliente(app).post("/api/inscricao-auto/orq/fila/J000123/reprocessar-ignorando-bloqueio", data='{"motivo":"conferi no SIAA"}')
+    assert r.status_code == 200
+    assert len(chamadas) == 1
+    assert chamadas[0]["url"].endswith("/api/orq/fila/J000123/reprocessar-ignorando-bloqueio")
+    assert chamadas[0]["data"] == b'{"motivo":"conferi no SIAA"}'
 
 
 def test_inscricao_real_exige_admin(ambiente):
@@ -201,7 +267,7 @@ def test_rota_fora_da_lista_404_mesmo_para_admin(ambiente):
     app, chamadas, *_ = ambiente
     c = _cliente(app, role="admin")
     for metodo, rota in [("POST", "crm/inscricoes"), ("GET", "crm/inscricoes/abc"), ("POST", "orq/inscricao"),
-                         ("GET", "orq/fila/J1"), ("DELETE", "campanha"), ("GET", "../../etc/passwd")]:
+                         ("GET", "orq/fila/J1"), ("GET", "orq/fila/J000123/boletim/x"), ("POST", "orq/fila/J000123/boletim"), ("DELETE", "campanha"), ("GET", "../../etc/passwd")]:
         assert c.open(f"/api/inscricao-auto/{rota}", method=metodo, data="{}").status_code == 404, rota
     assert chamadas == []
 
@@ -340,15 +406,15 @@ def test_pagina_registrada_em_todos_os_lugares():
 
 
 def test_abas_agrupadas_numa_linha_e_secoes_na_pagina():
-    """6 abas (grupos) numa linha; cada seção da interface do serviço fica num grupo (sub-aba)."""
+    """7 abas (grupos) numa linha; cada seção da interface do serviço fica num grupo (sub-aba)."""
     import re as _re
     partial = (RAIZ / "templates/partials/_inscricao_automatica.html").read_text(encoding="utf-8")
     grupos = _re.findall(r'id="insa-tab-([a-z]+)" data-grupo=', partial)
-    assert grupos == ["visao", "fila", "nova", "relatorios", "manutencao", "config"]
+    assert grupos == ["visao", "fila", "nova", "regua", "relatorios", "manutencao", "config"]
     js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
-    secoes = ["visao", "fila", "nova", "painel", "cadastros", "afiliados", "siaa",
+    secoes = ["visao", "fila", "nova", "regua", "painel", "cadastros", "afiliados", "siaa",
               "agente", "manutencao", "config", "eventos", "simulacao"]
-    assert "const PAINEIS = { visao, fila, nova, painel, cadastros, afiliados, siaa, agente, manutencao, config, eventos, simulacao };" in js
+    assert "const PAINEIS = { visao, fila, nova, regua, painel, cadastros, afiliados, siaa, agente, manutencao, config, eventos, simulacao };" in js
     bloco = js[js.index("const GRUPOS = {"):js.index("};", js.index("const GRUPOS = {"))]
     for sec in secoes:
         assert f'id="insa-sec-{sec}"' in partial, sec
@@ -358,12 +424,14 @@ def test_abas_agrupadas_numa_linha_e_secoes_na_pagina():
 
 
 def test_todas_as_rotas_que_a_tela_chama_estao_liberadas():
-    """Cada chamar('<rota>') da página bate com alguma regra de ROTAS (sem a query)."""
+    """Cada chamar('<rota>') / executar('<rota>') da página bate com alguma regra de ROTAS (sem a query)."""
     import re as _re
     js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
-    brutas = _re.findall(r"chamar\(['`]([^'`?]+)", js)
+    js += (RAIZ / "static/js/inscricao_regua.js").read_text(encoding="utf-8")
+    # chamar('<rota>') e, nas ações da régua no crm1, executar('<rota>', corpo, aviso)
+    brutas = _re.findall(r"(?:chamar|executar)\(['`]([^'`?]+)", js)
     # interpolações viram exemplos reais: ${id} de job (J000001), de execução/diagnóstico (uuid), motor
-    exemplos = {"id": "J000001", "encodeURIComponent(b.dataset.motor)": "api"}
+    exemplos = {"id": "J000001", "encodeURIComponent(b.dataset.motor)": "api", "chave": "aprovado"}
     uuid = "0f8fad5b-d9cb-469f-a165-70867728950e"
 
     def trocar(m):
@@ -382,7 +450,98 @@ def test_todas_as_rotas_que_a_tela_chama_estao_liberadas():
         else:
             rotas.add(_re.sub(r"\$\{([^}]*)\}", trocar, b))
     assert {"painel", "afiliados", "afiliados/chave", "manutencao",
-            "manutencao/diagnosticos", "manutencao/aplicar", "manutencao/ia", "orq/conferencia/siaa"} <= rotas
+            "manutencao/diagnosticos", "manutencao/aplicar", "manutencao/ia", "orq/conferencia/siaa",
+            "orq/regua", "orq/regua/modelos", "orq/regua/sincronizar/aprovado", "orq/regua/estado/aprovado"} <= rotas
     metodos = ["GET", "POST", "PUT", "DELETE"]
     for rota in rotas:
         assert any(ia.achar_rota(m, rota) for m in metodos), rota
+
+
+def test_aba_regua_carrega_antes_da_pagina_e_so_le_ao_abrir():
+    """inscricao_regua.js entra antes de inscricao_automatica.js (defer mantém a ordem) e expõe window.insaRegua."""
+    index = (RAIZ / "templates/index.html").read_text(encoding="utf-8")
+    assert index.index("js/inscricao_regua.js") < index.index("js/inscricao_automatica.js")
+    rg = (RAIZ / "static/js/inscricao_regua.js").read_text(encoding="utf-8")
+    assert "window.insaRegua = {" in rg and "ligar(d)" in rg and "parar: pararPlay" in rg
+    # o ciclo de 5 s da página não recarrega a régua (a simulação não é interrompida)
+    assert "if (abriu || !st.regua) await carregar();" in rg
+    # gravação só pelo PUT do proxy (admin) e com confirmação
+    assert rg.count("method: 'PUT'") == 1 and "confirmar({" in rg
+    # ações no crm1/Meta: só POST pelas rotas de admin, sempre dentro de confirmar (nunca direto no clique)
+    assert rg.count("method: 'POST'") == 1  # o único POST é o executar() de acaoCrm1
+    acoes = rg[rg.index("function acaoCrm1("):rg.index("// ── eventos da tela")]
+    assert acoes.count("confirmar({") == 3 and "if (!chave || !ehAdmin() || !confirmar) return;" in acoes
+    assert "Criar automação (desligada)" in rg
+    # sem ler o estado no crm1 (automação vinculada), não oferece atualizar
+    assert "const podeSinc = !ligada && !semLeitura &&" in rg
+    # simulação: sem ler o crm1, o celular mostra o texto do modelo marcado "não confirmado" e não conta como recebida
+    assert "incerto: true" in rg and "if (e.incerto && e.m.previa) return balaoHtml(e.m, hora, 'Não confirmado" in rg
+    assert "const recebe = doAluno.filter((e) => e.recebe).length;" in rg
+    js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    assert "window.insaRegua.ligar({ chamar, confirmar, ehAdmin, erroDe })" in js
+    assert "window.insaRegua.parar()" in js
+
+
+def test_config_bloco_link_da_prova_so_com_servico_atualizado():
+    """Bloco "Link da prova" (tentativas, aviso no crm1, etapa ao falhar, expiração e exclusão no short.io):
+    só aparece quando o serviço já devolve prova/shortio.excluiDias, e grava pelo mesmo PUT orq/config."""
+    js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    assert "const temLinkProva = !!(e.prova && e.shortio && 'excluiDias' in e.shortio);" in js
+    assert "temLinkProva ? cfBloco('Link da prova'" in js
+    for caminho in ("prova.tentativas", "prova.intervaloMs", "prova.fallbackCrm1", "prova.tagFalha", "prova.etapaFalha",
+                    "shortio.vidaDias", "shortio.excluiDias", "shortio.urlExpirada"):
+        assert f"'{caminho}'" in js, caminho
+
+
+def test_config_e_regua_usam_seletores_por_nome_com_reserva_no_id():
+    """Etapas e automações do crm1 aparecem pelo nome (orq/regua: fasesCrm1/automacoesCrm1); sem a lista, volta o campo de id."""
+    js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    assert "chamar('orq/regua')" in js and "this.opcoes = {" in js
+    assert "const rv = rg.ok ? rg.regua || rg : {};" in js  # a resposta vem em { ok, regua: {...} }
+    for caminho in ("crm1.retorno.etapas.${k}", "crm1.retorno.etapaGatilho", "prova.etapaFalha"):
+        assert f"cfFase(" in js and caminho in js, caminho
+    assert "cfAutomacoes('Automações da inscrição', 'crm1.automacaoIds'" in js
+    assert "Lista do CRM Bwipo indisponível agora." in js  # reserva: campo de id
+    assert "t.dataset.cfAuto" in js  # marcar/desmarcar grava a lista
+    rg = (RAIZ / "static/js/inscricao_regua.js").read_text(encoding="utf-8")
+    assert "tipo: 'automacao'" in rg and "c.tipo === 'automacao' && Array.isArray(st.regua.automacoesCrm1)" in rg
+
+def test_regua_enem_sem_nota_tem_mensagem_propria_e_tolera_servico_antigo():
+    """A forma ENEM sem nota usa a mensagem enemSemNota (tag própria); sem a chave no serviço, o painel cai nos nomes de sempre."""
+    js = (RAIZ / "static/js/inscricao_regua.js").read_text(encoding="utf-8")
+    assert "enemSemNota: ['crm1', 'retorno', 'tagsForma', 'enemSemNota']" in js
+    assert "enemSemNota: 'Confirmação do ENEM sem nota'" in js
+    # serviço antigo: NOME_MENSAGEM[chave] || título do evento || 'Mensagem' (sem erro quando a chave não existe)
+    assert "NOME_MENSAGEM[chave] || (ev ? ev.titulo : 'Mensagem')" in js
+    assert "NOME_MENSAGEM[chave] || chave" in js
+
+
+def test_tabela_de_inscricoes_mostra_forma_e_resultado_da_prova():
+    """Últimas inscrições e Fila: colunas Forma de ingresso e Resultado da prova (de orq/acompanhamento, lido a cada 60 s)."""
+    js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    assert "'Forma de ingresso', 'Situação', 'Resultado da prova'" in js
+    assert "chamar('orq/acompanhamento')" in js and "Date.now() - acomp.em < 60000" in js
+    for rotulo in ("'Aprovado'", "'Reprovado'", "'Abriu a prova'", "'Não abriu'", "'Prova liberada'", "'Sem prova'", "'Regresso'"):
+        assert rotulo in js, rotulo
+    from routes.inscricao_auto import papel_exigido
+    assert papel_exigido("GET", "orq/acompanhamento", {}) == "operar"
+
+
+def test_correcoes_rapidas_de_ux_da_inscricao_automatica():
+    """Etapa 0 da migração: ações da fila compactas e fixas à direita, modo do formulário manual explícito,
+    cabeçalho nomeando a automação do CRM Bwipo e card de Afiliados só quando a integração existe."""
+    js = (RAIZ / "static/js/inscricao_automatica.js").read_text(encoding="utf-8")
+    html = (RAIZ / "templates/partials/_inscricao_automatica.html").read_text(encoding="utf-8")
+    assert "icone: 'undo', titulo: `Devolver ${j.id} ao CRM Bwipo`" in js and "' so-icone'" in js
+    assert "td.acoes { white-space: nowrap; text-align: right; position: sticky; right: 0;" in html
+    assert "class=\"insa-chip\"" in js and ".insa-chip {" in html
+    assert "Automação CRM Bwipo: " in js
+    assert "Formulário manual: só validação (seguro)" in js
+    assert "...(afConectado ? [{ title: 'Afiliados'" in js
+
+
+def test_menu_abre_a_inscricao_automatica_no_front_novo():
+    """Etapa 6 (30/11/2026): o item do menu leva a /app/inscricao_automatica; a tela antiga segue em /#inscricao_automatica."""
+    side = (RAIZ / "templates/partials/_sidebar.html").read_text(encoding="utf-8")
+    assert '<a href="/app/inscricao_automatica" class="sidebar-link sidebar-sub" data-page="inscricao_automatica">' in side
+    assert "navigate('inscricao_automatica')" not in side

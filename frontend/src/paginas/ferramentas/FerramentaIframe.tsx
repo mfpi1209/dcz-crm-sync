@@ -5,6 +5,9 @@ interface Props {
   titulo: string;
   /** Endereço da ferramenta; vazio = não configurada. */
   url: string | null | undefined;
+  /** Atributo `allow` do iframe (ex.: área de transferência e downloads). */
+  allow?: string;
+  referrerPolicy?: React.HTMLAttributeReferrerPolicy;
 }
 
 /**
@@ -12,7 +15,7 @@ interface Props {
  * padding e dá a altura: viewport menos a barra de cima). Mostra uma
  * sobreposição discreta até o `load` do iframe.
  */
-export function FerramentaIframe({ titulo, url }: Props) {
+export function FerramentaIframe({ titulo, url, allow, referrerPolicy }: Props) {
   const [carregado, setCarregado] = useState(false);
   // Trocou o endereço: volta a carregar.
   useEffect(() => setCarregado(false), [url]);
@@ -35,6 +38,8 @@ export function FerramentaIframe({ titulo, url }: Props) {
       <iframe
         title={titulo}
         src={url}
+        allow={allow}
+        referrerPolicy={referrerPolicy}
         onLoad={() => setCarregado(true)}
         className="block w-full h-full border-0"
         style={{ background: "var(--bg-main)" }}

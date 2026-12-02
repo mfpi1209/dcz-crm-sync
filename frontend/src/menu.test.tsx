@@ -52,6 +52,12 @@ describe("montarMenu", () => {
     expect(m.avulsas.map((i) => i.pagina)).toEqual(["dashboard"]);
   });
 
+  it("tela retirada do menu (Inscrições) não cai nas avulsas, mesmo com permissão", () => {
+    const m = montarMenu(nav({ paginas: ["dashboard", "inscricao", "inscricao_automatica"], secoes: { comercial: true }, grupos: { comercial: ["inscricao_automatica"] } }), VAZIO);
+    expect(m.avulsas.map((i) => i.pagina)).toEqual(["dashboard"]);
+    expect(m.grupos[0].itens.map((i) => i.pagina)).toEqual(["inscricao_automatica"]);
+  });
+
   it("grupo escondido pelo servidor some com as telas dele", () => {
     const m = montarMenu(
       nav({
@@ -79,12 +85,12 @@ describe("montarMenu", () => {
 
   it("Repasse já é tela do front novo", () => {
     const m = montarMenu(
-      nav({ paginas: ["repasse", "meus_atendimentos"], secoes: { comercial: true }, grupos: { comercial: ["repasse", "meus_atendimentos"] } }),
+      nav({ paginas: ["repasse", "dist_comercial"], secoes: { comercial: true }, grupos: { comercial: ["repasse", "dist_comercial"] } }),
       NOMES_TELAS_NOVAS,
     );
     const porNome = Object.fromEntries(m.grupos[0].itens.map((i) => [i.pagina, i]));
     expect(porNome.repasse).toMatchObject({ nova: true, href: "/app/repasse", titulo: "Repasse" });
-    expect(porNome.meus_atendimentos).toMatchObject({ nova: false, href: "/#meus_atendimentos" });
+    expect(porNome.dist_comercial).toMatchObject({ nova: false, href: "/#dist_comercial" });
   });
 });
 
@@ -158,7 +164,7 @@ describe("App", () => {
     vi.spyOn(globalThis, "fetch").mockImplementation(async (entrada) => {
       const url = String(entrada);
       if (url === "/api/me") return json(me);
-      if (url === "/api/me/fixadas") return json({ fixadas: [], mais_usadas: ["meus_atendimentos"] });
+      if (url === "/api/me/fixadas") return json({ fixadas: [], mais_usadas: ["dist_comercial"] });
       if (url === "/api/avisos/nao-lidos") return json({ count: 0 });
       return json({}, 404);
     });
@@ -181,9 +187,9 @@ describe("App", () => {
     nav: nav({
       is_comercial: true,
       pagina_inicial: "minha_performance",
-      paginas: ["minha_performance", "meus_atendimentos", "profile"],
+      paginas: ["minha_performance", "dist_comercial", "profile"],
       secoes: { comercial: true },
-      grupos: { comercial: ["meus_atendimentos"] },
+      grupos: { comercial: ["dist_comercial"] },
     }),
   };
 
@@ -191,17 +197,17 @@ describe("App", () => {
     abrir(ME);
     expect(await screen.findByText("Olá, Fulano")).toBeTruthy();
     const menu = within(screen.getByRole("navigation", { name: "Menu principal" }));
-    // Meus Atendimentos (ainda no painel atual) aparece em Mais usadas e no grupo Comercial (que começa fechado).
+    // Distribuição Comercial (ainda no painel atual) aparece em Mais usadas e no grupo Comercial (que começa fechado).
     fireEvent.click(menu.getByRole("button", { name: "Comercial" }));
-    const link = within(menu.getByRole("list", { name: "Comercial" })).getByRole("link", { name: "Meus Atendimentos" });
-    expect(link.getAttribute("href")).toBe("/#meus_atendimentos");
+    const link = within(menu.getByRole("list", { name: "Comercial" })).getByRole("link", { name: "Distribuição Comercial" });
+    expect(link.getAttribute("href")).toBe("/#dist_comercial");
     const maisUsadas = within(await menu.findByRole("list", { name: "Mais usadas" }));
-    expect(maisUsadas.getByRole("link", { name: "Meus Atendimentos" }).getAttribute("href")).toBe("/#meus_atendimentos");
+    expect(maisUsadas.getByRole("link", { name: "Distribuição Comercial" }).getAttribute("href")).toBe("/#dist_comercial");
     expect(screen.queryByRole("link", { name: "Dashboard" })).toBeNull();
   });
 
   it("tela que não existe no front novo mostra aviso", async () => {
-    abrir(ME, "/meus_atendimentos");
+    abrir(ME, "/dist_comercial");
     expect(await screen.findByText("Tela não encontrada")).toBeTruthy();
   });
 

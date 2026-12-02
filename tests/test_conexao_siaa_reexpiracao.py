@@ -49,7 +49,7 @@ class AlvosConfirmadosTest(unittest.TestCase):
         self.assertEqual(req.call_args.kwargs["json"], {"episodio_id": "ep-1", "versao": 4})
 
     def test_modulos_invalidos_sao_recusados_sem_chamar_a_api(self):
-        for ruim in ([], ["inscricoes"], ["academico", "academico"], "academico", ["academico", 1]):
+        for ruim in ([], ["vestibular"], ["academico", "academico"], "academico", ["academico", 1]):
             r, req = self._post("solicitar", {"pedido_id": "a" * 32, "confirmacao": "substituir_sessoes",
                                               "modulos": ruim}, _Resp(201, {}))
             self.assertEqual(r.status_code, 400, ruim)

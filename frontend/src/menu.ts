@@ -46,6 +46,9 @@ export const GRUPOS_DO_MENU: { nome: string; titulo: string; icone: string }[] =
   { nome: "sistema", titulo: "Sistema", icone: "settings" },
 ];
 
+/** Telas que saíram do menu mas seguem com permissão e título (ex.: "Inscrições", substituída pela Inscrição - Automática em 30/11/2026). */
+const RETIRADAS_DO_MENU: ReadonlySet<string> = new Set(["inscricao"]);
+
 export function item(pagina: string, telasNovas: ReadonlySet<string>): ItemMenu {
   const nova = telasNovas.has(pagina);
   return {
@@ -88,7 +91,7 @@ export function montarMenu(
   // Telas fora de grupo (Dashboard, Buscar, Meu Perfil...), com a tela inicial primeiro.
   const ordem = Object.keys(TITULOS);
   const avulsas = [...permitidas]
-    .filter((p) => !usadas.has(p) && !ocultas.has(p))
+    .filter((p) => !usadas.has(p) && !ocultas.has(p) && !RETIRADAS_DO_MENU.has(p))
     .sort((a, b) => {
       if (a === nav.pagina_inicial) return -1;
       if (b === nav.pagina_inicial) return 1;

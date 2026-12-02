@@ -28,6 +28,525 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Menu antigo:** o item continua na tela antiga até o usuário aprovar (`TELAS_APROVADAS` segue só `page_views`).
 - **Testes:** `paginas/ConexaoSiaa.test.tsx` (40: respostas sem JSON na leitura, na escrita, em 200 e no diagnóstico, clique duplo no Renovar agora, carga com as 5 URLs exatas e nenhuma escrita, cartões e avisos por módulo, inscrições manual, worker/agenda/pausa, título não repetido, erro 502, 403, modo comum sem chamadas, Atualizar, polling de 30 s com pausa do histórico paginado e parada ao desmontar, pausa com confirmação/corpo/409, agenda com corpo exato/validações/aleatório/personalizado/409/versão alterada, renovação com confirmações e corpos exatos, 201 × 200, 409, `pedido_id` reaproveitado após 504, Renovar desligado com execução ativa, liberar, históricos com URLs exatas e vazio/erro, incidentes, diagnóstico e as regras de `formato.ts`), `api.test.ts` (`apiResposta`) e `tests/test_front_novo.py::test_conexao_siaa_migrada_mas_menu_antigo_ainda_na_tela_antiga`. No Windows, a suíte inteira em paralelo tem tropeços de tempo (findBy de 1 s) já existentes em Inadimplência, Minha Performance, Bwipo e Repasse; com `--no-file-parallelism` passam todos.
 
+### 2026-12-02 — Inscrição automática: teste de leitura do boletim do ENEM
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** testar a leitura da foto sem criar inscrição.
+- **Proxy:** `GET orq/regua/boletim-teste` para operar; `POST` só admin. Roda em segundo plano (a leitura passa dos 60 s do proxy).
+- **Tela:** Régua → Regras, no cartão "Envio das mensagens" (`TesteBoletim.tsx`), só com negócio no bloqueio. Só lê: não inscreve e não grava.
+- **Follow-ups (mesmo PR):** chave liga/desliga visível, "Na hora" no lugar de 0 horas, explicação de cada tema, busca e prévia do modelo (`EscolherModelo.tsx`).
+- **Testes:** `TesteBoletim.test.tsx` e `tests/test_inscricao_auto.py`.
+
+### 2026-12-02 — Inscrição automática: aba Follow-ups na Régua
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** follow-ups em aba própria, com controle de quando sai cada mensagem e várias mensagens por tema.
+- **Tela:** Régua → Follow-ups (`regua/Followups.tsx`, contas em `regua/passos.ts`): temas por forma, passos ao aluno e ao atendente, tempo, hora marcada, modelo da Meta sem variável, ligar, testar, limite por dia e agenda. Substitui `CartaoFollowups`.
+- **Rotas:** as mesmas (`PUT orq/regua`, `POST orq/regua/testar`, `GET orq/acompanhamento`).
+- **Testes:** `regua/Followups.test.tsx`.
+
+### 2026-12-02 — Inscrição automática: envio das mensagens da régua pelo serviço
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o serviço decide as mensagens; o CRM só dispara e registra. Testar cada mensagem num negócio de teste.
+- **Proxy:** `GET orq/regua/envios` para operar; `POST orq/regua/(testar|reenviar|bloqueio)` só admin.
+- **Tela:** Régua → Regras: cartão "Envio das mensagens" (`CartaoEnvio.tsx`): modo (Pelo CRM, Sombra, Direto), bloqueio por negócio (fechado por padrão: só o negócio definido recebe; liberar todos pede confirmação), chave por mensagem, "Testar no negócio" (prévia com o final do telefone, depois confirmação) e últimos envios. Some com serviço antigo.
+- **Testes:** `CartaoEnvio.test.tsx` e `tests/test_inscricao_auto.py`.
+
+### 2026-12-02 — Front novo: plano das fases finais e setup global dos testes do front
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** registrar o que falta migrar e o escopo das próximas fases, para qualquer máquina continuar; e acabar com os timeouts intermitentes dos testes do front.
+- **Plano:** `docs/superpowers/plans/2026-12-02-fases-finais-front-novo.md` (o que falta, por fase e por uso; regras de migração; troca final do painel inteiro; pendências que não são migração). Regra do usuário: migrar **todas** as telas antes de trocar o menu, e trocar tudo de uma vez.
+- **Testes do front:** `frontend/src/teste-setup.ts` (em `test.setupFiles` do `vite.config.ts`) define `configure({ asyncUtilTimeout: 5000 })`: com a suíte em paralelo o jsdom fica lento e o 1 s padrão do `findBy*`/`waitFor` estourava sem motivo. Saiu o `{ timeout: 5000 }` avulso do `Dashboard.test.tsx`; `Inadimplencia.test.tsx` passa a esperar os dados finais do gráfico antes de capturar (era uma corrida).
+- **Não muda:** nenhuma tela, rota ou regra; menu antigo intacto.
+
+### 2026-12-01 — Preços da Pós: o nome do produto no CRM vem da coluna CURSOS (acento e maiúsculas)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** os produtos de Pós estavam no CRM sem acento e em caixa alta (ex.: "ADMINISTRACAO DE RECURSOS HUMANOS"). A subida de Pós mandava de volta o nome que já estava no CRM, então nunca corrigia.
+- **Regra (escolhida pelo usuário: "cada palavra"):** `nome_curso_pos` monta o nome a partir de CURSOS: maiúscula no começo de cada palavra; conectivos minúsculos (`_CONECTIVOS_POS`: a, o, de, da, do, e, em, na, no, com, para, por…); siglas em maiúsculas (`_SIGLAS_POS`: MBA, TEA, IA, BI, ESG, EJA, TED, CDO, CIO, DPO…; `_SIGLAS_POS_ESCRITA`: IoT, DevOps). Palavra depois de " - " volta a ser a primeira. Ex.: "Mba Em Chief Data Officer (Cdo)" → "MBA em Chief Data Officer (CDO)".
+- **Troca só a parte do curso:** `nome_produto_pos` compara o nome do CRM com CURSOS sem acento e sem caixa. Igual → nome novo; começa pelo curso → nome novo + o resto que já estava no CRM; diferente → não mexe.
+- **Onde vale:** `_apply_prices_pos` (com e sem cota, inclusive "Testar em 1 produto"). O resultado leva `nome`/`nome_antes` quando trocou, e a prévia (`/pos/preview`) devolve `renomear` e até 5 exemplos, que a tela mostra no log antes de subir.
+- **Não muda:** Graduação, sites e IA. Sigla nova que aparecer na planilha precisa entrar em `_SIGLAS_POS`.
+- **Testes:** `tests/test_bwipo_precos_nome_pos.py`. Os nomes de produto dos testes de Pós existentes passaram a usar o nome já corrigido.
+
+### 2026-12-01 — Assistente IA: login OAuth no MCP do Bwipo
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** ligar o assistente ao MCP do Bwipo (`https://mcp.bwipo.com/mcp`), que recusa token de API (401) e só aceita login OAuth.
+- **Regra:** nova autenticação `oauth` nas integrações MCP (`ai_service/app/mcp/oauth.py`, migration `003_oauth`). Só admin conecta, pelo botão "Conectar com o CRM" na aba Integrações MCP. Descoberta RFC 9728/8414, registro dinâmico RFC 7591 como cliente público, PKCE S256, `resource`, `state` de uso único no Redis (10 min) e conferência do `iss`. Acesso e renovação ficam cifrados com `AI_CREDENTIALS_KEY` e nunca saem do servidor (a API só mostra conectado/por quem/quando). Renova 60 s antes de vencer ou ao receber 401, uma vez, com trava no Redis; renovação recusada vira erro "Reconectar".
+- **Conta usada:** uma conta do comercial que enxergue todos os negócios; cada consultor continua limitado pelo filtro `por_dono` das ferramentas. Os escopos do Bwipo são todos de leitura.
+- **O que não muda:** token fixo (Bearer/cabeçalho) continua valendo para outros MCPs; comunicação com cliente segue bloqueada sempre; o retorno (`GET /ai/api/integracoes/oauth/retorno`) não usa o token do painel, só o `state`.
+- **Testes:** `ai_service/tests/test_oauth.py` (servidor de autorização e MCP simulados), `Integracoes.test.tsx` e `Gestao.test.tsx`.
+
+### 2026-12-01 — Fase 4: Premiações Internas (gestor) no front novo (`/app/premiacoes_internas`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `premiacoes_internas` (`_premiacoes_internas.html` + `premiacoes_internas.js`), o lado do gestor. A decisão do aprovador já estava em `aprovacao_premiacoes`; a nova reaproveita `mesRotulo` dela.
+- **Mesmas rotas:** `GET /api/premiacoes-internas/lotes?mes&setor&status&q` (mês atual já preenchido ao abrir; busca com 350 ms de atraso), `GET .../lotes/<id>`, `POST .../lotes`, `PUT .../lotes/<id>`, `DELETE .../lotes/<id>` (só rascunho), `POST .../lotes/<id>/enviar` e `GET .../usuarios-disponiveis` (uma vez ao abrir a tela; se falhar, o combobox fica vazio). Sem polling. Permissões e validações continuam no Flask (gestor comum só vê os lotes dele, admin vê todos; auto-decisão e estados inválidos voltam 403/409); a tela só repassa a mensagem, inclusive a lista `detalhes` de validação.
+- **Regras mantidas:** editável só em `rascunho` e `ajuste_solicitado`; fora disso abre em leitura, com o aviso "não pode ser editado" e sem botões de gravar; ao digitar o nome de um usuário da lista, vincula `app_user_id`, email e sugere o cargo (a categoria do usuário) se estiver vazio; nome fora da lista fica sem vínculo e com aviso; "Auto-premiação" preenche com o gestor logado (`/api/me`); o setor do lote vale para colaboradores sem setor; enviar pede confirmação, cria o lote antes se ainda não existe e manda o corpo com `save_before_submit: true`; excluir pede confirmação.
+- **Pontos estranhos mantidos:** a coluna "Colaboradores" da lista mostra sempre "—" (a API da lista não traz a contagem); desmarcar Auto-premiação não limpa o que foi preenchido; o `PUT`/`POST` mandam `app_user_id` nulo para nome sem vínculo, e o servidor aceita; o cargo sugerido não é trocado se o gestor já digitou outro.
+- **Diferenças de propósito:** erros do servidor (salvar, enviar, carregar o lote) ficam dentro do modal e o modal não fecha (a antiga usava toast, e fechava ao falhar ao carregar o lote); sucesso vai para o toast; os botões ficam desabilitados enquanto grava (a antiga permitia clique duplo e criaria dois lotes); se o envio falha depois de criar o lote, o próximo clique reaproveita o lote criado (como a antiga, que guardava o id); excluir com erro mostra o texto na tela; o valor do colaborador é guardado como texto enquanto se digita e convertido para número ao gravar.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/PremiacoesInternas.test.tsx` (19) e `test_premiacoes_internas_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Campanhas Meta no front novo (`/app/meta-campaigns`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `meta-campaigns` (Campaign Performance; `_meta_campaigns.html` + `meta_campaigns.js`). A chave tem hífen e é a mesma em `helpers.ALL_PAGES`, `navegacao.py`, `titulos.ts` e `TELAS_NOVAS` (entre aspas); o regex de `_telas_novas()` em `tests/test_front_novo.py` passou a aceitar chave entre aspas.
+- **Mesmas rotas (só leitura):** `GET /api/meta/campaigns?from&to`, `/api/google/campaigns?from&to` e `/api/sem-campanha/leads?from&to`. Origem "Todos" chama as três juntas; "Apenas Meta/Google/Sem Campanha" chama só a escolhida. Consulta ao abrir (hoje a hoje), ao trocar origem ou data, nos atalhos (Hoje, 7 dias, Mês) e em "Atualizar". Sem polling. Formato, campanha e busca filtram na tela, sem chamar a API.
+- **Regras mantidas (em `paginas/campanhas-meta/calculo.ts`):** campanhas com o mesmo `utm_campaign` são somadas; total = novos + ganhos + perdidos (leads criados no período); conversão = matrículas / leads para campanhas Google, ganhos / total para as demais; a pizza de Total não inclui Sem Campanha (as de Ganhos e Perdidos incluem; os cartões somam todas as origens); o gráfico de origens só existe com "Todos" e 2 ou mais origens com dados e só desenha com o bloco aberto; o card Vendas Google soma só as campanhas visíveis e só existe com os insights do Google; status por origem ("sem dados" não é erro, "coletando origem de N contatos" vem do `pendentes`).
+- **Pontos estranhos mantidos:** percentuais com ponto decimal (`toFixed`, ex.: "13.9%") ao lado de números com vírgula nos insights; os filtros de formato e campanha voltam para "Todos" a cada nova carga (as listas são refeitas); o tipo "OTHER" só aparece quando o nome da campanha está vazio (qualquer outro nome sem palavra-chave é IMAGE); o bloco "Detalhe por campanha" começa recolhido.
+- **Diferenças de propósito:** erro de uma origem aparece na tela (linha de alerta "Meta: mensagem do servidor"; a antiga só mostrava "erro" na linha de status e o resto no console) e as outras origens seguem; 403 mostra a mensagem do front; o ícone do formato na tabela saiu (fica o texto do tipo); a tabela some enquanto carrega, como a antiga, mas os cartões mantêm os números anteriores; cores das pizzas e barras vêm do tema (claro e escuro).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/CampanhasMeta.test.tsx` (17) e `test_meta_campaigns_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: IA Comercial no front novo (`/app/ia_comercial`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `ia_comercial` (`_ia_comercial.html` + `ia_comercial.js` + a tabela de preços de `openai_pricing.js`).
+- **Sem rota do Flask:** como a antiga, o navegador lê direto o Supabase (REST, tabela `mensagens_ia`, mesma chave anônima pública que já ia na página antiga e já está em `Captacao.tsx`): `select=...&created_at=gte.<ini>T00:00:00&created_at=lte.<fim>T23:59:59.999&order=created_at.desc&limit=500`. Uma consulta ao abrir, uma por troca de atalho (Hoje, 7, 15, 30 dias) ou de data, e uma no "Atualizar". Sem polling.
+- **Regras mantidas (em `paginas/ia-comercial/calculo.ts`):** custo em reais = tokens de entrada e saída × preço do modelo (US$ por milhão) × 5,5, somando orquestrador, reescrita de query, embeddings e tools auxiliares (modelo fora da tabela custa zero); janela de 500 mensagens; erros agrupados pela primeira linha com números e `EX-...` trocados (top 5 grupos), banner só com erros das últimas 24h; tópicos e tools contam `tool_calls` como lista ou como `{calls: [...]}`; acima de 14 dias o gráfico agrupa em blocos de `ceil(dias/14)` dias.
+- **Pontos estranhos mantidos:** o câmbio e os preços são fixos no código (atualizar a tabela quando a OpenAI mudar); a "janela" é de 500 linhas mais recentes (o total de mensagens para nesse número); "Tópicos" no centro da rosca conta tópicos distintos, não chamadas; o `tool_calls` com nome desconhecido aparece com o nome cru.
+- **Diferenças de propósito:** erro do Supabase fica na tela e zera os números (a antiga usava toast); trocar a data durante uma consulta agora vale a última (a antiga ignorava cliques enquanto carregava); "hoje" e os atalhos usam a data local (a antiga usava `toISOString`, que vira o dia seguinte depois das 21h no Brasil); corrigido o plural "mensagems" da antiga; cores das séries, rosca e barras vêm das variáveis do tema (`--grafico-N`), com legenda própria; o modal de execução fecha também com Esc.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/IaComercial.test.tsx` (14) e `test_ia_comercial_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Meus Atendimentos no front novo (`/app/meus_atendimentos`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `meus_atendimentos` (`_meus_atendimentos.html` + `meus_atendimentos.js`), a home do acadêmico.
+- **Mesmas rotas:** `GET /api/meus-atendimentos/me` (uma vez; se falhar, vale "não admin"), `GET /api/meus-atendimentos?start&end&topN=5[&consultor]` do período e, em paralelo, do período anterior de mesmo tamanho (se o anterior falhar, é ignorado). Roda ao abrir, nos atalhos (7, 15, 30 dias), em "Aplicar" e ao trocar o consultor (espera 180 ms, só admin e supervisor acadêmico). Sem polling, como a antiga. Rotas Python não mudaram; o servidor segue forçando o consultor de quem não é admin.
+- **Regras mantidas (em `paginas/meus-atendimentos/calculo.ts`):** nomes unificados (`FB_CANON`, ex.: "felipe" vira "Felipe Guimarães"); nota de produtividade = volume por dia contra 15 (peso 0,4) + tempo de resposta (10 até 5 min, zera em 30 min; peso 0,3) + nota média (0,3), com pesos renormalizados; "dia" = hoje se o período inclui hoje (0 se não há ponto), senão o último ponto da série; o gráfico preenche com zero os dias sem dado; o erro do servidor usa `hint` antes de `error`.
+- **Pontos estranhos mantidos:** números com ponto decimal (`toFixed`, ex.: "8.50", "+12.5%"); o atalho de período continua marcado depois de "Aplicar" com outras datas; o rótulo do card ainda diz "Total de atendimentos do mês" mas soma o período e compara com o "período anterior"; a faixa de feedback só aparece se o n8n mandar algum texto.
+- **Diferenças de propósito:** o período anterior agora termina na véspera do início também em BRT (a antiga lia `new Date("AAAA-MM-DD")` em UTC e recuava um dia a mais no fuso do Brasil); erro de carga fica na tela; cores do tema no gráfico e na legenda; o gradiente de fundo do gráfico saiu.
+- **Dashboard:** o acadêmico com a página `meus_atendimentos` agora é levado a `/app/meus_atendimentos` (mesma regra: categoria Acadêmico e página no `/api/me`; sem a página, atalhos). Os testes de menu, busca e casca, que usavam Meus Atendimentos como exemplo de tela antiga, passaram a usar Distribuição Comercial.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/MeusAtendimentos.test.tsx` (12), o teste do Dashboard ajustado e `test_meus_atendimentos_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Sync Comercial no front novo (`/app/kommo_sync`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `kommo_sync` (`_kommo_sync.html` + `kommo_sync.js`).
+- **Mesmas rotas:** `GET /api/kommo/funnel-live` (`?force=1` só no "Atualizar Live"), `/api/kommo/status`, `/leads-by-stage`, `/recent-changes?hours=`, `POST /api/kommo/sync` `{mode}` (Full Sync com a mesma confirmação), `GET /api/kommo/task/<id>` a cada 1,5 s só enquanto a tarefa roda (único polling, igual à antiga; para ao terminar, dar erro, cancelar ou sair) e `POST /api/kommo/sync/cancel` `{task_id}`. Rotas Python não mudaram.
+- **Tela nova:** `frontend/src/paginas/KommoSync.tsx`, `lazy`, em `TELAS_NOVAS`. Reaproveita `EtapasDestaque` e `VisualFunil` do Dashboard e um gráfico de barras com cores do tema (`kommo-sync/GraficoAtividade.tsx`).
+- **Pontos estranhos mantidos:** o funil não faz polling de "aquecendo" (a antiga também não; fica a mensagem e o usuário clica em Atualizar Live); o status das entidades usa `success`/`error` (o Bwipo usa `completed`); "Ganhos" conta `status_id = 142` no período; o sync concluído recarrega também o funil.
+- **Diferenças de propósito:** trocar o período refaz só as mudanças recentes (a antiga refazia tudo, funil incluso); erros do servidor (funil, status, tarefa, iniciar, cancelar) ficam na tela (a antiga mandava o funil e o carregamento para o console) e o sucesso vai para o toast; a barra de progresso some ao terminar e o erro da tarefa aparece como alerta.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/KommoSync.test.tsx` (12) e `test_kommo_sync_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Captação Externa no front novo (`/app/captacao`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `captacao` (`_captacao.html` + `captacao.js`).
+- **Mesmas chamadas:** ao abrir, uma consulta por tabela de cursos no Supabase (`cursos_salesbot_nome` e `cursos_salesbot_pos_nome`, `select=content&order=content.asc`, chave anônima pública que já ia na página antiga; falha = curso livre). Ao finalizar, o mesmo corpo vai em paralelo para `POST /api/captacao/lead` (Flask, sem `exige_pagina`, como antes) e para o webhook n8n `leads_captacao_externa`; basta uma das duas dar certo. Sem polling.
+- **Regras mantidas:** só o ensino médio é validado no front (e ano, se "Sim"); nome e contato são `required`; máscara do celular; Pós esconde grau/ingresso/Semipresencial e manda ingresso "Pós-Graduação"; campos vazios vão como `---`; modo Candidato manda `tipo=candidato` e `promotor=---`. O grau escolhido continua sendo enviado se o usuário trocar para Pós depois (a antiga também só escondia o campo).
+- **Tela nova:** `frontend/src/paginas/Captacao.tsx`, `lazy`, em `TELAS_NOVAS`. Usuário vem do `/api/me` (a antiga lia `body.dataset.username`).
+- **Diferenças de propósito:** erro de validação e de envio ficam na tela (a antiga usava `alert`; o erro do Flask é anexado à mensagem); o resumo atualiza também ao escolher o ingresso (a antiga não atualizava); sucesso vai para o toast do painel.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Captacao.test.tsx` (13) e `test_captacao_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Distribuição no front novo (`/app/distribuicao`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `distribuicao` (`_distribuicao.html` + `distribuicao.js`; o resto do arquivo JS é de upload e já está no `Update`).
+- **Mesmas chamadas:** `GET /api/distribuicao` e o webhook n8n `marco_email` com `{action:"get_dist_email"}` (se falhar, ninguém marcado, como antes). Salvar: `POST /api/distribuicao` (lista de `{id,status,almoco,final_expediente,pausa,volume,tipo_atendimento}`) e, em paralelo, `{action:"set_dist_email", params:{items:[{dist_id,responsavel,distribuir_email}]}}`. Sem polling. O servidor segue exigindo a página só no POST.
+- **Pontos estranhos mantidos:** o salvamento envia só as linhas visíveis no filtro de tipo (a antiga lia o DOM); os cartões contam a lista inteira, sem o filtro; o salvar não pede confirmação; se o Flask grava e o n8n de e-mail falha, aparece erro e a lista não recarrega.
+- **Tela nova:** `frontend/src/paginas/Distribuicao.tsx`, `lazy`, em `TELAS_NOVAS`. Cores do tema.
+- **Diferenças de propósito:** o que foi digitado agora sobrevive a trocar filtro ou ordem (a antiga relia a lista e perdia); "Atualizar" e o sucesso do salvar descartam edições e consultam de novo; erro do GET aparece na tela (a antiga mostrava lista vazia); erros do salvar ficam na tela e o sucesso vai para o toast (a antiga usava `alert`).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Distribuicao.test.tsx` (11) e `test_distribuicao_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Interações Acadêmicas no front novo (`/app/academico_interacoes`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `academico_interacoes` (`_academico_interacoes.html`, JS inline).
+- **Mesmas rotas:** `GET /api/academico-interacoes/resumo[?de&ate]` (ao abrir e em Filtrar/Limpar/Atualizar), `POST .../ligacao` `{telefone,status}`, `GET .../atender-preview?telefone=`, `POST .../atender` `{telefone,rgm}` e `POST .../claims` `{telefones}` a cada 8 s (único polling, igual à antiga: só com a aba visível e a tela aberta, falha silenciosa, para ao sair). Rotas Python não mudaram (só exigem sessão).
+- **Regras mantidas:** quem já atendeu sai da lista na próxima carga, mas quem foi marcado agora fica (e pode ser desfeito); "não atendido" continua na lista e conta em "Falta ligar"; ordem meus, de outros, sem dono, data decrescente; a aba do CRM é aberta de forma síncrona no clique (antes do `await`) para o navegador não bloquear; 409 ou aba bloqueada caem num link "Abrir lead no CRM".
+- **Tela nova:** `frontend/src/paginas/AcademicoInteracoes.tsx`, `lazy`, em `TELAS_NOVAS`.
+- **Diferenças de propósito:** erro ao registrar ligação fica na tela e o sucesso vai para o toast (a antiga usava `alert`); resposta atrasada do preview/atribuição é ignorada se o modal já foi fechado; textos do servidor nunca via innerHTML.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/AcademicoInteracoes.test.tsx` (20) e `test_academico_interacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: pacote principal e `AprovacaoPremiacoes` em `lazy`
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Regra:** o `index-*.js` estava em 472 kB (limite 500). Todas as telas novas deste lote e a `AprovacaoPremiacoes` passaram a `lazy()` em `telas.tsx`. Meta: `index-*.js` abaixo de 470 kB.
+
+### 2026-12-01 — Fase 4: Feedback acadêmico no front novo (`/app/feedback`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `feedback` (`_feedback.html` + `feedback.js`).
+- **Sem rota do Flask:** como a antiga, o navegador faz `GET` direto no webhook do n8n (`.../webhook/feedback`): `?start&end&topN=5[&consultor]` e, nos exemplos, `?consultor&tipo&start&end`. Fetch puro (sem sessão). Período máximo de 16 dias; abre com os últimos 16 dias e uma consulta. Só consulta no "Buscar", ao abrir um consultor ou ao voltar.
+- **Regras repetidas:** união de nomes (acento/caixa/grafias fixas), exclusão de "Não informado"/NaN/robôs, nota de produtividade (volume em raiz + tempo contra a mediana) e nota geral, em `paginas/feedback/calculo.ts`.
+- **Tela nova:** `frontend/src/paginas/Feedback.tsx`, `lazy` (chart.js em `feedback/GraficoDia.tsx`, dois eixos, legenda e eixos legíveis no escuro com cores do tema), em `TELAS_NOVAS`.
+- **Diferenças de propósito:** texto do n8n (análise, pontos, exemplos) agora sempre como texto, só quebra de linha e **negrito** (a antiga usava innerHTML); erro do webhook fica na tela (a antiga usava um toast de 5 s); o consultor escolhido continua na lista mesmo se a resposta não o trouxer; sair da tela cancela a consulta. Ficou de fora o modal "Nova Regra" que vinha solto no HTML (sem código que o abra).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Feedback.test.tsx` (9) e `test_feedback_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Central de Aprovação de Premiações no front novo (`/app/aprovacao_premiacoes`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `aprovacao_premiacoes` (`_aprovacao_premiacoes.html` + `aprovacao_premiacoes.js`).
+- **Mesmas rotas:** `GET /api/premiacoes-internas/aprovacao/pendentes?mes&setor&q&incluir_decididos=1` (mesma ordem), `GET .../lotes/<id>` e `POST .../lotes/<id>/decidir` com `{decisao, justificativa}`. Rotas Python não mudaram; o servidor segue exigindo a página.
+- **Regras:** reprovar e pedir ajuste exigem justificativa (sem ela não chama o servidor); aprovar aceita comentário opcional; cancelar a decisão não grava; só lote `aguardando_aprovacao` tem ações. Busca por texto com 350 ms de atraso, como a antiga. Sem polling.
+- **Tela nova:** `frontend/src/paginas/AprovacaoPremiacoes.tsx`, em `TELAS_NOVAS`. Cores do tema.
+- **Diferenças de propósito:** falha ao abrir o lote ou ao decidir fica no modal (a antiga usava toast e, ao abrir, fechava o modal); sucesso vai para o toast; texto do servidor nunca via innerHTML; a lista é refeita pelo cache do React Query depois da decisão.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/AprovacaoPremiacoes.test.tsx` (15) e `test_aprovacao_premiacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Upload Acadêmico no front novo (`/app/update`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `update` (`_update.html` + `update.js`).
+- **Mesmas rotas e campos:** `GET /api/upload/info` (ao abrir e depois de cada envio), `POST /api/upload` (`file`, `tipo`, e `subtipo` em Sem Rematrícula), `POST /api/upload-batch` (`files`, `tipo=inadimplentes`, `nivel`) e `POST /api/upload-folder` (`{tipo}`). Rotas Python não mudaram; o servidor exige a página `update`. Mesmas validações de extensão (`.xlsx/.xlsm/.zip`; Sem Rematrícula só `.xlsx/.xlsm`) e mesmas mensagens.
+- **Fidelidade:** o arquivo é lido na memória antes do envio (como a antiga, por causa do OneDrive). O lote manda `nivel` como o texto `"null"`, exatamente como a antiga (`FormData.append('nivel', null)`); não corrigido de propósito para não mudar o que o servidor grava.
+- **Tela nova:** `frontend/src/paginas/Update.tsx`, `lazy`, em `TELAS_NOVAS`. Seis cartões, arrastar e soltar e clique.
+- **Diferenças de propósito:** o resultado (sucesso, aviso ou erro) fica no cartão até o próximo envio (a antiga o escondia em 3 s) e o sucesso também vai para o toast; falha ao ler `/api/upload/info` aparece na tela (a antiga ignorava); a barra de progresso mostra só as etapas (lendo, enviando, pronto), como a antiga.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Update.test.tsx` (12) e `test_update_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Rematrícula no front novo (`/app/rematricula`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `rematricula` (`_rematricula.html` + `rematricula.js`). É página própria (`helpers.ALL_PAGES` e menu Acadêmico).
+- **Mesmas rotas:** `GET /api/dashboard/ciclos-distinct?tipo=rematricula` (uma vez, limite de 45 s) e `GET /api/dashboard/timeline?granularity=month|day&scope=rematricula[&nivel][&ciclo][&from][&to]` (mesma ordem de parâmetros). Ciclo: o salvo em `dash_ciclo_v2` (mesma chave do Dashboard) vale se ainda existe; senão o mais recente. O ciclo aplicado é gravado na mesma chave. Clique num mês abre os dias dele (`from`/`to` do mês); Voltar retorna. Nível Pós-Graduação troca o rótulo para "Veteranos". Total, média por dia com dado e pico saem da série diária.
+- **Tela nova:** `frontend/src/paginas/Rematricula.tsx` + `rematricula/Evolucao.tsx` (usa `dashboard/Grafico.tsx`, chart.js sob demanda: a tela é `lazy`, pacote principal não cresce). Cores do tema, redesenho ao trocar tema, sem legenda do chart.js.
+- **Não migrado:** a seção "Fila SIAA — campanha" (iframe do Disparador) já vem com `hidden` na antiga ("oculto; reativar removendo class hidden"). Fica de fora, junto com a montagem da URL no Jinja.
+- **Diferenças de propósito:** a antiga chamava os gráficos duas vezes ao abrir (uma com o ciclo salvo, outra depois do select pronto); a nova espera os ciclos e consulta uma vez. Erros dos ciclos e das séries aparecem na tela (a antiga só no console). Sair da tela cancela consultas em andamento. O gráfico não tem preenchimento sob a linha.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Rematricula.test.tsx` (9) e `test_rematricula_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Atualizar sessão SIAA no front novo (`/app/siaa_sessao`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `siaa_sessao` (`_siaa_sessao.html`, JS inline), que lida com cookies/cURL do SIAA. Sem nada novo exposto.
+- **Mesmas rotas e campos:** `POST /siaa-sessao/testar` e `POST /siaa-sessao/salvar` com `{module, cookie}` (`academico`, `financeiro`, `inscricoes`). As rotas Python não mudaram. Mesmas mensagens e estados (VIVO, MORTO, EXPIRADA, SIAA FORA, INCONCLUSIVO, SALVO, SALVO SEM CONFIRMAR). "Testar todos"/"Salvar todos" enviam só os campos preenchidos, em paralelo, como antes. Ao abrir não chama nada.
+- **Segredos:** o texto colado só vai no corpo do POST. Não vai para log, URL, toast, storage nem para o React Query. Em Consulta de inscrições (cURL) o campo é limpo ao salvar (como na antiga). Nada do que o servidor devolve é mostrado além do que a antiga mostrava.
+- **Permissão:** só admin (o servidor devolve 403 para os outros). Quem não é admin vê o aviso de sem permissão e a tela não chama nada.
+- **Tela nova:** `frontend/src/paginas/SiaaSessao.tsx`, em `TELAS_NOVAS`. Textos do servidor sempre como texto, nunca innerHTML. Cores do tema.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/SiaaSessao.test.tsx` (10) e `test_siaa_sessao_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Dashboard de Atendimentos (IA vs Salesbot) no front novo (`/app/comercial_dashboard`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `comercial_dashboard` (`_comercial_dashboard.html`, JS inline).
+- **Sem rota do Flask:** como a antiga, o navegador faz `POST` direto no webhook do n8n (`.../webhook/dahsab2`) com `{"dataInicio","dataFim"}`. Fetch puro, sem o `api()`.
+- **Tela nova:** `frontend/src/paginas/ComercialDashboard.tsx`, em `TELAS_NOVAS`. Ao abrir: período de 1 mês até hoje e uma consulta (igual à antiga); "Atualizar Dados" consulta de novo; sem data, avisa e não chama. A função `processar` repete a regra antiga (filtro por `data_matricula`; IA por `teste_AB`/`canal` = IA; Salesbot por `SALESBOT` ou canal contendo `SALES`; matrícula = item com `id_lead` ou `RGM`; taxas com divisão segura).
+- **Diferenças de propósito:** o erro fica na tela até a próxima consulta (a antiga sumia em 5 s); o carregamento é uma linha de status, sem overlay de tela cheia; cores do tema; sair da tela cancela a consulta.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/ComercialDashboard.test.tsx` (6) e `test_comercial_dashboard_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Cadastro de Leads no front novo (`/app/cadastro_leads`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `cadastro_leads` (`_cadastro_leads.html`, JS inline).
+- **Sem rota do Flask:** como a antiga, o navegador lê os consultores do Supabase (`distribuicao_comercial`, `select=id_lead,nome&order=nome.asc`, chave anônima pública que já ia na página antiga) e faz `POST` direto no webhook do n8n com `{nome, celular, radioGroup1, tipo}`. Usa `fetch` puro, sem o `api()`.
+- **Tela nova:** `frontend/src/paginas/CadastroLeads.tsx`, em `TELAS_NOVAS`. Mesmas validações e mensagens (nome, celular, consultor, origem; sem chamada se faltar algo). Consultores repetidos ou sem id/nome ficam fora. Ao abrir, uma só consulta de consultores.
+- **Diferenças de propósito:** sucesso vai para o toast (a antiga usava a linha de feedback); o erro do envio fica na tela e o que foi digitado é mantido; nomes dos consultores nunca passam por innerHTML; sair da tela cancela a consulta de consultores.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/CadastroLeads.test.tsx` (6) e `test_cadastro_leads_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Preços no CRM: opção "Sem cota (só o Preço SIAA)" na Graduação e na Pós
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** subir a base de preço no CRM sem mexer nas cotas, tanto na Graduação quanto na Pós.
+- **Regra:** com `sem_cota=1` (`/api/bwipo-precos/aplicar` e `/api/bwipo-precos/pos/aplicar`), o produto recebe só o PREÇO SIAA (`price`). As cotas que já estão no produto ficam com o canal e o desconto delas; só o `price` de cada uma acompanha o PREÇO SIAA (o mesmo que já acontecia com as cotas não escolhidas). `course.channel` e `course.discountPercent` ficam como estão no CRM. Nenhuma cota é criada.
+- **Produto que não existe:** sem cota não cria produto. Na Graduação, o curso novo vira "pulado"; na Pós, nada muda (a Pós nunca cria).
+- **Histórico:** a subida sem cota grava `canais_aplicados = ["Preço SIAA (sem cota)"]` (`SEM_COTA_ROTULO`) e o resumo leva `sem_cota: true`.
+- **Tela:** caixa "Sem cota (só o Preço SIAA)" abaixo de "Cotas de todos os cursos" (Graduação) e ao lado das cotas da Pós. Marcada, as cotas escolhidas são ignoradas.
+- **Não muda:** a subida com cota, "Testar em 1 produto", "Só gravar histórico", sites e IA.
+- **Testes:** `tests/test_bwipo_precos_sem_cota.py`.
+
+### 2026-12-01 — Fase 4: Clicks (QR Codes) no front novo (`/app/clicks`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `clicks` (`_clicks.html` + `clicks.js`).
+- **Sem rota do Flask:** a antiga faz `POST` direto do navegador no webhook do n8n (`.../webhook/clicks_shortio`) com `{"start_date","end_date"}`. A nova faz o mesmo `fetch` (constante `CLICKS_WEBHOOK_URL`), sem o `api()` (que trataria 401/403 como sessão do painel). A permissão é só a página `clicks` no `/api/me`; o servidor não enforça nada aqui, como antes.
+- **Tela nova:** `frontend/src/paginas/Clicks.tsx`, em `TELAS_NOVAS`. Calendário em duas colunas (início e término), "Incluir hoje" marcado por padrão (preenche o que faltar com hoje), Aplicar/Cancelar. Mesmas validações (sem período; início maior que fim), sem chamada nesses casos. Resposta em lista, `data`, `result` ou `rows`; texto puro vira "Nenhum dado encontrado". Filtro por campanha, resumo e tabela só no navegador.
+- **Diferenças de propósito:** erros ficam na tela e o sucesso vai para o toast (a antiga usava a mesma caixa); nomes de campanha nunca passam por innerHTML (a antiga os injetava); Escape fecha o calendário; sair da tela cancela a consulta em andamento.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Clicks.test.tsx` (11) e `test_clicks_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: painéis do Supervisor Comercial e do Supervisor Acadêmico no Dashboard do front novo
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** trocar o aviso "painel não migrado" do `Dashboard.tsx` pelos dois painéis (`_dashboard_supervisor*.html` + `dashboard_supervisor*.js`), com a mesma regra de categoria do `loadDashboard` (`supervisor comercial` → Comercial; `supervisor acadêmico`/`academico` → Acadêmico). As demais categorias não mudaram.
+- **Componentes:** `frontend/src/paginas/dashboard-supervisor/` (`Comercial.tsx`, `Academico.tsx`, `GraficoBarras.tsx`, `tipos.ts`), carregados com `lazy()` só para essas categorias (pedaços próprios de ~14 kB; o `index` não cresce). `GraficoLinha` ganhou `tracejada`, `semPontos` e `maxRotulos`; o funil do Dashboard (`VisualFunil`) foi exportado e reaproveitado.
+- **Comercial:** `GET /api/dashboard/supervisor` e `GET /api/kommo/funnel-live` juntos ao abrir e a cada "Aplicar" (com `dt_ini`/`dt_fim`; sem datas na abertura, o servidor escolhe pela campanha). As datas dos campos passam a ser as do período devolvido. KPIs com variação, gráfico de leads e vendas com o comparativo de um ano atrás (tracejado), médias, funil, ranking, totais e atalhos. Sem atualização periódica.
+- **Acadêmico:** `ciclos-distinct` uma vez; depois `students`, `lista-alunos/latest`, `distribuicao` e `timeline` (mesmas URLs e ordem de parâmetros). Ciclo salvo em `localStorage["dsa_ciclo_v2"]` (vale se ainda existe, senão o mais recente). Trocar o ciclo aplica na hora; o nível só vale no "Aplicar" (como a antiga). A granularidade busca só a evolução.
+- **Diferenças de propósito:** erros do servidor aparecem na tela (a antiga só no console); funil "aquecendo" mostra aviso sem insistir (a antiga ficava em "Carregando funil..."); sem snapshot, o cabeçalho diz "Sem snapshot" (a antiga ficava em "Carregando..."); a tabela de polos do acadêmico não é clicável (na antiga o clique chamava um filtro que só existe na home); sem o preenchimento sob as linhas do gráfico; variações com vírgula (`+12,3%`); texto do servidor (nome do consultor etc.) nunca via innerHTML; cores vêm das variáveis `--grafico-*` e o gráfico redesenha ao trocar o tema. A evolução usa os totais de `novos` como "Calouros", como a antiga (sem somar regresso/recompra).
+- **Testes:** `frontend/src/paginas/DashboardSupervisor.test.tsx` (21) e os dois testes de "quem vê o quê" do `Dashboard.test.tsx` (agora conferem o painel certo e que a home não é chamada).
+### 2026-12-01 — Fase 4: Disparador WhatsApp no front novo (`/app/disparador_whatsapp`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `disparador_whatsapp`, que é só um iframe para o app externo (`tool_whatsapp_alunos`).
+- **Por que um endpoint:** a URL do iframe levava usuário, role, categoria, consultores (admin e Supervisor Acadêmico) e abas permitidas, montada no Jinja. O front novo não renderiza Jinja. Nasceu `GET /api/disparador-whatsapp/url` → `{"url": "..."}`, protegido pela página `disparador_whatsapp` (mesma checagem das outras rotas do blueprint). Devolve só o que o navegador já recebia no HTML; nenhum segredo (a `WHATSAPP_TOOL_API_KEY` continua só no proxy).
+- **Função única:** `montar_url_disparador()` em `routes/disparador_whatsapp.py` (e `url_disparador_do_usuario()` para o usuário logado). O partial `_disparador_whatsapp.html` chama `disparador_whatsapp_url()` (context processor), então a tela antiga e a nova nunca divergem. `whatsapp_tool_base_url()` também foi para esse módulo (o `app.py` importa). A função reproduz byte a byte o Jinja antigo (mesma ordem, `urlencode` do Jinja, `tojson` do Flask).
+- **Prova:** `tests/test_disparador_whatsapp_url.py` guarda o bloco Jinja antigo e compara a string com a da função em 8 perfis (admin, Supervisor Acadêmico, comum com e sem abas, e-mail, acentos e caracteres especiais).
+- **Tela nova:** `frontend/src/paginas/DisparadorWhatsapp.tsx`, tela cheia (`TELAS_CHEIAS`), em `TELAS_NOVAS`. Busca a URL uma vez, usa `FerramentaIframe` (agora aceita `allow` e `referrerPolicy`) e tem "Recarregar" (recria o iframe, sem buscar a URL de novo). Erro do servidor aparece na tela.
+- **Repo do Disparador:** não muda. Os parâmetros lidos em `meuPainelApi.ts` são os mesmos.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/DisparadorWhatsapp.test.tsx` (5), `tests/test_disparador_whatsapp_url.py` (12) e `test_disparador_whatsapp_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Match Inadimplentes no front novo (`/app/match_inadimplentes`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `match_inadimplentes` (`_match_inadimplentes.html`, JS inline) com a mesma API. Só admin (o servidor também exige).
+- **Tela nova:** `frontend/src/paginas/MatchInadimplentes.tsx`, registrada em `TELAS_NOVAS`. Ao abrir não chama API. Os três arquivos (Inadimplentes SIAA .xlsx, Matriculados .xlsx, Leads DataCrazy .csv) e o filtro (Ambos, Pós, Graduação) vão em `POST /api/match-inadimplentes` (o servidor só cruza, não grava). "Exportar XLSX" é o mesmo POST com `export=xlsx` e baixa o arquivo (nome do `content-disposition`). Busca e paginação (25 por página) são no navegador, como na antiga. Mesma validação de "Envie os arquivos: ...".
+- **Diferenças de propósito:** quem não é admin vê o aviso de sem permissão e a tela não chama a API. Enquanto reprocessa, o resultado anterior some (a antiga mantinha as linhas atrás do esqueleto); o Exportar fica travado nesse intervalo. Cores seguem o front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/MatchInadimplentes.test.tsx` (7) e `test_match_inadimplentes_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Motor de Ativações no front novo (`/app/motor_ativacoes`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `motor_ativacoes` (`_motor_ativacoes.html` + `motor_ativacoes.js`) com os blocos de resultados (`motor_resultados.js`) e de reprise (`motor_reprise.js`). A tela liga e desliga um motor que envia mensagens a alunos: nenhuma ação nova, mesmas confirmações, mesmas travas.
+- **Tela nova:** `frontend/src/paginas/MotorAtivacoes.tsx` mais `paginas/motor-ativacoes/` (`Resultados.tsx`, `Reprise.tsx`, `comum.tsx`), registrada em `TELAS_NOVAS`. Ao abrir lê `GET /api/motor/estado`, `/api/motor/diario?limit=120`, `/api/motor/resultados` e `/api/motor/reprise/rodadas`. Estado e diário repetem a cada 30 s (mesmo intervalo; o TanStack Query para ao sair da tela e pausa com a aba escondida). Resultados lê de novo só ao trocar o ciclo (`?ciclo=`) ou depois de instalar.
+- **Ações (só gravam com o clique):** Instalar (confirmação; `POST /api/motor/instalar`, corpo `{}`), Ligar (confirmação), Desligar e Liberar parada (sem confirmação, como na antiga), Parada geral (pergunta o motivo; cancelar não grava) — todas `POST /api/motor/controle` com `{acao, motivo}` — e Aprovar plano (`POST /api/motor/plano/aprovar`, `{etiqueta}`): plano simulado pede confirmação, plano real pede a etiqueta do dia e etiqueta vazia ou cancelada não grava. Os textos das confirmações são os da antiga. Quem pode é decidido só pelo servidor (`_gate`: admin ou página `motor_ativacoes`; instalar só admin): a tela mostra a recusa do servidor.
+- **Reprise:** o bloco só aparece se `/reprise/rodadas` diz `configurada` e traz rodadas. A reprise (`POST /api/motor/reprise`) só calcula: não lê nem grava no banco e não envia nada; roda ao abrir com o padrão (como a antiga) e de novo em "Refazer a rodada" e "Voltar ao padrão". O gráfico é o mesmo, em SVG, com dica ao passar o mouse e o "filme" do dia.
+- **Diferenças de propósito:** erros das ações e das leituras ficam na tela, sucesso vai para o toast (a antiga usava toast para tudo). Textos do servidor nunca passam por innerHTML (a antiga montava HTML com valores sem escapar em alguns pontos). O filme do gráfico toca ao clicar em "Refazer a rodada" ou "Assistir de novo"; ao abrir a tela o gráfico já aparece inteiro (a antiga tocava sozinha se o gráfico estivesse visível). Botões ficam travados durante a chamada. Cores seguem o front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/MotorAtivacoes.test.tsx` (21) e `test_motor_ativacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Fase 4: Matérias dos Alunos no front novo (`/app/materias_alunos`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `materias_alunos` (`_materias_alunos.html`, JS inline) com a mesma API. Só admin (o servidor também exige).
+- **Tela nova:** `frontend/src/paginas/MateriasAlunos.tsx`, registrada em `TELAS_NOVAS`. Ao abrir lê `GET /api/materias-alunos/status`. "Analisar" envia a planilha e os filtros (`POST /preview`, só conta). "Iniciar processamento" pede a mesma confirmação ("Iniciar processamento em lote? O intervalo entre alunos é 15s.") e só então faz `POST /start`. "Cancelar" pede confirmação e faz `POST /cancel`. Mesmas validações de arquivo e datas. Polling de 3 s só enquanto há job rodando, como na antiga; para ao terminar e ao sair da tela. Sessão do SIAA expirada mostra o aviso e o link `/#siaa_sessao` (tela ainda não migrada).
+- **Diferenças de propósito:** quem não é admin vê o aviso de sem permissão e a tela não chama a API (a antiga chamava e falhava). Erro ao cancelar aparece na tela e o cancelamento pedido avisa no toast (a antiga ignorava). Textos do servidor não passam por innerHTML. Sem `console.log`. Cores seguem o front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/MateriasAlunos.test.tsx` (13) e `test_materias_alunos_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Sync Bwipo no front novo (`/app/bwipo_sync`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `bwipo_sync` (`_bwipo_sync.html` + `static/js/bwipo_sync.js`). A `bwipo_comercial` não foi tocada.
+- **Tela nova:** `frontend/src/paginas/BwipoSync.tsx`, registrada em `TELAS_NOVAS`. Ao abrir lê `GET /api/bwipo/status`, `/api/bwipo/funnel`, `/api/bwipo/recent-changes?hours=<6|24|48|168>` e `/api/bwipo/depara` (as mesmas 4 da antiga). "Atualizar" refaz as 4; trocar o período refaz só as mudanças recentes (a antiga refazia as 4). "Sync Incremental" e "Full Sync" fazem `POST /api/bwipo/sync` com `{mode}`; o Full pede a confirmação da antiga. Depois lê `GET /api/bwipo/task/<id>` na hora e a cada 1,5 s (mesmo intervalo), parando ao concluir, dar erro ou sair da tela (a antiga nunca parava de ler se o usuário saísse). "Cancelar" é `POST /api/bwipo/sync/cancel` com `{task_id}`. A busca do depara é `GET /api/bwipo/depara?q=` e "Vincular" é `POST /api/bwipo/depara` com `{kommo_lead_id, bwipo_deal_id, kommo_name}`, sem confirmação (como na antiga), repetindo a busca depois.
+- **Diferenças de propósito:** erros do servidor ficam na tela (a antiga usava toast, ou ignorava resposta com `ok: false`); sucesso vai para o toast. Textos do Bwipo e do Kommo são escapados. Cores seguem o front novo. A tarefa em andamento não é retomada ao reabrir a tela (a antiga também não).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/BwipoSync.test.tsx` (10) e `test_bwipo_sync_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Recadastros no front novo (`/app/recadastros`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `recadastros` (`_recadastros.html` + `static/js/recadastros.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/Recadastros.tsx` (carregada sob demanda, por causa do chart.js) e `paginas/recadastros/GraficoRosca.tsx`, registrada em `TELAS_NOVAS`. Só leitura. Lê `GET /api/recadastros?from=&to=` ao abrir (hoje a hoje) e a cada "Atualizar". Sem polling. Mesmos cartões (total, origens, maior origem), rosca com percentual na legenda e na dica, e tabela de detalhamento. `status` ERROR ou TIMEOUT do servidor aparece como erro na tela. Mesmas formas de resposta aceitas (`data`, `rows`, `result`, `results`).
+- **Diferenças de propósito:** "hoje" é a data de Brasília (a antiga usava a data UTC, que virava o dia seguinte à noite). Sem registros, o aviso aparece em texto simples (a antiga usava a caixa de erro). Nomes de origem são escapados. Cores seguem o front novo (a rosca mantém as cores antigas).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Recadastros.test.tsx` (7) e `test_recadastros_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Leads · Promotores no front novo (`/app/leads_promotores`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `leads_promotores` (`_leads_promotores.html` + `static/js/leads_promotores.js`).
+- **Tela nova:** `frontend/src/paginas/LeadsPromotores.tsx`, registrada em `TELAS_NOVAS`. Como na antiga, o navegador chama direto o webhook do n8n (`POST`, corpo `{start_date, end_date}`); não passa pelo Flask. Consulta ao abrir (dia 1 do mês até hoje, hora de Brasília) e a cada "Buscar" (uma chamada por clique). Valida datas vazias e inicial maior que final sem chamar o webhook. O filtro de promotor é local e refaz os cartões e a tabela. Aceita as mesmas formas de resposta (lista, `json` do n8n, `data`, `result`, `rows`).
+- **Diferenças de propósito:** o erro do webhook (HTTP ou não-JSON) aparece na tela com a resposta recebida, como na antiga. Nomes vindos do webhook são escapados (a antiga usava innerHTML). Cores seguem o front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/LeadsPromotores.test.tsx` (9) e `test_leads_promotores_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Avisos no front novo (`/app/avisos`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `avisos` (`_avisos.html` + `static/js/avisos.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/Avisos.tsx`, registrada em `TELAS_NOVAS`. Abas Não lidos (`GET /api/avisos/nao-lidos`), Todos (`GET /api/avisos`) e, só para admin, Gerenciar (`GET /api/avisos/admin` e `/api/avisos/usuarios`). "Marcar como lido" é `POST /api/avisos/<id>/lido` e "Marcar todos" é `POST /api/avisos/marcar-todos-lidos`. Admin cria (`POST /api/avisos`), edita (`PUT /api/avisos/<id>`) e desativa (`DELETE`, com a confirmação "Desativar este aviso?"). Corpo: titulo, corpo, prioridade, target_role "todos", target_user_ids, expires_at. Mesmas validações (título e corpo; ao menos um destinatário).
+- **Sino:** o sino da barra de cima agora leva a `/app/avisos` (link do React Router). A lista de não lidos usa a mesma query do sino (`avisos-nao-lidos`): uma chamada só, e marcar como lido atualiza a contagem do sino.
+- **Diferenças de propósito:** erros do servidor ficam na tela (a antiga usava toast); sucesso vai para o toast. "Editar" usa a lista já carregada (a antiga buscava `/api/avisos/admin` de novo). Textos do servidor não passam por innerHTML (a antiga montava HTML sem escapar). Cores seguem o front novo.
+- **Apoio de teste:** `abrirTela` deixa a tela responder `/api/avisos/nao-lidos` (antes era sempre `{count:0}`).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Avisos.test.tsx` (9), ajuste em `casca.test.tsx` (link do sino) e `test_avisos_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Tracker de Tarefas - TI no front novo (`/app/tracker_tarefas`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `tracker_tarefas` (`_tracker_tarefas.html` + `static/js/tracker_tarefas.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/TrackerTarefas.tsx`, registrada em `TELAS_NOVAS`. Lista `GET /api/tracker-tarefas` (ordenada pela data de início, mais nova primeiro). Cria com `POST`, edita com `PATCH /api/tracker-tarefas/<id>` (corpo: data_inicio, responsavel, descricao, mes, data_final, status, com trim) e exclui com `DELETE /api/tracker-tarefas/<id>`, com a confirmação "Excluir a tarefa #<id>?". Descrição é obrigatória. Filtros de mês e responsável são locais e refazem os totais. O servidor só aceita admin (403 para os demais).
+- **Diferenças de propósito:** erro do servidor aparece na tela e a edição fica aberta; sucesso vai para o toast (a antiga usava um aviso verde). Quem não é admin vê o aviso de sem permissão e "Nova tarefa" fica travado (a antiga abria a tela e só falhava ao gravar). Cores seguem o front novo.
+- **Testes:** `frontend/src/paginas/TrackerTarefas.test.tsx` (11) e `test_tracker_tarefas_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+
+### 2026-11-30 — Fase 4: Kommo Dispatcher no front novo (`/app/kommo_dispatcher`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `kommo_dispatcher` (`_kommo_dispatcher.html` + `static/js/kommo_dispatcher.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/KommoDispatcher.tsx`, registrada em `TELAS_NOVAS`. Só leitura. Lê `GET /api/kommo-dispatcher/stats` ao abrir e a cada 10 s (mesmo intervalo da antiga; o TanStack Query para ao sair da tela e pausa com a aba escondida). Mesmos cartões, fila n8n, token, rate limit, camadas de polling e tabelas (30 dispatches, 30 mensagens, 20 chats). Permissão só no servidor (página `kommo_dispatcher`).
+- **Diferenças de propósito:** com erro, o selo mostra o motivo e a tela guarda os últimos dados (como a antiga). Os textos vindos do Kommo agora são escapados (a antiga montava HTML sem escapar). Cores seguem o front novo.
+- **Testes:** `frontend/src/paginas/KommoDispatcher.test.tsx` (7) e `test_kommo_dispatcher_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+
+### 2026-11-30 — Fase 4: Ativações Acadêmicas no front novo (`/app/ativacoes`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `ativacoes` (`_ativacoes.html` + `static/js/ativacoes.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/Ativacoes.tsx`, registrada em `TELAS_NOVAS`. Só leitura. Ao abrir (hoje a amanhã) e em "Atualizar" lê `GET /api/ativacoes/dados?data_inicio=&data_fim=` e, depois, o mesmo para o período anterior de igual tamanho (2 chamadas, como na antiga; falha no anterior é ignorada). Mesmos totais, tabelas, selos de variação e comparativo. Permissão só no servidor (página `ativacoes`).
+- **Diferenças de propósito:** o erro mostra a mensagem do servidor (a antiga mostrava "HTTP 502"). Cores seguem o front novo.
+- **Testes:** `frontend/src/paginas/Ativacoes.test.tsx` (9) e `test_ativacoes_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+
+### 2026-11-30 — Fase 4: Leads parados no front novo (`/app/leads_parados`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `leads_parados` (`_leads_parados.html` + `static/js/leads_parados.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/LeadsParados.tsx`, registrada em `TELAS_NOVAS`. Lista `GET /api/leads-parados?horas=<1|2|3|4|6|12|24>` (começa em 1). O filtro de consultor é local (sem nova chamada), com tempo médio e total do que está na tela. "Distribuir" faz `POST /api/leads-parados/distribuir` com `{leads:[{lead_id, contact_id, responsible_user_id}]}` dos marcados. A antiga não pedia confirmação; a nova também não. Permissão só no servidor (página `leads_parados`).
+- **Diferenças de propósito:** o `alert()` virou mensagem na tela (sem seleção e erro ao distribuir; a seleção fica) e o sucesso virou toast "Concluído! (N leads)". A lista recarrega logo após o sucesso (a antiga esperava 4 s; o servidor só responde depois do n8n). Cores seguem o front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/LeadsParados.test.tsx` (9) e `test_leads_parados_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Buscar no front novo (`/app/search`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `search` (`_search.html` + `static/js/search.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/Buscar.tsx`, registrada em `TELAS_NOVAS`. Só leitura. Ao abrir (e ao trocar o tipo) lê `GET /api/xl-snapshots[?tipo=]`. Ao enviar o formulário (nunca a cada tecla) chama `GET /api/search?cpf=&rgm=&telefone=` e a planilha: uma chamada `/api/search-xl` se houver tipo ou snapshot (com `snapshot_id` e `tipo`), senão três (matriculados, inadimplentes, concluintes). Mesmos campos, rótulos e cartões.
+- **Diferenças de propósito:** erro do servidor (CRM ou planilha, inclusive 500) aparece na tela e a busca não mostra resultado parcial (a antiga seguia com o que viesse). A lista de snapshots mantém a anterior enquanto a nova carrega. Cores dos selos seguem o front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Buscar.test.tsx` (7) e `test_search_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Leads em Inscrição Automática no front novo (`/app/leads_inscricao`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `leads_inscricao` (`_leads_inscricao.html` + `static/js/leads_inscricao.js`).
+- **Tela nova:** `frontend/src/paginas/LeadsInscricao.tsx`, registrada em `TELAS_NOVAS`. Como na antiga, o navegador chama direto o webhook do n8n (`POST`, corpo `{origem, consultor_nome, responsible_user_id}`); não passa pelo Flask. Mesma lista fixa de consultores. Pré-seleciona o consultor pelo `kommo_user_id` do `/api/me` (sem listar sozinha). Links dos leads vão ao Kommo em outra aba.
+- **Diferenças de propósito:** "Atualizar lista" usa o `/api/me` em cache (a antiga buscava de novo). A mensagem de erro não manda mais olhar o console. Cores e ícones seguem o front novo.
+- **Apoio de teste:** `abrirTela` ganhou o 5º parâmetro opcional `extraMe` (campos a somar ao `/api/me` falso).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/LeadsInscricao.test.tsx` (6) e `test_leads_inscricao_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Meus chamados (TI e Marketing) no front novo (`/app/meus_chamados_ti`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `meus_chamados_ti` (`_meus_chamados_ti.html` + `static/js/meus_chamados_ti.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/MeusChamadosTi.tsx`, registrada em `TELAS_NOVAS`. Lista `GET /api/solicitacoes_ti/meus?status=&q=&departamento=&limit=80` (abas Abertos, Todos, Concluídos; filtro de departamento; busca com espera de 250 ms). O detalhe é `GET /api/solicitacoes_ti/meus/<id>`, com andamento e, no Marketing, o briefing (mesmos rótulos do `solicitacoes_ti.js`). Só leitura: não grava nada. Quem vê o quê é decidido pelo servidor (só os chamados do usuário ou da fila que ele pode ver).
+- **Diferenças de propósito:** erro do servidor (lista e detalhe) aparece na tela; a antiga mandava um toast só no detalhe e ignorava erro na lista. "Abrir novo chamado" é link para `/#solicitacoes_ti` (a tela ainda está no painel atual); trocar para `/app/solicitacoes_ti` quando migrar. Os selos usam cores do front novo no lugar das classes `sti-*`.
+- **Apoio de teste:** `abrirTela` ganhou o 4º parâmetro opcional `paginasDoUsuario`, para testar a rota sem a página no `/api/me`.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/MeusChamadosTi.test.tsx` (8) e `test_meus_chamados_ti_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Meu Perfil no front novo (`/app/profile`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `profile` (`_profile.html` + `static/js/profile.js`).
+- **Tela nova:** `frontend/src/paginas/Perfil.tsx`, registrada em `TELAS_NOVAS`. Só leitura, com os dados do `GET /api/me` (usuário, função, ID, Kommo, categoria). Não tem troca de senha própria: "Trocar minha senha" e "Sair da conta" são links para `/trocar-senha` e `/logout`, como na antiga. Não grava nada no servidor.
+- **Tema:** os botões claro/escuro usam a mesma chave `eduit-theme` do painel atual (`aplicarTema`, agora exportado de `BarraTopo.tsx`). O botão de tema da barra de cima passou a acompanhar a classe do `<html>`, para não ficar com o ícone velho.
+- **Diferenças de propósito:** se o `/api/me` falhar, a tela mostra o erro (a antiga abria um perfil vazio de "viewer"). Os cartões "Conta ativa" e "Status da conta" (texto fixo) não foram repetidos.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Perfil.test.tsx` (6) e `test_profile_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Ajustes de Matrícula no front novo (`/app/ajustes_matricula`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `ajustes_matricula` (`_ajustes_matricula.html` + `static/js/ajustes_matricula.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/AjustesMatricula.tsx`, registrada em `TELAS_NOVAS`. Lista `GET /api/ajustes-matricula[?status=<s>]` (filtro por status; os totais contam a lista filtrada, como na antiga). Salvar a revisão é `PUT /api/ajustes-matricula/<id>` com `{status, resposta_admin}`. Rotas e permissões do servidor não mudam (só admin).
+- **Permissão:** só admin vê status e resposta e o botão Salvar. Quem não é admin vê o detalhe sem os campos.
+- **Diferenças de propósito:** erro do servidor aparece na tela (lista e diálogo; o diálogo não fecha ao falhar). Os `alert()` de "Aprovado..." viraram toast.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/AjustesMatricula.test.tsx` (8) e `test_ajustes_matricula_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Sync/Delta CRM Acadêmico (aviso) no front novo (`/app/sync`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `sync`, que hoje é só o aviso de descontinuado (`_sync.html`).
+- **Tela nova:** `frontend/src/paginas/Sync.tsx`, registrada em `TELAS_NOVAS`. Mesmo texto e mesmo botão "Ir para Sync/Delta CRM Comercial". Não chama API.
+- **Diferenças de propósito:** o botão é um link para `/#kommo_sync` (o Sync Comercial ainda está no painel atual), no lugar do `navigate('kommo_sync')`. Trocar para `/app/kommo_sync` quando essa tela migrar.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Sync.test.tsx` (2) e `test_sync_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Atualização CRM Acadêmico (aviso) no front novo (`/app/pipeline`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela `pipeline`, que hoje é só o aviso de descontinuado (`_pipeline.html`).
+- **Tela nova:** `frontend/src/paginas/Pipeline.tsx` (com `paginas/descontinuadas/AvisoDescontinuado.tsx`, usado também pelo Sync), registrada em `TELAS_NOVAS`. Mesmo texto. Não chama API.
+- **Diferenças de propósito:** nenhuma. O ícone e o cartão seguem os tokens do front novo.
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Pipeline.test.tsx` (1) e `test_pipeline_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Logs / Relatórios no front novo (`/app/logs`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar Logs / Relatórios (`_logs.html` + `loadLogFiles`/`viewLogFile` em `static/js/config.js`) com a mesma API.
+- **Tela nova:** `frontend/src/paginas/Logs.tsx`, registrada em `TELAS_NOVAS` (`logs`). Lista `GET /api/logs`. Abre o arquivo em `GET /api/logs/view/<pasta>/<arquivo>?tail=<n>` (100, 200, 500, 1000 ou 0 = todas; começa em 200). "Baixar" abre `/api/logs/download/<pasta>/<arquivo>` em outra aba. A tela só lê; não grava nada.
+- **Diferenças de propósito:** erro do servidor aparece na tela (lista e painel do arquivo). Os cartões "Estado da Sincronização" e "Últimos Negócios" são fixos, como na antiga (o JS antigo nunca os preenchia).
+- **Menu antigo:** não mudou. Fora de `TELAS_APROVADAS` até a aprovação.
+- **Testes:** `frontend/src/paginas/Logs.test.tsx` (8) e `test_logs_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-11-30 — Fase 4: Agendamento no front novo (`/app/schedule`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela Agendamento (`_schedule.html` + `loadSchedules` em `static/js/config.js`) para o front novo, com a mesma API e as mesmas regras.
+- **Tela nova:** `frontend/src/paginas/Agendamento.tsx`, registrada em `TELAS_NOVAS` (`schedule`). Lê `GET /api/schedules`. Ativar/desativar é `POST /api/schedules/<id>/toggle`. Excluir é `DELETE /api/schedules/<id>`, com a confirmação "Excluir este agendamento?". Rotas e permissões do servidor não mudam.
+- **Diferenças de propósito:** erro do servidor aparece na tela (a antiga só ia ao console no carregamento). Sucesso vai para o toast (a antiga não avisava). O formulário "Novo agendamento" segue travado, com o aviso de DataCrazy desativado.
+- **Menu antigo:** não mudou. A tela fica fora de `TELAS_APROVADAS` até o usuário aprovar.
+- **Testes:** `frontend/src/paginas/Agendamento.test.tsx` (8) e `test_schedule_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+
+### 2026-12-01 — Polos novos do SIAA: São Mateus, Cidade Ademar e Vila Gustavo
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** a planilha de matriculados passou a trazer (desde 30/11) `9205 - POLO SP_SÃO MATEUS (MATEO BEI)`, `9206 - POLO SP_CIDADE ADEMAR` e `9207 - POLO SP_VILA GUSTAVO (JD. BRASIL)`. O usuário criou as alternativas no campo Polo dos CRMs comercial e acadêmico: **"Sao mateus"**, **"Cidade Ademar"** e **"Vila Gustavo"**.
+- **Regra:** no que vai para o CRM, o nome é o da alternativa cadastrada (`POLOS_NOVOS_CRM` em `match_merge_lib.py`, usado por `normalizar_polo_procvs` e por `limpar_polo_display`). Na tela do painel o nome leva acento: "São Mateus" (`helpers.normalize_polo_display`, `static/js/utils.js` e `frontend/.../dashboard/formato.ts`, que repetem a mesma regra).
+- **Polo fora do mapa no Upload Comercial:** antes ia para o CRM com código e prefixo (`limpar_nome`: "9205 - Polo Sp_são Mateus (mateo Bei)"). Agora passa por `limpar_polo_display` ("9999 - POLO SP_X (Y)" → "X"). Só muda o caminho de polo desconhecido.
+- **Não muda:** os nomes dos polos que já existiam, o filtro de empresas do Match & Merge (só 7 e 12; Cursos Livres continua fora) e o campo "Polo de inscrição" (lista fechada no Bwipo, mexida no próprio CRM).
+- **Se a alternativa for renomeada no CRM** (ex.: para "São Mateus"), trocar o valor em `POLOS_NOVOS_CRM` e em `POLOS_NOVOS_CRM` do Disparador (`server/utils/novoCrmStageRules.js`).
+- **Testes:** `tests/test_polos_novos.py` e `frontend/src/paginas/dashboard/formato.test.ts`. Conferido com `Matriculados_unificados_01-12-2026.xlsx`: os 24 polos saem com nome limpo no Upload Comercial.
+
+### 2026-11-30 — Assistente IA corporativo: serviço separado (`ai_service/`), gateway no painel e tela no front novo
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** assistente com OpenAI (Responses API), MCP do CRM Bwipo, dados do painel e base de conhecimento própria, para ~20 consultores + coordenadores + admins, com permissões, confirmação de ações, proibição de comunicação com clientes, consumo limitado e supervisão. Especificação completa e manual de implantação: `docs/assistente-ia/README.md`. Recomeço do zero: a branch local `feat/mcp` (MCP antigo, apagado em 26/11) **não** foi reaproveitada.
+- **Arquitetura (decisões):**
+  - **Serviço próprio** em `ai_service/` (FastAPI + asyncpg + Redis), com Dockerfile, dependências, migrations e testes próprios, imagem `ghcr.io/<repo>-ai` e deploy independente (dois serviços no EasyPanel com a mesma imagem: `AI_ROLE=web` e `AI_ROLE=worker`). O painel não importa nada dele.
+  - **O navegador fala direto com o serviço** (`/ai` no mesmo domínio), com um token HS256 de 5 min emitido pelo Flask (`GET /api/assistente/sessao`). A geração (streaming SSE, até 120 s) nunca ocupa uma das 4 threads do Gunicorn.
+  - **Dados do painel só pelo gateway** `/api/assistente/interno/*` (`routes/assistente_ia.py`): token de 60 s do serviço; o gateway roda a **mesma rota do dashboard com a sessão do próprio usuário** (`app.full_dispatch_request` num contexto de teste) e só então aplica o escopo do assistente e tira CPF/telefone/e-mail. Números iguais aos dos dashboards e as permissões do painel continuam valendo. No máximo 2 chamadas do assistente ao painel ao mesmo tempo (semáforo no Redis; sem Redis, 1 por processo). O `require_auth` libera só o prefixo `/api/assistente/interno/`; cada rota confere o token.
+  - **Front:** React + TS no front novo (`/app/assistente_ia`), não Jinja: o padrão atual de tela nova. Item "Assistente IA" no grupo Ferramentas dos dois menus (no antigo o link já é `/app/assistente_ia`, por isso entra em `TELAS_APROVADAS`).
+  - **Banco:** `dcz_ai` separado (criado à mão no servidor existente). `pgvector` é opcional: a migration `002_vector` só roda se a extensão existir; sem ela a busca usa `REAL[]` + similaridade no serviço + busca textual. O CLAUDE.md registra que o Postgres próprio **não tinha** `vector`: conferir antes do deploy.
+  - **Usuários e equipes não são copiados:** `user_id` = `app_users.id`; equipe = nome do grupo da Premiação (`premiacao_grupo`, campanha mais recente com grupos). Não existia ligação coordenador → equipe: o admin define em Gestão → Permissões (`ai_user_teams`). Coordenador sem equipe cadastrada cai para "próprio".
+- **Permissões:** perfil deduzido (admin do painel → admin; categoria com "supervisor/coordenador/gerente/gestor" → coordenador; resto → consultor), com troca individual (perfil admin no assistente exige admin no painel). Matriz por recurso com 4 níveis e **teto do perfil** (consultor ≤ próprio, coordenador ≤ equipe em dado pessoal). Conferida antes de buscar dados, de novo antes de executar ação e ao mostrar respostas antigas (resposta com dado revogado fica oculta). Mudança de permissão vale na hora (versão no Redis).
+- **Feature flag:** `ASSISTENTE_IA_ENABLED=1` no painel (sem ela: menu esconde a tela até do admin, sessão e gateway respondem 404). No serviço, `AI_SERVICE_ENABLED` e o "Ativado" da Gestão → Geral.
+- **Regras absolutas no código (não só no prompt):** ferramenta MCP classificada como comunicação com cliente nunca liga (nem reclassificando, nem forçando no banco); escrita só liga com o admin atestando que não dispara comunicação e com a ferramenta de leitura do negócio configurada; escrita vira proposta com cartão de confirmação (hash dos parâmetros e do estado do negócio, expiração, troca atômica `pendente → executando`).
+- **Pré-existente, NÃO corrigido aqui (anotado para o usuário):** `/api/comercial-rgm/data` e `/metas` mostram todos os consultores a quem tem `minha_performance`; `?suporte_equipe=1` em `/api/minha-performance*` devolve o suporte para qualquer usuário; `/api/repasse/agentes` mostra todos a não admin sem `kommo_user_id`. O gateway do assistente filtra esses casos antes de responder.
+- **Não muda:** nenhuma rota, job, sync, SIAA ou disparador existente. Com a flag desligada, o painel é o mesmo.
+- **Testes:** `tests/test_assistente_ia.py` (painel); `ai_service/tests/` (pytest com Postgres real + fakeredis); `frontend/src/paginas/AssistenteIA.test.tsx` e `paginas/assistente/gestao/*.test.tsx`. Ajustados para a tela nova: `tests/test_navegacao.py` (referência congelada conhece `assistente_ia` com a flag) e `tests/test_front_novo.py` (`TELAS_APROVADAS`).
+
+### 2026-11-30 — Inscrição - Automática passa a abrir no Front novo
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** etapa 6 da migração, aprovada pelo executivo. As 7 abas já estavam no Front novo (#185, #187, #189).
+- **Onde:** `_sidebar.html` leva a `/app/inscricao_automatica`, como a "Uso do Dashboard". O link do aviso de desligamento (`inscricao_avisos.py`) aponta para `/app/inscricao_automatica/visao-geral`.
+- **Volta atrás:** a tela antiga continua no código e abre em `/#inscricao_automatica`. Para voltar, basta restaurar o link do menu. A remoção definitiva fica para depois de um período de uso.
+
+### 2026-11-30 — Inscrição - Automática: etapas e automações do crm1 escolhidas pelo nome
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o executivo achou ruim configurar com CUID. Etapas (filas) e automações (mensagens) do crm1 passam a ser escolhidas pelo nome.
+- **Onde:**
+  - Configuração (`static/js/inscricao_automatica.js`): `cfFase` (etapas de retorno, etapa gatilho e etapa ao falhar o link, agrupadas por funil) e `cfAutomacoes` (automações da inscrição, marcáveis, com "ligada/desligada").
+  - Gaveta da régua (`static/js/inscricao_regua.js`): campo `automacao`.
+  - Fonte: `GET orq/regua` → `fasesCrm1` e `automacoesCrm1`. O serviço lê o crm1 com cache de 60 s; a lista de automações vem de `GET /api/integrations/inscricao/regua/automacoes?lista=1` (caiovpinheiro/backend_crm1#326).
+- **Reserva:** sem a lista (crm1 fora ou rota ainda não publicada), os campos voltam a pedir o id. Um id salvo que não existe mais aparece como "Não encontrada no crm1 (id …)" e não é apagado sozinho.
+### 2026-11-30 — Régua: mensagem própria para ENEM sem nota
+- **Modelo usado:** Claude Sonnet.
+- **Pedido:** o aluno de ENEM sem nota (tag "Inscrito - ENEM sem nota") ficava sem mensagem, porque a régua ligava a forma à mensagem `enem` (tag "Inscrito - ENEM") e o gatilho `tag_added` do crm1 é por nome exato.
+- **Onde:** `static/js/inscricao_regua.js`: `enemSemNota` em `NOME_MENSAGEM` ("Confirmação do ENEM sem nota") e em `TAG_DA_MENSAGEM` (`crm1.retorno.tagsForma.enemSemNota`). A simulação e a lista seguem a `mensagem` que o serviço devolve por forma.
+- **Compatível:** com o serviço antigo (sem `enemSemNota` em `regua.mensagens`) nada muda nem gera erro: a forma continua apontando para `enem`. Serviço novo: mfpi1209/inscricao-completa#34.
+
+### 2026-11-30 — Inscrição - Automática: configuração do link da prova (loja instável e short.io)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** configurar no painel o que acontece quando a loja falha no clique do aluno (inclusive mover o negócio de etapa) e o prazo de expiração e de exclusão dos links curtos, para não precisar limpar o short.io na mão.
+- **Onde:** Configuração da página "Inscrição - Automática" → bloco **Link da prova** (`static/js/inscricao_automatica.js`). Grava pelo mesmo `PUT orq/config` (só admin, com histórico). Campos:
+  - `prova.tentativas`, `prova.intervaloMs`, `prova.fallbackCrm1`, `prova.tagFalha` e `prova.etapaFalha` (nota, tag e etapa uma vez por inscrição);
+  - `shortio.vidaDias` (expira: o link continua existindo e contando na conta);
+  - `shortio.excluiDias` (`ttl`: o short.io apaga de vez; mínimo de 7 dias);
+  - `shortio.urlExpirada`.
+- **Compatível:** o bloco só aparece quando o serviço já devolve `shortio.excluiDias` (mfpi1209/inscricao-completa#33). Antes disso, a página fica como está.
+- **Links antigos:** não mudam. Para apagá-los, use `scripts/shortio-apagar.js` do serviço (ensaio por padrão).
+
+### 2026-11-30 — Inscrição - Automática desligada/religada vira Aviso do painel
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o alerta aos gestores (que o serviço manda por WhatsApp quando a inscrição automática se desliga sozinha) também deve aparecer nos Avisos do painel.
+- **Como:** `inscricao_avisos.py`, no mesmo molde de `siaa_avisos.py`. O job `inscricao_avisos` (worker, a cada 60 s) lê `GET {INSCRICAO_API_URL}/api/orq/eventos` com `X-Painel-Token`, papel operar e só leitura, e transforma cada evento `automacao_desligada` em um aviso **urgente**. O corpo junta o motivo, quem desligou, os últimos códigos de erro, o resultado da regra no crm1 e o do WhatsApp aos gestores.
+- **Religada:** quando chega o `automacao_ligada` seguinte, o mesmo aviso é reescrito como "religada", com prioridade normal, expiração em 7 dias e o resultado de reativar a regra no crm1. A leitura de cada pessoa é mantida.
+- **Travas:**
+  - chave `em#id` do evento + `pg_advisory_xact_lock`, para não duplicar;
+  - só desligamentos das últimas 24 h viram aviso novo, para não despejar histórico;
+  - destinatários exclusivos: por padrão os mesmos do SIAA (`INSCRICAO_AVISOS_DESTINATARIOS`, separados por vírgula, troca a lista). Lista vazia nunca vira aviso para todos;
+  - serviço fora do ar ou resposta inesperada: nada muda;
+  - textos escapados e lista branca de campos.
+- **Liga/desliga:** ligado por padrão; `INSCRICAO_AVISOS=0` desliga. Não depende da trava `ALERTA_GESTORES` do serviço nem do crm1.
+- **Testes:** `tests/test_inscricao_avisos.py`. A conferência foi feita com eventos gerados pelo código real do serviço (`automacao.js` + `alertas.js`).
+
+### 2026-11-30 — Crédito de venda: rematrícula de Pós série 1 com Ganho no Bwipo conta como venda
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o RGM 50861140 (Rahi Costa, Bwipo #116846, Ganho, matrícula 25/11) aparecia com dono no Dashboard Bwipo, mas fora do ranking e da Minha Performance. O SIAA marca como **REMATRICULA** o curso novo de Pós de quem já tinha RGM, e a venda só contava NOVA MATRICULA, RECOMPRA e RETORNO. O usuário aprovou passar a contar esse caso.
+- **Regra:** conta como venda, além dos três tipos, a linha com `tipo_matricula = REMATRICULA` **e** `serie = 1` **e** negócio/nível de Pós **e** RGM com negócio **Ganho no Pipeline Principal** do Bwipo (`bwipo_deals` + `bwipo_stages.is_won`, sem excluídos).
+- **Não muda:** rematrícula de graduação continua fora (em novembro eram 41, todas da série 2 em diante e nenhuma com Ganho). Dono da venda, evasão e corte do repasse seguem as regras de sempre.
+- **Onde:** `routes/comercial_rgm.py` → `_tipo_venda_sql(alias)` (fragmento SQL único, sem `%` nem chaves) usado em `_crgm_periodo_data` (base do ranking, `bwipo_painel_base` e Matrículas Oficiais), `_crgm_ciclo_dominant_prefix`, `_count_snap` e no card do RGM (`crgm_rgm_atribuicao`); `routes/minha_performance.py` no caminho de reserva (Kommo) de `_fetch_agent_matriculas`. Ficam como estavam os filtros das tabelas antigas do Kommo (`comercial_rgm_atual`, `mm_matriculados`) e o Match & Merge.
+- **Conferência com dados reais (só leitura):** 01–30/11 passou de 1.386 para 1.390 RGMs (os 4 casos de Pós série 1 com Ganho, incluindo o 50861140; nenhum perdido); 01–18/10 ficou idêntico (928), então o caso de referência da Sabrina não muda.
+- **Testes:** `tests/test_venda_rematricula_pos.py`.
+
+### 2026-11-30 — Inscrição - Automática: régua cria automação e modelo no crm1 (gaveta "No crm1 e na Meta")
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** entrega 5 da régua: criar e editar as automações do crm1 e os modelos da Meta pela própria régua, "por enquanto só em teste".
+- **Onde:** gaveta de edição de cada mensagem (aba Régua → Regras e mensagens → Editar), bloco **No crm1 e na Meta**, só para admin:
+  - status da automação (ligada / desligada / falta, último envio) e do modelo na Meta (aprovado, em análise, recusado com o motivo);
+  - **Usar um modelo aprovado** preenche modelo, cabeçalho, texto e botão; o Salvar continua sendo o `PUT orq/regua`;
+  - **Criar modelo novo** → `POST orq/regua/modelos` (vai para a aprovação da Meta e já fica vinculado à mensagem), com exemplo e "o que vai no envio" para cada `{{n}}` e botão de link com `{{1}}`;
+  - **Criar automação (desligada)** / **Atualizar automação no crm1** → `POST orq/regua/sincronizar/<mensagem>`;
+  - **Ligar… / Desligar** → `POST orq/regua/estado/<mensagem>`; "Ligar" só com o modelo aprovado.
+  - campos novos: **Variáveis no envio** (uma por linha) e **Canal do WhatsApp** (`regua.canalId`; vazio = todos, como a "Prova liberada").
+- **Travas:** no serviço (`regua-crm1.js`) a automação nova nasce desligada e **automação ligada não é alterada** (409); no painel cada ação passa por `confirmar` com o efeito por extenso, e sincronizar fica bloqueado se o número de `{{n}}` do texto não bate com as variáveis no envio.
+- **Proxy:** `GET orq/regua/modelos` (operar, lenta); `POST orq/regua/modelos` e `POST orq/regua/(sincronizar|estado)/<mensagem>` (admin, lentas).
+- **Depende de:** rotas de integração do crm1 (`/api/integrations/inscricao/regua/*`, caiovpinheiro/backend_crm1#326) e da versão do serviço com `regua-crm1.js`. Sem elas, as ações devolvem o erro do serviço (404/502) e nada muda.
+- **Simulação sem ler o crm1:** mensagem com estado `sem leitura` (automação vinculada, mas o crm1 não respondeu) aparece no celular como balão com o texto do modelo, tracejado e marcado "Não confirmado: o painel não leu o crm1"; o veredito a conta à parte ("+ N sem confirmar"), nunca em "Recebe N mensagens".
+- **Testes:** `tests/test_inscricao_auto.py` (rotas novas e papel; varredura das rotas lê também `executar('<rota>')`; as ações no crm1 só saem por `confirmar`).
+- **Correção junto:** o `close` da gaveta só limpa a edição se ela não foi reaberta (o evento chega depois e apagava a edição nova).
+
+### 2026-11-28 — Inscrição - Automática: aba "Régua" (régua de comunicação viva e simulada)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** uma página na Inscrição - Automática que mostre, passo a passo, toda a comunicação com o aluno (fases do crm1, notas, tags, mensagens do WhatsApp e tempos), editável e "viva" numa simulação.
+- **Dados:** `GET orq/regua` do serviço de inscrição (repo `inscricao-completa`, `packages/orquestrador/src/regua.js`): fases e eventos com as notas **geradas pelo código real** do serviço, tags, fase do crm1 de cada desfecho, mensagens ao aluno (modelo, texto, botão) e o estado de cada automação no crm1 (ligada / desligada / falta / sem leitura), cenários `{evento, min}` com os prazos da configuração. `?renovar=1` relê o crm1 (cache de 60 s no serviço).
+- **Proxy (`routes/inscricao_auto.py`):** `GET orq/regua` para operar; `PUT orq/regua` só admin (tags, fases, prazos e `regua.mensagens`; o serviço valida e registra no histórico da configuração).
+- **Tela:** nova aba de cima "Régua" (grupo `regua`, 7 abas agora), seção `insa-sec-regua` em `_inscricao_automatica.html`, JS em arquivo próprio `static/js/inscricao_regua.js` (`window.insaRegua`), carregado antes de `inscricao_automatica.js`, que o registra em `PAINEIS` e chama `ligar({ chamar, confirmar, ehAdmin, erroDe })`.
+  - **Simulação "e se…"** (refeita a pedido: a 1ª versão, com cenários fixos, raias por fase e texto demais, ficou confusa): botões para forma de ingresso, como foi a inscrição (deu certo, loja recusou, falha técnica, dados faltando, já inscrito), quando o aluno abre a prova (30 min, 1 h, 6 h, 2 dias, nunca) e o resultado. A linha do tempo é calculada no navegador com os prazos da configuração (`acompanhamento`: lembrete, rodada rápida, reconsulta da Redação; prova de 60 min; janela de 14 dias) e os textos/tags/fases do `GET orq/regua`.
+  - **trilha do aluno** (estilo mapa de metrô, 3ª rodada a pedido): uma parada por momento, com o tempo à esquerda ("+1 h 3 min"), uma bolinha com ícone (verde = o aluno recebe mensagem, vermelho = devia receber e não recebe, amarelo = automação desligada) e o título curto ("Inscrito", "Abre a prova", "Aprovado"); embaixo do título, os itens com o ícone da faixa (celular = aluno, quadro = card no crm1, engrenagem = serviço). Esperas de 30 min ou mais aparecem como trecho tracejado ("1 d de espera"). Clicar num item abre o detalhe (fase, tags, Situação, nota, texto da mensagem) logo abaixo da parada;
+  - **celular ao vivo** à direita (fixo na rolagem): balões das mensagens que chegam e avisos das que não chegam, acompanhando o "ver acontecendo";
+  - **comparar dois cenários**: dois blocos de "e se…" (o B começa igual ao A, trocando a abertura da prova) e duas trilhas lado a lado com o resumo de cada uma; o "ver acontecendo" anda nas duas pelo mesmo relógio. No modo comparar o celular sai;
+  - resumo por trilha: quantas mensagens o aluno recebe, quais faltam e o tempo do formulário ao fim;
+  - "Ver acontecendo" revela um momento a cada 1,6 s; "Próximo momento" e "Ver tudo";
+  - "Regras e mensagens": tabela (quando, o que muda no card, mensagem com estado) com "Editar" só para admin: gaveta lateral (`<dialog>`) com tag, fase (lista do crm1, ou id quando não lido), prazo do lembrete e o vínculo da mensagem (automação, modelo, cabeçalho, texto, botão, atraso). Salvar manda só o que mudou e confirma pelo `confirmar` da página;
+  - a régua carrega só ao abrir a aba (o ciclo de 5 s não recarrega); `inscricaoAutoSair` para o "ver acontecendo".
+- **Não faz (próxima entrega):** criar/editar a automação e o modelo da Meta pelo painel; depende das rotas de integração do crm1 (`/api/integrations/inscricao/regua/*`, PR caiovpinheiro/backend_crm1#326).
+- **Testes:** `tests/test_inscricao_auto.py` (62): rotas novas por papel, 7 grupos e `PAINEIS`, rotas chamadas pelos dois JS liberadas, ordem dos scripts e carga só ao abrir.
+
 ### 2026-11-28 — Fase 4: Dashboard Comercial Bwipo no front novo (`/app/bwipo_comercial`)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** migrar o dashboard comercial oficial (`_bwipo_comercial.html` + `bwipo_comercial.js`) para o front novo, com os mesmos números. As rotas `/api/bwipo/painel*` de `routes/bwipo_sync.py` não mudam; venda, dono da venda, evasão e conflitos continuam no servidor.
@@ -1999,3 +2518,10 @@ Caso Giulia Bonfante (#117659 Marketing / #76837 Publicidade): no MATRICULADO D-
 
 - Toda decisão estrutural tomada por Opus deve ser registrada neste arquivo na seção "Decisões técnicas" antes de delegar a implementação.
 - **Git (Raphael):** desenvolvimento e commits do Raphael Castro vão **sempre na branch `raphael`**, nunca direto na `master`. Fluxo: `git checkout raphael` → trabalhar/commitar → `git push origin raphael` → merge para `master` só quando o usuário pedir (ou via PR). A `master` recebe integração; não é branch de trabalho diária.
+
+### 2026-12-01 — Inscrição automática: reprocessar ignorando o pedido-fantasma da loja
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** recusa `JA_INSCRITO_FORMA` causada por pedido da loja sem registro no SIAA.
+- **Proxy:** `POST orq/fila/<J>/reprocessar-ignorando-bloqueio` só para admin (`{motivo}` opcional).
+- **Fila:** recusada com `bloqueio.orderId` mostra "Bloqueado pelo pedido X da loja" (+ SIAA); admin tem a ação com confirmação e motivo opcional. Operador só vê a linha.
+- **Testes:** `VisaoFila.test.tsx` (bloco "Bloqueio por pedido da loja") e `tests/test_inscricao_auto.py`.
