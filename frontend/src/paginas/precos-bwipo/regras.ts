@@ -20,6 +20,7 @@ export const SITES_POS = {
   wix: ["Site Cruzeiro", "/api/listar_campos_wix_pos", "/api/atualizar_wix_pos_canais"],
   wix2: ["Eduit-ead", "/api/listar_campos_wix2_pos", "/api/atualizar_wix2_pos_canais"],
   wix3: ["Eduit New", "/api/listar_campos_wix3_pos", "/api/atualizar_wix3_pos_canais"],
+  eduit: ["eduit.com.br", "/api/listar_campos_site_eduit_pos", "/api/atualizar_site_eduit_pos_canais"],
 } as const;
 export type SitePos = keyof typeof SITES_POS;
 
