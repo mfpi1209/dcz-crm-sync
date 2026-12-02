@@ -24,25 +24,50 @@ export function useAcompanhamento(): Acompanhamento {
 }
 
 /**
- * Inscrição sem prova: o status da loja (statusGraduacao) traduzido pela forma de ingresso.
- * 1 = aprovado (ENEM com nota já entra aprovado; Segunda Graduação e Transferência depois da análise dos documentos),
- * 5 = etapa seguinte, a matrícula; 2 = não aprovado; 4 = regresso; 0/vazio = ainda na etapa da forma.
+ * Inscrição sem prova (ENEM, Segunda Graduação, Transferência, Pós): o status da loja (statusGraduacao), com os
+ * mesmos nomes que o aluno vê em "Minhas inscrições" (tabela da loja, app my-account-custom), detalhados pela forma.
  */
 export function resultadoSemProva(forma: string, a: ItemAcompanhamento): [Tom, string, string] {
   const enem = /ENEM/i.test(forma);
+  const semNota = /sem nota/i.test(forma);
   const docs = /Segunda|Transfer/i.test(forma);
   const pos = /P[oó]s|MBA/i.test(forma);
   const s = a.status;
-  if (s === 1) return ["ok", "Aprovado", enem ? "pela nota do ENEM" : docs ? "análise de documentos" : ""];
-  if (s === 5) return pos ? ["ok", "Na matrícula", ""] : ["ok", "Aprovado", "etapa de matrícula"];
-  if (s === 2) return docs ? ["erro", "Não aprovado", "análise de documentos"] : ["erro", "Reprovado", ""];
-  if (s === 4) return ["neutro", "Regresso", "sem prova"];
-  if (s !== null && s !== undefined && s !== 0) return ["neutro", `Código ${s} na loja`, ""];
-  if (!a.consultadoEm) return ["neutro", "Sem prova", "consultando a loja"];
-  if (enem) return a.enemComNota ? ["atencao", "Nota do ENEM pendente", "a loja ainda não aprovou"] : ["ativo", "Aguardando nota do ENEM", ""];
-  if (docs) return ["ativo", "Análise de documentos", "aguardando a faculdade"];
-  if (pos) return ["ativo", "Aguardando pagamento", ""];
-  return ["neutro", "Sem prova", ""];
+  if ((s === null || s === undefined) && !a.consultadoEm) return ["neutro", "Sem prova", "consultando a loja"];
+  switch (s) {
+    case null:
+    case undefined:
+      return ["ativo", "Pré-inscrito", pos ? "aguardando pagamento" : "a loja ainda não processou"];
+    case 0:
+      if (enem && semNota) return ["ativo", "Aguardando nota do ENEM", "inscrito"];
+      if (enem) return ["atencao", "Inscrito", "nota do ENEM ainda não aplicada"];
+      if (docs) return ["ativo", "Inscrito", "análise de documentos"];
+      return ["ativo", "Inscrito", "aguardando processo seletivo"];
+    case 1:
+      return ["ok", "Aprovado", enem ? "pela nota do ENEM · realizar matrícula" : docs ? "documentos aprovados · realizar matrícula" : "realizar matrícula"];
+    case 2:
+      return docs ? ["erro", "Não aprovado", "análise de documentos"] : ["erro", "Reprovado", "nova inscrição"];
+    case 3:
+      return ["atencao", "Desistente", "ausente"];
+    case 4:
+      return ["atencao", "Lista de espera", ""];
+    case 5:
+      return ["ok", "Matriculado", "matrícula finalizada"];
+    case 6:
+      return ["erro", "Não classificado", "prazo de matrícula encerrado"];
+    case 7:
+      return ["ok", "Convocado", "realizar matrícula"];
+    case 8:
+      return ["erro", "Não classificado", "curso extinto"];
+    case 9:
+      return ["neutro", "Transferido", "para o vestibular Atua"];
+    case 10:
+      return ["ok", "Aprovado", "iniciar matrícula"];
+    case 11:
+      return ["atencao", "Ausente", "nova inscrição"];
+    default:
+      return ["neutro", `Código ${s} na loja`, ""];
+  }
 }
 
 /** [tom, rótulo, detalhe] ou null quando não há o que mostrar. */
