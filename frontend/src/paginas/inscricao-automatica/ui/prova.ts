@@ -23,6 +23,14 @@ export function useAcompanhamento(): Acompanhamento {
   return { ok: !!lista, porJob: lista ? Object.fromEntries(lista.map((x) => [x.id, x])) : {} };
 }
 
+/** " · nova consulta às 14:00" (Transferência e Segunda Graduação, consultadas em horários fixos). */
+function proxima(a: ItemAcompanhamento): string {
+  if (!a.proximaConsulta) return "";
+  const d = new Date(a.proximaConsulta);
+  if (Number.isNaN(d.getTime())) return "";
+  return ` · nova consulta às ${d.toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit", timeZone: "America/Sao_Paulo" })}`;
+}
+
 /**
  * Inscrição sem prova (ENEM, Segunda Graduação, Transferência, Pós): o status da loja (statusGraduacao), com os
  * mesmos nomes que o aluno vê em "Minhas inscrições" (tabela da loja, app my-account-custom), detalhados pela forma.
@@ -41,7 +49,7 @@ export function resultadoSemProva(forma: string, a: ItemAcompanhamento): [Tom, s
     case 0:
       if (enem && semNota) return ["ativo", "Aguardando nota do ENEM", "inscrito"];
       if (enem) return ["atencao", "Inscrito", "nota do ENEM ainda não aplicada"];
-      if (docs) return ["ativo", "Inscrito", "análise de documentos"];
+      if (docs) return ["ativo", "Inscrito", `análise de documentos${proxima(a)}`];
       return ["ativo", "Inscrito", "aguardando processo seletivo"];
     case 1:
       return ["ok", "Aprovado", enem ? "pela nota do ENEM · realizar matrícula" : docs ? "documentos aprovados · realizar matrícula" : "realizar matrícula"];

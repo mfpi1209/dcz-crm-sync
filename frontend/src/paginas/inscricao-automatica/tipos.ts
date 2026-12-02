@@ -102,6 +102,8 @@ export interface ItemAcompanhamento {
   /** statusGraduacao do lead na loja (null antes da 1ª consulta). */
   status?: number | null;
   consultadoEm?: string | null;
+  /** Transferência e Segunda Graduação: próxima consulta à loja (horários fixos). */
+  proximaConsulta?: string | null;
 }
 export interface RespostaAcompanhamento { ok: boolean; acompanhamento?: { lista?: ItemAcompanhamento[] } }
 

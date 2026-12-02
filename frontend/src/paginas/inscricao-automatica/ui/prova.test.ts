@@ -17,6 +17,7 @@ describe("resultado das inscrições sem prova (status da loja, nomes de 'Minhas
   });
   it("Transferência e Segunda Graduação: análise de documentos → aprovado / não aprovado → matriculado", () => {
     expect(resultadoSemProva("Transferência", item({ status: 0 }))).toEqual(["ativo", "Inscrito", "análise de documentos"]);
+    expect(resultadoSemProva("Transferência", item({ status: 0, proximaConsulta: "2026-12-01T17:00:00.000Z" }))).toEqual(["ativo", "Inscrito", "análise de documentos · nova consulta às 14:00"]);
     expect(resultadoSemProva("Segunda Graduação", item({ status: 1 }))).toEqual(["ok", "Aprovado", "documentos aprovados · realizar matrícula"]);
     expect(resultadoSemProva("Transferência", item({ status: 2 }))).toEqual(["erro", "Não aprovado", "análise de documentos"]);
     expect(resultadoSemProva("Segunda Graduação", item({ status: 5 }))).toEqual(["ok", "Matriculado", "matrícula finalizada"]);
