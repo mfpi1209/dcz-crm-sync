@@ -22,17 +22,17 @@ afterEach(() => {
   estado.finalTelefone = "1234";
 });
 
-const regua = (r: object = { envio: "crm", canalId: "c", negociosTeste: ["76748"], mensagens: { prova: { ativa: false, modelo: "m_prova" } } }) => ({ fases: [], formas: [], editavel: { regua: r } }) as unknown as Regua;
+const regua = (r: object = { envio: "crm", canalId: "c", bloqueio: { ativo: true, numero: "76748", finalTelefone: "1234" }, mensagens: { prova: { ativa: false, modelo: "m_prova" } } }) => ({ fases: [], formas: [], editavel: { regua: r } }) as unknown as Regua;
 const montar = (r = regua()) => render(<QueryClientProvider client={new QueryClient()}><CartaoEnvio regua={r} onAviso={() => undefined} /></QueryClientProvider>);
 
 describe("Envio das mensagens", () => {
   it("testar mostra para quem vai e só envia depois de confirmar", async () => {
     montar();
     fireEvent.click(screen.getByRole("button", { name: /^Testar/ }));
-    await screen.findByText(/final 1234/);
-    expect(chamadas).toEqual([{ rota: "orq/regua/testar", corpo: { negocio: "76748", mensagem: "prova" } }]);
+    await screen.findByText(/para Marcelo, telefone com final 1234/);
+    expect(chamadas).toEqual([{ rota: "orq/regua/testar", corpo: { mensagem: "prova" } }]);
     fireEvent.click(screen.getByRole("button", { name: "Enviar teste" }));
-    await waitFor(() => expect(chamadas[1]?.corpo).toEqual({ negocio: "76748", mensagem: "prova", enviar: true }));
+    await waitFor(() => expect(chamadas[1]?.corpo).toEqual({ mensagem: "prova", enviar: true }));
     expect(chamadas).toHaveLength(2);
   });
   it("sem saber o telefone do contato, não oferece o envio", async () => {
@@ -42,13 +42,31 @@ describe("Envio das mensagens", () => {
     await screen.findByRole("alert");
     expect(screen.queryByRole("button", { name: "Enviar teste" })).toBeNull();
   });
-  it("direto avisa da duplicidade e só muda com confirmação", async () => {
-    montar();
+  it("direto com bloqueio diz que só o negócio recebe; liberado, avisa que são todos", async () => {
+    const r = montar();
     fireEvent.click(screen.getByRole("button", { name: "Mudar para Direto" }));
-    expect(screen.getByText(/recebe em dobro/)).toBeTruthy();
+    expect(screen.getByText(/só para o negócio 76748/)).toBeTruthy();
     expect(chamadas).toHaveLength(0);
     fireEvent.click(screen.getByRole("button", { name: "Mudar" }));
     await waitFor(() => expect(chamadas[0]?.corpo).toEqual({ regua: { envio: "direto" } }));
+    r.unmount();
+    montar(regua({ envio: "crm", bloqueio: { ativo: false, numero: "", finalTelefone: "" }, mensagens: { prova: { modelo: "m" } } }));
+    expect(screen.getByText("Liberado para todos")).toBeTruthy();
+    expect((screen.getByRole("button", { name: /^Testar/ }) as HTMLButtonElement).disabled).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Mudar para Direto" }));
+    expect(screen.getByText(/TODOS os alunos/)).toBeTruthy();
+  });
+  it("define o negócio liberado e só libera todos com confirmação", async () => {
+    montar(regua({ envio: "crm", mensagens: { prova: { modelo: "m" } } }));
+    expect(screen.getByText("Bloqueado: ninguém recebe")).toBeTruthy();
+    fireEvent.change(screen.getByLabelText("Número do negócio liberado"), { target: { value: " 76748 " } });
+    fireEvent.click(screen.getByRole("button", { name: "Só este negócio" }));
+    await waitFor(() => expect(chamadas[0]).toEqual({ rota: "orq/regua/bloqueio", corpo: { negocio: "76748" } }));
+    fireEvent.click(screen.getByRole("button", { name: "Liberar todos" }));
+    expect(chamadas).toHaveLength(1);
+    const bs = screen.getAllByRole("button", { name: "Liberar todos" });
+    fireEvent.click(bs[bs.length - 1]);
+    await waitFor(() => expect(chamadas[1]?.corpo).toEqual({ liberarTodos: true, confirmo: true }));
   });
   it("envio incerto pode ser reenviado com confirmação", async () => {
     montar();

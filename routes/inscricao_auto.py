@@ -143,8 +143,8 @@ ROTAS = [
     ("POST", r"orq/regua/(sincronizar|estado)/\w+", "admin", True),
     # régua numa automação só (uma rota por tag): juntar e liga/desliga geral
     ("POST", r"orq/regua/(unificar|unica/estado)", "admin", True),
-    # mensagens enviadas pelo serviço: teste num negócio da lista de teste e reenvio manual (confirmado)
-    ("POST", r"orq/regua/(testar|reenviar)", "admin", True),
+    # mensagens enviadas pelo serviço: bloqueio por negócio, teste e reenvio manual (confirmado)
+    ("POST", r"orq/regua/(testar|reenviar|bloqueio)", "admin", True),
     ("POST", r"orq/inscricao/simulada", "admin", False),
 ]
 _ROTAS_RE = [(m, re.compile(rf"^{rx}$"), papel, lenta) for m, rx, papel, lenta in ROTAS]

@@ -93,7 +93,8 @@ export interface ConfigFollowups {
 export interface ConfigEnvio {
   envio?: "crm" | "sombra" | "direto";
   canalId?: string;
-  negociosTeste?: string[];
+  /** Ativo: envio direto e follow-ups só neste negócio. Ativo sem número: ninguém. */
+  bloqueio?: { ativo: boolean; numero: string; finalTelefone: string };
   mensagens?: Record<string, { ativa?: boolean; modelo?: string }>;
 }
 

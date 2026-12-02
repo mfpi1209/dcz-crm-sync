@@ -41,8 +41,7 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
   const cfg = (regua.editavel?.regua ?? null) as ConfigEnvio | null;
   const temEnvio = Boolean(cfg?.envio);
   const [pedido, setPedido] = useState<Pedido | null>(null);
-  const [escolhido, setEscolhido] = useState<string | null>(null);
-  const [testes, setTestes] = useState("");
+  const [numero, setNumero] = useState("");
   const [erro, setErro] = useState("");
   const [resultado, setResultado] = useState("");
   const chaveEnvios = [...chavesRegua.regua, "envios"];
@@ -56,8 +55,9 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
   // serviço antigo (sem envio direto): nada a mostrar
   if (!cfg || !cfg.envio) return null;
   const modo = cfg.envio as Modo;
-  const lista = cfg.negociosTeste ?? [];
-  const negocio = escolhido && lista.includes(escolhido) ? escolhido : (lista[0] ?? "");
+  // sem a informação, trata como fechado
+  const bloqueio = cfg.bloqueio ?? { ativo: true, numero: "", finalTelefone: "" };
+  const negocio = bloqueio.ativo ? bloqueio.numero : "";
   const nome = (k: string) => NOME_MENSAGEM[k as keyof typeof NOME_MENSAGEM] ?? k;
   const itens = (envios.data?.envios?.itens ?? []).slice(0, 15);
 
@@ -73,7 +73,9 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
       titulo: `Mudar o envio para "${MODOS[m].nome}"?`,
       texto:
         m === "direto"
-          ? "As mensagens ligadas passam a sair pelo serviço para as próximas inscrições. Antes, desligue no CRM Bwipo as automações que mandam as mesmas mensagens: senão o aluno recebe em dobro."
+          ? bloqueio.ativo
+            ? `As mensagens ligadas passam a sair pelo serviço só para ${negocio ? `o negócio ${negocio}` : "ninguém (o bloqueio está sem negócio)"}. Os outros alunos continuam como hoje. Se uma automação antiga do CRM também mandar a mensagem, esse negócio recebe em dobro.`
+            : "TODOS os alunos: as mensagens ligadas passam a sair pelo serviço para as próximas inscrições. Antes, desligue no CRM Bwipo as automações que mandam as mesmas mensagens: senão o aluno recebe em dobro."
           : MODOS[m].texto,
       acao: "Mudar",
       perigo: m === "direto",
@@ -94,7 +96,7 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
   async function testar(k: string) {
     setErro("");
     setResultado("");
-    const r = await chamarBruto<{ previa?: PreviaTeste }>("orq/regua/testar", { method: "POST", corpo: { negocio, mensagem: k } });
+    const r = await chamarBruto<{ previa?: PreviaTeste }>("orq/regua/testar", { method: "POST", corpo: { mensagem: k } });
     if (!r.ok || !r.previa) return setErro(erroDe(r));
     const p = r.previa;
     const final = p.contato?.finalTelefone;
@@ -105,7 +107,7 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
       acao: "Enviar teste",
       perigo: true,
       fazer: async () => {
-        const e = await chamarBruto("orq/regua/testar", { method: "POST", corpo: { negocio, mensagem: k, enviar: true } });
+        const e = await chamarBruto("orq/regua/testar", { method: "POST", corpo: { mensagem: k, enviar: true } });
         if (!e.ok) return erroDe(e);
         setResultado(`${nome(k)}: o CRM aceitou o envio. Confira a chegada no WhatsApp.`);
       },
@@ -126,11 +128,29 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
     });
   }
 
-  async function salvarLista() {
+  async function mudarBloqueio(corpo: unknown, aviso: string): Promise<string | void> {
+    const r = await chamarBruto<{ regua?: Regua }>("orq/regua/bloqueio", { method: "POST", corpo });
+    if (!r.ok) return erroDe(r);
+    if (r.regua) cliente.setQueryData<RespostaRegua>(chavesRegua.regua, { ok: true, regua: r.regua });
+    onAviso(aviso);
+  }
+
+  async function bloquear() {
     setErro("");
-    const e = await salvar({ regua: { negociosTeste: testes.split(/[,;\s]+/).filter(Boolean) } }, "Negócios de teste salvos.");
+    const n = numero.trim();
+    const e = await mudarBloqueio({ negocio: n }, `Bloqueio: só o negócio ${n} recebe.`);
     if (e) setErro(e);
-    else setTestes("");
+    else setNumero("");
+  }
+
+  function liberar() {
+    setPedido({
+      titulo: "Liberar o envio para TODOS os negócios?",
+      texto: "O envio direto e os follow-ups, quando ligados, passam a valer para todos os alunos. Para voltar, defina um negócio de novo.",
+      acao: "Liberar todos",
+      perigo: true,
+      fazer: () => mudarBloqueio({ liberarTodos: true, confirmo: true }, "Bloqueio retirado: vale para todos os negócios."),
+    });
   }
 
   return (
@@ -149,19 +169,21 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
         {MODOS[modo].texto}
         {!cfg.canalId && " Para o modo Direto, preencha o canal do WhatsApp na gaveta de uma mensagem."}
       </p>
-      {admin && (
-        <div className="flex items-center gap-2 flex-wrap">
-          <label className="text-xs">
-            Negócio de teste{" "}
-            <select className={CLASSE_CAMPO} style={{ width: "auto" }} value={negocio} onChange={(e) => setEscolhido(e.target.value)}>
-              {!lista.length && <option value="">nenhum</option>}
-              {lista.map((x) => <option key={x}>{x}</option>)}
-            </select>
-          </label>
-          <input className={CLASSE_CAMPO} style={{ maxWidth: 180 }} aria-label="Lista de negócios de teste" placeholder={lista.join(", ") || "ex.: 76748"} value={testes} onChange={(e) => setTestes(e.target.value)} />
-          <button type="button" className="controle" disabled={!testes.trim()} onClick={() => void salvarLista()}>Salvar lista</button>
-        </div>
-      )}
+      <div role="group" aria-label="Bloqueio por negócio" className="flex items-center gap-2 flex-wrap">
+        <Selo tom={bloqueio.ativo ? "ok" : "erro"} ponto>
+          {!bloqueio.ativo ? "Liberado para todos" : negocio ? `Só o negócio ${negocio} · telefone final ${bloqueio.finalTelefone}` : "Bloqueado: ninguém recebe"}
+        </Selo>
+        {admin && (
+          <>
+            <input className={CLASSE_CAMPO} style={{ maxWidth: 150 }} aria-label="Número do negócio liberado" placeholder="ex.: 76748" inputMode="numeric" value={numero} onChange={(e) => setNumero(e.target.value)} />
+            <button type="button" className="controle" disabled={!numero.trim()} onClick={() => void bloquear()}>Só este negócio</button>
+            {bloqueio.ativo && <button type="button" className="controle" onClick={liberar}>Liberar todos</button>}
+          </>
+        )}
+      </div>
+      <p className="text-xs m-0" style={{ color: "var(--text-secondary)" }}>
+        O bloqueio vale para o envio direto e os follow-ups. As inscrições e as automações do CRM seguem normais.
+      </p>
       <Tabela legenda="Mensagens do envio direto" colunas={[{ chave: "m", titulo: "Mensagem" }, { chave: "e", titulo: "No envio direto" }, { chave: "a", titulo: "Ações", rotuloSr: "Ações" }]} vazio="Sem mensagens.">
         {Object.entries(cfg.mensagens ?? {}).map(([k, m]) => (
           <tr key={k}>

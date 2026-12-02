@@ -173,6 +173,7 @@ def test_admin_pode_unificar_a_regua(ambiente, rota):
     ("POST", "orq/regua/unica/estado"),
     ("POST", "orq/regua/testar"),
     ("POST", "orq/regua/reenviar"),
+    ("POST", "orq/regua/bloqueio"),
 ])
 def test_operar_nao_chama_rota_de_admin(ambiente, metodo, rota):
     app, chamadas, _, paginas = ambiente
