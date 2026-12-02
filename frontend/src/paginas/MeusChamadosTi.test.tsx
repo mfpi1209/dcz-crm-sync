@@ -36,7 +36,7 @@ describe("Meus chamados", () => {
     expect(document.querySelector('[data-kpi="Em Produção"]')?.textContent).toBe("2");
     expect(document.querySelector('[data-kpi="Pausado"]')?.textContent).toBe("0");
     expect(document.querySelector('[data-kpi="Concluído"]')?.textContent).toBe("5");
-    expect(screen.getByText("Abrir novo chamado").getAttribute("href")).toBe("/#solicitacoes_ti");
+    expect(screen.getByText("Abrir novo chamado").getAttribute("href")).toBe("/app/solicitacoes_ti");
   });
 
   it("abas, departamento e busca refazem a carga com a URL exata", async () => {
