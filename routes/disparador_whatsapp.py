@@ -39,6 +39,68 @@ TOOL_TIMEOUT = int(os.getenv("WHATSAPP_TOOL_TIMEOUT_S", "30"))
 PERM_PAGE = "disparador_whatsapp"
 
 
+def whatsapp_tool_base_url() -> str:
+    """URL base do app externo Disparador WhatsApp (sem barra final)."""
+    return os.getenv(
+        "WHATSAPP_TOOL_BASE_URL",
+        "https://banco-disparador-whatsapp.6tqx2r.easypanel.host",
+    ).strip().rstrip("/")
+
+
+def montar_url_disparador(base, username, role, categoria, consultores=None, abas=None) -> str:
+    """URL do iframe do Disparador. ÚNICA fonte: o partial Jinja e a API usam esta função.
+
+    Reproduz byte a byte o que o template antigo montava (mesma ordem dos
+    parâmetros, filtro `urlencode` do Jinja, `tojson` do Flask).
+    """
+    from flask import json as _flask_json
+    from jinja2.filters import do_urlencode as _enc
+    from jinja2.utils import htmlsafe_json_dumps as _tojson
+
+    u = username if username is not None else ""
+    local = str(u).split("@")[0]
+    nome = local.replace(".", " ").replace("_", " ").replace("-", " ").title()
+    url = (
+        f"{base}/?theme=dark&consultor={_enc(u)}&consultor_nome={_enc(nome)}"
+        f"&role={_enc(role or '')}&categoria={_enc(categoria or '')}"
+    )
+    if consultores:
+        nomes = "|".join(str(c.get("nome") if c.get("nome") is not None else "") for c in consultores)
+        url += f"&consultores={_enc(nomes)}"
+        url += f"&consultores_json={_enc(str(_tojson(consultores, dumps=_flask_json.dumps)))}"
+    if abas:
+        url += f"&abas_permitidas={_enc('|'.join(abas))}"
+    return url
+
+
+def url_disparador_do_usuario() -> str:
+    """Monta a URL com os dados do usuário logado (mesma origem dos context processors)."""
+    import navegacao
+    from helpers import (
+        compute_abas_disparador_permitidas,
+        list_consultores_academicos,
+        user_has_disparador_full_access,
+    )
+
+    role_nav, pages, categoria = navegacao.carregar_usuario()
+    try:
+        consultores = list_consultores_academicos() if user_has_disparador_full_access(role_nav, categoria) else []
+    except Exception:
+        consultores = []
+    try:
+        abas = compute_abas_disparador_permitidas(role_nav, pages)
+    except Exception:
+        abas = None
+    return montar_url_disparador(
+        whatsapp_tool_base_url(),
+        session.get("username", ""),
+        session.get("role", ""),
+        categoria or "",
+        consultores,
+        abas,
+    )
+
+
 def _user_has_permission():
     """Valida server-side se o usuário logado pode usar o disparador.
 
@@ -85,6 +147,15 @@ def _log_consultor(action, extra=None):
     if extra:
         msg += f" {extra}"
     logger.info(msg)
+
+
+@disparador_whatsapp_bp.route("/api/disparador-whatsapp/url", methods=["GET"])
+def api_url_disparador():
+    """URL do iframe (a mesma que o navegador já recebia no HTML antigo)."""
+    ok, status, payload = _user_has_permission()
+    if not ok:
+        return jsonify(payload), status
+    return jsonify({"url": url_disparador_do_usuario()})
 
 
 @disparador_whatsapp_bp.route("/api/disparador_whatsapp/templates", methods=["GET"])

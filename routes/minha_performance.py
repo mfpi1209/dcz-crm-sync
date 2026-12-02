@@ -768,13 +768,15 @@ def _fetch_agent_matriculas(kommo_uid, dt_ini=None, dt_fim=None, only_em_curso=F
     if not agent_rgms:
         return []
 
+    from routes.comercial_rgm import _tipo_venda_sql
+
     try:
         conn = _pg()
         cur = conn.cursor()
         inner_conds = [
             "s.tipo = 'matriculados'",
             "COALESCE(r.data->>'rgm','') ~ '[0-9]'",
-            "UPPER(TRIM(COALESCE(r.data->>'tipo_matricula',''))) = ANY(ARRAY['NOVA MATRICULA','RECOMPRA','RETORNO'])",
+            _tipo_venda_sql("r"),
             "TRIM(COALESCE(r.data->>'empresa','')) ~ '^(12|7) -'",
             "regexp_replace(COALESCE(r.data->>'rgm',''), '[^0-9]', '', 'g') = ANY(%s)",
         ]

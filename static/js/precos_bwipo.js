@@ -74,6 +74,7 @@ async function bpArquivoPos() {
     document.getElementById('bp-pos-canais').innerHTML = canais.map(c =>
         `<label class="inline-flex items-center gap-1"><input type="checkbox" class="bp-pos-canal" value="${_bpEsc(c.canal)}" checked> ${_bpEsc(c.label || c.canal)}</label>`
     ).join('');
+    bpPosSemCota();
     const sel = document.getElementById('bp-pos-canal-site');
     sel.innerHTML = '<option value="">Canal do site</option>' + _bpOpcaoSiaa() + canais.map(c =>
         `<option value="${_bpEsc(c.canal)}">${_bpEsc(c.label || c.canal)}</option>`
@@ -86,6 +87,10 @@ async function bpArquivoPos() {
     if ((data.conflitos || []).length) bpLog('Pós', `Valores diferentes para o mesmo SKU e canal: ${data.conflitos.join(', ')}`, 'erro');
     const sem = (data.linhas || []).filter(l => l.acao === 'sem_produto');
     if (sem.length) bpLog('Pós', `Sem produto no CRM: ${sem.map(l => l.sku).join(', ')}`, 'erro');
+    if (data.renomear) {
+        const ex = (data.renomear_exemplos || []).map(r => `"${r.de}" → "${r.para}"`).join('; ');
+        bpLog('Pós', `${data.renomear} produtos vão ter o nome corrigido pela coluna CURSOS (acento e maiúsculas). Ex.: ${ex}`, 'info');
+    }
     if (data.amostra) {
         const a = data.amostra;
         bpLog('Pós', `Produto de Pós no CRM (ex.: ${a.produto}): nível ${a.level || '—'}, cotas ${(a.cotas || []).join(', ') || '—'}.`, 'info');
@@ -106,15 +111,29 @@ async function bpPosCampos() {
     ).join('');
 }
 
+// Sem cota (01/12): só o PREÇO SIAA vai para o produto; as cotas do CRM ficam.
+function _bpPosSemCota() {
+    const el = document.getElementById('bp-pos-sem-cota');
+    return !!(el && el.checked);
+}
+
+function bpPosSemCota() {
+    const sem = _bpPosSemCota();
+    document.querySelectorAll('.bp-pos-canal').forEach(i => { i.disabled = sem; });
+}
+
 async function bpPosAplicar(teste) {
     const file = _bpFilePos();
     if (!file || !_bpPosPreview) return;
-    const canais = [...document.querySelectorAll('.bp-pos-canal:checked')].map(i => i.value);
-    if (!canais.length) {
+    const semCota = _bpPosSemCota();
+    const canais = semCota ? [] : [...document.querySelectorAll('.bp-pos-canal:checked')].map(i => i.value);
+    if (!semCota && !canais.length) {
         bpLog('Pós · CRM', 'Nenhuma cota escolhida.', 'erro');
         return;
     }
-    const nomes = canais.map(c => { const x = (_bpPosPreview.canais || []).find(k => k.canal === c); return (x && x.label) || c; });
+    const nomes = semCota
+        ? ['nenhuma (só o PREÇO SIAA; as cotas do CRM ficam como estão)']
+        : canais.map(c => { const x = (_bpPosPreview.canais || []).find(k => k.canal === c); return (x && x.label) || c; });
     const alvo = teste ? (_bpPosPreview.linhas || []).find(l => l.acao === 'atualizar') : null;
     if (teste && !alvo) {
         bpLog('Pós · CRM', 'Nenhum produto de Pós com SKU no CRM para testar.', 'erro');
@@ -129,6 +148,7 @@ async function bpPosAplicar(teste) {
     const body = new FormData();
     body.append('file', file);
     body.append('canais', JSON.stringify(canais));
+    if (semCota) body.append('sem_cota', '1');
     if (teste) body.append('so_sku', alvo.sku);
     try {
         const res = await fetch('/api/bwipo-precos/pos/aplicar', { method: 'POST', body });
@@ -150,7 +170,7 @@ async function bpPosAplicar(teste) {
             }
             (job.resultados || []).forEach(r => {
                 const nome = `${r.curso || ''} · ${r.duracao || ''}`;
-                if (r.ok) bpLog('Pós · CRM', `${nome} — atualizado`, 'ok');
+                if (r.ok) bpLog('Pós · CRM', r.nome_antes ? `${nome} — atualizado; nome: "${r.nome_antes}" → "${r.nome}"` : `${nome} — atualizado`, 'ok');
                 else if (r.acao === 'erro') bpLog('Pós · CRM', `${nome} — ${r.erro || 'erro'}`, 'erro');
             });
             desde += (job.resultados || []).length;
@@ -622,22 +642,37 @@ function bpRenderCursos() {
     }).join('') || `<p class="px-4 py-6 text-sm text-[var(--text-muted)]">Nenhum curso com esse nome.</p>`;
 }
 
+// Sem cota (01/12): só o PREÇO SIAA vai para o produto; as cotas do CRM ficam.
+function _bpSemCota() {
+    const el = document.getElementById('bp-sem-cota');
+    return !!(el && el.checked);
+}
+
+function bpSemCota() {
+    const box = document.getElementById('bp-canais');
+    if (box) box.style.opacity = _bpSemCota() ? '0.4' : '';
+}
+
 async function bpAplicar(somenteHistorico) {
     const file = _bpFile();
     if (!file || !_bpPreview) return;
     const status = document.getElementById('bp-status');
     const n = _bpPreview.cursos || 0;
+    const semCota = !somenteHistorico && _bpSemCota();
     const nomes = _bpGlobais.map(canal => { const c = _bpCanal(canal); return (c && c.label) || canal; });
     const porCurso = Object.values(_bpPorCurso).some(l => l && l.length);
-    if (!somenteHistorico && !nomes.length && !porCurso) {
+    if (!somenteHistorico && !semCota && !nomes.length && !porCurso) {
         status.textContent = 'Escolha ao menos uma cota para subir.';
         bpLog('CRM', 'Nenhuma cota escolhida.', 'erro');
         return;
     }
-    const lista = nomes.join(', ') + (porCurso ? ' (e cotas marcadas por curso)' : '');
-    const msg = somenteHistorico
-        ? `Gravar o histórico de ${n} cursos, sem mexer no CRM?`
-        : `Aplicar ${n} cursos no CRM? Sobem: ${lista || 'só as cotas marcadas por curso'}. Grade e imagem ficam.`;
+    const lista = semCota
+        ? 'nenhuma cota (só o PREÇO SIAA; as cotas do CRM ficam como estão)'
+        : nomes.join(', ') + (porCurso ? ' (e cotas marcadas por curso)' : '');
+    let msg;
+    if (somenteHistorico) msg = `Gravar o histórico de ${n} cursos, sem mexer no CRM?`;
+    else if (semCota) msg = `Atualizar só o PREÇO SIAA de ${n} cursos no CRM, sem cota? As cotas que já estão no produto ficam como estão. Curso que não existe no CRM não é criado.`;
+    else msg = `Aplicar ${n} cursos no CRM? Sobem: ${lista || 'só as cotas marcadas por curso'}. Grade e imagem ficam.`;
     if (!window.confirm(msg)) return;
     const alvo = somenteHistorico ? 'Histórico' : 'CRM';
     status.textContent = somenteHistorico ? 'Gravando histórico…' : 'Atualizando o CRM… pode levar alguns minutos.';
@@ -646,8 +681,9 @@ async function bpAplicar(somenteHistorico) {
     const body = new FormData();
     body.append('file', file);
     body.append('somente_historico', somenteHistorico ? '1' : '0');
-    body.append('canais', JSON.stringify(_bpGlobais));
-    body.append('por_curso', JSON.stringify(_bpPorCurso));
+    body.append('canais', JSON.stringify(semCota ? [] : _bpGlobais));
+    body.append('por_curso', JSON.stringify(semCota ? {} : _bpPorCurso));
+    if (semCota) body.append('sem_cota', '1');
     const res = await fetch('/api/bwipo-precos/aplicar', { method: 'POST', body });
     const data = await res.json().catch(() => ({}));
     _bpBotoes(false);

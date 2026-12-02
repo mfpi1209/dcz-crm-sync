@@ -36,6 +36,8 @@ vi.mock("chart.js", () => {
     CategoryScale: nada,
     LinearScale: nada,
     Tooltip: nada,
+    BarController: nada,
+    BarElement: nada,
   };
 });
 
@@ -201,7 +203,7 @@ const grupo = (nome: string) => within(screen.getByRole("group", { name: nome })
 
 async function aberto() {
   // A tela é carregada sob demanda (lazy): a primeira abertura importa o módulo.
-  await screen.findByRole("button", { name: /^Novos/ }, { timeout: 5000 });
+  await screen.findByRole("button", { name: /^Novos/ });
   await waitFor(() => expect(ciclos().length).toBeGreaterThan(0));
 }
 
@@ -696,24 +698,31 @@ describe("Dashboard: funil", () => {
 });
 
 describe("Dashboard: quem vê o quê", () => {
-  it("supervisor comercial: painel próprio fica no painel atual, sem buscar dados da home", async () => {
-    abrir({ me: me({ categoria: "Supervisor Comercial" }) });
-    const link = await screen.findByRole("link", { name: "Abrir no painel atual" });
-    expect(link.getAttribute("href")).toBe("/#dashboard");
+  it("supervisor comercial: vê o painel dele, sem buscar dados da home", async () => {
+    abrir({
+      me: me({ categoria: "Supervisor Comercial" }),
+      rotas: { "/api/dashboard/supervisor": () => json({ ok: true, periodo: { dt_ini: "2026-11-01", dt_fim: "2026-11-30" } }) },
+    });
+    expect(await screen.findByRole("heading", { name: "Painel Comercial" }, { timeout: 5000 })).toBeTruthy();
+    await waitFor(() => expect(chamadas).toContain("/api/dashboard/supervisor"));
     await new Promise((r) => setTimeout(r, 20));
-    expect(chamadas.filter((u) => u.startsWith("/api/dashboard") || u.startsWith("/api/kommo") || u.startsWith("/api/lista"))).toEqual([]);
+    const home = ["/api/dashboard", "/api/dashboard/ciclos-distinct", "/api/dashboard/students", "/api/kommo/new-leads-today", "/api/lista-alunos/latest"];
+    expect(chamadas.filter((u) => home.includes(u.split("?")[0]))).toEqual([]);
   });
 
-  it("supervisor acadêmico: idem", async () => {
+  it("supervisor acadêmico: vê o painel dele, sem a home", async () => {
     abrir({ me: me({ categoria: "Supervisor Acadêmico" }) });
-    expect(await screen.findByRole("link", { name: "Abrir no painel atual" })).toBeTruthy();
-    expect(chamadas.filter((u) => u.startsWith("/api/dashboard"))).toEqual([]);
+    expect(await screen.findByRole("heading", { name: "Painel Acadêmico" }, { timeout: 5000 })).toBeTruthy();
+    await waitFor(() => expect(chamadas).toContain("/api/dashboard/students?ciclo=2026%2F2"));
+    expect(chamadas).not.toContain("/api/dashboard");
+    expect(chamadas).not.toContain("/api/kommo/funnel-live");
+    expect(screen.queryByRole("link", { name: "Abrir no painel atual" })).toBeNull();
   });
 
   it("acadêmico com Meus Atendimentos vai direto para lá", async () => {
     const ir = vi.spyOn(navegador, "irPara").mockImplementation(() => {});
     abrir({ me: me({ categoria: "Acadêmico" }, ["dashboard", "meus_atendimentos"]) });
-    await waitFor(() => expect(ir).toHaveBeenCalledWith("/#meus_atendimentos"));
+    await waitFor(() => expect(ir).toHaveBeenCalledWith("/app/meus_atendimentos"));
     expect(chamadas.filter((u) => u.startsWith("/api/dashboard"))).toEqual([]);
   });
 
@@ -721,8 +730,8 @@ describe("Dashboard: quem vê o quê", () => {
     const ir = vi.spyOn(navegador, "irPara").mockImplementation(() => {});
     abrir({ me: me({ categoria: "academico" }, ["dashboard"]) });
     expect(await screen.findByText("Bem-vindo(a) Ana!")).toBeTruthy();
-    expect(screen.getByRole("link", { name: /Distribuição Acadêmica/ }).getAttribute("href")).toBe("/#distribuicao");
-    expect(screen.getByRole("link", { name: /Recadastros/ }).getAttribute("href")).toBe("/#recadastros");
+    expect(screen.getByRole("link", { name: /Distribuição Acadêmica/ }).getAttribute("href")).toBe("/app/distribuicao");
+    expect(screen.getByRole("link", { name: /Recadastros/ }).getAttribute("href")).toBe("/app/recadastros");
     expect(ir).not.toHaveBeenCalled();
     expect(chamadas.filter((u) => u.startsWith("/api/dashboard"))).toEqual([]);
   });

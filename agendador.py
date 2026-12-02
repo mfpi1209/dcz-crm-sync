@@ -53,6 +53,7 @@ JOBS_DO_WORKER = frozenset({
     "conversao_backfill_boot",
     "engagement_daily",              # scores e fila de comunicação (n8n)
     "siaa_avisos_incidentes",        # avisos de incidente SIAA (última execução em painel_job_status)
+    "inscricao_avisos",              # Inscrição - Automática desligada/religada → Avisos
     "aceite_reconcile",              # Kommo (só com KOMMO_API_JOBS=1)
     "responsible_history_daily",     # Kommo (só com KOMMO_API_JOBS=1)
 })

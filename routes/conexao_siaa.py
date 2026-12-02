@@ -47,7 +47,9 @@ conexao_siaa_bp = Blueprint("conexao_siaa_bp", __name__)
 # (conexão, leitura) em segundos: curto, o painel atualiza a cada ~30 s.
 _TIMEOUT = (3, 8)
 # Renovação automática: só acadêmico e financeiro.
-_MODULOS = ("academico", "financeiro")
+# Inscrições entra na renovação só com SIAA_RENOVACAO_INSCRICOES=1 na API; ausente continua ausente.
+_MODULOS = ("academico", "financeiro", "inscricoes")
+_MODULOS_PADRAO = ("academico", "financeiro")
 # Estado/histórico/diagnóstico da conexão: inclui o módulo manual de inscrições.
 _MODULOS_STATUS = ("academico", "financeiro", "inscricoes")
 _ISO_Z = re.compile(r"^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(\.\d{1,6})?Z$")
@@ -431,16 +433,42 @@ _R_EXEC = {
     "criada_em": _iso, "inicio": _iso, "fim": _iso, "duracao_ms": _i,
     "ultimo_progresso": _opt({"etapa": _enum, "em": _iso}),
     "janela_fechou_durante": _b, "login": _enum,
-    "modulos": _sub({m: _sub(_R_MOD) for m in _MODULOS}),
+    # Acadêmico e Financeiro sempre vêm; Inscrições só quando a API relata (senão null).
+    "modulos": _sub({m: (_sub(_R_MOD) if m in _MODULOS_PADRAO else _opt(_R_MOD)) for m in _MODULOS}),
     "erro": _enum, "proxima_acao": _enum,
     "modulos_solicitados": _mods_opt, "resultado": _enum,
 }
 _R_CONFIG = {"ativa": _b, "suspensa": _b, "versao": _i, "atualizada_em": _iso}
+# Visão por módulo e resumo da repetição (API com a política, aditivo). Ausentes (API antiga)
+# continuam null: o painel cai na tabela antiga e não mostra a linha da repetição.
+_R_VISAO_MOD = {
+    "estado": _enum, "motivo": _enum, "ultima_falha": _enum, "proxima_tentativa": _iso,
+    "proxima_verificacao": _opt({"em": _iso, "motivo": _enum}),
+    "tentativas": _opt({"compartilhado": _b, "usadas": _i, "limite": _i, "restantes": _i}),
+    "repeticao_ativa": _b, "acao_manual": _b,
+}
+
+
+def _modulos_visao(v):
+    if not isinstance(v, dict):
+        return None
+    return {m: _pick(v[m], _R_VISAO_MOD) for m in _MODULOS if isinstance(v.get(m), dict)}
+
+
+_R_REPETICAO = {
+    "politica_ativa": _b, "limite": _i, "execucoes": _i, "saldo": _i, "proxima_tentativa_em": _iso,
+    "aguardando_repeticao": _mods_opt, "confirmando_recuperacao": _mods_opt,
+    "intervencao_necessaria": _b, "ultima_falha": _enum, "liberacoes": _i,
+}
 _R_EPISODIO = {
     "id": _id, "desde": _iso, "modulos": _mods, "motivo": _enum, "tentativas_automaticas": _i,
     "bloqueado": _b, "bloqueio_motivo": _enum, "liberado_em": _iso,
     "modulos_estado": _modulos_estado,
+    "modulos_visao": _modulos_visao,
+    "repeticao": _opt(_R_REPETICAO),
 }
+# Funções habilitadas (valores efetivos na API). Ausente = API antiga: o painel mostra "Não informado".
+_R_FUNCOES = {"repeticao_automatica": _b, "espacamento_pings": _b, "renovacao_inscricoes": _b}
 _R_STATUS = {
     "gerado_em": _iso, "estado": _enum, "motivo_estado": _s,
     "config": _sub(_R_CONFIG),
@@ -450,6 +478,7 @@ _R_STATUS = {
     "ultima_execucao": _opt(_R_EXEC),
     "ultima_renovacao_ok": _iso, "proxima_acao": _enum,
     "alvos": _alvos,
+    "funcoes": _opt(_R_FUNCOES),
 }
 _MOTIVO_ESTADO_MAX = 120
 
@@ -510,7 +539,7 @@ def _com_modulos_confirmados(d, saida):
     v = d.get("modulos")
     if (not isinstance(v, list) or not v or len(v) > len(_MODULOS) or len(set(map(str, v))) != len(v)
             or any(m not in _MODULOS for m in v)):
-        return None, "modulos: lista de academico/financeiro sem repetição"
+        return None, "modulos: lista de módulos da renovação sem repetição"
     saida["modulos"] = [m for m in _MODULOS if m in v]
     return saida, None
 

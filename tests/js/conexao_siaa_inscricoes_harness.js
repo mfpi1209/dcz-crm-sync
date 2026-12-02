@@ -85,16 +85,19 @@ const mod = (o) => Object.assign({ ultima_confirmacao: null, ultima_verificacao:
     assert(card(els['cs-modulos'].innerHTML, 'inscricoes').includes('Sem dados'));
     ok('inscricoes sem estado mostra Sem dados');
 
-    // 6) tabela de renovação só tem Acadêmico e Financeiro
+    // 6) tabela de renovação: Inscrições só quando a execução a tem
     const e = { modulos: { academico: { coleta: 'ok', http: 200, publicacao: 'ok', sessao_validada: true },
         financeiro: { coleta: 'ok', http: 200, publicacao: 'ok', sessao_validada: true },
         inscricoes: { coleta: 'ok', http: 200, publicacao: 'ok', sessao_validada: true } } };
     ctx.__e = e;
     const t = run('csRnModulosTabela(__e)');
     const linhas = [...t.matchAll(/<tr><td>([^<]+)<\/td>/g)].map((x) => x[1]);
-    assert.deepStrictEqual(linhas, ['Acadêmico', 'Financeiro']);
-    assert(!t.includes('Inscrições'));
-    ok('tabela de módulos da renovação: só Acadêmico e Financeiro');
+    assert.deepStrictEqual(linhas, ['Acadêmico', 'Financeiro', 'Inscrições']);
+    ctx.__e2 = { modulos: { academico: e.modulos.academico, financeiro: e.modulos.financeiro } };
+    const t2 = run('csRnModulosTabela(__e2)');
+    assert.deepStrictEqual([...t2.matchAll(/<tr><td>([^<]+)<\/td>/g)].map((x) => x[1]), ['Acadêmico', 'Financeiro']);
+    assert.strictEqual(JSON.stringify(run('csRnSolicitados({})')), JSON.stringify(['academico', 'financeiro']));
+    ok('tabela de módulos da renovação: Inscrições só quando a execução a tem');
 
     // 7) histórico rotula os módulos
     for (const [k, rot] of [['inscricoes', 'Inscrições'], ['academico', 'Acadêmico'], ['financeiro', 'Financeiro'], ['x', 'x']]) {

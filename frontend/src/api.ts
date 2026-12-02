@@ -25,10 +25,16 @@ export const navegador = {
   },
 };
 
+/** Códigos de recusa do serviço de inscrição que têm texto próprio (a tela mostra este, não o do servidor). */
+export const TEXTO_POR_CODIGO: Record<string, string> = {
+  SEM_PEDIDO: "Esta inscrição não tem pedido da loja para marcar como não vinculado.",
+  SEM_PAYLOAD: "Não há dados guardados desta inscrição para reescrever na loja.",
+};
+
 async function mensagemDoErro(r: Response): Promise<string> {
   try {
     const corpo = await r.json();
-    return corpo?.error || corpo?.erro || corpo?.message || `Erro ${r.status}`;
+    return (corpo?.code && TEXTO_POR_CODIGO[corpo.code]) || corpo?.error || corpo?.erro || corpo?.message || `Erro ${r.status}`;
   } catch {
     return `Erro ${r.status}`;
   }

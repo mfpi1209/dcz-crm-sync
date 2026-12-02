@@ -141,8 +141,8 @@
     <div class="cs-card-head" style="margin-bottom:8px">
         <div class="cs-card-title" style="font-size:14px"><span class="material-symbols-outlined">history</span>Histórico de renovações</div>
         <select class="cs-select" id="cs-rn-limite" onchange="conexaoSiaaRenovExecucoesRecarregar()" aria-label="Quantidade por página">
-            <option value="10">10 por vez</option>
-            <option value="25" selected>25 por vez</option>
+            <option value="10" selected>10 por vez</option>
+            <option value="25">25 por vez</option>
             <option value="50">50 por vez</option>
             <option value="100">100 por vez</option>
         </select>
@@ -150,9 +150,9 @@
     <div class="cs-table-wrap">
         <table class="cs-table">
             <thead><tr>
-                <th>Início</th><th>Tipo</th><th>Resultado</th><th>Gatilho</th><th>Duração</th><th>Login</th><th>Acadêmico</th><th>Financeiro</th><th>Erro</th>
+                <th>Início</th><th>Tipo</th><th>Resultado</th><th>Gatilho</th><th>Duração</th><th>Login</th><th>Acadêmico</th><th>Financeiro</th><th>Inscrições</th><th>Erro</th>
             </tr></thead>
-            <tbody id="cs-rn-body"><tr><td colspan="9" class="cs-empty">Carregando…</td></tr></tbody>
+            <tbody id="cs-rn-body"><tr><td colspan="10" class="cs-empty">Carregando…</td></tr></tbody>
         </table>
     </div>
     <div style="margin-top:12px;display:flex;gap:10px;align-items:center">
@@ -248,8 +248,8 @@
                 <option value="inscricoes">Inscrições</option>
             </select>
             <select class="cs-select" id="cs-h-limite" onchange="conexaoSiaaHistoricoRecarregar()" aria-label="Quantidade por página">
-                <option value="25">25 por vez</option>
-                <option value="50" selected>50 por vez</option>
+                <option value="25" selected>25 por vez</option>
+                <option value="50">50 por vez</option>
                 <option value="100">100 por vez</option>
                 <option value="200">200 por vez</option>
             </select>

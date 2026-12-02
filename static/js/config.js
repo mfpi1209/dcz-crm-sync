@@ -416,6 +416,7 @@ const PAGE_LABELS = {
     leads_inscricao: 'Leads em Inscrição Automática',
     cadastro_leads: 'Cadastro de Leads',
     subir_blog: 'Subir Blog',
+    assistente_ia: 'Assistente IA',
     avisos: 'Avisos',
     kommo_dispatcher: 'Monitor de Conversas',
     minha_performance: 'Minha Performance',
@@ -578,7 +579,7 @@ const PAGE_GROUPS_CONFIG = [
         section: 'Operação',
         icon: 'lightbulb',
         color: 'var(--primary)',
-        pages: ['subir_blog', 'comparar_cursos', 'recomendacao_cursos', 'localizacao_polos', 'info_cursos', 'leads_inscricao', 'cadastro_leads'],
+        pages: ['assistente_ia', 'subir_blog', 'comparar_cursos', 'recomendacao_cursos', 'localizacao_polos', 'info_cursos', 'leads_inscricao', 'cadastro_leads'],
     },
     {
         label: 'Comercial',
