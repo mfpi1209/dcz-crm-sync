@@ -20,7 +20,7 @@ ACOES = {
     "acao_cancelada", "config_alterada", "permissao_alterada", "integracao_alterada",
     "ferramenta_alterada", "catalogo_atualizado", "conhecimento_alterado", "supervisao_visualizacao",
     "conversa_excluida", "limite_alterado", "preco_alterado", "lacuna_alterada", "limite_atingido",
-    "ferramenta_bloqueada",
+    "ferramenta_bloqueada", "anexo_enviado", "anexo_baixado", "anexo_apagado",
 }
 
 

@@ -19,7 +19,7 @@ from . import db, runs
 from .config import get_config
 from .redis_client import fechar as fechar_redis
 from .redis_client import redis
-from .routers import admin, chat, conhecimento, integracoes
+from .routers import admin, anexos, chat, conhecimento, integracoes
 from .security.redact import instalar_filtro
 
 log = logging.getLogger("ai")
@@ -133,7 +133,7 @@ def criar_app() -> FastAPI:
         return {"ok": True}
 
     for r in (chat.router, admin.router, admin.supervisao, integracoes.router, integracoes.retorno_oauth,
-              conhecimento.router):
+              conhecimento.router, anexos.router, anexos.supervisao):
         app.include_router(r)
     return app
 

@@ -496,6 +496,15 @@ async def _alvos_supervisao(u: perm.Usuario) -> perm.Escopo:
     return esc
 
 
+async def pode_supervisionar(u: perm.Usuario, dono_id: int) -> bool:
+    """Nível total, ou dono entre os membros do escopo de equipe e diferente de quem pergunta.
+    Sem permissão de supervisão devolve False (não levanta 403)."""
+    esc = await perm.escopo(u, "supervisao")
+    if esc.nivel == "total":
+        return True
+    return esc.nivel == "equipe" and dono_id in esc.app_user_ids and dono_id != u.id
+
+
 @supervisao.get("/conversas")
 async def sup_listar(usuario: int | None = None, de: str | None = None, ate: str | None = None,
                      busca: str = Query("", max_length=200), u: perm.Usuario = Depends(usuario_atual)):
@@ -529,7 +538,7 @@ async def sup_abrir(conversa_id: int, request: Request, u: perm.Usuario = Depend
     esc = await _alvos_supervisao(u)
     async with db.pool().acquire() as conn:
         c = await conn.fetchrow("SELECT id, user_id, title, deleted_at FROM ai_conversations WHERE id = $1", conversa_id)
-    if not c or (esc.nivel != "total" and (c["user_id"] not in esc.app_user_ids or c["user_id"] == u.id)):
+    if not c or not await pode_supervisionar(u, c["user_id"]):
         await audit.registrar("acesso_negado", ator_id=u.id, ator_nome=u.username, alvo_tipo="conversa",
                               alvo_id=conversa_id)
         raise HTTPException(404, "Conversa não encontrada.")

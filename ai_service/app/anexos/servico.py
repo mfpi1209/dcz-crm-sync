@@ -1,0 +1,71 @@
+"""Guarda e serve anexos do chat. Regra de visibilidade: o dono vê sempre; anexo já ligado a uma
+mensagem também é visto por quem supervisiona o dono (mesma regra da supervisão de conversas);
+anexo solto (ainda sem conversa) é só do dono. Quem não pode ver recebe 404."""
+from __future__ import annotations
+
+import asyncpg
+from fastapi import HTTPException
+
+from .. import audit, db, perm, settings_store
+from .ingestao import Preparado
+
+
+async def gravar(u: perm.Usuario, p: Preparado) -> dict:
+    s = await settings_store.todas()
+    dias = int(s["attachments_retention_days"])
+    async with db.pool().acquire() as conn, conn.transaction():
+        aid = await conn.fetchval(
+            """INSERT INTO ai_attachments (user_id, tipo, nome, mime, tamanho, sha256, formato, texto_extraido,
+                                           caracteres, linhas, truncado, largura, altura, expira_em)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE, $11, $12, NOW() + make_interval(days => $13))
+               RETURNING id""",
+            u.id, p.tipo, p.nome, p.mime, len(p.original), p.sha256, p.formato, p.texto,
+            len(p.texto) if p.texto is not None else None, p.linhas, p.largura, p.altura, dias)
+        await conn.execute("INSERT INTO ai_attachment_blobs (attachment_id, original, para_modelo) VALUES ($1, $2, $3)",
+                           aid, p.original, p.para_modelo)
+    await audit.registrar("anexo_enviado", ator_id=u.id, ator_nome=u.username, alvo_tipo="anexo", alvo_id=str(aid),
+                          detalhes={"nome": p.nome, "tipo": p.tipo, "tamanho": len(p.original), "sha256": p.sha256})
+    return {"id": str(aid), "tipo": p.tipo, "nome": p.nome, "tamanho": len(p.original), "linhas": p.linhas,
+            "truncado": False, "largura": p.largura, "altura": p.altura}
+
+
+async def obter_visivel(u: perm.Usuario, anexo_id: str) -> asyncpg.Record:
+    from ..routers.admin import pode_supervisionar  # import tardio: admin importa o chat, que usa este módulo
+
+    a = None
+    try:
+        async with db.pool().acquire() as conn:
+            a = await conn.fetchrow(
+                """SELECT id, user_id, conversation_id, tipo, nome, mime, tamanho, expira_em, apagado_em,
+                          expira_em < NOW() AS expirado FROM ai_attachments WHERE id = $1::uuid""", anexo_id)
+    except asyncpg.DataError:
+        a = None  # id que não é UUID
+    pode = False
+    if a is not None:
+        if a["user_id"] == u.id:
+            pode = True
+        elif a["conversation_id"] is not None:
+            pode = await pode_supervisionar(u, a["user_id"])
+    if not pode:
+        await audit.registrar("acesso_negado", ator_id=u.id, ator_nome=u.username, alvo_tipo="anexo",
+                              alvo_id=anexo_id)
+        raise HTTPException(404, "Anexo não encontrado.")
+    if a["apagado_em"] is not None or a["expirado"]:
+        raise HTTPException(410, "Anexo expirado ou apagado.")
+    return a
+
+
+async def publicos_por_mensagem(conn, msg_ids: list[int]) -> dict[int, list[dict]]:
+    if not msg_ids:
+        return {}
+    linhas = await conn.fetch(
+        """SELECT ma.message_id, a.id, a.tipo, a.nome, a.tamanho,
+                  (a.apagado_em IS NOT NULL OR a.expira_em < NOW()) AS expirado
+           FROM ai_message_attachments ma JOIN ai_attachments a ON a.id = ma.attachment_id
+           WHERE ma.message_id = ANY($1::bigint[]) ORDER BY ma.message_id, ma.ordem, a.criado_em""", msg_ids)
+    out: dict[int, list[dict]] = {}
+    for r in linhas:
+        out.setdefault(r["message_id"], []).append(
+            {"id": str(r["id"]), "tipo": r["tipo"], "nome": r["nome"], "tamanho": r["tamanho"],
+             "expirado": bool(r["expirado"])})
+    return out

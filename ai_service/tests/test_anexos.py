@@ -118,3 +118,127 @@ def test_nome_de_print_colado():
     assert re.match(r"^print-\d{8}-\d{6}\.png$", ingestao.nome_seguro("", "image/png"))
     assert ingestao.nome_seguro("../../etc/relatorio\x00.xlsx", "") == "relatorio.xlsx"
     assert len(ingestao.nome_seguro("a" * 300 + ".pdf", "application/pdf")) <= 120
+
+
+# ---------------------------------------------------------------- API
+from conftest import cab, ligar
+
+
+def _png(cor=(10, 120, 200), tam=(64, 48)) -> bytes:
+    buf = io.BytesIO()
+    Image.new("RGB", tam, cor).save(buf, "PNG")
+    return buf.getvalue()
+
+
+def _usuarios_api(p):
+    p.usuario(1, role="admin", categoria="", paginas=["assistente_ia"], nome="Admin")
+    p.usuario(10, kommo=110, nome="Ana")
+    p.usuario(11, kommo=111, nome="Bia")
+    p.usuario(20, categoria="Supervisor Comercial", kommo=120, nome="Coord A")
+    p.usuario(21, categoria="Supervisor Comercial", kommo=121, nome="Coord B")
+    p.equipes["Equipe A"] = [10, 20]
+    p.equipes["Equipe B"] = [11, 21]
+
+
+async def _ligar_anexos(cliente, **extra):
+    await ligar(cliente, attachments_enabled=True, **extra)
+
+
+async def _enviar(cliente, uid, dados=None, nome="foto.png"):
+    return await cliente.post("/api/anexos", files={"arquivo": (nome, dados or _png(), "image/png")},
+                              headers=cab(uid))
+
+
+async def test_upload_e_download_pelo_dono(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    png = _png()
+    r = await _enviar(cliente, 10, png)
+    assert r.status_code == 200, r.text
+    d = r.json()
+    assert d["tipo"] == "imagem" and d["nome"] == "foto.png" and d["largura"] == 64 and d["truncado"] is False
+    g = await cliente.get(f"/api/anexos/{d['id']}", headers=cab(10))
+    assert g.status_code == 200 and g.content == png
+    assert "no-store" in g.headers["cache-control"]
+    assert g.headers["x-content-type-options"] == "nosniff"
+    assert g.headers["content-disposition"].startswith("attachment; filename*=UTF-8''")
+    m = await cliente.get(f"/api/anexos/{d['id']}/miniatura", headers=cab(10))
+    assert m.status_code == 200 and m.headers["content-type"] in ("image/jpeg", "image/png")
+    assert m.headers["content-disposition"].startswith("inline")
+    async with ambiente["pool"].acquire() as c:
+        assert await c.fetchval("SELECT count(*) FROM ai_audit_logs WHERE action = 'anexo_enviado'") == 1
+        assert await c.fetchval("SELECT count(*) FROM ai_audit_logs WHERE action = 'anexo_baixado'") == 0
+
+
+async def test_upload_com_anexos_desligados(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await ligar(cliente)
+    r = await _enviar(cliente, 10)
+    assert r.status_code == 403 and "Anexos desligados" in r.text
+
+
+async def test_upload_invalido_da_400(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    r = await cliente.post("/api/anexos", files={"arquivo": ("x.exe", b"MZ" + b"0" * 50, "application/octet-stream")},
+                           headers=cab(10))
+    assert r.status_code == 400
+
+
+async def _anexo_ligado(ambiente, cliente, dono=10):
+    r = await _enviar(cliente, dono)
+    aid = r.json()["id"]
+    c = (await cliente.post("/api/conversas", json={}, headers=cab(dono))).json()
+    async with ambiente["pool"].acquire() as conn:
+        mid = await conn.fetchval(
+            "INSERT INTO ai_messages (conversation_id, user_id, role, content) VALUES ($1, $2, 'user', 'oi') "
+            "RETURNING id", c["id"], dono)
+        await conn.execute("UPDATE ai_attachments SET conversation_id = $1 WHERE id = $2::uuid", c["id"], aid)
+        await conn.execute("INSERT INTO ai_message_attachments (message_id, attachment_id) VALUES ($1, $2::uuid)",
+                           mid, aid)
+    return aid, mid
+
+
+async def test_quem_nao_supervisiona_nao_ve(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    async with ambiente["pool"].acquire() as conn:
+        await conn.execute("INSERT INTO ai_user_teams (user_id, equipe) VALUES (20, 'Equipe A'), (21, 'Equipe B')")
+    from app import perm
+
+    await perm.invalidar()
+    aid, _ = await _anexo_ligado(ambiente, cliente, 10)
+    assert (await cliente.get(f"/api/anexos/{aid}", headers=cab(11))).status_code == 404
+    assert (await cliente.get(f"/api/anexos/{aid}", headers=cab(21))).status_code == 404
+    async with ambiente["pool"].acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM ai_audit_logs WHERE action = 'acesso_negado' "
+                                   "AND target_type = 'anexo'") == 2
+    assert (await cliente.get(f"/api/anexos/{aid}", headers=cab(20))).status_code == 200
+    assert (await cliente.get(f"/api/anexos/{aid}", headers=cab(1))).status_code == 200
+    async with ambiente["pool"].acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM ai_audit_logs WHERE action = 'anexo_baixado'") == 2
+
+
+async def test_anexo_solto_so_o_dono_ve(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    aid = (await _enviar(cliente, 10)).json()["id"]
+    assert (await cliente.get(f"/api/anexos/{aid}", headers=cab(1))).status_code == 404
+    assert (await cliente.get(f"/api/anexos/{aid}", headers=cab(10))).status_code == 200
+
+
+async def test_admin_apaga_anexo(cliente, ambiente):
+    from app.anexos import servico
+
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    aid, mid = await _anexo_ligado(ambiente, cliente, 10)
+    assert (await cliente.delete(f"/api/supervisao/anexos/{aid}", headers=cab(10))).status_code == 403
+    assert (await cliente.delete(f"/api/supervisao/anexos/{aid}", headers=cab(1))).status_code == 200
+    g = await cliente.get(f"/api/anexos/{aid}", headers=cab(10))
+    assert g.status_code == 410 and "Anexo expirado ou apagado." in g.text
+    async with ambiente["pool"].acquire() as conn:
+        pub = await servico.publicos_por_mensagem(conn, [mid])
+        assert await conn.fetchval("SELECT count(*) FROM ai_attachment_blobs") == 0
+        assert await conn.fetchval("SELECT count(*) FROM ai_audit_logs WHERE action = 'anexo_apagado'") == 1
+    assert pub[mid][0]["expirado"] is True and pub[mid][0]["id"] == aid
