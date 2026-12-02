@@ -70,4 +70,5 @@ export const TITULOS: Record<string, string> = {
   "conexao_siaa": "Conexão SIAA",
   "motor_ativacoes": "Motor de Ativações",
   "assistente_ia": "Assistente IA",
+  "telas_aposentadas": "Telas aposentadas",
 };

@@ -78,6 +78,8 @@ ALL_PAGES = [
     "academico_interacoes",
     "subir_blog",
     "motor_ativacoes",
+    # Telas aposentadas (02/12/2026): só admin; recupera telas tiradas do menu.
+    "telas_aposentadas",
     # Inscrição - Automática: operar (master) e administrar (sub). Quem tem só a
     # sub vê a página (app._nav_load_user_data promove sub → master).
     "inscricao_automatica",

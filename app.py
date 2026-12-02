@@ -124,6 +124,7 @@ def inject_static_version():
 # ── Permissões de navegação injetadas no template (sem flash de UI) ───────
 # A regra mora em navegacao.py (Fase 4, etapa 1): o /api/me devolve o mesmo resultado.
 import navegacao as _navegacao
+import telas_aposentadas as _telas_aposentadas
 from db import get_conn as _nav_get_conn
 
 _NAV_ALWAYS = _navegacao.SEMPRE
@@ -135,6 +136,7 @@ _nav_load_user_data = _navegacao.carregar_usuario
 @app.context_processor
 def inject_nav_perms():
     menu = _navegacao.menu_do_usuario()
+    _aposentadas = _telas_aposentadas.paginas_aposentadas()
     return {
         "nav_role": menu.role,
         "nav_pages": sorted(menu.pages),
@@ -143,6 +145,7 @@ def inject_nav_perms():
         "nav_is_comercial": menu.is_comercial,
         "nav_is_suporte_comercial": menu.is_suporte_comercial,
         "nav_can": menu.pode,
+        "nav_aposentada": _aposentadas.__contains__,
         "nav_initial_page": menu.pagina_inicial,
         "nav_allowed_pages": menu.paginas_permitidas(),
         "nav_secoes": menu.secoes(),
@@ -203,6 +206,7 @@ from routes.inscricao_auto import inscricao_auto_bp
 from routes.tracker_tarefas import tracker_tarefas_bp
 from routes.conexao_siaa import conexao_siaa_bp
 from routes.assistente_ia import assistente_ia_bp
+from routes.telas_aposentadas import telas_aposentadas_bp
 from routes.dist_comercial_schedule import (
     dist_comercial_schedule_bp,
     register_dist_comercial_schedule_job,
@@ -233,6 +237,7 @@ app.register_blueprint(inadimplencia_bp)
 app.register_blueprint(disparador_whatsapp_bp)
 app.register_blueprint(page_views_bp)
 app.register_blueprint(assistente_ia_bp)
+app.register_blueprint(telas_aposentadas_bp)
 app.register_blueprint(solicitacoes_ti_bp)
 app.register_blueprint(captacao_bp)
 app.register_blueprint(siaa_bp)
@@ -380,6 +385,12 @@ try:
 except Exception as _e:
     import logging as _logging
     _logging.getLogger(__name__).warning("blog_posts_agendados: %s", _e)
+
+try:
+    _telas_aposentadas._ensure_telas_aposentadas_table()
+except Exception as _e:
+    import logging as _logging
+    _logging.getLogger(__name__).warning("telas_aposentadas: %s", _e)
 
 # ── APScheduler ───────────────────────────────────────────────────────────
 

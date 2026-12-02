@@ -18,6 +18,7 @@ from flask import session
 from db import get_conn
 from helpers import ALL_PAGES
 from helpers import can_access_subir_blog
+from telas_aposentadas import paginas_aposentadas
 
 
 def assistente_ia_ligado() -> bool:
@@ -33,7 +34,7 @@ def assistente_ia_ligado() -> bool:
 # _ensure_chamados_ti_page.
 SEMPRE = ("avisos", "profile")
 # Páginas restritas a admin — nunca visíveis para outros perfis, mesmo com permissão explícita.
-SO_ADMIN = frozenset({"siaa_consulta", "siaa_sessao", "match_inadimplentes", "materias_alunos", "tracker_tarefas", "conexao_siaa"})
+SO_ADMIN = frozenset({"siaa_consulta", "siaa_sessao", "match_inadimplentes", "materias_alunos", "tracker_tarefas", "conexao_siaa", "telas_aposentadas"})
 # Conjunto completo conhecido pelo front (PAGES no utils.js + páginas pessoais)
 CONHECIDAS = sorted(set(ALL_PAGES) | set(SEMPRE) | {"dashboard"})
 
@@ -64,11 +65,11 @@ GRUPOS: dict[str, tuple[str, ...]] = {
     "chamados": ("solicitacoes_ti", "meus_chamados_ti", "chamados_ti"),
     "sistema": (
         "pipeline", "update", "ajustes_matricula", "kommo_sync", "bwipo_sync", "match_merge",
-        "config", "schedule", "kommo_dispatcher", "logs",
+        "config", "schedule", "kommo_dispatcher", "logs", "telas_aposentadas",
     ),
     # Subgrupos dentro de Sistema.
     "sistema_crm": ("pipeline", "update", "ajustes_matricula", "kommo_sync", "bwipo_sync", "match_merge"),
-    "sistema_geral": ("config", "schedule", "kommo_dispatcher", "logs"),
+    "sistema_geral": ("config", "schedule", "kommo_dispatcher", "logs", "telas_aposentadas"),
     "premiacoes_internas": ("premiacoes_internas", "aprovacao_premiacoes"),
 }
 
@@ -216,6 +217,8 @@ class Menu:
             "pagina_inicial": self.pagina_inicial,
             "paginas": self.paginas_permitidas(),
             "secoes": self.secoes(),
+            # Telas fora do menu (página `telas_aposentadas`): o front esconde, mas a rota segue aberta.
+            "aposentadas": sorted(paginas_aposentadas()),
             # Telas visíveis de cada grupo, na ordem do menu (o front não repete GRUPOS).
             "grupos": {
                 nome: [p for p in paginas if self.pode(p)] for nome, paginas in GRUPOS.items()
