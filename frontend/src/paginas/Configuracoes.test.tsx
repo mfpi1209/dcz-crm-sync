@@ -680,18 +680,20 @@ describe("Configurações: Régua", () => {
     expect(escritas(ch)).toHaveLength(0);
   });
 
-  it("ligar e desligar mandam só {enabled} e sem confirmação", async () => {
+  it("ligar e desligar mandam a regra inteira com enabled trocado, sem confirmação", async () => {
     const ch = await irParaRegua();
+    const { id: _a, ...r10 } = REGRAS.rules[0];
+    const { id: _b, ...r11 } = REGRAS.rules[1];
     fireEvent.click(screen.getByRole("button", { name: "Desativar regra Sumiu 7 dias" }));
     await waitFor(() => expect(escritas(ch)).toHaveLength(1));
     expect(ultima(ch).url).toBe("/api/comm/rules/10");
     expect(ultima(ch).metodo).toBe("PUT");
-    expect(JSON.parse(ultima(ch).corpo!)).toEqual({ enabled: false });
+    expect(JSON.parse(ultima(ch).corpo!)).toEqual({ ...r10, enabled: false });
     expect(await screen.findByText("Regra desativada.")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Ativar regra Calouro" }));
     await waitFor(() => expect(escritas(ch)).toHaveLength(2));
     expect(ultima(ch).url).toBe("/api/comm/rules/11");
-    expect(JSON.parse(ultima(ch).corpo!)).toEqual({ enabled: true });
+    expect(JSON.parse(ultima(ch).corpo!)).toEqual({ ...r11, enabled: true });
     expect(confirmar).not.toHaveBeenCalled();
     await waitFor(() => expect(gets(ch, "/api/comm/rules")).toBe(3));
   });

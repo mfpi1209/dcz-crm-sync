@@ -256,12 +256,27 @@ export function Regua({
   const regras = dados?.rules ?? [];
 
   const alternar = useMutation({
-    // O corpo é só `{enabled}`, como na antiga.
+    // A antiga mandava só `{enabled}`, mas o PUT regrava todas as colunas: o nome ia NULL (500)
+    // e o resto voltava ao padrão. Aqui vai a regra inteira (como na lista) com `enabled` trocado.
     mutationFn: ({ r, novo }: { r: Regra; novo: boolean }) =>
       api<{ error?: string }>(`/api/comm/rules/${r.id}`, {
         method: "PUT",
         headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ enabled: novo }),
+        body: JSON.stringify({
+          name: r.name,
+          description: r.description ?? null,
+          audience: r.audience,
+          trigger_type: r.trigger_type,
+          trigger_days: r.trigger_days,
+          channel: r.channel,
+          escalation_channel: r.escalation_channel ?? null,
+          escalation_after_days: r.escalation_after_days ?? null,
+          message_template: r.message_template ?? null,
+          cooldown_days: r.cooldown_days,
+          max_per_week: r.max_per_week,
+          priority: r.priority ?? 0,
+          enabled: novo,
+        }),
       }),
     onSuccess: (d, v) => {
       if (d?.error) {
