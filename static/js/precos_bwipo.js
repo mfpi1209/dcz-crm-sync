@@ -71,9 +71,10 @@ async function bpArquivoPos() {
     }
     _bpPosPreview = data;
     nota.textContent = `${data.cursos} cursos × duração. No CRM: ${data.atualizar} com produto, ${data.sem_produto} sem produto (não são criados).`;
-    const canais = data.canais || [];
-    document.getElementById('bp-pos-canais').innerHTML = canais.map(c =>
-        `<label class="inline-flex items-center gap-1"><input type="checkbox" class="bp-pos-canal" value="${_bpEsc(c.canal)}" checked> ${_bpEsc(c.label || c.canal)}</label>`
+    const canais = _bpSemValorSiaa(data.canais);
+    // Cota "Valor SIAA" (02/12): opcional, vem desmarcada.
+    document.getElementById('bp-pos-canais').innerHTML = (data.canais || []).map(c =>
+        `<label class="inline-flex items-center gap-1"><input type="checkbox" class="bp-pos-canal" value="${_bpEsc(c.canal)}" ${c.canal === _BP_SIAA ? '' : 'checked'}> ${_bpEsc(c.label || c.canal)}</label>`
     ).join('');
     bpPosSemCota();
     const sel = document.getElementById('bp-pos-canal-site');
@@ -254,6 +255,12 @@ function _bpCanal(nome) {
 const _BP_SIAA = '__SIAA__';
 const _BP_SIAA_LABEL = 'Preço SIAA (sem desconto)';
 
+// A cota "Valor SIAA" do CRM usa o mesmo id; nos seletores de site e IA ela já
+// aparece como a opção acima, então sai da lista de canais da planilha.
+function _bpSemValorSiaa(canais) {
+    return (canais || []).filter(c => c.canal !== _BP_SIAA);
+}
+
 function _bpOpcaoSiaa() {
     return `<option value="${_BP_SIAA}">${_BP_SIAA_LABEL}</option>`;
 }
@@ -363,7 +370,7 @@ async function bpPreview() {
 function bpRenderCanalIa() {
     const sel = document.getElementById('bp-canal-ia');
     if (!sel) return;
-    const canais = (_bpPreview && _bpPreview.canais) || [];
+    const canais = _bpSemValorSiaa(_bpPreview && _bpPreview.canais);
     const aberto = _bpCanalMarAberto();
     sel.innerHTML = '<option value="">Canal da IA</option>' + _bpOpcaoSiaa() + canais.map(c =>
         `<option value="${_bpEsc(c.canal)}">${_bpEsc(c.label || c.canal)}</option>`
@@ -377,7 +384,7 @@ function bpRenderCanalIa() {
 function bpRenderCanalSite() {
     const sel = document.getElementById('bp-canal-site');
     if (!sel) return;
-    const canais = (_bpPreview && _bpPreview.canais) || [];
+    const canais = _bpSemValorSiaa(_bpPreview && _bpPreview.canais);
     const aberto = _bpCanalMarAberto();
     sel.innerHTML = '<option value="">Canal do site</option>' + _bpOpcaoSiaa() + canais.map(c =>
         `<option value="${_bpEsc(c.canal)}">${_bpEsc(c.label || c.canal)}</option>`

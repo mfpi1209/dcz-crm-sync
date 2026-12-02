@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Preços no CRM: cota "Valor SIAA" (valor cheio, 0% de desconto) na Graduação e na Pós
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** poder subir também o valor cheio (PREÇO SIAA) como uma cota chamada "Valor SIAA", com 0% de desconto.
+- **Regra (`routes/bwipo_precos.py`):** cota opcional com o id `SIAA_COTA = "__SIAA__"` (o mesmo "Preço SIAA" dos sites e da IA) e o nome `"Valor SIAA"`. Não é canal da planilha: `_linha_siaa` monta a linha a partir do PREÇO SIAA do curso (desconto 0, final = PREÇO SIAA). `_rows_para_subir` a coloca por último quando escolhida; a cota que já existir no CRM com o nome "Valor SIAA" é atualizada (`_pick_option` casa pelo nome), não duplicada.
+- **Onde aparece:** as prévias (`/preview` e `/pos/preview`) acrescentam o canal ao fim de `canais` (e, na Graduação, a cada `linhas[].cotas`). `/aplicar` e `/pos/aplicar` aceitam o id junto com os canais da planilha (global ou por curso).
+- **Fica de fora do histórico:** `parse_workbook`/`parse_pos_workbook` não mudam, então `bwipo_preco_item` só guarda os canais da planilha; `canais_aplicados` do snapshot registra `__SIAA__` quando ela sobe.
+- **Telas:** na Graduação entra no "+" das cotas (não vem sugerida); na Pós aparece entre as cotas, **desmarcada**. Nos seletores de canal do site e da IA ela não é repetida (já existe a opção "Preço SIAA (sem desconto)"): `_bpSemValorSiaa` na antiga e `semValorSiaa` no front novo.
+- **Testes:** `tests/test_bwipo_precos_valor_siaa.py` e `PrecosBwipo.test.tsx` ("cota Valor SIAA").
+
 ### 2026-12-02 — Follow-ups da Inscrição Automática: tempo em minutos e motivo do Testar travado
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** poder usar minutos, além de horas e dias, e entender por que o Testar não habilita.

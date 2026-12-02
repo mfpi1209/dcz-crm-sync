@@ -979,6 +979,24 @@ describe("Preços dos cursos: Pós-Graduação", () => {
   });
 });
 
+describe("Preços dos cursos: cota Valor SIAA", () => {
+  it("na Pós vem desmarcada e não duplica o Preço SIAA no canal do site", async () => {
+    await comPlanilhaPos({
+      posPreview: ok({ ...PREVIEW_POS, canais: [...PREVIEW_POS.canais, { canal: "__SIAA__", label: "Valor SIAA" }] }),
+    });
+    const pos = secao("Pós-Graduação");
+    expect(pos.getByRole("checkbox", { name: "Valor SIAA" })).toHaveProperty("checked", false);
+    expect(pos.getByRole("checkbox", { name: "Pós 40%" })).toHaveProperty("checked", true);
+    const opcoes = [...(pos.getByLabelText("Canal do site da Pós") as HTMLSelectElement).options].map((o) => o.value);
+    expect(opcoes.filter((v) => v === "__SIAA__")).toHaveLength(1);
+    fireEvent.click(pos.getByRole("checkbox", { name: "Valor SIAA" }));
+    confirmar();
+    fireEvent.click(pos.getByRole("button", { name: "Aplicar Pós no CRM" }));
+    await waitFor(() => expect(de("POST", "/api/bwipo-precos/pos/aplicar")).toHaveLength(1));
+    expect(JSON.parse(String(de("POST", "/api/bwipo-precos/pos/aplicar")[0].corpo.canais))).toEqual(["POS 40", "POS 50", "__SIAA__"]);
+  });
+});
+
 describe("Preços dos cursos: Pós no eduit.com.br", () => {
   it("o eduit.com.br entra nos sites da Pós, com o campo valor, e o log mostra o que mudou", async () => {
     await comPlanilhaPos({

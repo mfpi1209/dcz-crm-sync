@@ -18,6 +18,7 @@ import {
   SIAA_ROTULO,
   SITES_GRAD,
   type SiteGrad,
+  semValorSiaa,
   sugeridas,
 } from "./regras";
 import type { LinhaPainel, PreviewGrad, RespostaAplicar, RespostaSite } from "./tipos";
@@ -325,7 +326,7 @@ function OpcoesCanal({ vazio, canais }: { vazio: string; canais: { canal: string
     <>
       <option value="">{vazio}</option>
       <option value={SIAA}>{SIAA_ROTULO}</option>
-      {canais.map((c) => (
+      {semValorSiaa(canais).map((c) => (
         <option key={c.canal} value={c.canal}>
           {c.label || c.canal}
         </option>

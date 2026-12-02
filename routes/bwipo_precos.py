@@ -458,10 +458,29 @@ def _linha_principal(rows) -> dict:
     return next((c for c in rows if _is_base(c["canal"])), rows[0])
 
 
+# Cota "Valor SIAA" (02/12): o valor cheio (PREÇO SIAA) com 0% de desconto. Não é
+# canal da planilha (sai do PREÇO SIAA de cada curso) e não entra no histórico.
+# O id é o mesmo "__SIAA__" que os sites e a IA já entendem como Preço SIAA.
+SIAA_COTA = "__SIAA__"
+SIAA_COTA_ROTULO = "Valor SIAA"
+
+
+def _linha_siaa(item: dict) -> dict:
+    base = _linha_principal(item["canais"].values())["base"]
+    return {"canal": SIAA_COTA, "label": SIAA_COTA_ROTULO, "base": base, "desconto": Decimal("0"), "final": base}
+
+
+def _canal_siaa(n_cursos: int) -> dict:
+    return {"canal": SIAA_COTA, "label": SIAA_COTA_ROTULO, "base": False, "cursos": n_cursos}
+
+
 def _rows_para_subir(item: dict, selected: set[str]) -> list[dict]:
-    """Cotas escolhidas, na ordem da planilha, Estratégico primeiro se escolhido."""
+    """Cotas escolhidas, na ordem da planilha, Estratégico primeiro se escolhido.
+    "Valor SIAA" (`SIAA_COTA`) entra por último quando escolhido."""
     rows = [c for c in item["canais"].values() if c["canal"] in selected]
     rows.sort(key=lambda c: 0 if _is_base(c["canal"]) else 1)
+    if SIAA_COTA in selected and item["canais"]:
+        rows.append(_linha_siaa(item))
     return rows
 
 
@@ -897,7 +916,7 @@ def api_preview():
                 "label": crm_channel_name(c["canal"], c["label"]),
                 "desconto": float(c["desconto"]),
                 "final": float(c["final"]),
-            } for c in item["canais"].values()],
+            } for c in [*item["canais"].values(), _linha_siaa(item)]],
         })
     return jsonify({
         "ok": True,
@@ -905,7 +924,7 @@ def api_preview():
         "atualizar": n_up,
         "criar": n_new,
         "pular": n_pular,
-        "canais": parsed["canais"],
+        "canais": [*parsed["canais"], _canal_siaa(len(parsed["cursos"]))],
         "conflitos": parsed["conflitos"],
         "ignorados": parsed["ignorados"],
         "linhas": linhas,
@@ -936,7 +955,7 @@ def api_aplicar():
         parsed = parse_workbook(f)
     except ValueError as e:
         return jsonify({"ok": False, "error": str(e)}), 400
-    file_canais = {c["canal"] for c in parsed["canais"]}
+    file_canais = {c["canal"] for c in parsed["canais"]} | {SIAA_COTA}
     selected = {c for c in selected if c in file_canais}
     tem_por_curso = any(isinstance(v, list) and v for v in por_curso.values())
     if not somente_historico and not sem_cota and not selected and not tem_por_curso:
@@ -954,7 +973,7 @@ def api_aplicar():
             extras = por_curso.get(chave) or []
             if not isinstance(extras, list):
                 extras = []
-            do_curso = set() if sem_cota else {c for c in (selected | set(extras)) if c in item["canais"]}
+            do_curso = set() if sem_cota else {c for c in (selected | set(extras)) if c in item["canais"] or c == SIAA_COTA}
             prod = index.get((_fold(item["curso"]), _fold(item["grau"])))
             acao = _acao_item(item, prod)
             if acao == "pular" or (sem_cota and acao == "criar"):
@@ -1188,7 +1207,7 @@ def api_pos_preview():
         "inativos": len(parsed["inativos"]),
         "sem_sku": parsed["sem_sku"],
         "conflitos": parsed["conflitos"],
-        "canais": parsed["canais"],
+        "canais": [*parsed["canais"], _canal_siaa(len(parsed["cursos"]))],
         "amostra": amostra,
         "linhas": linhas,
     })
@@ -1211,7 +1230,7 @@ def api_pos_aplicar():
     except ValueError as e:
         return jsonify({"ok": False, "error": str(e)}), 400
     sem_cota = str(request.form.get("sem_cota") or "") in ("1", "true", "sim")
-    selected = set() if sem_cota else selected & {c["canal"] for c in parsed["canais"]}
+    selected = set() if sem_cota else selected & ({c["canal"] for c in parsed["canais"]} | {SIAA_COTA})
     if not selected and not sem_cota:
         return jsonify({"ok": False, "error": "Escolha ao menos uma cota para subir."}), 400
     so_sku = _sku_key(request.form.get("so_sku") or "")
@@ -1274,7 +1293,7 @@ def _job_pos(job: dict, parsed: dict, selected: set[str], sem_cota: bool = False
                 linha = {**info, "ok": False, "acao": "sem_produto",
                          "erro": "Sem produto com esse SKU no CRM; Pós não cria produto."}
             else:
-                do_curso = {c for c in selected if c in item["canais"]}
+                do_curso = {c for c in selected if c in item["canais"] or c == SIAA_COTA}
                 try:
                     linha = {**info, "ok": True, **_aplicar_pos_com_retry(prod, item, do_curso, sem_cota)}
                 except Exception as e:  # noqa: BLE001
