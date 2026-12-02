@@ -4,6 +4,43 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Conexão SIAA no front novo: atualizada com as mudanças da tela antiga
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** a branch `feat/front-conexao-siaa` ficou para trás; trazer para `/app/conexao_siaa` o que mudou na tela antiga desde `57d398d` (commits 74623b4, d871f46, 7075b00 em `conexao_siaa.js`, `_conexao_siaa.html` e `routes/conexao_siaa.py`). Servidor, rotas e permissão (`SO_ADMIN`) não mudam; a tela nova não chama nada a mais.
+- **Trazido da antiga:**
+  - **Inscrições na renovação:** `MODULOS_RENOVACAO` passa a ter os três módulos; `MODULOS_PADRAO` (Acadêmico e Financeiro) é o que vale para execução antiga sem `modulos_solicitados`. A tabela "Resultado por módulo" mostra Inscrições só se a execução a tem; o histórico de renovações ganhou a coluna Inscrições (traço quando não há) e 10 colunas; "Renovar agora" e "Liberar nova tentativa" aceitam `inscricoes` nos alvos e no corpo (`modulos`). Rótulo novo da etapa `coleta_inscricoes`.
+  - **Funções habilitadas** (`status.funcoes`): três linhas (Repetição automática, Espaçamento de pings em falhas, Renovação automática de Inscrições) com Ativada/Desativada; sem o campo, "Não informado", nunca "Desativada".
+  - **Visão por módulo** (`episodio.modulos_visao`): tabela Módulo, Situação, Última falha, Próxima (tentativa de login e verificação/ping), Tentativas; sem o campo (API antiga), continua a tabela de `modulos_estado`. Linha "Tentativas automáticas no episódio" a partir de `episodio.repeticao`.
+  - **Textos:** motivos `aguardando_repeticao`, `confirmando_recuperacao`, `orcamento_esgotado`; erros de login (`tela_desconhecida`, `desafio_expirado`, `transacao_invalida`, `credencial_rejeitada`, `conta_bloqueada`, `codigo_rejeitado`, `solicitacao_negada`); bloqueio `orcamento_esgotado`.
+  - **Padrões de página:** histórico de renovações abre com 10 por vez (era 25) e o de verificações com 25 (era 50), como o HTML da antiga.
+- **Revisão:** comparei rotas, confirmações, validações, polling (5 leituras a cada 30 s, parado ao sair), erros na tela e ausência de `innerHTML` com a antiga atual. Nada a corrigir além do que veio da antiga.
+- **Testes:** `ConexaoSiaa.test.tsx` passou de 40 para 50 (10 novos: funções com e sem o campo, visão por módulo com URLs/textos, repetição ativa e desativada, queda para a tabela antiga, coluna e linha de Inscrições, Renovar agora com Inscrições com cancelar sem gravar e corpo exato, Liberar só Inscrições, motivo novo). Os limites padrão (25 e 10) entraram nas URLs exatas dos testes existentes.
+- **Não muda:** `TELAS_APROVADAS` e o menu antigo; a tela só aparece em `/app/conexao_siaa` (`// aguarda aprovação`).
+
+### 2026-11-28 — Fase 4: Conexão SIAA no front novo (`/app/conexao_siaa`)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** migrar a Conexão SIAA (só admin; `_conexao_siaa.html` + `conexao_siaa.js`) para o front novo, com os mesmos dados, regras, confirmações e mensagens. `routes/conexao_siaa.py` não muda (a tela usa as mesmas 12 rotas `/api/conexao-siaa/*` que a antiga chamava).
+- **Tela nova (`frontend/src/paginas/ConexaoSiaa.tsx` + `paginas/conexao-siaa/`, carregada sob demanda em `telas.tsx`):**
+  - **leitura:** status (módulos Acadêmico/Financeiro/Inscrições, worker, agenda, pausa, chamadas fora da agenda), incidentes e avisos, status da renovação, histórico de renovações (`limite` 25, "Carregar mais" com `antes`) e histórico de verificações (`modulo`, `limite` 50, "Carregar mais"). Rótulos e contas (duração, intervalo, situação por módulo sem inventar falha, resultado parcial, alvos) copiados para `conexao-siaa/formato.ts`, com teste;
+  - **polling:** as mesmas 5 leituras a cada 30 s (`POLL_MS`, o `CS_POLL_MS` da antiga), parado com a aba escondida (padrão do TanStack) e ao sair da tela. Lista que recebeu "Carregar mais" sai do polling (como `paginou`). O polling nunca escreve;
+  - **Atualizar:** relê só as 5 consultas desta tela, cada uma pela chave exata; os dois históricos voltam à 1ª página;
+  - **escritas (só por clique, com o mesmo `confirm()` e as mesmas mensagens):** pausa manual (`POST /pausa-manual {ativa, motivo, versao}`), agenda (`PUT /agenda`, mesma validação, mesmo corpo, proposta 5–8 só gravada no Aleatório, aviso de versão alterada com "Recarregar a agenda"), renovação: ativar/desativar (`PUT /renovacao/config`), suspender/retomar (`POST /renovacao/suspensao`), Renovar agora (`POST /renovacao/solicitar` com `pedido_id` de 32 hex, `confirmacao: "substituir_sessoes"` e os `modulos` mostrados na confirmação; reaproveita o `pedido_id` por até 2 min quando a resposta foi ambígua — rede, 502, 504; 200 × 201 com as mensagens da antiga) e liberar nova tentativa (`POST /renovacao/liberar`). 409 traduzido pelo código como na antiga, e os dados relidos;
+  - **diagnóstico:** `GET /diagnostico?periodo=` só por clique, baixa o JSON com o nome do `Content-Disposition`.
+  - **Credenciais:** a tela antiga não tem campos de usuário/senha do SIAA (ficam na session-api); a nova também não.
+- **`api.ts`:** ganhou `apiResposta()` (mesmas regras de 401/403/erro do `api()`, que passou a usá-la), para as escritas que precisam do status (200 × 201, 409) e para o download do diagnóstico.
+- **Respostas fora do formato (como o `csFetch`):** erro sem JSON, ou 200 com corpo que não é JSON, mostra "Resposta inesperada do painel."; sem resposta, "Sem conexão com o painel.". Só o "Atualizado há…" anda de 1 em 1 s (componente `Frescor`, isolado para não re-renderizar as tabelas); os outros "há …" andam a cada releitura, como na antiga. As escritas da renovação têm trava síncrona contra clique duplo.
+- **Estilo:** `estilo.css` ganhou `.selo[data-tom]`, `.caixa-aviso[data-tom]` e `.controle-perigo`, só com variáveis de cor (temas claro e escuro).
+- **Quem vê o quê:** a página é `SO_ADMIN`; a tela confere `me.role === "admin"` e, se não for, mostra o aviso de permissão sem chamar nenhuma rota `/api/conexao-siaa/*`.
+- **Diferenças de propósito:**
+  - o título "Conexão SIAA" não se repete (a barra de cima já mostra); a explicação curta fica como dica ao lado do Atualizar;
+  - mensagens da pausa manual ficam no próprio cartão (na antiga, o aviso de 409 ia para o alerta geral e era apagado logo em seguida pela releitura do status);
+  - erro do histórico de verificações aparece no próprio cartão (a antiga usava o alerta geral do topo); erro do histórico de renovações aparece na tabela (a antiga não mostrava nada);
+  - falha de uma releitura automática: o status mantém os cartões e mostra a caixa de erro no topo mesmo com dados (como o alerta da antiga); incidentes trocam a linha de informação pela mensagem; os dois históricos mantêm as linhas e só mostram o erro quando não há dados;
+  - dias da semana em bloco segmentado, selos e caixas no visual novo.
+- **Não reproduzido:** nada da tela antiga ficou de fora.
+- **Menu antigo:** o item continua na tela antiga até o usuário aprovar (`TELAS_APROVADAS` segue só `page_views`).
+- **Testes:** `paginas/ConexaoSiaa.test.tsx` (40: respostas sem JSON na leitura, na escrita, em 200 e no diagnóstico, clique duplo no Renovar agora, carga com as 5 URLs exatas e nenhuma escrita, cartões e avisos por módulo, inscrições manual, worker/agenda/pausa, título não repetido, erro 502, 403, modo comum sem chamadas, Atualizar, polling de 30 s com pausa do histórico paginado e parada ao desmontar, pausa com confirmação/corpo/409, agenda com corpo exato/validações/aleatório/personalizado/409/versão alterada, renovação com confirmações e corpos exatos, 201 × 200, 409, `pedido_id` reaproveitado após 504, Renovar desligado com execução ativa, liberar, históricos com URLs exatas e vazio/erro, incidentes, diagnóstico e as regras de `formato.ts`), `api.test.ts` (`apiResposta`) e `tests/test_front_novo.py::test_conexao_siaa_migrada_mas_menu_antigo_ainda_na_tela_antiga`. No Windows, a suíte inteira em paralelo tem tropeços de tempo (findBy de 1 s) já existentes em Inadimplência, Minha Performance, Bwipo e Repasse; com `--no-file-parallelism` passam todos.
+
 ### 2026-12-01 — Fase 4: Inteligência no front novo (`/app/intelligence`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela `intelligence` (`_intelligence.html` + `intelligence.js`). A edição das regras da régua (`_loadCommRules`, `_showRuleModal`... no mesmo JS) é da tela de Configurações e **não** entrou aqui.

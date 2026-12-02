@@ -317,6 +317,14 @@ def test_menu_antigo_leva_as_telas_migradas_ao_front_novo():
             assert "onclick=" not in a, a   # sem o navigate() do painel antigo
 
 
+def test_conexao_siaa_migrada_mas_menu_antigo_ainda_na_tela_antiga():
+    """Conexão SIAA (só admin) está no front novo; o link do menu antigo só troca após a aprovação."""
+    assert "conexao_siaa" in _telas_novas()
+    assert "conexao_siaa" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/conexao_siaa"' not in html
+
+
 def test_avisos_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Avisos está no front novo; o menu antigo só troca após a aprovação."""
     assert "avisos" in _telas_novas()

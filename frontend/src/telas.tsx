@@ -49,6 +49,9 @@ const Recadastros = lazy(() => import("./paginas/Recadastros").then((m) => ({ de
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
 const AssistenteIA = lazy(() => import("./paginas/AssistenteIA").then((m) => ({ default: m.AssistenteIA })));
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
+// Tela grande (renovação, agenda, históricos): também sob demanda.
+const ConexaoSiaa = lazy(() => import("./paginas/ConexaoSiaa").then((m) => ({ default: m.ConexaoSiaa })));
+
 const InscricaoAutomatica = lazy(() =>
   import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
 );
@@ -71,6 +74,8 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   recomendacao_cursos: RecomendacaoCursos,
   localizacao_polos: LocalizacaoPolos,
   info_cursos: InfoCursos,
+  conexao_siaa: ConexaoSiaa, // aguarda aprovação
+
   schedule: AgendamentoTela, // 30/11: aguarda aprovação
   logs: Logs, // 30/11: aguarda aprovação
   pipeline: Pipeline, // 30/11: aguarda aprovação
