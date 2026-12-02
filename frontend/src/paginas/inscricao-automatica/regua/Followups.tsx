@@ -104,18 +104,19 @@ export function Followups({ regua, onAviso }: { regua: Regua; onAviso: (texto: s
         {admin && <button type="button" className={fu.ativo ? "controle" : "controle controle-primario"} onClick={alternar}>{fu.ativo ? "Desligar" : "Ligar"}</button>}
         {admin && (
           <label className="text-xs">
-            Máximo por aluno por dia{" "}
+            Cada aluno recebe no máximo{" "}
             <select
               className={CLASSE_CAMPO}
               style={{ width: "auto" }}
               value={fu.limiteAlunoDia ?? 1}
               onChange={(e) => {
                 const limiteAlunoDia = Number(e.target.value);
-                setPedido({ titulo: `Até ${limiteAlunoDia} por dia?`, texto: "Conta lembretes e follow-ups ao mesmo aluno. O que passar do limite espera o dia seguinte.", acao: "Salvar limite", fazer: () => salvar({ followups: { limiteAlunoDia } }, "Limite salvo.") });
+                setPedido({ titulo: `Até ${limiteAlunoDia} ${limiteAlunoDia === 1 ? "mensagem" : "mensagens"} por dia para cada aluno?`, texto: "Não limita quantos alunos recebem. Conta lembretes e follow-ups ao mesmo aluno. O que passar do limite espera o dia seguinte.", acao: "Salvar limite", fazer: () => salvar({ followups: { limiteAlunoDia } }, "Limite salvo.") });
               }}
             >
-              {[1, 2, 3, 4, 5].map((n) => <option key={n}>{n}</option>)}
-            </select>
+              {[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{n}</option>)}
+            </select>{" "}
+            {(fu.limiteAlunoDia ?? 1) === 1 ? "mensagem por dia" : "mensagens por dia"}
           </label>
         )}
       </div>
