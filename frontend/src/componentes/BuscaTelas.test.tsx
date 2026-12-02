@@ -29,9 +29,9 @@ const me: Me = {
     is_comercial: false,
     is_suporte_comercial: false,
     pagina_inicial: "dashboard",
-    paginas: ["dashboard", "avisos", "dist_comercial", "page_views"],
+    paginas: ["dashboard", "avisos", "auditoria_comercial", "page_views"],
     secoes: { comercial: true, ti: true },
-    grupos: { comercial: ["dist_comercial"], ti: ["page_views"] },
+    grupos: { comercial: ["auditoria_comercial"], ti: ["page_views"] },
   },
 };
 
@@ -83,9 +83,9 @@ describe("busca de telas", () => {
     const ir = vi.spyOn(navegador, "irPara").mockImplementation(() => {});
     fireEvent.keyDown(document, { key: "k", metaKey: true });
     const campo2 = await screen.findByRole("combobox", { name: "Buscar tela" });
-    fireEvent.change(campo2, { target: { value: "distrib" } });
+    fireEvent.change(campo2, { target: { value: "feedback com" } });
     fireEvent.keyDown(campo2, { key: "Enter" });
-    expect(ir).toHaveBeenCalledWith("/#dist_comercial");
+    expect(ir).toHaveBeenCalledWith("/#auditoria_comercial");
   });
 
   it("tela aposentada não aparece na busca", async () => {

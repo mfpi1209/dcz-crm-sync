@@ -65,6 +65,21 @@ const Configuracoes = lazy(() => import("./paginas/Configuracoes").then((m) => (
 // Tela com painel de números, três visões e o ajuste de afiliados: também sob demanda.
 const Inscricao = lazy(() => import("./paginas/Inscricao").then((m) => ({ default: m.Inscricao })));
 
+// Tela com muitos blocos de gravação (campanhas, metas, grupos, PIX): também sob demanda.
+const PremiacaoAdmin = lazy(() => import("./paginas/PremiacaoAdmin").then((m) => ({ default: m.PremiacaoAdmin })));
+
+// Fila de chamados (lista, Kanban e janela com checklist): também sob demanda.
+const ChamadosTi = lazy(() => import("./paginas/ChamadosTi").then((m) => ({ default: m.ChamadosTi })));
+
+// Abrir chamado (formulário de TI e briefing de Marketing): também sob demanda.
+const SolicitacoesTi = lazy(() => import("./paginas/SolicitacoesTi").then((m) => ({ default: m.SolicitacoesTi })));
+
+// Turnos e regras de distribuição de leads (tabela, janelas e régua de 24 h): também sob demanda.
+const DistComercial = lazy(() => import("./paginas/DistComercial").then((m) => ({ default: m.DistComercial })));
+
+// Dashboard do quiz vocacional (sete visões e gráficos, leitura direta do Supabase): também sob demanda (leva o chart.js).
+const Vocacional = lazy(() => import("./paginas/Vocacional").then((m) => ({ default: m.Vocacional })));
+
 const InscricaoAutomatica = lazy(() =>
   import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
 );
@@ -93,6 +108,12 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   dist_consultor: DistConsultor, // 02/12: aguarda aprovação; só o "Atualizar lead" (admin) grava, por clique
   config: Configuracoes, // 02/12: aguarda aprovação; grava ciclos, turmas, usuários e régua só por clique
   inscricao: Inscricao, // 02/12: aguarda aprovação; grava só o percentual de afiliados, por clique
+  premiacao_admin: PremiacaoAdmin, // 02/12: aguarda aprovação; grava campanhas, metas, grupos, PIX e recebimentos só por clique
+  chamados_ti: ChamadosTi, // 02/12: aguarda aprovação; muda status, quadro e responsável só por clique ou ao arrastar o cartão (TI e Marketing)
+  solicitacoes_ti: SolicitacoesTi, // 02/12: aguarda aprovação; grava o chamado (TI ou Marketing) só ao clicar em Enviar
+
+  dist_comercial: DistComercial, // 02/12: aguarda aprovação; grava a distribuição no CRM (n8n) e as regras de turno só por clique
+  vocacional: Vocacional, // 02/12: aguarda aprovação; só lê (Supabase, chave pública), não grava nada
 
   schedule: AgendamentoTela, // 30/11: aguarda aprovação
   logs: Logs, // 30/11: aguarda aprovação

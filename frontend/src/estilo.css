@@ -1615,3 +1615,166 @@ a.fonte-chip:hover { border-color: var(--primary); color: var(--primary); }
   opacity: 0.5;
   cursor: not-allowed;
 }
+
+/* Abrir chamado: escolha do departamento, opções do briefing e cartões dos recentes (só variáveis do tema). */
+.sti-depto {
+  display: flex;
+  flex-direction: column;
+  gap: 0.2rem;
+  padding: 0.875rem 1rem;
+  text-align: left;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+  color: var(--text-secondary);
+}
+.sti-depto:hover {
+  color: var(--text-primary);
+  border-color: var(--outline);
+}
+.sti-depto[aria-pressed="true"] {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-light);
+}
+.sti-opcao {
+  padding: 0.5rem 0.75rem;
+  text-align: left;
+  font-size: 0.75rem;
+  font-weight: 600;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+  color: var(--text-secondary);
+}
+.sti-opcao:hover {
+  color: var(--text-primary);
+}
+.sti-opcao[aria-pressed="true"] {
+  border-color: var(--primary);
+  color: var(--primary);
+  background: var(--primary-light);
+  font-weight: 700;
+}
+.sti-especificacoes {
+  display: flex;
+  flex-direction: column;
+  gap: 1rem;
+  padding: 1.25rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+.sti-recente {
+  display: flex;
+  flex-direction: column;
+  gap: 0.4rem;
+  padding: 0.75rem;
+  border-radius: 10px;
+  border: 1px solid var(--border);
+  background: var(--bg-card);
+}
+.sti-recente:hover {
+  border-color: var(--primary);
+  background: var(--bg-elevated);
+}
+.sti-depto:focus-visible,
+.sti-opcao:focus-visible,
+.sti-recente:focus-visible {
+  outline: 2px solid var(--primary);
+  outline-offset: 1px;
+}
+
+/* Distribuição Comercial: regras de turno (cartão, régua de 24 h, snapshots, histórico). */
+.dcom-regra,
+.dcom-snap {
+  display: flex;
+  flex-direction: column;
+  gap: 0.6rem;
+  padding: 0.875rem 1rem;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--bg-elevated);
+}
+.dcom-snap {
+  flex: 1 1 14rem;
+  align-items: flex-start;
+}
+.dcom-selo {
+  display: inline-flex;
+  padding: 0.15rem 0.6rem;
+  border-radius: 999px;
+  font-size: 0.75rem;
+  font-weight: 700;
+  color: var(--texto-sobre-cor);
+}
+.dcom-selo[data-turno="noite"],
+.dcom-regua-trecho[data-turno="noite"],
+.dcom-regua-legenda i[data-turno="noite"] {
+  background: var(--primary-container);
+}
+.dcom-selo[data-turno="dia"],
+.dcom-regua-trecho[data-turno="dia"],
+.dcom-regua-legenda i[data-turno="dia"] {
+  background: var(--aviso);
+}
+.dcom-regua {
+  display: flex;
+  flex-direction: column;
+  gap: 0.35rem;
+}
+.dcom-regua-barra {
+  position: relative;
+  height: 14px;
+  border-radius: 7px;
+  overflow: hidden;
+  background: var(--surface-variant);
+}
+.dcom-regua-trecho {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+}
+.dcom-regua-agora {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 2px;
+  background: var(--negativo);
+}
+.dcom-regua-legenda {
+  display: flex;
+  gap: 0.9rem;
+  font-size: 0.6875rem;
+  color: var(--text-muted);
+}
+.dcom-regua-legenda i {
+  display: inline-block;
+  width: 10px;
+  height: 10px;
+  border-radius: 3px;
+  margin-right: 0.25rem;
+}
+.dcom-regua-marcas {
+  position: relative;
+  height: 0.9rem;
+  font-size: 0.625rem;
+  color: var(--text-muted);
+}
+.dcom-regua-marcas span {
+  position: absolute;
+  transform: translateX(-50%);
+}
+.dcom-regua-marcas span:first-child {
+  transform: none;
+}
+.dcom-regua-marcas span:last-child {
+  transform: translateX(-100%);
+}
+.dcom-log {
+  display: flex;
+  align-items: center;
+  gap: 0.75rem;
+  padding: 0.5rem 0;
+  border-bottom: 1px solid var(--border-subtle);
+}

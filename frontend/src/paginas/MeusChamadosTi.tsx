@@ -1,6 +1,8 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useState } from "react";
 import { api } from "../api";
+import { item } from "../menu";
+import { NOMES_TELAS_NOVAS } from "../telas";
 
 /**
  * Meus chamados (página `meus_chamados_ti`). Mesma API e mesmas regras da tela antiga
@@ -140,7 +142,7 @@ function Selo({ texto, cor }: { texto: string; cor?: string }) {
   );
 }
 
-function Briefing({ brief, categoria }: { brief?: Record<string, unknown> | null; categoria?: string }) {
+export function Briefing({ brief, categoria }: { brief?: Record<string, unknown> | null; categoria?: string }) {
   if (!brief || typeof brief !== "object") return null;
   const linhas = Object.keys(ROTULOS_BRIEFING)
     .filter((k) => brief[k] !== undefined && brief[k] !== "")
@@ -317,7 +319,7 @@ export function MeusChamadosTi() {
         <p className="text-xs uppercase tracking-widest" style={{ color: "var(--text-muted)" }}>
           Acompanhe suas solicitações de TI e Marketing
         </p>
-        <a href="/#solicitacoes_ti" className="controle controle-primario">
+        <a href={item("solicitacoes_ti", NOMES_TELAS_NOVAS).href} className="controle controle-primario">
           Abrir novo chamado
         </a>
       </div>
