@@ -363,3 +363,40 @@ async def test_tentar_de_novo_leva_os_anexos(cliente, ambiente):
     users = [m for m in msgs if m["papel"] == "user"]
     assert len(users) == 2
     assert [a["id"] for a in users[0]["anexos"]] == [aid] and [a["id"] for a in users[1]["anexos"]] == [aid]
+
+
+async def test_falha_ao_ligar_libera_vaga_e_reserva(cliente, ambiente, monkeypatch):
+    from app import budget, runs
+    from app.redis_client import chave, redis
+
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    aid = (await _enviar(cliente, 10)).json()["id"]
+    c1, c2 = await _conversa(cliente), await _conversa(cliente)
+    original = runs._validar_anexos
+
+    async def validar_e_roubar(u, conversa_id, anexos, s):
+        ids = await original(u, conversa_id, anexos, s)
+        async with ambiente["pool"].acquire() as conn:  # outra conversa leva o anexo depois da conferência
+            await conn.execute("UPDATE ai_attachments SET conversation_id = $1 WHERE id = $2::uuid", c2, aid)
+        return ids
+
+    soltas = []
+    soltar = budget.soltar
+
+    async def espiar(rid):
+        soltas.append(rid)
+        await soltar(rid)
+
+    monkeypatch.setattr(runs, "_validar_anexos", validar_e_roubar)
+    monkeypatch.setattr(budget, "soltar", espiar)
+    r = await cliente.post(f"/api/conversas/{c1}/mensagens", json={"texto": "oi", "anexos": [aid]}, headers=cab(10))
+    assert r.status_code == 400 and "Anexo não encontrado." in r.text
+    assert len(soltas) == 1
+    assert await redis().exists(chave("res", "itens", soltas[0])) == 0
+    async with ambiente["pool"].acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM ai_messages WHERE conversation_id = $1", c1) == 0
+        assert await conn.fetchval("SELECT count(*) FROM ai_message_attachments") == 0
+    monkeypatch.setattr(runs, "_validar_anexos", original)
+    r = await cliente.post(f"/api/conversas/{c1}/mensagens", json={"texto": "de novo"}, headers=cab(10))
+    assert r.status_code == 200, r.text

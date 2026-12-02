@@ -104,6 +104,7 @@ async def iniciar(u: perm.Usuario, conversa_id: int, texto: str, anexos: list[st
         raise RunErro("Você já tem uma resposta sendo gerada. Aguarde terminar ou cancele.", 409, "usuario_ocupado")
     vaga_usuario.manter_viva()
     run_id = str(uuid.uuid4())
+    reserva = None
     try:
         ttl = int(s["run_timeout_s"]) + 120
         try:
@@ -120,6 +121,7 @@ async def iniciar(u: perm.Usuario, conversa_id: int, texto: str, anexos: list[st
                 if ids_anexos:
                     ligados = await conn.fetch(
                         """UPDATE ai_attachments SET conversation_id = $1 WHERE id = ANY($2::uuid[]) AND user_id = $3
+                             AND apagado_em IS NULL AND expira_em > NOW()
                              AND (conversation_id IS NULL OR conversation_id = $1) RETURNING id""",
                         conversa_id, [uuid.UUID(a) for a in ids_anexos], u.id)
                     if len(ligados) != len(ids_anexos):
@@ -138,6 +140,8 @@ async def iniciar(u: perm.Usuario, conversa_id: int, texto: str, anexos: list[st
                                    conversa_id, titulo)
     except BaseException:
         await vaga_usuario.liberar()
+        if reserva:
+            await budget.soltar(reserva)
         raise
     await publicar(run_id, "status", {"t": "Na fila"})
     tarefa = asyncio.create_task(_executar(u, conversa_id, msg_a, run_id, s, vaga_usuario, reserva, texto, msg_u))
