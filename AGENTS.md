@@ -10,6 +10,34 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **O que mudou:** `docs/superpowers/plans/2026-12-02-fases-finais-front-novo.md` ganhou a seção 5 (manutenção do backend sem reescrever: rota lenta `/api/comercial-rgm/data` com opções A/B, `--workers 2`, checagem de admin no resolver conflito do Bwipo, bug do `"null"` no lote de inadimplentes, segredos) e a seção 6 (Fase 5: só se as medições mostrarem gargalo no Python; até 02/12 o gargalo medido é entrega/consulta, não a linguagem; reavaliar depois da troca final, serviço por serviço, decisão do arquiteto).
 - **Não muda:** nenhum código.
 
+### 2026-12-02 — Inscrição automática: "Matriculado" também no vestibular
+- **Modelo usado:** Claude Opus 5.5.
+- **Problema:** a loja pulou de inscrito para matriculado entre duas consultas e o painel ficou em "Abriu a prova, aguardando nota".
+- **Tela:** `ui/prova.ts` mostra "Matriculado" (código 5) e os outros estados finais com o nome da loja.
+- **Testes:** `ui/prova.test.ts`.
+
+### 2026-12-02 — Inscrição automática: teste de leitura do boletim do ENEM
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** testar a leitura da foto sem criar inscrição.
+- **Proxy:** `GET orq/regua/boletim-teste` para operar; `POST` só admin. Roda em segundo plano (a leitura passa dos 60 s do proxy).
+- **Tela:** Régua → Regras, no cartão "Envio das mensagens" (`TesteBoletim.tsx`), só com negócio no bloqueio. Só lê: não inscreve e não grava.
+- **Follow-ups (mesmo PR):** chave liga/desliga visível, "Na hora" no lugar de 0 horas, explicação de cada tema, busca e prévia do modelo (`EscolherModelo.tsx`).
+- **Testes:** `TesteBoletim.test.tsx` e `tests/test_inscricao_auto.py`.
+
+### 2026-12-02 — Inscrição automática: aba Follow-ups na Régua
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** follow-ups em aba própria, com controle de quando sai cada mensagem e várias mensagens por tema.
+- **Tela:** Régua → Follow-ups (`regua/Followups.tsx`, contas em `regua/passos.ts`): temas por forma, passos ao aluno e ao atendente, tempo, hora marcada, modelo da Meta sem variável, ligar, testar, limite por dia e agenda. Substitui `CartaoFollowups`.
+- **Rotas:** as mesmas (`PUT orq/regua`, `POST orq/regua/testar`, `GET orq/acompanhamento`).
+- **Testes:** `regua/Followups.test.tsx`.
+
+### 2026-12-02 — Inscrição automática: envio das mensagens da régua pelo serviço
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o serviço decide as mensagens; o CRM só dispara e registra. Testar cada mensagem num negócio de teste.
+- **Proxy:** `GET orq/regua/envios` para operar; `POST orq/regua/(testar|reenviar|bloqueio)` só admin.
+- **Tela:** Régua → Regras: cartão "Envio das mensagens" (`CartaoEnvio.tsx`): modo (Pelo CRM, Sombra, Direto), bloqueio por negócio (fechado por padrão: só o negócio definido recebe; liberar todos pede confirmação), chave por mensagem, "Testar no negócio" (prévia com o final do telefone, depois confirmação) e últimos envios. Some com serviço antigo.
+- **Testes:** `CartaoEnvio.test.tsx` e `tests/test_inscricao_auto.py`.
+
 ### 2026-12-02 — Front novo: plano das fases finais e setup global dos testes do front
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** registrar o que falta migrar e o escopo das próximas fases, para qualquer máquina continuar; e acabar com os timeouts intermitentes dos testes do front.

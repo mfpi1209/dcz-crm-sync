@@ -81,19 +81,63 @@ export interface AutomacaoCrm {
 
 export type Editavel = Record<string, unknown>;
 
+/** Um passo de follow-up: aviso ao atendente ou mensagem ao aluno, `horas` depois de entrar na situação. */
+export interface PassoFollowup {
+  id: string;
+  quem: "aluno" | "atendente";
+  horas: number;
+  /** "HH:MM" = espera esse horário do dia; vazio = assim que vencer. */
+  hora: string;
+  ligado: boolean;
+  modelo: string;
+  previa: string;
+  botaoProva: boolean;
+  texto: string;
+}
+
 /** Config `followups` do serviço (em `editavel.followups`). */
 export interface ConfigFollowups {
   ativo: boolean;
   horario?: { inicio: string; fim: string; dias: number[] };
   tagAtendente?: string;
-  situacoes?: Record<string, { atendente?: number[]; tag?: string }>;
+  limiteAlunoDia?: number;
+  situacoes?: Record<string, { passos?: PassoFollowup[]; atendente?: number[]; tag?: string }>;
+}
+
+/** Config `regua` do serviço no que toca ao envio direto (em `editavel.regua`). */
+export interface ConfigEnvio {
+  envio?: "crm" | "sombra" | "direto";
+  canalId?: string;
+  /** Ativo: envio direto e follow-ups só neste negócio. Ativo sem número: ninguém. */
+  bloqueio?: { ativo: boolean; numero: string; finalTelefone: string };
+  mensagens?: Record<string, { ativa?: boolean; modelo?: string }>;
+}
+
+export interface ItemEnvio {
+  chave: string;
+  jobId: string;
+  mensagem: string;
+  /** Follow-up: a situação ("ENEM · Aguardando nota"). */
+  rotulo?: string;
+  estado: string;
+  motivo?: string | null;
+  tentadoEm?: string;
+  criadoEm: string;
+  reenviadaComo?: string;
+}
+
+export interface PreviaTeste {
+  modelo: string;
+  texto?: string | null;
+  canal: string;
+  contato?: { nome?: string | null; finalTelefone?: string | null };
 }
 
 /** Situações de uma forma, com a tag e a cadência padrão (dias) do aviso ao atendente. */
 export interface SituacoesDaForma {
   forma: string;
   grupo: string;
-  situacoes: { id: string; rotulo: string; tag: string; acao: string; cadenciaPadrao: number[] }[];
+  situacoes: { id: string; rotulo: string; tag: string; acao: string; cadenciaPadrao: number[]; passosPadrao?: PassoFollowup[] }[];
 }
 
 export interface Regua {

@@ -113,7 +113,7 @@ describe("Régua: modos na URL", () => {
   it("o índice é Regras e mensagens e o seletor reflete a URL", async () => {
     abrir();
     const nav = await modos();
-    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Regras e mensagens", "Simulador de jornada"]);
+    expect(within(nav).getAllByRole("link").map((l) => l.textContent)).toEqual(["Regras e mensagens", "Follow-ups", "Simulador de jornada"]);
     expect(within(nav).getByRole("link", { name: "Regras e mensagens" }).getAttribute("aria-current")).toBe("page");
     expect(await screen.findByText("Link da prova")).toBeTruthy();
     fireEvent.click(within(nav).getByRole("link", { name: "Simulador de jornada" }));
