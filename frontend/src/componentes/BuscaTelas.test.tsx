@@ -88,6 +88,19 @@ describe("busca de telas", () => {
     expect(ir).toHaveBeenCalledWith("/#dist_comercial");
   });
 
+  it("tela aposentada não aparece na busca", async () => {
+    me.nav.aposentadas = ["dist_comercial"];
+    try {
+      await abrir();
+      fireEvent.keyDown(document, { key: "k", ctrlKey: true });
+      const campo = await screen.findByRole("combobox", { name: "Buscar tela" });
+      fireEvent.change(campo, { target: { value: "distrib" } });
+      expect(screen.queryAllByRole("option")).toEqual([]);
+    } finally {
+      delete me.nav.aposentadas;
+    }
+  });
+
   it("ArrowUp dá a volta e clique abre a tela", async () => {
     await abrir();
     fireEvent.keyDown(document, { key: "k", ctrlKey: true });

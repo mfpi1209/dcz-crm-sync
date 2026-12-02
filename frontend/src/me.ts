@@ -10,6 +10,8 @@ export interface Nav {
   paginas: string[];
   secoes: Record<string, boolean>;
   grupos: Record<string, string[]>;
+  /** Telas fora do menu (página telas_aposentadas): o menu esconde, a rota segue aberta. */
+  aposentadas?: string[];
 }
 
 export interface Me {

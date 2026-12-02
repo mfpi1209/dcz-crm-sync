@@ -130,6 +130,32 @@ describe("montarMenu: fixadas e grupos", () => {
     expect(montarMenu(NAV, VAZIO).fixadas).toBeNull();
   });
 
+  it("aposentadas somem de grupos, avulsas e fixadas (a permissão continua)", () => {
+    const n = nav({
+      is_admin: true,
+      paginas: ["dashboard", "avisos", "repasse", "comercial_rgm", "macro_email", "auditoria_comercial", "feedback"],
+      secoes: { comercial: true, academico: true },
+      grupos: { comercial: ["comercial_rgm", "repasse", "auditoria_comercial"], academico: ["feedback", "macro_email"] },
+      aposentadas: ["comercial_rgm", "macro_email", "auditoria_comercial", "avisos"],
+    });
+    const m = montarMenu(n, VAZIO, { fixadas: ["comercial_rgm", "repasse", "avisos"], mais_usadas: [] });
+    expect(m.grupos.find((g) => g.nome === "comercial")?.itens.map((i) => i.pagina)).toEqual(["repasse"]);
+    expect(m.grupos.find((g) => g.nome === "academico")?.itens.map((i) => i.pagina)).toEqual(["feedback"]);
+    expect(m.avulsas.map((i) => i.pagina)).toEqual(["dashboard"]);
+    expect(m.fixadas?.itens.map((i) => i.pagina)).toEqual(["repasse"]);
+    // sem o campo, nada some (servidor antigo)
+    const sem = montarMenu({ ...n, aposentadas: undefined }, VAZIO);
+    expect(sem.grupos.find((g) => g.nome === "comercial")?.itens.map((i) => i.pagina)).toContain("comercial_rgm");
+  });
+
+  it("grupo que só tinha aposentadas some", () => {
+    const m = montarMenu(
+      nav({ paginas: ["macro_email"], secoes: { academico: true }, grupos: { academico: ["macro_email"] }, aposentadas: ["macro_email"] }),
+      VAZIO,
+    );
+    expect(m.grupos).toEqual([]);
+  });
+
   it("grupoDaTela acha o grupo", () => {
     const m = montarMenu(NAV, VAZIO);
     expect(grupoDaTela(m, "repasse")?.nome).toBe("comercial");

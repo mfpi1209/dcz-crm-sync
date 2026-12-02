@@ -4,6 +4,20 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Telas aposentadas: Feedback Comercial, Macro Email e Dashboard Comercial (antigo) saem do menu, com lugar para recuperar
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** aposentar as três telas da Fase C (`auditoria_comercial`, `macro_email`, `comercial_rgm`), pouco usadas, mas com um espaço no painel para recuperá-las sem deploy.
+- **O que "aposentar" faz:** a tela sai dos dois menus (sidebar antiga, menu novo, Fixadas/Mais usadas e a busca de telas). **Não faz:** apagar código, tirar permissão ou fechar rota. O endereço (`/#<tela>`) continua abrindo para quem tem a página; `Menu.pode`/`nav_can` não mudam (também decidem acesso).
+- **Tabela `telas_aposentadas`** (`pagina` PK, `aposentada`, `alterado_em`, `alterado_por`): criada no boot por `telas_aposentadas._ensure_telas_aposentadas_table` (chamada no `app.py`) e em `schema.sql`. Semeia as três com `INSERT ... ON CONFLICT (pagina) DO NOTHING`: uma tela restaurada não volta a ser aposentada no próximo boot.
+- **Módulo `telas_aposentadas.py`:** `paginas_aposentadas()` lê com cache em memória (TTL 60 s); `definir(pagina, aposentada, usuario)` grava e invalida o cache na hora; `listar()` lê a tabela sem cache. Banco fora do ar: o menu segue, valendo o padrão (as três) por 15 s, com aviso no log. `tests/conftest.py` tira o banco desse módulo nos testes.
+- **Rotas (só admin, `so_admin`):** `GET /api/telas-aposentadas` → `{ok, telas:[{pagina, titulo, aposentada, alterado_em, alterado_por}]}`; `POST /api/telas-aposentadas/<pagina>` com `{aposentada: bool}`. Só aceita página de `helpers.ALL_PAGES` (400 senão) e recusa a própria `telas_aposentadas` (a página de recuperação nunca sai do menu).
+- **Menu antigo:** o Jinja ganhou `nav_aposentada(p)` (contexto do `app.py`); os links de `macro_email` e `auditoria_comercial` na sidebar só aparecem se não estiverem aposentados (`comercial_rgm` já não tinha link). Link "Telas aposentadas" (`/app/telas_aposentadas`) em Sistema > Geral, só admin.
+- **Menu novo:** `/api/me` devolve `nav.aposentadas: string[]`; `montarMenu` (`frontend/src/menu.ts`) esconde essas páginas de grupos, avulsas, fixadas e busca. `RETIRADAS_DO_MENU` (`inscricao`) segue como estava.
+- **Página nova `telas_aposentadas`** (`/app/telas_aposentadas`, tela nova, não é migração): em `ALL_PAGES`, `SO_ADMIN`, grupos `sistema` e `sistema_geral`, `TITULOS`, ícone e `TELAS_NOVAS`. Lista título, situação, quando e quem mudou, "Abrir" e "Voltar ao menu"/"Aposentar" (confirmação, travado enquanto envia, erro na tela, toast, relê só a lista). Não está em `TELAS_APROVADAS` nem nas listas de permissões por usuário (admin vê tudo, como `siaa_sessao`).
+- **Não muda:** código e rotas das três telas; `/api/comercial-rgm/*` (Minha Performance usa); permissões gravadas dos usuários; os testes de paridade do menu (`test_navegacao.py`) só ganharam `telas_aposentadas` no que é admin-only e no grupo Sistema.
+- **Limite conhecido:** usuário com só uma tela aposentada num grupo pode ver o cabeçalho do grupo vazio na sidebar antiga (o menu novo esconde o grupo).
+- **Testes:** `tests/test_telas_aposentadas.py`, `src/paginas/TelasAposentadas.test.tsx`, `menu.test.tsx` e `BuscaTelas.test.tsx`.
+
 ### 2026-12-02 — Preços no CRM: cota "Valor SIAA" (valor cheio, 0% de desconto) na Graduação e na Pós
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** poder subir também o valor cheio (PREÇO SIAA) como uma cota chamada "Valor SIAA", com 0% de desconto.

@@ -31,7 +31,7 @@ from helpers import (  # noqa: E402
 
 # ── Referência congelada: o código como estava no app.py até 27/11 ─────────
 _ALWAYS = ("avisos", "profile")
-_ADMIN_ONLY = frozenset({"siaa_consulta", "siaa_sessao", "match_inadimplentes", "materias_alunos", "tracker_tarefas", "conexao_siaa"})
+_ADMIN_ONLY = frozenset({"siaa_consulta", "siaa_sessao", "match_inadimplentes", "materias_alunos", "tracker_tarefas", "conexao_siaa", "telas_aposentadas"})  # 02/12: telas_aposentadas é só admin
 _KNOWN = sorted(set(ALL_PAGES) | set(_ALWAYS) | {"dashboard"})
 
 
@@ -94,10 +94,10 @@ _SETS_ANTIGOS = {
     "meta": "nav_can('meta-campaigns')",
     "ti": "nav_is_admin and (nav_can('ia_comercial') or nav_can('page_views') or nav_can('match_inadimplentes') or nav_can('materias_alunos') or nav_can('tracker_tarefas') or nav_can('conexao_siaa'))",
     "chamados": "nav_can('solicitacoes_ti') or nav_can('meus_chamados_ti') or nav_can('chamados_ti')",
-    "sistema": "nav_can('pipeline') or nav_can('update') or nav_can('ajustes_matricula') or nav_can('kommo_sync') or nav_can('bwipo_sync') or nav_can('match_merge') or nav_can('config') or nav_can('schedule') or nav_can('kommo_dispatcher') or nav_can('logs')",
+    "sistema": "nav_can('pipeline') or nav_can('update') or nav_can('ajustes_matricula') or nav_can('kommo_sync') or nav_can('bwipo_sync') or nav_can('match_merge') or nav_can('config') or nav_can('schedule') or nav_can('kommo_dispatcher') or nav_can('logs') or nav_can('telas_aposentadas')",
     "premiacoes_internas": "nav_can('premiacoes_internas') or nav_can('aprovacao_premiacoes')",
     "sistema_crm": "nav_can('pipeline') or nav_can('update') or nav_can('ajustes_matricula') or nav_can('kommo_sync') or nav_can('bwipo_sync') or nav_can('match_merge')",
-    "sistema_geral": "nav_can('config') or nav_can('schedule') or nav_can('kommo_dispatcher') or nav_can('logs')",
+    "sistema_geral": "nav_can('config') or nav_can('schedule') or nav_can('kommo_dispatcher') or nav_can('logs') or nav_can('telas_aposentadas')",
 }
 _JINJA = jinja2.Environment()
 
