@@ -95,6 +95,7 @@ export function Fila() {
           </div>
         </div>
         <TabelaJobs
+          key={`${status}|${busca}`}
           jobs={jobs}
           acomp={acomp}
           carregando={lista.isPending}

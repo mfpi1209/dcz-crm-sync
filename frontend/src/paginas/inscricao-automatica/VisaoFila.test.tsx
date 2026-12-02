@@ -130,7 +130,7 @@ describe("Visão geral", () => {
     expect(within(screen.getByRole("article", { name: "Motor Playwright" })).getByText("Fora de rotação")).toBeTruthy();
     expect(await screen.findByText("Maria")).toBeTruthy();
     expect(screen.getByRole("link", { name: "Ver a fila completa" }).getAttribute("href")).toBe("/inscricao_automatica/fila");
-    expect(chamadas.some((c) => c.url === "orq/fila?limite=8")).toBe(true);
+    expect(chamadas.some((c) => c.url === "orq/fila?limite=100")).toBe(true);
   });
 
   it("operar não vê o botão de ligar/desligar nem recolocar motor", async () => {
