@@ -96,6 +96,12 @@ export interface ItemAcompanhamento {
   abriu?: boolean;
   naoAbriu?: boolean;
   abriuSemTerminar?: boolean;
+  /** Inscrição sem prova (ENEM, Segunda Graduação, Transferência, Pós): só o status da loja. */
+  semProva?: boolean;
+  enemComNota?: boolean;
+  /** statusGraduacao do lead na loja (null antes da 1ª consulta). */
+  status?: number | null;
+  consultadoEm?: string | null;
 }
 export interface RespostaAcompanhamento { ok: boolean; acompanhamento?: { lista?: ItemAcompanhamento[] } }
 
