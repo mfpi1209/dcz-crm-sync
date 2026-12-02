@@ -993,7 +993,9 @@ describe("Preços dos cursos: cota Valor SIAA", () => {
     confirmar();
     fireEvent.click(pos.getByRole("button", { name: "Aplicar Pós no CRM" }));
     await waitFor(() => expect(de("POST", "/api/bwipo-precos/pos/aplicar")).toHaveLength(1));
-    expect(JSON.parse(String(de("POST", "/api/bwipo-precos/pos/aplicar")[0].corpo.canais))).toEqual(["POS 40", "POS 50", "__SIAA__"]);
+    expect(de("POST", "/api/bwipo-precos/pos/aplicar")[0].corpo).toMatchObject({
+      canais: JSON.stringify(["POS 40", "POS 50", "__SIAA__"]),
+    });
   });
 });
 
