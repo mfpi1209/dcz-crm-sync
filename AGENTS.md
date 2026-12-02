@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Front novo: plano das fases finais e setup global dos testes do front
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** registrar o que falta migrar e o escopo das próximas fases, para qualquer máquina continuar; e acabar com os timeouts intermitentes dos testes do front.
+- **Plano:** `docs/superpowers/plans/2026-12-02-fases-finais-front-novo.md` (o que falta, por fase e por uso; regras de migração; troca final do painel inteiro; pendências que não são migração). Regra do usuário: migrar **todas** as telas antes de trocar o menu, e trocar tudo de uma vez.
+- **Testes do front:** `frontend/src/teste-setup.ts` (em `test.setupFiles` do `vite.config.ts`) define `configure({ asyncUtilTimeout: 5000 })`: com a suíte em paralelo o jsdom fica lento e o 1 s padrão do `findBy*`/`waitFor` estourava sem motivo. Saiu o `{ timeout: 5000 }` avulso do `Dashboard.test.tsx`; `Inadimplencia.test.tsx` passa a esperar os dados finais do gráfico antes de capturar (era uma corrida).
+- **Não muda:** nenhuma tela, rota ou regra; menu antigo intacto.
+
 ### 2026-12-01 — Preços da Pós: o nome do produto no CRM vem da coluna CURSOS (acento e maiúsculas)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** os produtos de Pós estavam no CRM sem acento e em caixa alta (ex.: "ADMINISTRACAO DE RECURSOS HUMANOS"). A subida de Pós mandava de volta o nome que já estava no CRM, então nunca corrigia.
