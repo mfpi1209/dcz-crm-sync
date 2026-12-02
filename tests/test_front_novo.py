@@ -389,6 +389,18 @@ def test_siaa_sessao_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     assert "siaa_sessao" not in TELAS_APROVADAS
 
 
+def test_siaa_consulta_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Consulta SIAA está no front novo; o menu antigo só troca após a aprovação."""
+    assert "siaa_consulta" in _telas_novas()
+    assert "siaa_consulta" not in TELAS_APROVADAS
+
+
+def test_intelligence_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Inteligência está no front novo; o menu antigo só troca após a aprovação."""
+    assert "intelligence" in _telas_novas()
+    assert "intelligence" not in TELAS_APROVADAS
+
+
 def test_rematricula_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Rematrícula está no front novo; o menu antigo só troca após a aprovação."""
     assert "rematricula" in _telas_novas()

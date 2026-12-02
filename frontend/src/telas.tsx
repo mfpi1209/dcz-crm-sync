@@ -41,6 +41,8 @@ const MeusAtendimentos = lazy(() => import("./paginas/MeusAtendimentos").then((m
 const IaComercial = lazy(() => import("./paginas/IaComercial").then((m) => ({ default: m.IaComercial })));
 const CampanhasMeta = lazy(() => import("./paginas/CampanhasMeta").then((m) => ({ default: m.CampanhasMeta })));
 const PremiacoesInternas = lazy(() => import("./paginas/PremiacoesInternas").then((m) => ({ default: m.PremiacoesInternas })));
+const SiaaConsulta = lazy(() => import("./paginas/SiaaConsulta").then((m) => ({ default: m.SiaaConsulta })));
+const Intelligence = lazy(() => import("./paginas/Intelligence").then((m) => ({ default: m.Intelligence })));
 const Update = lazy(() => import("./paginas/Update").then((m) => ({ default: m.Update })));
 const Rematricula = lazy(() => import("./paginas/Rematricula").then((m) => ({ default: m.Rematricula })));
 const Recadastros = lazy(() => import("./paginas/Recadastros").then((m) => ({ default: m.Recadastros })));
@@ -97,6 +99,8 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   cadastro_leads: CadastroLeads, // 01/12: aguarda aprovação
   comercial_dashboard: ComercialDashboard, // 01/12: aguarda aprovação
   siaa_sessao: SiaaSessao, // 01/12: aguarda aprovação
+  siaa_consulta: SiaaConsulta, // 01/12: aguarda aprovação
+  intelligence: Intelligence, // 01/12: aguarda aprovação
   rematricula: Rematricula, // 01/12: aguarda aprovação
   academico_interacoes: AcademicoInteracoes, // 01/12: aguarda aprovação
   distribuicao: Distribuicao, // 01/12: aguarda aprovação
