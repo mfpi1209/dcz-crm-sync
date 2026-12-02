@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Inscrição automática: envio das mensagens da régua pelo serviço
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o serviço decide as mensagens; o CRM só dispara e registra. Testar cada mensagem num negócio de teste.
+- **Proxy:** `GET orq/regua/envios` para operar; `POST orq/regua/(testar|reenviar)` só admin.
+- **Tela:** Régua → Regras: cartão "Envio das mensagens" (`CartaoEnvio.tsx`): modo (Pelo CRM, Sombra, Direto), chave por mensagem, "Testar no negócio" (prévia com o final do telefone, depois confirmação) e últimos envios. Some com serviço antigo.
+- **Testes:** `CartaoEnvio.test.tsx` e `tests/test_inscricao_auto.py`.
+
 ### 2026-12-02 — Front novo: plano das fases finais e setup global dos testes do front
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** registrar o que falta migrar e o escopo das próximas fases, para qualquer máquina continuar; e acabar com os timeouts intermitentes dos testes do front.

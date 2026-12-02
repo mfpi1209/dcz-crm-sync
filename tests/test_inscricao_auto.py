@@ -171,6 +171,8 @@ def test_admin_pode_unificar_a_regua(ambiente, rota):
     ("POST", "orq/regua/estado/aprovado"),
     ("POST", "orq/regua/unificar"),
     ("POST", "orq/regua/unica/estado"),
+    ("POST", "orq/regua/testar"),
+    ("POST", "orq/regua/reenviar"),
 ])
 def test_operar_nao_chama_rota_de_admin(ambiente, metodo, rota):
     app, chamadas, _, paginas = ambiente
@@ -199,6 +201,7 @@ def test_operar_nao_chama_rota_de_admin(ambiente, metodo, rota):
     # aba Régua: leitura e simulação (no navegador) são de quem opera
     ("GET", "orq/regua"),
     ("GET", "orq/regua/modelos"),
+    ("GET", "orq/regua/envios"),
 ])
 def test_operar_pode(ambiente, metodo, rota):
     app, chamadas, _, paginas = ambiente

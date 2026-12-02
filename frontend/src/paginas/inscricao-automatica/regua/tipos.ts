@@ -89,6 +89,32 @@ export interface ConfigFollowups {
   situacoes?: Record<string, { atendente?: number[]; tag?: string }>;
 }
 
+/** Config `regua` do serviço no que toca ao envio direto (em `editavel.regua`). */
+export interface ConfigEnvio {
+  envio?: "crm" | "sombra" | "direto";
+  canalId?: string;
+  negociosTeste?: string[];
+  mensagens?: Record<string, { ativa?: boolean; modelo?: string }>;
+}
+
+export interface ItemEnvio {
+  chave: string;
+  jobId: string;
+  mensagem: string;
+  estado: string;
+  motivo?: string | null;
+  tentadoEm?: string;
+  criadoEm: string;
+  reenviadaComo?: string;
+}
+
+export interface PreviaTeste {
+  modelo: string;
+  texto?: string | null;
+  canal: string;
+  contato?: { nome?: string | null; finalTelefone?: string | null };
+}
+
 /** Situações de uma forma, com a tag e a cadência padrão (dias) do aviso ao atendente. */
 export interface SituacoesDaForma {
   forma: string;
