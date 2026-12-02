@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Inscrição automática: teste de leitura do boletim do ENEM
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** testar a leitura da foto sem criar inscrição.
+- **Proxy:** `GET orq/regua/boletim-teste` para operar; `POST` só admin. Roda em segundo plano (a leitura passa dos 60 s do proxy).
+- **Tela:** Régua → Regras, no cartão "Envio das mensagens" (`TesteBoletim.tsx`), só com negócio no bloqueio. Só lê: não inscreve e não grava.
+- **Follow-ups (mesmo PR):** chave liga/desliga visível, "Na hora" no lugar de 0 horas, explicação de cada tema, busca e prévia do modelo (`EscolherModelo.tsx`).
+- **Testes:** `TesteBoletim.test.tsx` e `tests/test_inscricao_auto.py`.
+
 ### 2026-12-02 — Inscrição automática: aba Follow-ups na Régua
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** follow-ups em aba própria, com controle de quando sai cada mensagem e várias mensagens por tema.

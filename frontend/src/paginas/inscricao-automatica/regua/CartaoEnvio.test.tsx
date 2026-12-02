@@ -9,6 +9,7 @@ vi.mock("../ui/papel", () => ({ useAdmin: () => estado.admin }));
 const chamadas: { rota: string; corpo?: unknown }[] = [];
 vi.mock("../bruto", () => ({
   chamarBruto: async (rota: string, o?: { corpo: unknown }) => {
+    if (rota === "orq/regua/boletim-teste") return { ok: false };
     if (rota === "orq/regua/envios") return { ok: true, envios: { itens: [{ chave: "J000001:prova", jobId: "J000001", mensagem: "prova", estado: "indeterminada", motivo: "timeout", criadoEm: "2026-12-01T13:00:00Z" }] } };
     chamadas.push({ rota, corpo: o?.corpo });
     return { ok: true, previa: { modelo: "m_prova", canal: "canal1", texto: "Oi", contato: { nome: "Marcelo", finalTelefone: estado.finalTelefone } } };

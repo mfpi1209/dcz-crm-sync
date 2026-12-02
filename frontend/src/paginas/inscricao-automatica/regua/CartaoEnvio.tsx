@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { chamarBruto, erroDe } from "../bruto";
 import { Selo } from "../Selo";
+import { TesteBoletim } from "./TesteBoletim";
 import { CLASSE_CAMPO } from "../ui/Campo";
 import { ConfirmarAcao } from "../ui/ConfirmarAcao";
 import { useAdmin } from "../ui/papel";
@@ -184,6 +185,7 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
       <p className="text-xs m-0" style={{ color: "var(--text-secondary)" }}>
         O bloqueio vale para o envio direto, os follow-ups e a leitura do boletim do ENEM. As outras inscrições e as automações do CRM seguem normais.
       </p>
+      {admin && negocio && <TesteBoletim negocio={negocio} />}
       <Tabela legenda="Mensagens do envio direto" colunas={[{ chave: "m", titulo: "Mensagem" }, { chave: "e", titulo: "No envio direto" }]} vazio="Sem mensagens.">
         {Object.entries(cfg.mensagens ?? {}).map(([k, m]) => (
           <tr key={k}>

@@ -101,7 +101,7 @@ ROTAS = [
     ("GET", r"orq/agente", "operar", False),
     ("GET", r"orq/simulacao", "operar", False),
     ("GET", r"orq/regua", "operar", False),  # régua de comunicação (?renovar=1 relê o crm1)
-    ("GET", r"orq/regua/envios", "operar", False),  # mensagens enviadas pelo serviço
+    ("GET", r"orq/regua/(envios|boletim-teste)", "operar", False),  # mensagens enviadas pelo serviço
     ("GET", r"orq/regua/modelos", "operar", True),  # modelos da Meta com status (crm1 → Graph)
     # ── ações sem efeito na loja / da operação do dia a dia (operar) ──
     # POST inscricoes: modo "real" exige admin (conferido no corpo, ver _papel_exigido).
@@ -144,7 +144,7 @@ ROTAS = [
     # régua numa automação só (uma rota por tag): juntar e liga/desliga geral
     ("POST", r"orq/regua/(unificar|unica/estado)", "admin", True),
     # mensagens enviadas pelo serviço: bloqueio por negócio, teste e reenvio manual (confirmado)
-    ("POST", r"orq/regua/(testar|reenviar|bloqueio)", "admin", True),
+    ("POST", r"orq/regua/(testar|reenviar|bloqueio|boletim-teste)", "admin", True),
     ("POST", r"orq/inscricao/simulada", "admin", False),
 ]
 _ROTAS_RE = [(m, re.compile(rf"^{rx}$"), papel, lenta) for m, rx, papel, lenta in ROTAS]

@@ -87,3 +87,35 @@ export function novoId(passos: PassoFollowup[]): string {
   while (passos.some((p) => p.id === `p${n}`)) n++;
   return `p${n}`;
 }
+
+/** Quando a inscrição entra em cada situação, em uma frase. */
+export const QUANDO: Record<string, string> = {
+  provaLiberada: "A inscrição foi feita e o aluno ainda não abriu a prova.",
+  abriu: "O aluno abriu a prova.",
+  abriuSemConcluir: "O aluno abriu a prova e não terminou.",
+  aprovado: "A loja mostra aprovado, sem matrícula ainda.",
+  aprovadoNota: "Aprovado pela nota do ENEM, sem matrícula ainda.",
+  reprovado: "A loja mostra reprovado.",
+  aguardandoNota: "Inscrito pelo ENEM sem informar a nota.",
+  notaPendente: "Inscrito com nota do ENEM, mas a loja ainda não aprovou.",
+  documentos: "Os documentos do aluno estão em análise.",
+  naoAprovado: "A análise dos documentos não foi aprovada.",
+  aguardandoPagamento: "Inscrito na pós e ainda não pagou.",
+  matriculado: "A matrícula foi concluída.",
+  atencao: "A loja mostra algo fora do comum, como lista de espera, desistente, ausente ou não classificado. O aviso pede que o atendente olhe.",
+};
+export const quandoEntra = (id: string) => QUANDO[id.split(".")[1] ?? ""] ?? "";
+
+/** "agora", "há 3 horas", "há 1 dia" (como na nota do card). */
+export function haQuanto(horas: number): string {
+  if (!horas) return "agora";
+  const n = horas % 24 === 0 ? horas / 24 : horas;
+  const u = horas % 24 === 0 ? "dia" : "hora";
+  return `há ${n} ${u}${n === 1 ? "" : "s"}`;
+}
+
+/** Por que o modelo não serve para follow-up; "" = serve. */
+export function modeloNaoServe(m: { status?: string; corpo?: string; cabecalho?: string }): string {
+  if (m.status && m.status !== "APPROVED") return m.status === "PENDING" ? "em análise na Meta" : "não aprovado pela Meta";
+  return /\{\{/.test(`${m.corpo ?? ""}${m.cabecalho ?? ""}`) ? "tem campo para preencher" : "";
+}
