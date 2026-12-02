@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Plano: manutenção do backend e Fase 5 (backend em TypeScript) registradas
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o usuário perguntou pela Fase 5 (backend) e pediu para acrescentá-la ao plano.
+- **O que mudou:** `docs/superpowers/plans/2026-12-02-fases-finais-front-novo.md` ganhou a seção 5 (manutenção do backend sem reescrever: rota lenta `/api/comercial-rgm/data` com opções A/B, `--workers 2`, checagem de admin no resolver conflito do Bwipo, bug do `"null"` no lote de inadimplentes, segredos) e a seção 6 (Fase 5: só se as medições mostrarem gargalo no Python; até 02/12 o gargalo medido é entrega/consulta, não a linguagem; reavaliar depois da troca final, serviço por serviço, decisão do arquiteto).
+- **Não muda:** nenhum código.
+
 ### 2026-12-02 — Preços dos cursos no front novo: atualizada com as mudanças da tela antiga
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** a branch `feat/front-precos-bwipo` ficou para trás; trazer para `/app/precos_bwipo` o que mudou na tela antiga desde `57d398d` (commits 9ed1a56 "Preço SIAA sem cota" e 9afc4fb "nome do produto pós" em `precos_bwipo.js`, `_precos_bwipo.html` e `routes/bwipo_precos.py`). Rotas e permissão não mudam; nenhuma chamada nova, nenhum polling novo (o da Pós segue a cada 2 s, parando ao sair).
