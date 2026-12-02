@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Followups } from "./Followups";
-import { novoId, passosEmUso, problema, saiEm } from "./passos";
+import { haQuanto, naoTesta, novoId, passosEmUso, problema, saiEm, unidadeDe } from "./passos";
 import type { PassoFollowup, Regua } from "./tipos";
 
 const estado = { admin: true };
@@ -120,6 +120,48 @@ describe("aba Follow-ups", () => {
     expect((tema().getByLabelText(/^Tempo/) as HTMLInputElement).value).toBe("1");
     fireEvent.change(tema().getByLabelText(/^Tempo/), { target: { value: "0" } });
     expect((tema().getByRole("button", { name: "Salvar" }) as HTMLButtonElement).disabled).toBe(true);
+  });
+  it("minutos: escolhe, digita sem trocar de unidade no meio e salva em horas", async () => {
+    montar();
+    fireEvent.change(tema().getByLabelText("Quando · Mensagem ao aluno 1"), { target: { value: "minutos" } });
+    for (const v of ["", "6", "60", "600", "10"]) {
+      fireEvent.change(tema().getByLabelText("Tempo · Mensagem ao aluno 1"), { target: { value: v } });
+      expect((tema().getByLabelText("Quando · Mensagem ao aluno 1") as HTMLSelectElement).value).toBe("minutos");
+      expect((tema().getByLabelText("Tempo · Mensagem ao aluno 1") as HTMLInputElement).value).toBe(v);
+    }
+    fireEvent.click(tema().getByRole("button", { name: "Salvar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar passos" }));
+    await waitFor(() => expect(chamadas).toHaveLength(1));
+    const corpo = chamadas[0].corpo as { followups: { situacoes: Record<string, { passos: PassoFollowup[] }> } };
+    expect(corpo.followups.situacoes["enem.aguardandoNota"].passos[0].horas * 60).toBeCloseTo(10);
+  });
+  it("minutos: unidade, texto e conta sem sobra; menos de 1 minuto não salva", () => {
+    expect([10 / 60, 0.5, 1, 1.5, 48].map(unidadeDe)).toEqual(["minutos", "minutos", "horas", "minutos", "dias"]);
+    expect([0, 1 / 60, 10 / 60, 3, 24].map(haQuanto)).toEqual(["agora", "há 1 minuto", "há 10 minutos", "há 3 horas", "há 1 dia"]);
+    expect(saiEm(Date.parse("2026-12-01T13:00:00Z"), passo("a", { horas: 10 * (1 / 60) }))).toBe(Date.parse("2026-12-01T13:10:00Z"));
+    expect(problema([passo("a", { horas: 0.001 })])).toMatch(/1 minuto/);
+  });
+  it("o botão Testar travado diz o motivo", () => {
+    montar();
+    expect(tema().getByText("Para testar, escolha o modelo e salve.")).toBeTruthy();
+    expect(naoTesta(passo("a", { modelo: "m" }), false, true)).toMatch(/salve antes/);
+    expect(naoTesta(passo("a", { modelo: "m" }), true, false)).toMatch(/negócio de teste/);
+    expect(naoTesta(passo("a", { modelo: "m" }), true, true)).toBe("");
+  });
+  it("cada forma tem a sua aba e salva só os próprios passos", async () => {
+    const forma = (grupo: string, f: string, tag: string) => ({ forma: f, grupo, situacoes: [{ id: `${grupo}.aprovado`, rotulo: "Aprovado", tag, acao: "x", cadenciaPadrao: [], passosPadrao: [passo("p1", { modelo: "fup_nota" })] }] });
+    const r = { ...regua(), situacoesFollowup: [forma("multipla", "Vestibular Múltipla Escolha", "Múltipla · Aprovado"), forma("redacao", "Vestibular Redação", "Redação · Aprovado"), forma("transferencia", "Transferência", "Transferência · Aprovado"), forma("segunda", "Segunda Graduação", "Segunda · Aprovado")] } as unknown as Regua;
+    montar(r);
+    const abas = within(screen.getByRole("group", { name: "Forma de ingresso" })).getAllByRole("button").map((b) => b.textContent);
+    expect(abas).toEqual(["Múltipla Escolha", "Redação", "Transferência", "Segunda Graduação"]);
+    fireEvent.click(screen.getByRole("button", { name: "Redação" }));
+    expect(screen.getByText("Tag no card: Redação · Aprovado")).toBeTruthy();
+    expect(screen.queryByText(/Múltipla · Aprovado/)).toBeNull();
+    fireEvent.change(screen.getByLabelText(/^Tempo/), { target: { value: "3" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar passos" }));
+    await waitFor(() => expect(chamadas).toHaveLength(1));
+    expect(Object.keys((chamadas[0].corpo as { followups: { situacoes: object } }).followups.situacoes)).toEqual(["redacao.aprovado"]);
   });
   it("quem só opera não edita", () => {
     estado.admin = false;
