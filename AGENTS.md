@@ -121,6 +121,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Menu antigo:** continua na tela antiga até a aprovação (`TELAS_APROVADAS` e `_sidebar.html` não mudam; `// 02/12: aguarda aprovação`).
 - **Testes:** `paginas/SubirBlog.test.tsx` (33: listas e contagens, erro e 403 nas listas, slug/palavras/tempo, painéis recolhíveis; publicar com corpo exato, erro, sem envio duplo, destaque; link do Google Imagens; editar publicado com PUT exato, id com barra codificado, erro ao carregar, cancelar edição; apagar com cancelar sem chamada, confirmar com texto exato, apagar o que está em edição, erro ao apagar, apagar programado; programado: Publicar agora com corpo exato, Agendar com validações/cancelar/POST exato/erro na janela, Salvar agendamento com PUT; capa por arquivo, erro e soltar na tela; rascunhos: salvar, listar/retomar/apagar, oferta ao abrir, autosave em 800 ms, rascunho some ao publicar; conteúdo com script/`onerror` não executa; barra: negrito, link, lista on/off, desfazer) e `paginas/subir-blog/regras.test.ts` (12). `tests/test_front_novo.py::test_subir_blog_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
 
+### 2026-12-02 — Preços no CRM: a subida não apaga mais a grade curricular do curso
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** a grade curricular sumiu de boa parte dos cursos de Graduação. Às 10h24 de 02/12, a subida de preços de Graduação regravou 113 cursos e apagou a grade de todos.
+- **Causa:** `_apply_prices`/`_apply_prices_pos` montavam o PUT a partir de `_list_products()`. A lista do CRM traz o `courseConfig` só com nível, modalidade, semestre e grau, sem grade e sem cotas. O PUT de `/api/products/:id` regrava o curso inteiro, e `gradeUrl` nulo apaga a grade.
+- **Regra:** antes de cada PUT, `_detalhe_produto` lê o produto inteiro (`GET /api/products/:id`). A grade (`gradeUrl`, `gradeFileName`, `gradeMime`) e as cotas que já estão no curso voltam iguais. Sem o detalhe, o produto não sobe e entra como erro no resultado. Na Pós, `classes` e `organizationId` ficam fora do `course`, porque `classes` no PUT apaga e recria as turmas.
+- **Efeito nas cotas da Graduação:** antes, como a lista não tinha cotas, a Graduação subia só as cotas escolhidas na tela. Agora as cotas que já estão no curso ficam, e as escolhidas são atualizadas ou somadas (o que o código e os testes já previam).
+- **Não muda:** criação de produto novo, sites e IA.
+- **Testes:** `tests/test_bwipo_precos_grade.py`. Os testes de preço existentes já montam o produto completo e trocam `_detalhe_produto` pelo próprio produto.
+
 ### 2026-12-02 — Plano: manutenção do backend e Fase 5 (backend em TypeScript) registradas
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** o usuário perguntou pela Fase 5 (backend) e pediu para acrescentá-la ao plano.
