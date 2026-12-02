@@ -55,6 +55,8 @@ const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m
 const ConexaoSiaa = lazy(() => import("./paginas/ConexaoSiaa").then((m) => ({ default: m.ConexaoSiaa })));
 // Editor de texto do post (barra, listas, histórico próprio): também sob demanda.
 const SubirBlog = lazy(() => import("./paginas/SubirBlog").then((m) => ({ default: m.SubirBlog })));
+// Tela com três gráficos e vários painéis: também sob demanda (leva o chart.js).
+const DistConsultor = lazy(() => import("./paginas/DistConsultor").then((m) => ({ default: m.DistConsultor })));
 
 const InscricaoAutomatica = lazy(() =>
   import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
@@ -81,6 +83,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   info_cursos: InfoCursos,
   conexao_siaa: ConexaoSiaa, // aguarda aprovação
   subir_blog: SubirBlog, // 02/12: aguarda aprovação; grava no site público só por clique
+  dist_consultor: DistConsultor, // 02/12: aguarda aprovação; só o "Atualizar lead" (admin) grava, por clique
 
   schedule: AgendamentoTela, // 30/11: aguarda aprovação
   logs: Logs, // 30/11: aguarda aprovação
