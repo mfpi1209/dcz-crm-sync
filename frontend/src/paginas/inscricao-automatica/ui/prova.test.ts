@@ -38,3 +38,12 @@ describe("resultado das inscrições sem prova (status da loja, nomes de 'Minhas
     expect(resultadoProva(job("J2", "ENEM"), { ok: true, porJob: {} })).toEqual(["neutro", "Sem prova", ""]);
   });
 });
+
+describe("próximo follow-up na Fila", () => {
+  it("mostra passo e dia; sem próximo, nada", async () => {
+    const { textoFollowup } = await import("./prova");
+    expect(textoFollowup({ tag: "ENEM · Aprovado pela nota", desde: "2026-12-01T13:00:00Z", proximo: { em: "2026-12-02T13:00:00Z", passo: 1, total: 2 } })).toBe("aviso ao atendente 1/2 em 02/12");
+    expect(textoFollowup({ tag: "x", desde: "2026-12-01T13:00:00Z", proximo: null })).toBeNull();
+    expect(textoFollowup(null)).toBeNull();
+  });
+});

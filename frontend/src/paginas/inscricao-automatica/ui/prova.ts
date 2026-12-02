@@ -97,3 +97,13 @@ export function resultadoProva(j: Job, acomp: Acompanhamento): [Tom, string, str
   if (SEM_PROVA.test(forma)) return ["neutro", "Sem prova", ""];
   return acomp.ok ? ["neutro", "—", "fora do acompanhamento"] : null;
 }
+
+/** "aviso ao atendente 1/2 em 03/12" (follow-ups ligados); null sem próximo aviso. */
+export function textoFollowup(s: ItemAcompanhamento["situacao"]): string | null {
+  const p = s?.proximo;
+  if (!p) return null;
+  const d = new Date(p.em);
+  if (Number.isNaN(d.getTime())) return null;
+  const dia = d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
+  return `aviso ao atendente ${p.passo}/${p.total} em ${dia}`;
+}

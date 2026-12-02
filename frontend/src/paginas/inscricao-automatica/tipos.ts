@@ -104,6 +104,8 @@ export interface ItemAcompanhamento {
   consultadoEm?: string | null;
   /** Transferência e Segunda Graduação: próxima consulta à loja (horários fixos). */
   proximaConsulta?: string | null;
+  /** Tag de situação atual e próximo aviso ao atendente (com os follow-ups ligados). */
+  situacao?: { tag: string; desde: string; proximo?: { em: string; passo: number; total: number } | null } | null;
 }
 export interface RespostaAcompanhamento { ok: boolean; acompanhamento?: { lista?: ItemAcompanhamento[] } }
 
