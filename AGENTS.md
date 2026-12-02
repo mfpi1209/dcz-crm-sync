@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Preços no CRM: a subida não apaga mais a grade curricular do curso
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** a grade curricular sumiu de boa parte dos cursos de Graduação. Às 10h24 de 02/12, a subida de preços de Graduação regravou 113 cursos e apagou a grade de todos.
+- **Causa:** `_apply_prices`/`_apply_prices_pos` montavam o PUT a partir de `_list_products()`. A lista do CRM traz o `courseConfig` só com nível, modalidade, semestre e grau, sem grade e sem cotas. O PUT de `/api/products/:id` regrava o curso inteiro, e `gradeUrl` nulo apaga a grade.
+- **Regra:** antes de cada PUT, `_detalhe_produto` lê o produto inteiro (`GET /api/products/:id`). A grade (`gradeUrl`, `gradeFileName`, `gradeMime`) e as cotas que já estão no curso voltam iguais. Sem o detalhe, o produto não sobe e entra como erro no resultado. Na Pós, `classes` e `organizationId` ficam fora do `course`, porque `classes` no PUT apaga e recria as turmas.
+- **Efeito nas cotas da Graduação:** antes, como a lista não tinha cotas, a Graduação subia só as cotas escolhidas na tela. Agora as cotas que já estão no curso ficam, e as escolhidas são atualizadas ou somadas (o que o código e os testes já previam).
+- **Não muda:** criação de produto novo, sites e IA.
+- **Testes:** `tests/test_bwipo_precos_grade.py`. Os testes de preço existentes já montam o produto completo e trocam `_detalhe_produto` pelo próprio produto.
 ### 2026-12-02 — Plano: manutenção do backend e Fase 5 (backend em TypeScript) registradas
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** o usuário perguntou pela Fase 5 (backend) e pediu para acrescentá-la ao plano.
