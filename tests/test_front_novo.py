@@ -295,6 +295,12 @@ def test_leads_inscricao_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     assert "leads_inscricao" not in TELAS_APROVADAS
 
 
+def test_inscricao_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Inscrição está no front novo; o menu antigo só troca após a aprovação."""
+    assert "inscricao" in _telas_novas()
+    assert "inscricao" not in TELAS_APROVADAS
+
+
 def test_search_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Buscar está no front novo; o menu antigo só troca após a aprovação."""
     assert "search" in _telas_novas()

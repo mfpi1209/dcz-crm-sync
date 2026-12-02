@@ -4,6 +4,29 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Inscrição no front novo (`/app/inscricao`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela Inscrição (`templates/partials/_inscricao.html` + `static/js/inscricao.js`, página `inscricao`) com os mesmos números, filtros, mensagens e a única escrita (percentual de afiliados). Nenhuma rota Python muda e nenhuma rota nova foi criada. Fora do escopo: `inscricao_regua.js`/`_inscricao_automatica.html` (Inscrição Automática, outra frente) e `leads_inscricao`.
+- **Tela nova (`frontend/src/paginas/Inscricao.tsx`, `lazy` em `telas.tsx`):**
+  - **Quem vê o quê:** a antiga não diferencia papéis; a página `inscricao` segue só a permissão do servidor (`exige_pagina`). A página já estava fora do menu (`RETIRADAS_DO_MENU` em `menu.ts`): continua acessível pelo endereço para quem tem a permissão.
+  - **Quando cada chamada acontece (igual à antiga):** ao abrir, `GET /api/inscricao?view=home&from=<hoje-7>&to=<hoje>` (datas em UTC, como `toISOString`) e `GET /api/inscricao/afiliados` (uma vez). Depois, `GET /api/inscricao` a cada **Aplicar** (mesmo repetido), Erros, clique num código de erro, clique no cartão de afiliados, Voltar (Home), × do filtro e Anterior/Próximo; `limit=200&offset=N` só em `errors`/`afiliados`, `error_code` só em `errors`, `q` só em `search`. Sem polling; Salvar não relê nada.
+  - **Escrita (única):** `PATCH /api/inscricao/afiliados` com `{valor}` (inteiro 0 a 100, `parseInt`), sem confirmação (a antiga não tinha), só por clique, botão desligado enquanto envia, sem `signal`. Fora de 0 a 100 ou vazio: "Informe um valor entre 0 e 100" e nada é enviado. Barra e campo andam juntos. Sucesso vai para o aviso flutuante ("Salvo ✓"); erro fica na tela ("Erro: <texto do servidor>").
+  - **Aplicar:** com 8 dígitos ou mais no campo CPF/telefone vai para a busca (`view=search&q=`); texto com menos de 8 dígitos mostra o aviso e não chama; vazio volta à home. Datas dos campos entram em Aplicar e nas trocas de visão; a paginação usa as datas da última consulta.
+  - Textos da antiga mantidos (vazios, "Falha ao carregar", "Erro de rede: ... Verifique sua conexão e tente novamente.", chips Erros/Filtro/Nesta página/Limit/Offset). Links do lead só se a URL for http(s). Nada via `innerHTML`.
+- **Diferenças de propósito:**
+  - erro de leitura dos afiliados continua "Erro ao carregar", mas agora como alerta visível; o aviso de erro da consulta tem botão de fechar como o banner antigo;
+  - o aviso "Salvo ✓" sumia do texto em 4 s; agora é o Toast (4 s);
+  - visual novo (cartões, selos, barras em variáveis CSS, rótulos em sentença normal; sem repetir o título nem o cabeçalho "Monitoramento em tempo real");
+  - enquanto carrega, o resultado anterior some (a antiga o mantinha sob a sobreposição); uma consulta que falha não deixa o selo de visão antigo na tela.
+- **Pontos estranhos da antiga mantidos:**
+  - a data "inicial" do período aparece **um dia antes** em fuso atrás do UTC (o servidor manda `T00:00:00.000Z` e a tela formata no fuso do navegador);
+  - o botão "Erros" só existe na home; nas outras visões aparece "Voltar (Home)"; Aplicar a partir de Erros/Afiliados volta à home (ou busca);
+  - "Próximo" fica ativo quando a página veio cheia (`rows >= limit`), mesmo sem mais linhas;
+  - o código "Sem código" é enviado como filtro literal (é como o servidor agrupa os erros sem código);
+  - a busca ignora as datas (o servidor não filtra por período em `search`), embora a tela as envie.
+- **Menu antigo:** continua na tela antiga até a aprovação (`TELAS_APROVADAS` e `_sidebar.html` não mudam; `// 02/12: aguarda aprovação`). Teste `test_inscricao_migrado_mas_menu_antigo_ainda_na_tela_antiga`.
+- **Testes:** `paginas/Inscricao.test.tsx` (12): abertura (uma leitura de cada, parâmetros, números, link), afiliados lidos, Aplicar com datas e repetição, busca (8 dígitos, menos de 8, Enter, Voltar), Erros com paginação, filtro por código e ×, visão de afiliados, erro de leitura na tela e fechar, falha nos afiliados, salvar (validação, PATCH com o corpo, nada relido, erro), vazios.
+
 ### 2026-12-02 — Configurações no front novo (`/app/config`), com a edição das regras da régua
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar a tela Configurações (`templates/partials/_config.html` + `static/js/config.js`), com as abas Ciclos, Turmas, Usuários e Régua, com os mesmos dados, confirmações, validações, corpos e mensagens. **A edição das regras da régua saiu da Inteligência antiga** (`static/js/intelligence.js`: `_loadCommRules`, `_showRuleModal`, `_saveCommRule`, `_deleteCommRule`, `_toggleRuleEnabled`, que a entrada da Inteligência deixou para esta tela) **e veio para a aba Régua daqui**. A tela Inteligência já migrada não mudou. Nenhuma rota Python muda e nenhuma rota nova foi criada: a lista de páginas do editor de permissões já vem no `all_pages` do `GET /api/users`.

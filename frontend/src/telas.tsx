@@ -60,6 +60,9 @@ const DistConsultor = lazy(() => import("./paginas/DistConsultor").then((m) => (
 // Usuários, permissões e régua (modais grandes): também sob demanda, fora do pacote principal.
 const Configuracoes = lazy(() => import("./paginas/Configuracoes").then((m) => ({ default: m.Configuracoes })));
 
+// Tela com painel de números, três visões e o ajuste de afiliados: também sob demanda.
+const Inscricao = lazy(() => import("./paginas/Inscricao").then((m) => ({ default: m.Inscricao })));
+
 const InscricaoAutomatica = lazy(() =>
   import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
 );
@@ -87,6 +90,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   subir_blog: SubirBlog, // 02/12: aguarda aprovação; grava no site público só por clique
   dist_consultor: DistConsultor, // 02/12: aguarda aprovação; só o "Atualizar lead" (admin) grava, por clique
   config: Configuracoes, // 02/12: aguarda aprovação; grava ciclos, turmas, usuários e régua só por clique
+  inscricao: Inscricao, // 02/12: aguarda aprovação; grava só o percentual de afiliados, por clique
 
   schedule: AgendamentoTela, // 30/11: aguarda aprovação
   logs: Logs, // 30/11: aguarda aprovação
