@@ -3,7 +3,11 @@
 O site lê `cursos.preco`; a oferta (`curso_ofertas.valor`) guarda o mesmo valor.
 Os dois mudam juntos, numa transação. Casa pela `curso_ofertas.chave`, que tem o
 mesmo formato da `chave1` do Wix do Eduit New (ex.: "MarketingEADTecnólogo").
-Só graduação; a Pós não é tocada.
+
+Pós (02/12): `cursos.tipo = 'pos'`, uma oferta por duração ("Curso - 6 Meses").
+Casa por nome do curso + meses da oferta (`planejar_pos`), com o mesmo índice de
+preço dos sites Wix de Pós. `cursos.preco` só muda pela oferta da duração que o
+curso mostra (`cursos.duracao`).
 
 Desde 18/11 a duração também vai: a DURAÇÃO da planilha (em semestres) vira
 "N semestres" em `curso_ofertas.duracao` e `cursos.duracao`. Chave com mais de
@@ -16,8 +20,9 @@ senha pode ter caracteres que quebram o parse de uma URL).
 from __future__ import annotations
 
 import os
+import re
 from decimal import Decimal
-from typing import NamedTuple
+from typing import Callable, NamedTuple
 
 _PREFIXO_CST = "Cst Em "
 
@@ -35,6 +40,69 @@ class Oferta(NamedTuple):
     preco_curso: Decimal | None = None  # cursos.preco, o que o site mostra
     duracao: str | None = None          # curso_ofertas.duracao
     duracao_curso: str | None = None    # cursos.duracao, o que o site mostra
+
+
+class OfertaPos(NamedTuple):
+    oferta_id: int
+    curso_id: int
+    titulo: str
+    chave: str | None
+    duracao: str | None          # curso_ofertas.duracao ("12 Meses")
+    valor: Decimal | None
+    preco_curso: Decimal | None  # cursos.preco, o que o site mostra
+    duracao_curso: str | None    # cursos.duracao, a duração que o site mostra
+
+
+def _meses(txt) -> int | None:
+    m = re.search(r"(\d+)\s*mes", str(txt or ""), re.IGNORECASE)
+    return int(m.group(1)) if m else None
+
+
+def meses_oferta(of: OfertaPos) -> int | None:
+    """Meses pela `duracao` da oferta; se ela vier suja ("R$ 170"), pelo fim da chave."""
+    meses = _meses(of.duracao)
+    if meses is None:
+        m = re.search(r"-\s*(\d+)\s*mes", str(of.chave or ""), re.IGNORECASE)
+        meses = int(m.group(1)) if m else None
+    return meses
+
+
+def planejar_pos(ofertas: list[OfertaPos], preco_de: Callable[[str, int], int | None]) -> dict:
+    """`preco_de(titulo, meses)` → preço da planilha ou None. A troca leva
+    `preco_curso=True` só na oferta da duração que o curso mostra."""
+    trocas, iguais, sem_preco, sem_duracao = [], 0, [], []
+    for of in ofertas:
+        rotulo = (of.chave or "").strip() or of.titulo
+        meses = meses_oferta(of)
+        if meses is None:
+            sem_duracao.append(rotulo)
+            continue
+        para = preco_de(of.titulo, meses)
+        if para is None:
+            sem_preco.append(rotulo)
+            continue
+        principal = _meses(of.duracao_curso) == meses
+        de = _int_ou_none(of.valor)
+        curso_ok = not principal or _int_ou_none(of.preco_curso) == para
+        if de == para and curso_ok:
+            iguais += 1
+            continue
+        trocas.append({"oferta_id": of.oferta_id, "curso_id": of.curso_id, "chave": rotulo,
+                       "de": de, "para": para, "preco_curso": principal})
+    return {"trocas": trocas, "iguais": iguais, "sem_preco": sem_preco, "sem_duracao": sem_duracao}
+
+
+def carregar_ofertas_pos(cur) -> list[OfertaPos]:
+    cur.execute(
+        """
+        SELECT o.id, o.curso_id, c.titulo, o.chave, o.duracao, o.valor, c.preco, c.duracao
+          FROM curso_ofertas o
+          JOIN cursos c ON c.id = o.curso_id
+         WHERE c.tipo = 'pos'
+         ORDER BY o.id
+        """
+    )
+    return [OfertaPos(*row) for row in cur.fetchall()]
 
 
 def _alias(chave: str) -> str:
@@ -132,7 +200,8 @@ def aplicar(conn, plano: dict) -> dict:
         with conn.cursor() as cur:
             for t in plano["trocas"]:
                 cur.execute("UPDATE curso_ofertas SET valor = %s WHERE id = %s", (t["para"], t["oferta_id"]))
-                cur.execute("UPDATE cursos SET preco = %s WHERE id = %s", (t["para"], t["curso_id"]))
+                if t.get("preco_curso", True):
+                    cur.execute("UPDATE cursos SET preco = %s WHERE id = %s", (t["para"], t["curso_id"]))
                 linha = {"chave": t["chave"], "de": t["de"], "para": t["para"], "ok": True}
                 if t.get("dur_para"):
                     cur.execute("UPDATE curso_ofertas SET duracao = %s WHERE id = %s", (t["dur_para"], t["oferta_id"]))
@@ -149,9 +218,10 @@ def aplicar(conn, plano: dict) -> dict:
         "erros": 0,
         "ultimo_erro": "",
         "linhas": linhas,
-        "sem_chave": list(plano["sem_chave"]),
-        "sem_preco": list(plano["sem_preco"]),
+        "sem_chave": list(plano.get("sem_chave") or []),
+        "sem_preco": list(plano.get("sem_preco") or []),
         "duracao_ambigua": list(plano.get("duracao_ambigua") or []),
+        "sem_duracao": list(plano.get("sem_duracao") or []),
     }
 
 
@@ -186,5 +256,16 @@ def atualizar_site_eduit(price_idx: dict[str, int], duracoes=()) -> dict:
         with conn.cursor() as cur:
             ofertas = carregar_ofertas(cur)
         return aplicar(conn, planejar(ofertas, price_idx, dur_idx, ambiguas))
+    finally:
+        conn.close()
+
+
+def atualizar_site_eduit_pos(preco_de: Callable[[str, int], int | None]) -> dict:
+    """Pós: `preco_de(titulo, meses)` vem do índice de preço da planilha de Pós."""
+    conn = conectar()
+    try:
+        with conn.cursor() as cur:
+            ofertas = carregar_ofertas_pos(cur)
+        return aplicar(conn, planejar_pos(ofertas, preco_de))
     finally:
         conn.close()
