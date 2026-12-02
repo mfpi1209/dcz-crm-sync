@@ -146,7 +146,7 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
   function liberar() {
     setPedido({
       titulo: "Liberar o envio para TODOS os negócios?",
-      texto: "O envio direto e os follow-ups, quando ligados, passam a valer para todos os alunos. Para voltar, defina um negócio de novo.",
+      texto: "O envio direto, os follow-ups e a leitura do boletim do ENEM, quando ligados, passam a valer para todos os alunos. Para voltar, defina um negócio de novo.",
       acao: "Liberar todos",
       perigo: true,
       fazer: () => mudarBloqueio({ liberarTodos: true, confirmo: true }, "Bloqueio retirado: vale para todos os negócios."),
@@ -182,21 +182,22 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
         )}
       </div>
       <p className="text-xs m-0" style={{ color: "var(--text-secondary)" }}>
-        O bloqueio vale para o envio direto e os follow-ups. As inscrições e as automações do CRM seguem normais.
+        O bloqueio vale para o envio direto, os follow-ups e a leitura do boletim do ENEM. As outras inscrições e as automações do CRM seguem normais.
       </p>
-      <Tabela legenda="Mensagens do envio direto" colunas={[{ chave: "m", titulo: "Mensagem" }, { chave: "e", titulo: "No envio direto" }, { chave: "a", titulo: "Ações", rotuloSr: "Ações" }]} vazio="Sem mensagens.">
+      <Tabela legenda="Mensagens do envio direto" colunas={[{ chave: "m", titulo: "Mensagem" }, { chave: "e", titulo: "No envio direto" }]} vazio="Sem mensagens.">
         {Object.entries(cfg.mensagens ?? {}).map(([k, m]) => (
           <tr key={k}>
-            <td><b>{nome(k)}</b><Sub>{m.modelo || "sem modelo"}</Sub></td>
-            <td><Selo tom={m.ativa ? "ok" : "neutro"}>{m.ativa ? "Ligada" : "Desligada"}</Selo></td>
             <td>
+              <b>{nome(k)}</b>
+              <Sub>{m.modelo || "sem modelo"}</Sub>
               {admin && (
-                <span className="flex gap-2 flex-wrap">
+                <span className="flex gap-2 flex-wrap mt-2">
                   <button type="button" className="controle" onClick={() => ligar(k)} aria-label={`${m.ativa ? "Desligar" : "Ligar"} ${nome(k)}`}>{m.ativa ? "Desligar" : "Ligar"}</button>
-                  <button type="button" className="controle" disabled={!negocio || !m.modelo} onClick={() => void testar(k)} aria-label={`Testar ${nome(k)} no negócio`}>Testar no negócio</button>
+                  <button type="button" className="controle" disabled={!negocio || !m.modelo} onClick={() => void testar(k)} aria-label={`Testar ${nome(k)} no negócio`}>Testar</button>
                 </span>
               )}
             </td>
+            <td><Selo tom={m.ativa ? "ok" : "neutro"}>{m.ativa ? "Ligada" : "Desligada"}</Selo></td>
           </tr>
         ))}
       </Tabela>
