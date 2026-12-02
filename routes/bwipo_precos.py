@@ -313,6 +313,22 @@ def _list_products() -> list[dict]:
     return out
 
 
+def _detalhe_produto(product: dict) -> dict:
+    """Produto completo (`GET /api/products/:id`) antes do PUT.
+
+    A lista (`_list_products`) traz só nível/modalidade/semestre/grau no
+    `courseConfig`: sem grade curricular e sem cotas. O PUT do CRM regrava o
+    curso inteiro e `gradeUrl` ausente/nulo APAGA a grade (02/12/2026: a subida
+    de Graduação apagou a grade de 113 cursos). Sem o detalhe, não sobe.
+    """
+    raw = bwipo_request("GET", f"/api/products/{product['id']}")
+    full = raw.get("product") if isinstance(raw, dict) else None
+    if not isinstance(full, dict) or not full.get("id"):
+        raise BwipoComercialError(
+            f"Não foi possível ler o produto {product.get('name') or product['id']} no CRM.", 502)
+    return full
+
+
 def _grad_index(products: list[dict]) -> dict:
     """(nome, grau) → produto, só produtos de nome limpo. Uma variante do CRM
     ("Cst Em X", "X (4.0)") nunca é alvo: sem o "X", a linha cria ou é pulada."""
@@ -466,6 +482,7 @@ def _apply_prices(product: dict | None, item: dict, selected: set[str], sem_cota
     selected_rows, base_row = _linhas_e_base(item, selected, sem_cota)
     base_num = float(base_row["base"])
     if product:
+        product = _detalhe_produto(product)
         cc = product.get("courseConfig") or {}
         options = [dict(o) for o in (cc.get("pricingOptions") or []) if isinstance(o, dict)]
         for o in options:
@@ -499,6 +516,8 @@ def _apply_prices(product: dict | None, item: dict, selected: set[str], sem_cota
                 "grau": cc.get("grau") or item["grau"],
                 "semester": cc.get("semester") if cc.get("semester") is not None else item.get("duracao"),
                 "gradeUrl": cc.get("gradeUrl"),
+                "gradeFileName": cc.get("gradeFileName"),
+                "gradeMime": cc.get("gradeMime"),
                 "postSalePipelineId": cc.get("postSalePipelineId"),
                 "channel": cc.get("channel") if sem_cota else base_row["label"],
                 "discountPercent": cc.get("discountPercent") if sem_cota else float(base_row["desconto"]),
@@ -556,9 +575,11 @@ def _apply_prices(product: dict | None, item: dict, selected: set[str], sem_cota
 # Planilha de Pós: uma linha por curso × duração × canal, com SKU_CRM (o SKU do
 # produto de Pós no CRM) e STATUS_CRM. O produto casa pelo SKU; a subida só
 # atualiza preço e cota, nunca cria produto. STATUS_CRM "Inativo" fica de fora.
-_POS_COURSE_FIXOS = ("mode", "level", "grau", "semester", "gradeUrl", "postSalePipelineId")
-_POS_COURSE_FORA = {"id", "productId", "product", "createdAt", "updatedAt", "channel",
-                    "discountPercent", "pricingOptions"}
+_POS_COURSE_FIXOS = ("mode", "level", "grau", "semester", "gradeUrl", "gradeFileName",
+                     "gradeMime", "postSalePipelineId")
+# `classes` fica de fora: no PUT ela apaga e recria as turmas do curso.
+_POS_COURSE_FORA = {"id", "productId", "product", "organizationId", "createdAt", "updatedAt",
+                    "channel", "discountPercent", "pricingOptions", "classes"}
 
 
 def _sku_key(s) -> str:
@@ -740,6 +761,7 @@ def _apply_prices_pos(product: dict, item: dict, selected: set[str], sem_cota: b
     está no CRM (o que não é preço volta igual no PUT). Sem cota: só o preço."""
     selected_rows, base_row = _linhas_e_base(item, selected, sem_cota)
     base_num = float(base_row["base"])
+    product = _detalhe_produto(product)
     cc = product.get("courseConfig") or {}
     options = [dict(o) for o in (cc.get("pricingOptions") or []) if isinstance(o, dict)]
     for o in options:

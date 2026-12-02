@@ -14,6 +14,13 @@ sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from routes import bwipo_precos as bp  # noqa: E402
 
+
+@pytest.fixture(autouse=True)
+def _detalhe_e_o_proprio_produto(monkeypatch):
+    # Estes testes já montam o produto completo; o GET de detalhe (que a
+    # lista não substitui) tem teste próprio em test_bwipo_precos_grade.py.
+    monkeypatch.setattr(bp, "_detalhe_produto", lambda p: p)
+
 # tests/test_caminhos_siaa.py troca openpyxl.load_workbook por um stub no import;
 # aqui precisamos do leitor real.
 from openpyxl.reader.excel import load_workbook as _real_load_workbook  # noqa: E402
