@@ -227,8 +227,9 @@ async function bpPosAtualizarSite() {
         // eduit.com.br (02/12) devolve também linhas, iguais e o que não casou.
         (data.linhas || []).forEach(l => bpLog(nome, `${l.chave}: ${l.de == null ? '—' : l.de} → ${l.para}`, 'ok'));
         if ((data.sem_preco || []).length) bpLog(nome, `Fora da planilha (não mudou): ${data.sem_preco.join(', ')}`, 'info');
+        if ((data.nao_encontrados || []).length) bpLog(nome, `Sem preço na planilha (não mudou): ${data.nao_encontrados.join(', ')}`, 'info');
         if ((data.sem_duracao || []).length) bpLog(nome, `Oferta sem duração legível no site: ${data.sem_duracao.join(', ')}`, 'erro');
-        const iguais = data.iguais ? `, ${data.iguais} iguais` : '';
+        const iguais = data.iguais ? `, ${data.iguais} já iguais à planilha` : '';
         bpLog(nome, `Fechou. ${data.atualizados || 0} atualizados${iguais}${data.erros ? `, ${data.erros} erro` : ''}.`, data.erros ? 'erro' : 'ok');
         if (data.ultimo_erro) bpLog(nome, data.ultimo_erro, 'erro');
     } catch (e) {

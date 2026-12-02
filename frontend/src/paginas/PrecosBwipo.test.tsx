@@ -986,6 +986,7 @@ describe("Preços dos cursos: Pós no eduit.com.br", () => {
         atualizados: 1, iguais: 2, erros: 0,
         linhas: [{ chave: "Design de Interiores - 12 Meses", de: 170, para: 180, ok: true }],
         sem_preco: ["Curso Fora - 12 Meses"],
+        nao_encontrados: ["Ciências Jurídicas (6 Meses)"],
       }),
     });
     const pos = secao("Pós-Graduação");
@@ -995,14 +996,15 @@ describe("Preços dos cursos: Pós no eduit.com.br", () => {
     const c = confirmar();
     fireEvent.click(pos.getByRole("button", { name: "Atualizar este site" }));
     expect(c).toHaveBeenCalledWith("Atualizar a Pós de eduit.com.br (campos valor) com o valor com desconto do canal Pós 50%?");
-    await waitFor(() => expect(ultimaLog()).toBe("ok|eduit.com.br · Pós|Fechou. 1 atualizados, 2 iguais."));
+    await waitFor(() => expect(ultimaLog()).toBe("ok|eduit.com.br · Pós|Fechou. 1 atualizados, 2 já iguais à planilha."));
     expect(de("POST", "/api/atualizar_site_eduit_pos_canais").map((x) => x.corpo)).toEqual([
       { file: "arquivo:precos pos.xlsx", mapping: JSON.stringify([{ campo: "valor", canal: "POS 50" }]) },
     ]);
-    expect(linhasLog().slice(-3)).toEqual([
+    expect(linhasLog().slice(-4)).toEqual([
       "ok|eduit.com.br · Pós|Design de Interiores - 12 Meses: 170 → 180",
       "info|eduit.com.br · Pós|Fora da planilha (não mudou): Curso Fora - 12 Meses",
-      "ok|eduit.com.br · Pós|Fechou. 1 atualizados, 2 iguais.",
+      "info|eduit.com.br · Pós|Sem preço na planilha (não mudou): Ciências Jurídicas (6 Meses)",
+      "ok|eduit.com.br · Pós|Fechou. 1 atualizados, 2 já iguais à planilha.",
     ]);
   });
 });

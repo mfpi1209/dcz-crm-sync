@@ -2372,12 +2372,15 @@ def _atualizar_pos_canais_core(mapping, headers, rows, canal_col, siaa_col,
 
     items = get_items_fn()
     atualizados, erros, ultimo_erro = 0, 0, ''
+    # 02/12: "0 atualizados" sem mais nada parecia falha; era item já igual.
+    iguais, nao_encontrados = 0, []
 
     for item in items:
         d      = item.get('data', item) if isinstance(item, dict) else item
         iid    = d.get('_id', '')
         full   = dict(d)
         changed = False
+        achou = False
 
         for mp in mapping:
             campo = mp.get('campo', '')
@@ -2394,12 +2397,19 @@ def _atualizar_pos_canais_core(mapping, headers, rows, canal_col, siaa_col,
             price, _dur_raw = _pos_lookup_from_item(idx, d, cfg, curso_str)
             if price is None:
                 continue
+            achou = True
             novo = fmt_fn(price)
             if novo and str(novo) != str(d.get(campo) or ''):
                 full[campo] = novo
                 changed = True
 
+        if not achou:
+            dur = str(d.get('duracao') or d.get('durao') or '').strip()
+            nome = str(d.get('curso') or d.get('title') or '').strip()
+            nao_encontrados.append(f'{nome} ({dur})' if dur else nome)
+            continue
         if not changed:
+            iguais += 1
             continue
         try:
             _wix_call_with_retry(lambda: put_fn(iid, _clean_data(full)))
@@ -2409,7 +2419,8 @@ def _atualizar_pos_canais_core(mapping, headers, rows, canal_col, siaa_col,
             erros += 1
             ultimo_erro = str(e)
 
-    return {'atualizados': atualizados, 'erros': erros, 'ultimo_erro': ultimo_erro}
+    return {'atualizados': atualizados, 'erros': erros, 'ultimo_erro': ultimo_erro,
+            'iguais': iguais, 'nao_encontrados': nao_encontrados}
 
 
 # ── Wix1 Pos ──

@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Sites Wix da Pós: o log diz quantos já estavam iguais e o que não casou
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** Site Cruzeiro + Preço SIAA + `valorSite` fechava com "0 atualizados", e parecia que a atualização não funcionava.
+- **Causa (conferida lendo o Wix fora do painel, com Python 3.14 local):** não era defeito. Dos 575 itens, 574 casavam com a planilha e já tinham o Preço SIAA no `valorSite`; só "Ciências Jurídicas" não está na planilha. O `mix` e os canais com desconto mudariam quase todos os itens, e Eduit-ead / Eduit New mudariam 573 / 274 com o Preço SIAA.
+- **Agora:** `_atualizar_pos_canais_core` devolve também `iguais` (item que casou e já estava com o valor) e `nao_encontrados` ("curso (duração)" sem preço na planilha). As duas telas mostram "Fechou. N atualizados, M já iguais à planilha." e a lista do que não casou.
+- **Cuidado aprendido:** não chamar a prévia do Wix (`/api/preview_wix*_pos_canais`) em produção para diagnóstico: ela lê todos os itens do Wix dentro do request e, em 02/12, deixou o painel sem responder até o reinício. Para investigar, ler o Wix localmente com Python 3.14 (o `.pyc` de `atualizar_preco_app` só carrega nele).
+- **Testes:** `tests/test_site_eduit_pos.py::test_core_wix_pos_conta_iguais_e_nao_encontrados` (roda com Python 3.14, como os outros de `atualizar_preco_app`) e `PrecosBwipo.test.tsx`.
+
 ### 2026-12-02 — Site eduit.com.br também na Pós (preços dos cursos)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** a Pós da tela de preços não tinha o site www.eduit.com.br, que a Graduação já tinha.

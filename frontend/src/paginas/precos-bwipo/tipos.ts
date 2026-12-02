@@ -103,6 +103,7 @@ export interface RespostaSite {
   sem_chave?: string[];
   sem_preco?: string[];
   sem_duracao?: string[];
+  nao_encontrados?: string[];
 }
 
 export interface LinhaPos {

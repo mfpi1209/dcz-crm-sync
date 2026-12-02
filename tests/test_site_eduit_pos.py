@@ -145,3 +145,24 @@ def test_rota_preco_de_pos_por_canal_e_siaa():
 def test_rota_campos_do_site_eduit_pos():
     ap = pytest.importorskip("routes.atualizar_preco_app", exc_type=ImportError)
     assert [c["key"] for c in ap._EDUIT_POS_CAMPOS] == ["valor"]
+
+
+def test_core_wix_pos_conta_iguais_e_nao_encontrados():
+    """O "0 atualizados" do Site Cruzeiro (02/12) era item já igual à planilha;
+    a resposta passa a dizer quantos estavam iguais e quais não casaram."""
+    ap = pytest.importorskip("routes.atualizar_preco_app", exc_type=ImportError)
+    headers, rows = ap._read_xlsx_rows(_xlsx())
+    itens = [
+        {"_id": "1", "curso": "Administracao De Recursos Humanos", "duracao": "6 Meses", "valorSite": "221"},
+        {"_id": "2", "curso": "Administracao De Recursos Humanos", "duracao": "9 Meses", "valorSite": "100"},
+        {"_id": "3", "curso": "Ciências Jurídicas", "duracao": "6 Meses", "valorSite": "300"},
+    ]
+    gravados = []
+    r = ap._atualizar_pos_canais_core(
+        [{"campo": "valorSite", "canal": ap.SIAA_SENTINEL}], headers, rows, "CANAL", "PREÇO SIAA",
+        lambda: itens, ap._WIX_POS_CAMPOS_CFG, ap._fmt_val_wix12,
+        lambda iid, data: gravados.append((iid, data["valorSite"])),
+    )
+    assert gravados == [("2", "210")]
+    assert r["atualizados"] == 1 and r["iguais"] == 1
+    assert r["nao_encontrados"] == ["Ciências Jurídicas (6 Meses)"]
