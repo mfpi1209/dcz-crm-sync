@@ -72,6 +72,12 @@ const ChamadosTi = lazy(() => import("./paginas/ChamadosTi").then((m) => ({ defa
 // Abrir chamado (formulário de TI e briefing de Marketing): também sob demanda.
 const SolicitacoesTi = lazy(() => import("./paginas/SolicitacoesTi").then((m) => ({ default: m.SolicitacoesTi })));
 
+// Turnos e regras de distribuição de leads (tabela, janelas e régua de 24 h): também sob demanda.
+const DistComercial = lazy(() => import("./paginas/DistComercial").then((m) => ({ default: m.DistComercial })));
+
+// Dashboard do quiz vocacional (sete visões e gráficos, leitura direta do Supabase): também sob demanda (leva o chart.js).
+const Vocacional = lazy(() => import("./paginas/Vocacional").then((m) => ({ default: m.Vocacional })));
+
 const InscricaoAutomatica = lazy(() =>
   import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
 );
@@ -103,6 +109,9 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   premiacao_admin: PremiacaoAdmin, // 02/12: aguarda aprovação; grava campanhas, metas, grupos, PIX e recebimentos só por clique
   chamados_ti: ChamadosTi, // 02/12: aguarda aprovação; muda status, quadro e responsável só por clique ou ao arrastar o cartão (TI e Marketing)
   solicitacoes_ti: SolicitacoesTi, // 02/12: aguarda aprovação; grava o chamado (TI ou Marketing) só ao clicar em Enviar
+
+  dist_comercial: DistComercial, // 02/12: aguarda aprovação; grava a distribuição no CRM (n8n) e as regras de turno só por clique
+  vocacional: Vocacional, // 02/12: aguarda aprovação; só lê (Supabase, chave pública), não grava nada
 
   schedule: AgendamentoTela, // 30/11: aguarda aprovação
   logs: Logs, // 30/11: aguarda aprovação

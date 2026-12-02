@@ -23,9 +23,9 @@ function me(): Me {
       is_comercial: false,
       is_suporte_comercial: false,
       pagina_inicial: "dashboard",
-      paginas: ["dashboard", "avisos", "dist_comercial", "page_views"],
+      paginas: ["dashboard", "avisos", "auditoria_comercial", "page_views"],
       secoes: { comercial: true, ti: true },
-      grupos: { comercial: ["dist_comercial"], ti: ["page_views"] },
+      grupos: { comercial: ["auditoria_comercial"], ti: ["page_views"] },
     },
   };
 }
@@ -95,11 +95,11 @@ describe("casca nova", () => {
     const menu = await menuPrincipal();
     const grupo = menu.getByRole("button", { name: "Comercial" });
     expect(grupo.getAttribute("aria-expanded")).toBe("false");
-    expect(menu.queryByRole("link", { name: "Distribuição Comercial" })).toBeNull();
+    expect(menu.queryByRole("link", { name: "Feedback Comercial" })).toBeNull();
 
     fireEvent.click(grupo);
     expect(grupo.getAttribute("aria-expanded")).toBe("true");
-    expect(menu.getByRole("link", { name: "Distribuição Comercial" }).getAttribute("href")).toBe("/#dist_comercial");
+    expect(menu.getByRole("link", { name: "Feedback Comercial" }).getAttribute("href")).toBe("/#auditoria_comercial");
     expect(JSON.parse(localStorage.getItem("eduit-menu-grupos") ?? "[]")).toContain("comercial");
 
     unmount();

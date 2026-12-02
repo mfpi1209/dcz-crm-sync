@@ -239,6 +239,22 @@ def test_dist_consultor_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     assert 'href="/app/dist_consultor"' not in html
 
 
+def test_dist_comercial_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Distribuição Comercial está no front novo; o link do menu antigo só troca após a aprovação."""
+    assert "dist_comercial" in _telas_novas()
+    assert "dist_comercial" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/dist_comercial"' not in html
+
+
+def test_vocacional_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Vocacional (leitura direta do Supabase, sete visões) está no front novo; o link do menu antigo só troca após a aprovação."""
+    assert "vocacional" in _telas_novas()
+    assert "vocacional" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/vocacional"' not in html
+
+
 def test_config_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Configurações (com a edição da régua) está no front novo; o link do menu antigo só troca após a aprovação."""
     assert "config" in _telas_novas()

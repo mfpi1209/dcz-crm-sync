@@ -4,6 +4,62 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Vocacional no front novo (`/app/vocacional`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar o dashboard do quiz vocacional (`templates/partials/_vocacional.html`, página `vocacional`, 7 sub-abas no menu antigo) com os mesmos dados, contas, filtros e textos. Nenhuma rota Python muda e nenhuma foi criada: a antiga já falava direto do navegador com o Supabase, e a nova também.
+- **Tela nova (`frontend/src/paginas/Vocacional.tsx` + `paginas/vocacional/`: `calculo.ts` (contas puras), `Paginas.tsx` (as 7 visões), `Graficos.tsx` (chart.js: linha, barras e rosca), `Periodo.tsx` (seletor de período); `lazy` em `telas.tsx`):**
+  - **Só lê, nunca grava.** Ao abrir, 4 leituras em paralelo, em páginas de 1000 linhas (`select=*&limit=1000&offset=N&order=...`, mesmo endereço da antiga): `vocacional_sessions`, `vocacional_events` e `vocacional_leads` no projeto `rpasqowtwtwnxsbaexsb` (com `created_at=gte.<início do período, ISO>` quando o período tem início; ordem `created_at.asc`) e `campanhas_meta` no projeto `vtlbndvcgajcoajhcnnx` (todas as linhas, ordem `data_criacao.asc`). Sem polling.
+  - Trocar de aba ou de filtro (fonte, campanha, categoria) não busca de novo. Trocar o período só busca de novo se o início ficar mais antigo do que o carregado (ou virar "Tudo"), igual à antiga. "Atualizar" refaz as 4 leituras (na antiga, equivale a entrar de novo na tela).
+  - **Chaves do Supabase:** as duas são `sb_publishable_...` (chave pública nova do Supabase, equivalente à `anon`, só com o que o RLS permite; não é JWT e não tem `role` para decodificar; `sb_secret_`/`service_role` seriam o perigo e **não** aparecem). Ficam como constantes em `Vocacional.tsx`, o mesmo padrão de `CadastroLeads.tsx`/`Captacao.tsx`. A tela antiga já as servia no HTML. Quem tem essas chaves lê as tabelas do quiz (nome e telefone dos leads) e a `campanhas_meta` sem login: **risco que já existia**; o conserto certo é RLS no Supabase (decisão do usuário), não código.
+  - **Quem vê o quê:** a rota `/app/vocacional` só abre para quem tem a página `vocacional` no `/api/me` (`helpers.ALL_PAGES`, seção `vocacional` em `navegacao.py`). As 7 sub-abas compartilham essa permissão. Não há checagem por perfil dentro da tela (como na antiga); o Supabase não passa pelo Flask, então o servidor não barra a leitura.
+  - As 7 visões viram 7 botões dentro da tela (o menu novo tem uma entrada só, "Vocacional"): visão geral do funil, análise de tráfego, comportamento no quiz, conversão de leads, interesse em cursos, funil por canal e status comercial. Mesmas métricas, tabelas, taxas, limites de cor (30%/15% de lead, 50%/25% de abandono, 60%/30% entre etapas) e textos de "Sem dados".
+- **Pontos estranhos da antiga mantidos:**
+  - o dia dos gráficos e o "Leads hoje" usam os 10 primeiros caracteres do `created_at` (data UTC), não o dia de Brasília;
+  - "Taxa de lead" do cartão é leads ÷ visitantes e a da faixa de taxas é leads ÷ quiz completos;
+  - média de palavras com ponto decimal (`2.5`), taxas com vírgula;
+  - o gráfico "Cliques: após quiz e direto" soma **todo** clique em curso em "Após quiz" (a antiga tinha dois ramos iguais) e põe os cliques diretos numa barra só ("Direto (sem quiz)");
+  - o status comercial casa o telefone (sem DDI, com nono dígito) com a planilha de campanhas mais recente e usa os eventos de todo o carregado, não só os do período;
+  - o telefone do detalhamento só é formatado quando tem exatamente 11 dígitos (a mesma expressão da antiga);
+  - leads de uma sessão sem evento `lead_form_submit` não contam; só o primeiro lead por sessão;
+  - a tabela "Leads por campanha" que a antiga calculava mas não tinha na página continua de fora.
+- **Diferenças de propósito:**
+  - cores só por variáveis do tema (`--grafico-N`, `--positivo`, `--negativo`, `--primary`); os tons de marca (Google azul, Meta rosa) e os degradês viraram cores do tema;
+  - o seletor de período usa atalhos, "Incluir hoje" e dois campos de data (no lugar dos dois calendários clicáveis), com Cancelar e Aplicar; datas invertidas são trocadas; o rótulo do período personalizado mostra início e fim mesmo com um dia só;
+  - a antiga, a cada clique numa sub-aba do menu, recarregava as 4 tabelas e **repetia as opções** dos filtros; a nova lê uma vez ao abrir e as opções não repetem;
+  - erro de leitura aparece na tela (a antiga só mostrava na visão geral e engolia no console quando era ao trocar o período), com o mesmo texto `Erro ao buscar <tabela>: <status>`; se a releitura do período falhar, os dados anteriores continuam e o aviso aparece;
+  - status que não seja ganho/perdido/novo (valor estranho na planilha) mostra o próprio texto em vez de "undefined" e fica de fora das contagens por status, como já ficava;
+  - texto vindo do quiz (campanha, nome, curso) é escrito como texto, nunca como HTML (a antiga montava tudo com `innerHTML`);
+  - fonte do Google e ícones externos da antiga não são carregados; os ícones são os Material Symbols que o front novo já usa.
+- **Testes:** `Vocacional.test.tsx` (leituras com os endereços e a chave, sem escrita; paginação com `offset`; KPIs, tabelas e gráficos das 7 visões contra um conjunto de dados de exemplo; filtros sem nova leitura; período com e sem releitura; Cancelar; Atualizar; erro na tela; texto sem HTML) e `test_vocacional_migrado_mas_menu_antigo_ainda_na_tela_antiga` (o menu antigo continua apontando para a tela antiga).
+
+### 2026-12-02 — Distribuição Comercial no front novo (`/app/dist_comercial`)
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** migrar a tela de turnos e distribuição de leads (`templates/partials/_dist_comercial.html` + `static/js/dist_comercial.js`, página `dist_comercial`) com as mesmas chamadas, confirmações, validações, corpos e mensagens. Nenhuma rota Python muda e nenhuma rota nova foi criada (`routes/dist_comercial_schedule.py`). O menu antigo continua na tela antiga (`_sidebar.html` e `TELAS_APROVADAS` intocados; `dist_comercial` em `TELAS_NOVAS` com `// 02/12: aguarda aprovação`). As decisões de 07/07 (turnos, snapshot, regras em janela, botão Turno respeitando o snapshot) seguem valendo.
+- **Tela nova (`frontend/src/paginas/DistComercial.tsx` + `paginas/dist-comercial/`: `base.ts` (endereços, tipos e contas puras), `Regras.tsx`, `Adicionar.tsx`; `lazy` em `telas.tsx`; classes `.dcom-*` no `estilo.css`):**
+  - **Leituras (iguais às da antiga, sem atualização periódica):** ao abrir, `GET /api/dist-comercial/turno-map` e, depois, `POST` no webhook n8n `distribuicaocomercial` (a lista). "Atualizar" relê só a lista do n8n. A janela de Regras lê, ao abrir, `GET rules`, `GET snapshot` e `GET apply-log?limit=20`; o botão Turno dia/noite lê `GET snapshot` antes da confirmação.
+  - **Escritas (todas por clique; nenhuma usa `signal`; botões travados contra envio duplo):**
+    - **Salvar (grava no CRM):** `POST` n8n `edicao_distrib` com `{alteracoes: [{id_lead, nome, campo, valorAnterior, valorNovo, status}], timestamp}`; sem alterações, só avisa "Nenhuma alteração detectada". Se um Turno dia/noite estava pendente, depois do sucesso: `PUT turno-map` `{map}` (completo) e `POST snapshot` `{turno, payload}` do turno.
+    - **Adicionar consultor (grava no n8n/CRM):** `POST` n8n `criar_consultor` com `{nome, id_lead, status, quantidade_leads (1 a 5), observacao, timestamp}`. Validações: "Informe o nome do consultor", "ID Kommo inválido", "Este ID Kommo já está cadastrado no painel".
+    - **Excluir consultor (grava no n8n/CRM):** confirmação da antiga; `POST` n8n `excluir_consultor` com `{id, id_lead, nome, timestamp}`; depois `PUT turno-map` sem ele, `GET snapshot` + `POST snapshot` para cada turno em que ele aparece, e relê a lista.
+    - **Mover de turno:** `PUT turno-map` na hora, com o mapa dia+noite de quem está na lista (a divisão é compartilhada por todos os gestores).
+    - **Turno dia/noite:** não grava; só muda status na tela (com a confirmação da antiga) e deixa o snapshot pendente para o próximo Salvar.
+    - **Regras:** criar `POST rules` `{hora_inicio, hora_fim, turno_alvo, enabled: true}`; editar `PATCH rules/<id>` só com o campo mudado; remover (confirmação) `DELETE rules/<id>`; limpar snapshot (confirmação) `DELETE snapshot/<turno>`. Nada aqui aplica turno no CRM (quem aplica é o job do servidor; `POST apply/<turno>` não é chamado pela tela).
+  - **Quem vê o quê:** a rota `/app/dist_comercial` só abre para quem tem a página no `/api/me`; as rotas do Flask exigem a página `dist_comercial` (admin passa). Os webhooks do n8n não passam pelo Flask (como na antiga) e não têm checagem de permissão.
+- **Pontos estranhos da antiga mantidos:**
+  - a divisão dia/noite é enviada **inteira** a cada mudança (quem não está na lista sai do mapa);
+  - Atualizar descarta edições não salvas sem perguntar; o Turno pendente continua pendente depois disso (o próximo Salvar com qualquer alteração tira o snapshot dele);
+  - o sucesso de excluir é logo substituído pelo aviso "N registros carregados com sucesso!";
+  - Salvar com snapshot falhando: o CRM já foi alterado e o Turno deixa de estar pendente;
+  - campos de quantidade e observação só valem ao sair do campo ou Enter (como o `onchange`); a quantidade na edição não é limitada a 1–5 (só no Adicionar); o marcador "Agora" da régua usa o relógio do navegador;
+  - textos de confirmação e de alguns avisos continuam sem acento (iguais aos da antiga).
+- **Diferenças de propósito:**
+  - **sem a divisão dia/noite carregada** (falha do `GET turno-map`), a antiga seguia com mapa vazio e o próximo "mover" apagava a divisão de todos no servidor. Agora o erro aparece na tela e mover, Turno dia/noite e Excluir ficam bloqueados; Atualizar tenta ler a divisão de novo (única chamada a mais, só nesse caso);
+  - erros que a antiga só mostrava em aviso, ou engolia no console (falha ao gravar a divisão, ao limpar snapshot na exclusão, ao ler regras/snapshots/histórico), aparecem na tela; ler snapshots com erro não mostra mais "Nunca criado";
+  - a gravação da divisão agora checa a resposta do servidor (a antiga ignorava 4xx/5xx) e as gravações seguidas saem em fila, para não se cruzarem;
+  - "Adicionar regra" é um formulário na janela (turno, início e fim, com os mesmos padrões 17:00–22:00 e 07:00–17:00) no lugar de três `prompt()`; a mensagem do servidor para erro vem do corpo (`error`), em vez de `http NNN`;
+  - avisos informativos ("Todos os consultores ja estao no modo…", "Nenhuma alteração detectada", "Snapshot removido.") ficam na tela e sucessos no aviso flutuante; rótulos em sentença normal; cores por variável CSS; sem o título repetido.
+- **Testes:** `frontend/src/paginas/DistComercial.test.tsx` (contas puras; carga com URLs e ordem exatas e sem escrita; erro do n8n e divisão bloqueada; mover de turno; Turno com confirmação exata e sem gravar; Salvar com corpo exato, sem alteração, falha e duplo clique; Turno + Salvar com mapa e snapshot; Adicionar com validações, cancelar, corpo e erro; Excluir com cancelar, sequência de gravações e 404; Regras: leituras, criar, erro do servidor, editar, remover e limpar snapshot com confirmação, erro de leitura); `tests/test_front_novo.py::test_dist_comercial_migrado_mas_menu_antigo_ainda_na_tela_antiga`. Os testes de menu, busca e casca (`menu.test.tsx`, `BuscaTelas.test.tsx`, `casca.test.tsx`), que usavam Distribuição Comercial como exemplo de tela antiga, passaram a usar Feedback Comercial (`auditoria_comercial`).
+
 ### 2026-12-02 — Abrir chamado (Solicitações TI) no front novo (`/app/solicitacoes_ti`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** migrar o formulário de abertura de chamado (`templates/partials/_solicitacoes_ti.html` + `static/js/solicitacoes_ti.js`, página `solicitacoes_ti`) com os mesmos campos, validações, corpo e mensagens. Nenhuma rota Python muda e nenhuma rota nova foi criada. O menu antigo continua apontando para a tela antiga (`_sidebar.html` e `TELAS_APROVADAS` intocados) até a aprovação.
