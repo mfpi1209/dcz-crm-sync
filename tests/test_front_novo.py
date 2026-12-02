@@ -301,6 +301,14 @@ def test_inscricao_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     assert "inscricao" not in TELAS_APROVADAS
 
 
+def test_premiacao_admin_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Premiação (admin) está no front novo; o menu antigo só troca após a aprovação."""
+    assert "premiacao_admin" in _telas_novas()
+    assert "premiacao_admin" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/premiacao_admin"' not in html
+
+
 def test_search_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Buscar está no front novo; o menu antigo só troca após a aprovação."""
     assert "search" in _telas_novas()

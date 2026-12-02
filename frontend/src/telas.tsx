@@ -63,6 +63,9 @@ const Configuracoes = lazy(() => import("./paginas/Configuracoes").then((m) => (
 // Tela com painel de números, três visões e o ajuste de afiliados: também sob demanda.
 const Inscricao = lazy(() => import("./paginas/Inscricao").then((m) => ({ default: m.Inscricao })));
 
+// Tela com muitos blocos de gravação (campanhas, metas, grupos, PIX): também sob demanda.
+const PremiacaoAdmin = lazy(() => import("./paginas/PremiacaoAdmin").then((m) => ({ default: m.PremiacaoAdmin })));
+
 const InscricaoAutomatica = lazy(() =>
   import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
 );
@@ -91,6 +94,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   dist_consultor: DistConsultor, // 02/12: aguarda aprovação; só o "Atualizar lead" (admin) grava, por clique
   config: Configuracoes, // 02/12: aguarda aprovação; grava ciclos, turmas, usuários e régua só por clique
   inscricao: Inscricao, // 02/12: aguarda aprovação; grava só o percentual de afiliados, por clique
+  premiacao_admin: PremiacaoAdmin, // 02/12: aguarda aprovação; grava campanhas, metas, grupos, PIX e recebimentos só por clique
 
   schedule: AgendamentoTela, // 30/11: aguarda aprovação
   logs: Logs, // 30/11: aguarda aprovação

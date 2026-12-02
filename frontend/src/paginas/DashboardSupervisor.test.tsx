@@ -105,7 +105,7 @@ describe("Painel do Supervisor Comercial", () => {
     expect(screen.getByText("Meta batida")).toBeTruthy();
     // atalhos
     expect(screen.getByRole("link", { name: /Leads Parados/ }).getAttribute("href")).toBe("/app/leads_parados");
-    expect(screen.getByRole("link", { name: /Premiação/ }).getAttribute("href")).toBe("/#premiacao_admin");
+    expect(screen.getByRole("link", { name: /Premiação/ }).getAttribute("href")).toBe("/app/premiacao_admin");
     // as outras telas da home não são chamadas
     expect(c.filter((x) => x.url.startsWith("/api/dashboard/students") || x.url === "/api/dashboard")).toEqual([]);
   });
