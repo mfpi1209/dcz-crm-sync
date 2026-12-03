@@ -927,10 +927,47 @@ async def test_upload_limite_de_soltos_e_de_mb_por_dia(cliente, ambiente):
     async with ambiente["pool"].acquire() as conn:
         await conn.execute("UPDATE ai_attachments SET tamanho = 600000 WHERE user_id = 10")
     r = await _enviar(cliente, 10)
-    assert r.status_code == 429 and r.json()["erro"] == "Muitos anexos pendentes. Envie a pergunta ou remova alguns."
+    assert r.status_code == 429
+    assert r.json()["erro"] == "Limite diário de anexos atingido (1 MB). Tente amanhã ou fale com o administrador."
     async with ambiente["pool"].acquire() as conn:  # o que passou de 24 h não conta mais
         await conn.execute("UPDATE ai_attachments SET criado_em = NOW() - INTERVAL '25 hours' WHERE user_id = 10")
     assert (await _enviar(cliente, 10)).status_code == 200
+
+
+async def test_dono_apaga_anexo_solto_e_libera_a_cota(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    ambiente["cfg"].attach_max_loose = 1
+    aid = (await _enviar(cliente, 10)).json()["id"]
+    assert (await _enviar(cliente, 10)).status_code == 429
+    for outro in (11, 1):  # nem outro usuário nem o admin apagam o solto alheio por aqui
+        r = await cliente.delete(f"/api/anexos/{aid}", headers=cab(outro))
+        assert r.status_code == 404 and r.json()["erro"] == "Anexo não encontrado."
+    assert (await cliente.delete("/api/anexos/lixo", headers=cab(10))).status_code == 404
+    await ligar(cliente, enabled=False)  # vale com o assistente desligado
+    r = await cliente.delete(f"/api/anexos/{aid}", headers=cab(10))
+    assert r.status_code == 200, r.text
+    async with ambiente["pool"].acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM ai_attachments WHERE id = $1::uuid", aid) == 0
+        assert await conn.fetchval("SELECT count(*) FROM ai_attachment_blobs WHERE attachment_id = $1::uuid", aid) == 0
+        det = await conn.fetchval("SELECT details FROM ai_audit_logs WHERE action = 'anexo_apagado' AND target_id = $1",
+                                  aid)
+        assert await conn.fetchval("SELECT count(*) FROM ai_audit_logs WHERE action = 'acesso_negado' "
+                                   "AND target_type = 'anexo'") == 3
+    det = json.loads(det) if isinstance(det, str) else det
+    assert det["tipo"] == "solto pelo dono" and det["nome"] == "foto.png"
+    assert (await cliente.delete(f"/api/anexos/{aid}", headers=cab(10))).status_code == 404
+    await ligar(cliente, enabled=True)
+    assert (await _enviar(cliente, 10)).status_code == 200  # a vaga voltou
+
+
+async def test_dono_nao_apaga_anexo_ja_enviado(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    aid, _ = await _anexo_ligado(ambiente, cliente, 10)
+    r = await cliente.delete(f"/api/anexos/{aid}", headers=cab(10))
+    assert r.status_code == 409 and r.json()["erro"] == "Anexo já enviado; só o administrador apaga."
+    assert (await cliente.get(f"/api/anexos/{aid}", headers=cab(10))).status_code == 200
 
 
 async def test_tentar_de_novo_manda_cada_anexo_uma_vez(cliente, ambiente):

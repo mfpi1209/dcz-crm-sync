@@ -17,6 +17,14 @@ import {
 } from "./cliente";
 import { Mensagem, type MensagemTela } from "./Mensagem";
 
+/**
+ * Apaga no serviço um anexo que saiu da barra antes de ir com a pergunta (libera a cota de anexos soltos).
+ * Sem espera e sem erro na tela: se falhar, a limpeza de 24 h do serviço apaga do mesmo jeito.
+ */
+function apagarAnexoSolto(id: string): void {
+  ia(`/api/anexos/${encodeURIComponent(id)}`, { method: "DELETE" }).catch(() => {});
+}
+
 /** Grupo cronológico da lista de conversas. Exportado para teste. */
 export function grupoDaData(iso: string, agora = new Date()): string {
   const d = new Date(iso);
@@ -204,6 +212,11 @@ export function Chat({ eu }: { eu: Eu }) {
     envios.current.set(chave, ctrl);
     try {
       const r = await enviarAnexo(arquivo, ctrl.signal);
+      if (ctrl.signal.aborted) {
+        // o chip saiu da barra durante o envio, mas o serviço gravou: apaga o anexo que ficou solto
+        apagarAnexoSolto(r.id);
+        return;
+      }
       setChips((cs) => cs.map((c) => (c.chave === chave ? { ...c, estado: "pronto", id: r.id } : c)));
     } catch (e) {
       if (ctrl.signal.aborted || (e as Error).name === "AbortError") return;
@@ -257,6 +270,13 @@ export function Chat({ eu }: { eu: Eu }) {
     e.preventDefault();
     // Print colado chega como "image.png" ou sem nome: ganha um nome com data e hora.
     adicionar(arquivos.map((f) => (f.type.startsWith("image/") ? new File([f], nomeDoPrint(), { type: f.type }) : f)));
+  }
+
+  /** Remover pela barra: o anexo que já subiu é apagado no serviço (ainda não foi com nenhuma pergunta). */
+  function removerChip(chave: string) {
+    const c = chipsRef.current.find((x) => x.chave === chave);
+    if (c?.estado === "pronto" && c.id) apagarAnexoSolto(c.id);
+    soltarChips(new Set([chave]));
   }
 
   const comArquivos = (e: React.DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
@@ -527,7 +547,7 @@ export function Chat({ eu }: { eu: Eu }) {
             void enviar(texto);
           }}
         >
-          <ChipsDaPergunta chips={chips} aoRemover={(chave) => soltarChips(new Set([chave]))} />
+          <ChipsDaPergunta chips={chips} aoRemover={removerChip} />
           <div className="flex items-end gap-2">
             {regras && (
               <>

@@ -90,9 +90,7 @@ async def limpar_anexos() -> tuple[int, int]:
         for aid in vencidos:
             async with conn.transaction():
                 await servico.expirar(conn, aid)
-        soltos = await conn.fetch(
-            """DELETE FROM ai_attachments a WHERE a.conversation_id IS NULL AND a.criado_em < NOW() - INTERVAL '24 hours'
-               AND NOT EXISTS (SELECT 1 FROM ai_message_attachments ma WHERE ma.attachment_id = a.id) RETURNING a.id""")
+        soltos = await servico.apagar_soltos(conn, criados_ha_horas=24)
     return len(vencidos), len(soltos)
 
 

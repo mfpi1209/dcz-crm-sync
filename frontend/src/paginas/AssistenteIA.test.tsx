@@ -247,6 +247,30 @@ describe("Anexos no chat", () => {
     // o chip sai da barra e a URL local é liberada
     await waitFor(() => expect(screen.queryByRole("button", { name: `Remover anexo ${nome}` })).toBeNull());
     expect(URL.revokeObjectURL).toHaveBeenCalledWith("blob:1");
+    // anexo que foi com a mensagem não é apagado no serviço
+    expect(mocks.ia).not.toHaveBeenCalledWith("/api/anexos/a1", { method: "DELETE" });
+  });
+
+  it("remover chip já enviado apaga o anexo solto; o que termina de subir depois de removido também", async () => {
+    rotas({ ...conversaNova, "GET /api/eu": EU_ANEXOS, "DELETE /api/anexos/a1": { ok: true }, "DELETE /api/anexos/a2": { ok: true } });
+    let soltar: (v: unknown) => void = () => {};
+    mocks.enviarAnexo
+      .mockImplementationOnce(async (f: File) => ({ id: "a1", tipo: "arquivo", nome: f.name, tamanho: f.size, expirado: false }))
+      .mockImplementationOnce(() => new Promise((ok) => (soltar = ok)));
+    montar();
+    await screen.findByLabelText("Sua pergunta");
+    const entrada = screen.getByLabelText("Arquivos para anexar") as HTMLInputElement;
+    fireEvent.change(entrada, { target: { files: [new File(["a;b"], "vendas.csv", { type: "text/csv" })] } });
+    await waitFor(() => expect(botaoEnviar().disabled).toBe(false)); // subiu: chip pronto
+    fireEvent.click(screen.getByRole("button", { name: "Remover anexo vendas.csv" }));
+    await waitFor(() => expect(mocks.ia).toHaveBeenCalledWith("/api/anexos/a1", { method: "DELETE" }));
+    // removido enquanto sobe: se o serviço ainda gravar, o resultado atrasado também é apagado
+    fireEvent.change(entrada, { target: { files: [new File(["x"], "notas.txt", { type: "text/plain" })] } });
+    expect(await screen.findByText("Enviando…")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Remover anexo notas.txt" }));
+    expect(mocks.ia).not.toHaveBeenCalledWith("/api/anexos/a2", { method: "DELETE" });
+    await act(async () => soltar({ id: "a2", tipo: "arquivo", nome: "notas.txt", tamanho: 1, expirado: false }));
+    await waitFor(() => expect(mocks.ia).toHaveBeenCalledWith("/api/anexos/a2", { method: "DELETE" }));
   });
 
   it("colar texto (ex.: células do Excel, que trazem imagem junto) não vira anexo", async () => {

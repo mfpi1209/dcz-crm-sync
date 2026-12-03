@@ -122,6 +122,13 @@ async def miniatura(anexo_id: str, u: perm.Usuario = Depends(usuario_atual)):
     return await _servir(u, anexo_id, miniatura=True)
 
 
+@router.delete("/{anexo_id}")
+async def apagar_solto(anexo_id: str, u: perm.Usuario = Depends(usuario_atual)):
+    """O dono tira da barra um anexo que ainda não foi enviado: apaga linha e bytes e libera a cota."""
+    await servico.apagar_solto_do_dono(u, anexo_id)
+    return {"ok": True}
+
+
 @supervisao.delete("/anexos/{anexo_id}")
 async def apagar(anexo_id: str, request: Request, u: perm.Usuario = Depends(exige_admin)):
     a = None
