@@ -137,7 +137,7 @@ O worker carrega a tabela **só quando a consulta a menciona**. Ela chega pelo g
    - Para inadimplentes, isso significa uma competência por nível.
    - `ref_envios` lista todos os envios (os 431 de hoje), com tipo, nível, nome, linhas e data.
 4. **As referências não passam por uma resposta comum do gateway.** Contatos e negócios têm cerca de 120 mil linhas cada, e o último Matriculados tem 26 MB. Responder isso dentro de uma das 4 threads do painel travaria todo mundo. Então:
-   - Um **job do painel** (APScheduler, que já existe) gera cada referência como arquivo compactado (Parquet ou CSV gzip) num diretório do painel. Roda a cada 15 minutos e logo após um upload de planilha ou um sync do Bwipo. Cada arquivo leva o número da versão.
+   - Um **job do painel** (APScheduler, que já existe) gera cada referência como CSV gzip numa tabela do `dcz_sync` (`assistente_referencias`). Não usa diretório, porque o job e o site podem rodar em processos separados. Roda a cada 5 minutos e só regera a referência cuja fonte mudou (novo envio, sync do Bwipo, nova base de vendas). Isso cobre "logo após um upload ou sync". Cada arquivo leva o número da versão.
    - A rota interna de referência só **entrega o arquivo pronto**, rápido e sem consulta, e só para quem tem a página do assistente.
    - **O escopo é aplicado no worker** antes de montar a tabela no DuckDB, como as ferramentas já fazem no serviço. Admin vê tudo. Equipe ou próprio é filtrado pelos ids do Bwipo e do Kommo do escopo. Referência acadêmica só com nível total.
    - Cache no worker por versão do arquivo, compartilhado entre usuários (o filtro é aplicado depois), com tamanho máximo em disco.
