@@ -110,6 +110,8 @@ class Config:
     planilhas_concorrencia: int = field(default_factory=lambda: _int("AI_PLANILHAS_CONCORRENCIA", 2))
     planilhas_timeout_s: float = field(default_factory=lambda: _float("AI_PLANILHAS_TIMEOUT_S", 20))
     planilhas_memoria_mb: int = field(default_factory=lambda: _int("AI_PLANILHAS_MEMORIA_MB", 512))
+    # Teto do disco temporário de UMA consulta (o que não cabe na memória); sem ele o DuckDB usa até 90% do disco.
+    planilhas_temp_mb: int = field(default_factory=lambda: _int("AI_PLANILHAS_TEMP_MB", 1024))
     planilhas_espera_s: float = field(default_factory=lambda: _float("AI_PLANILHAS_ESPERA_S", 90))
     planilhas_preparo_s: float = field(default_factory=lambda: _float("AI_PLANILHAS_PREPARO_S", 45))
     planilhas_export_max: int = field(default_factory=lambda: _int("AI_PLANILHAS_EXPORT_MAX", 100000))

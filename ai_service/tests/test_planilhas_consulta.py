@@ -540,6 +540,21 @@ def test_funcao_error_recusada(fontes):
     assert "Aluno" not in str(e.value) and "error" in str(e.value)
 
 
+# ---------------------------------------------------------------- revisão final: disco temporário limitado
+def test_cruzamento_enorme_para_no_limite_de_disco(tmp_path):
+    pq = tmp_path / "g.parquet"
+    con = duckdb.connect()
+    con.execute(f"COPY (SELECT i, repeat('x', 200) || i::VARCHAR AS t FROM range(30000) r(i)) "
+                f"TO '{pq.as_posix()}' (FORMAT PARQUET)")
+    con.close()
+    t0 = time.monotonic()
+    with pytest.raises(ErroConsulta) as e:
+        cq.executar("SELECT a.t, b.t AS t2 FROM p1 a, p1 b", {"p1": TabelaFonte(pq, "parquet")}, timeout_s=20,
+                    memoria_mb=64, temp_mb=8)
+    assert str(e.value) == "A consulta ficou grande demais; filtre ou agregue antes de cruzar."
+    assert time.monotonic() - t0 < 10
+
+
 # ---------------------------------------------------------------- revisão final: datas e tipos das referências
 def _ref_envios(tmp_path, linhas) -> TabelaFonte:
     ref = tmp_path / "ref_envios.csv.gz"

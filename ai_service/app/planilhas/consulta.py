@@ -62,6 +62,8 @@ _FATOR_CORTE = 10
 _MAX_ITENS_MODELO = 100      # itens de uma lista (LIST) por célula
 _MAX_ITENS_XLSX = 1000
 _EXPORT_MAX_S = 60           # padrão do prazo próprio da exportação (`export_s`), contado ao terminar a consulta
+_TEMP_MAX_MB = 1024          # padrão do teto do disco temporário (`temp_mb`; no worker `AI_PLANILHAS_TEMP_MB`)
+MSG_GRANDE_DEMAIS = "A consulta ficou grande demais; filtre ou agregue antes de cruzar."
 _HASH_HEX = re.compile(r"[0-9a-f]{64}")
 # Valores citados em mensagens de erro do DuckDB: literal entre aspas simples sempre some; entre aspas duplas,
 # só fica se for nome conhecido (tabela, coluna ou palavra do próprio SQL). `|'.*` pega literal sem fechamento.
@@ -473,9 +475,11 @@ def _erro_tempo(timeout_s: int) -> ErroConsulta:
 
 def executar(sql: str, tabelas: dict[str, TabelaFonte], *, timeout_s: int, memoria_mb: int, limite: int = 200,
              max_chars: int = 30000, exportar: bool = False, export_max: int = 100000,
-             sensiveis_planilha: set[str] = frozenset(), export_s: float = _EXPORT_MAX_S) -> ResultadoConsulta:
+             sensiveis_planilha: set[str] = frozenset(), export_s: float = _EXPORT_MAX_S,
+             temp_mb: int = _TEMP_MAX_MB) -> ResultadoConsulta:
     """Roda `sql` em uma conexão DuckDB nova, só com `tabelas`, e devolve o resultado mascarado para o modelo
     (até `limite` linhas e `max_chars` caracteres) e, com `exportar`, o XLSX de até `export_max` linhas.
+    O que não cabe em `memoria_mb` vai para o disco temporário, até `temp_mb` (o padrão do DuckDB é 90% do disco).
 
     Prazos: `timeout_s` vale para a carga, a consulta e o preparo do resultado do modelo (DuckDB interrompido
     pelo Timer; o laço em Python confere o prazo a cada linha). A exportação tem prazo próprio (`export_s`, no
@@ -505,6 +509,7 @@ def executar(sql: str, tabelas: dict[str, TabelaFonte], *, timeout_s: int, memor
         # "hoje", now() e a conversão das datas das referências na hora de Brasília (o container roda em UTC)
         con.execute(f"SET TimeZone='{FUSO}'")
         con.execute(f"SET temp_directory='{_sql_caminho(Path(temp))}'")
+        con.execute(f"SET max_temp_directory_size='{max(1, int(temp_mb))}MB'")
         con.execute("SET autoinstall_known_extensions=false")
         con.execute("SET autoload_known_extensions=false")
         da_planilha: set[str] = set()
@@ -561,6 +566,8 @@ def executar(sql: str, tabelas: dict[str, TabelaFonte], *, timeout_s: int, memor
     except duckdb.Error as e:
         if estourou.is_set() or isinstance(e, duckdb.InterruptException):
             raise _erro_tempo(timeout_s) from None
+        if isinstance(e, duckdb.OutOfMemoryException) and "max_temp_directory_size" in str(e):
+            raise ErroConsulta(MSG_GRANDE_DEMAIS) from None
         if isinstance(e, duckdb.OutOfMemoryException):
             raise ErroConsulta(f"A consulta precisou de mais memória que o limite ({int(memoria_mb)} MB). "
                                "Filtre ou agregue antes de listar.") from None

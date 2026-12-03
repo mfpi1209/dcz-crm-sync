@@ -251,7 +251,7 @@ async def consultar(dados: dict, prazo: float, sem: asyncio.Semaphore) -> dict:
                 return consulta.executar(
                     sql, tabelas, timeout_s=timeout, memoria_mb=cfg.planilhas_memoria_mb, limite=LIMITE_LINHAS,
                     max_chars=LIMITE_CHARS, exportar=exportar, export_max=cfg.planilhas_export_max,
-                    sensiveis_planilha=sensiveis, export_s=export_s)
+                    sensiveis_planilha=sensiveis, export_s=export_s, temp_mb=cfg.planilhas_temp_mb)
 
         res = await asyncio.to_thread(rodar)
 
