@@ -923,6 +923,32 @@ async def test_upload_limite_de_soltos_e_de_mb_por_dia(cliente, ambiente):
     assert (await _enviar(cliente, 10)).status_code == 200
 
 
+async def test_reduzir_guarda_encurta_anexos_guardados(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    aid = (await _enviar(cliente, 10)).json()["id"]
+    apagado = (await _enviar(cliente, 10)).json()["id"]
+    async with ambiente["pool"].acquire() as conn:
+        await conn.execute("UPDATE ai_attachments SET apagado_em = NOW() WHERE id = $1::uuid", apagado)
+        antes_apagado = await conn.fetchval("SELECT expira_em FROM ai_attachments WHERE id = $1::uuid", apagado)
+
+    async def dias(anexo):
+        async with ambiente["pool"].acquire() as conn:
+            return await conn.fetchval(
+                "SELECT EXTRACT(EPOCH FROM expira_em - criado_em) / 86400 FROM ai_attachments WHERE id = $1::uuid",
+                anexo)
+
+    assert round(float(await dias(aid))) == 90
+    r = await cliente.put("/api/admin/config", json={"attachments_retention_days": 10}, headers=cab(1))
+    assert r.status_code == 200, r.text
+    assert round(float(await dias(aid))) == 10
+    r = await cliente.put("/api/admin/config", json={"attachments_retention_days": 30}, headers=cab(1))
+    assert r.status_code == 200
+    assert round(float(await dias(aid))) == 10  # aumentar não estende o que já existe
+    async with ambiente["pool"].acquire() as conn:
+        assert await conn.fetchval("SELECT expira_em FROM ai_attachments WHERE id = $1::uuid", apagado) == antes_apagado
+
+
 async def test_baixar_com_assistente_desligado(cliente, ambiente):
     _usuarios_api(ambiente["painel"])
     await _ligar_anexos(cliente)

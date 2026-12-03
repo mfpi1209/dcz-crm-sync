@@ -103,6 +103,12 @@ async def gravar_config(dados: dict, request: Request, u: perm.Usuario = Depends
             raise HTTPException(400, {"erro": f"O modelo {modelo} não leu a imagem de teste: {motivo}",
                                       "campos": ["attachments_enabled"]})
     await settings_store.gravar(limpas, u.id)
+    dias = limpas.get("attachments_retention_days")
+    if dias is not None and dias < int(antes.get("attachments_retention_days") or dias):
+        # reduzir a guarda vale para o que já está guardado (o worker apaga na próxima volta); aumentar não estende
+        async with db.pool().acquire() as conn:
+            await conn.execute("UPDATE ai_attachments SET expira_em = LEAST(expira_em, criado_em + "
+                               "make_interval(days => $1)) WHERE apagado_em IS NULL", int(dias))
     mudou = {k: {"antes": antes.get(k), "depois": v} for k, v in limpas.items() if antes.get(k) != v}
     for k in ("instructions",):
         if k in mudou:
