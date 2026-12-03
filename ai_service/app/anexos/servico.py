@@ -18,9 +18,12 @@ async def conferir_cota(u: perm.Usuario) -> None:
     cfg = get_config()
     async with db.pool().acquire() as conn:
         r = await conn.fetchrow(
-            """SELECT count(*) FILTER (WHERE conversation_id IS NULL) AS soltos,
+            # soltos: só os vivos (tirar o chip libera a vaga); volume do dia: tudo o que subiu em 24 h, mesmo
+            # se já foi apagado (senão subir e remover zeraria a cota)
+            """SELECT count(*) FILTER (WHERE conversation_id IS NULL AND apagado_em IS NULL) AS soltos,
                       COALESCE(SUM(tamanho) FILTER (WHERE criado_em > NOW() - INTERVAL '24 hours'), 0) AS bytes_dia
-               FROM ai_attachments WHERE user_id = $1 AND apagado_em IS NULL""", u.id)
+               FROM ai_attachments
+               WHERE user_id = $1 AND (apagado_em IS NULL OR criado_em > NOW() - INTERVAL '24 hours')""", u.id)
     if r["soltos"] >= cfg.attach_max_loose:
         raise HTTPException(429, {"erro": MSG_PENDENTES, "codigo": "anexos_pendentes"})
     if r["bytes_dia"] >= cfg.attach_max_mb_day * 1024 * 1024:
@@ -28,32 +31,35 @@ async def conferir_cota(u: perm.Usuario) -> None:
                                           "Tente amanhã ou fale com o administrador.", "codigo": "anexos_dia"})
 
 
-async def apagar_soltos(conn, *, ids: list[str] | None = None, criados_ha_horas: int | None = None) -> list:
-    """Apaga de vez anexos soltos (sem conversa e sem mensagem); os bytes saem junto (ON DELETE CASCADE).
-    `ids` restringe a esses anexos; `criados_ha_horas`, aos criados há mais desse tempo."""
+async def apagar_soltos(conn, *, criados_ha_horas: int) -> list:
+    """Apaga de vez os anexos soltos (sem conversa e sem mensagem) criados há mais de `criados_ha_horas`,
+    inclusive os que o dono já tirou da barra; os bytes saem junto (ON DELETE CASCADE)."""
     return await conn.fetch(
         """DELETE FROM ai_attachments a WHERE a.conversation_id IS NULL
              AND NOT EXISTS (SELECT 1 FROM ai_message_attachments ma WHERE ma.attachment_id = a.id)
-             AND ($1::uuid[] IS NULL OR a.id = ANY($1::uuid[]))
-             AND ($2::int IS NULL OR a.criado_em < NOW() - make_interval(hours => $2))
-           RETURNING a.id""", ids, criados_ha_horas)
+             AND a.criado_em < NOW() - make_interval(hours => $1)
+           RETURNING a.id""", criados_ha_horas)
 
 
 async def apagar_solto_do_dono(u: perm.Usuario, anexo_id: str) -> None:
-    """O dono apaga um anexo que ainda não foi para nenhuma mensagem. Quem não é o dono recebe 404 (mesma
-    regra do download); anexo já enviado só o administrador apaga (409)."""
+    """O dono apaga um anexo que ainda não foi para nenhuma mensagem: bytes e texto saem na hora (`expirar`)
+    e a linha fica até a limpeza de 24 h dos soltos, para continuar contando no volume do dia. Quem não é o
+    dono recebe 404 (mesma regra do download); anexo já enviado só o administrador apaga (409). Repetir é
+    inofensivo."""
     a = None
     ligado = False
+    ja_apagado = False
     try:
         async with db.pool().acquire() as conn, conn.transaction():
             a = await conn.fetchrow(
-                """SELECT user_id, nome, tipo, conversation_id,
+                """SELECT user_id, nome, tipo, conversation_id, apagado_em,
                           EXISTS (SELECT 1 FROM ai_message_attachments ma WHERE ma.attachment_id = a.id) AS em_mensagem
                    FROM ai_attachments a WHERE id = $1::uuid FOR UPDATE""", anexo_id)
             if a is not None and a["user_id"] == u.id:
                 ligado = a["conversation_id"] is not None or a["em_mensagem"]
-                if not ligado:
-                    ligado = not await apagar_soltos(conn, ids=[anexo_id])
+                ja_apagado = a["apagado_em"] is not None
+                if not ligado and not ja_apagado:
+                    await expirar(conn, anexo_id)
     except asyncpg.DataError:
         a = None  # id que não é UUID
     if a is None or a["user_id"] != u.id:
@@ -62,6 +68,8 @@ async def apagar_solto_do_dono(u: perm.Usuario, anexo_id: str) -> None:
         raise HTTPException(404, "Anexo não encontrado.")
     if ligado:
         raise HTTPException(409, "Anexo já enviado; só o administrador apaga.")
+    if ja_apagado:
+        return
     await audit.registrar("anexo_apagado", ator_id=u.id, ator_nome=u.username, alvo_tipo="anexo", alvo_id=anexo_id,
                           detalhes={"tipo": "solto pelo dono", "nome": a["nome"]})
 

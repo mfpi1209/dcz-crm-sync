@@ -948,7 +948,9 @@ async def test_dono_apaga_anexo_solto_e_libera_a_cota(cliente, ambiente):
     r = await cliente.delete(f"/api/anexos/{aid}", headers=cab(10))
     assert r.status_code == 200, r.text
     async with ambiente["pool"].acquire() as conn:
-        assert await conn.fetchval("SELECT count(*) FROM ai_attachments WHERE id = $1::uuid", aid) == 0
+        # conteúdo some na hora; a linha fica (conta no volume do dia) até a limpeza dos soltos
+        assert await conn.fetchval("SELECT apagado_em IS NOT NULL AND texto_extraido IS NULL FROM ai_attachments "
+                                   "WHERE id = $1::uuid", aid)
         assert await conn.fetchval("SELECT count(*) FROM ai_attachment_blobs WHERE attachment_id = $1::uuid", aid) == 0
         det = await conn.fetchval("SELECT details FROM ai_audit_logs WHERE action = 'anexo_apagado' AND target_id = $1",
                                   aid)
@@ -956,9 +958,37 @@ async def test_dono_apaga_anexo_solto_e_libera_a_cota(cliente, ambiente):
                                    "AND target_type = 'anexo'") == 3
     det = json.loads(det) if isinstance(det, str) else det
     assert det["tipo"] == "solto pelo dono" and det["nome"] == "foto.png"
-    assert (await cliente.delete(f"/api/anexos/{aid}", headers=cab(10))).status_code == 404
+    # repetir é inofensivo (sem nova auditoria); o anexo não serve mais nem para baixar nem para enviar
+    assert (await cliente.delete(f"/api/anexos/{aid}", headers=cab(10))).status_code == 200
+    assert (await cliente.get(f"/api/anexos/{aid}", headers=cab(10))).status_code == 410
     await ligar(cliente, enabled=True)
-    assert (await _enviar(cliente, 10)).status_code == 200  # a vaga voltou
+    cid = await _conversa(cliente)
+    r = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi", "anexos": [aid]}, headers=cab(10))
+    assert r.status_code == 400 and "Anexo não encontrado." in r.text
+    novo = await _enviar(cliente, 10)
+    assert novo.status_code == 200  # a vaga de solto voltou
+    async with ambiente["pool"].acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM ai_audit_logs WHERE action = 'anexo_apagado'") == 1
+        await conn.execute("UPDATE ai_attachments SET criado_em = NOW() - INTERVAL '25 hours' WHERE id = $1::uuid", aid)
+    from app import worker
+
+    assert await worker.limpar_anexos() == (0, 1)  # a limpeza de 24 h tira a linha do solto removido
+    async with ambiente["pool"].acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM ai_attachments WHERE id = $1::uuid", aid) == 0
+        assert await conn.fetchval("SELECT count(*) FROM ai_attachments WHERE id = $1::uuid", novo.json()["id"]) == 1
+
+
+async def test_remover_chip_nao_devolve_o_volume_do_dia(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    ambiente["cfg"].attach_max_mb_day = 1
+    aid = (await _enviar(cliente, 10)).json()["id"]
+    async with ambiente["pool"].acquire() as conn:
+        await conn.execute("UPDATE ai_attachments SET tamanho = 1100000 WHERE id = $1::uuid", aid)
+    assert (await cliente.delete(f"/api/anexos/{aid}", headers=cab(10))).status_code == 200
+    r = await _enviar(cliente, 10)
+    assert r.status_code == 429
+    assert r.json()["erro"] == "Limite diário de anexos atingido (1 MB). Tente amanhã ou fale com o administrador."
 
 
 async def test_dono_nao_apaga_anexo_ja_enviado(cliente, ambiente):
