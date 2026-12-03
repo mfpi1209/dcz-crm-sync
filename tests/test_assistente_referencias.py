@@ -237,3 +237,68 @@ def test_rota_referencia(banco):
         r2 = cli.get(url + "?versao=" + versao, headers=_gw(10))
         assert r2.status_code == 304 and not r2.data
         assert cli.get(url + "?versao=velha", headers=_gw(10)).status_code == 200
+
+
+# ── revisão (03/12/2026): lista de permissão, máscara, Disparador, pipeline ──
+def test_envio_so_colunas_permitidas_sem_telefone(banco):
+    _snap(banco, "matriculados", None, [
+        {"rgm": "100", "nome": "Ana 11 98888-7777", "cpf_digits": "12345678909", "phones_digits": ["11988887777"],
+         "Whats do pai": "11977776666", "Outro": "xyz", "ciclo": "2026/2", "dt_emissao": "01/01/2026",
+         "fone_cel": "11988887777"}])
+    assert ref.gerar(["ref_envio_matriculados"]) == {"ref_envio_matriculados": "gerada"}
+    linhas = _ler_csv(_conteudo(banco, "ref_envio_matriculados"))
+    cab = set(linhas[0])
+    assert {"ciclo", "dt_emissao"} <= cab
+    assert not ({"phones_digits", "whats_do_pai", "outro", "fone_cel", "cpf_digits"} & cab)
+    assert linhas[0]["nome"] == "Ana ***"
+
+
+def test_nenhuma_celula_com_numero_longo_fora_dos_hashes(banco):
+    _snap(banco, "matriculados", None, [{"rgm": "100", "nome": "Ana", "cpf": "12345678909",
+                                         "phones_digits": ["11988887777"], "fone_cel": "11988887777"}])
+    _sql(banco, """INSERT INTO bwipo_contacts (id, number, name, phone_norm, cpf_norm, created_at, updated_at)
+                   VALUES ('c1', 1, '5511988887777', '11988887777', '12345678909', NOW(), NOW())""")
+    _sql(banco, """INSERT INTO bwipo_deals (id, number, title, pipeline_name, phone_norm, created_at, updated_at)
+                   VALUES ('d1', 1, 'Maria 11 98888-7777', 'Pipeline Principal', '11988887777', NOW(), NOW())""")
+    ref.gerar(["ref_envio_matriculados", "ref_bwipo_contatos", "ref_bwipo_negocios"])
+    for nome in ("ref_envio_matriculados", "ref_bwipo_contatos", "ref_bwipo_negocios"):
+        for l in _ler_csv(_conteudo(banco, nome)):
+            for k, v in l.items():
+                if not k.endswith("_hash"):
+                    assert not re.search(r"\d{10,13}", v), (nome, k, v)
+    assert _ler_csv(_conteudo(banco, "ref_bwipo_contatos"))[0]["nome"] == "***"
+    assert _ler_csv(_conteudo(banco, "ref_bwipo_negocios"))[0]["titulo"] == "Maria ***"
+
+
+def test_negocios_pipeline_principal_igual_ao_dashboard(banco):
+    _sql(banco, """INSERT INTO bwipo_deals (id, number, title, pipeline_name, created_at, updated_at) VALUES
+                   ('d1', 1, 'A', 'PIPELINE principal ', NOW(), NOW()),
+                   ('d2', 2, 'B', '', NOW(), NOW()),
+                   ('d3', 3, 'C', 'Ativações', NOW(), NOW())""")
+    ref.gerar(["ref_bwipo_negocios"])
+    assert [l["numero"] for l in _ler_csv(_conteudo(banco, "ref_bwipo_negocios"))] == ["1", "2"]
+
+
+def test_disparador_matriculados(banco, monkeypatch):
+    _sql(banco, """CREATE TABLE matriculados_snapshots (id UUID PRIMARY KEY, file_name TEXT, row_count INT,
+                       created_at TIMESTAMPTZ DEFAULT NOW());
+                   CREATE TABLE matriculados_rows (id SERIAL PRIMARY KEY, snapshot_id UUID, data JSONB)""")
+    sid = "11111111-1111-1111-1111-111111111111"
+    _sql(banco, "INSERT INTO matriculados_snapshots (id, file_name, row_count) VALUES (%s, 'm.xlsx', 1)", (sid,))
+    _sql(banco, "INSERT INTO matriculados_rows (snapshot_id, data) VALUES (%s, %s::jsonb)", (sid, json.dumps({
+        "RGM": "50000001", "Nome": "Ana", "CPF": "123.456.789-09", "Polo": "P", "Curso": "ADM", "Ciclo": "2026/2",
+        "Situação Matrícula": "EM CURSO", "Tipo Matrícula": "Novo", "Data Matrícula": "46218", "Série": "1",
+        "Instituição": "UCS", "Negócio": "Grad", "Fone celular": "", "Fone Residencial": "(11) 3333-4444",
+        "Email": "", "Email acadêmico": "A@UCS.com"})))
+    monkeypatch.setattr(ref, "get_disparos_conn", lambda: psycopg2.connect(banco))
+    assert ref.gerar(["ref_disparador_matriculados"]) == {"ref_disparador_matriculados": "gerada"}
+    l = _ler_csv(_conteudo(banco, "ref_disparador_matriculados"))[0]
+
+    def h(b):
+        return hmac.new(CHAVE.encode(), b, "sha256").hexdigest()
+
+    assert l["rgm"] == "50000001" and l["situacao"] == "EM CURSO" and l["ciclo"] == "2026/2"
+    assert l["cpf_hash"] == h(b"12345678909")
+    assert l["telefone_hash"] == h(b"1133334444")
+    assert l["email_hash"] == h(b"a@ucs.com")
+    assert l["tipo_matricula"] == "Novo" and l["serie"] == "1" and l["negocio"] == "Grad"

@@ -37,10 +37,27 @@ TIPOS_ENVIO = ("matriculados", "inadimplentes", "acesso_ava", "sem_rematricula",
 ITERSIZE = 2000
 MAX_COLUNAS_EXTRAS = 60
 
-# Chaves de xl_rows.data que nunca saem em claro (só como *_hash).
+# Colunas extras de xl_rows.data que podem sair (lista de permissão; o resto é descartado).
+_PERMITIDAS = frozenset({
+    "serie", "tipo_matricula", "data_mat", "negocio", "nivel", "empresa", "cidade", "bairro", "sexo", "ciclo",
+    "valor", "parcela", "vencimento", "status_financeiro", "data_conclusao", "periodo", "modalidade",
+    "instituicao", "ultimo_acesso", "interacoes", "minutos", "total_registros", "tipo_titulo",
+    "descricao_titulo", "nr_titulo", "dias_atraso", "desconto", "juros", "valor_titulo", "rgm_digits",
+    "apto_rematricula", "id_polo", "cod_inst",
+})
+# Segunda barreira: mesmo na lista, nada que pareça identificador pessoal.
 _SENSIVEL = re.compile(
-    r"(^|_)(cpf|rg|fone|telefone|celular|cel|whats|whatsapp|email|e_mail|endereco|logradouro|cep|nasc|nascimento)(_|$)"
+    r"(^|_)(cpf|rg|fone|telefone|celular|cel|whats|whatsapp|email|e_mail|endereco|logradouro|cep|nasc|nascimento"
+    r"|phone|phones|digits)(_|$)"
 )
+_NUM_LONGO = re.compile(r"[+(]?\d[\d\s.\-()]*\d")
+
+
+def mascarar(v):
+    """Texto livre (nomes, títulos) pode trazer telefone/CPF: sequências com 8+ dígitos viram ***."""
+    if not isinstance(v, str) or not v:
+        return v
+    return _NUM_LONGO.sub(lambda m: "***" if sum(c.isdigit() for c in m.group()) >= 8 else m.group(), v)
 
 
 def chave_hash() -> bytes:
@@ -123,6 +140,11 @@ def _sensivel(k: str) -> bool:
     return bool(_SENSIVEL.search(_slug_coluna(k)))
 
 
+def _permitida(k: str) -> bool:
+    s = _slug_coluna(k)
+    return (s in _PERMITIDAS or s.startswith("dt_")) and not _sensivel(k)
+
+
 def _stream(cur, sql: str, params=()):
     """Cursor com nome na mesma conexão: o Postgres entrega aos poucos."""
     nome = "ref_" + hashlib.md5(sql.encode()).hexdigest()[:10]
@@ -165,7 +187,7 @@ def _fonte_envio(tipo: str):
                           "cpf_hash", "telefone_hash", "email_hash"}
             for k in vistos:
                 s = _slug_coluna(k)
-                if _sensivel(k) or s in base_slugs or s in extras:
+                if not _permitida(k) or s in base_slugs or s in extras:
                     continue
                 extras.append(s)
             extras = extras[:MAX_COLUNAS_EXTRAS]
@@ -187,10 +209,10 @@ def _fonte_envio(tipo: str):
                 tel = d.get("fone_cel") or d.get("telefone") or d.get("fone_res") or d.get("fone_com")
                 mail = d.get("email") or d.get("email_acad")
                 rgm = d.get("rgm") or d.get("rgm_digits") or ""
-                yield ([sid, nivel, em, rgm, d.get("nome", ""), d.get("situacao", ""), d.get("polo", ""),
+                yield ([sid, nivel, em, rgm, mascarar(d.get("nome", "")), d.get("situacao", ""), d.get("polo", ""),
                         d.get("curso", ""), d.get("ciclo", ""), hash_pii("cpf", cpf, chave) or "",
                         hash_pii("telefone", tel, chave) or "", hash_pii("email", mail, chave) or ""]
-                       + [_celula(d.get(mapa[s])) for s in extras])
+                       + [mascarar(_celula(d.get(mapa[s]))) for s in extras])
         return versao, cols, linhas()
     return fonte
 
@@ -216,30 +238,36 @@ def _fonte_disparador(cur):
         return "vazio", _COLS_DISP, iter(())
     sid, criado = snap
     versao = f"{sid}|{chave_versao()}"
-    sql = """
-        SELECT NULLIF(regexp_replace(COALESCE(r.data->>'RGM', r.data->>'rgm', ''), '[^0-9]', '', 'g'), ''),
-               COALESCE(r.data->>'Nome', r.data->>'nome', r.data->>'Aluno', ''),
-               COALESCE(r.data->>'Situação Matrícula', r.data->>'Situacao Matricula', r.data->>'situacao', ''),
-               COALESCE(r.data->>'Polo', r.data->>'polo', ''),
-               COALESCE(r.data->>'Curso', r.data->>'curso', ''),
-               COALESCE(r.data->>'CPF', r.data->>'cpf', r.data->>'cpf_digits'),
-               COALESCE(r.data->>'Fone celular', r.data->>'Celular', r.data->>'Telefone', r.data->>'fone_cel'),
-               COALESCE(r.data->>'Email', r.data->>'E-mail', r.data->>'email')
+    def j(*chaves):
+        return "COALESCE(" + ", ".join(f"NULLIF(r.data->>'{c}', '')" for c in chaves) + ", '')"
+
+    sql = f"""
+        SELECT NULLIF(regexp_replace({j('RGM', 'rgm')}, '[^0-9]', '', 'g'), ''),
+               {j('Nome', 'nome', 'Aluno')}, {j('Situação Matrícula', 'Situacao Matricula', 'situacao')},
+               {j('Polo', 'polo')}, {j('Curso', 'curso')},
+               {j('CPF', 'cpf', 'cpf_digits')},
+               {j('Fone celular', 'Celular', 'Fone Residencial', 'Fone Comercial', 'Telefone', 'fone_cel')},
+               {j('Email', 'E-mail', 'Email acadêmico', 'email')},
+               {j('Ciclo', 'ciclo')}, {j('Tipo Matrícula', 'Tipo Matricula', 'tipo_matricula')},
+               {j('Data Matrícula', 'Data Matricula', 'data_mat')}, {j('Série', 'Serie')},
+               {j('Instituição', 'Instituicao')}, {j('Negócio', 'Negocio', 'negocio')}
         FROM matriculados_rows r WHERE r.snapshot_id = %s::uuid
     """
 
     def linhas():
         try:
-            for rgm, nome, sit, polo, curso, cpf, tel, mail in _stream(dconn, sql, (sid,)):
-                yield [rgm or "", nome, sit, polo, curso, hash_pii("cpf", cpf, chave) or "",
+            for (rgm, nome, sit, polo, curso, cpf, tel, mail, ciclo, tipo, dmat, serie, inst, neg) in _stream(
+                    dconn, sql, (sid,)):
+                yield [rgm or "", mascarar(nome), sit, polo, curso, hash_pii("cpf", cpf, chave) or "",
                        hash_pii("telefone", tel, chave) or "", hash_pii("email", mail, chave) or "",
-                       _iso(criado)]
+                       _iso(criado), ciclo, tipo, dmat, serie, inst, mascarar(neg)]
         finally:
             dconn.close()
     return versao, _COLS_DISP, linhas()
 
 
-_COLS_DISP = ["rgm", "nome", "situacao", "polo", "curso", "cpf_hash", "telefone_hash", "email_hash", "enviado_em"]
+_COLS_DISP = ["rgm", "nome", "situacao", "polo", "curso", "cpf_hash", "telefone_hash", "email_hash", "enviado_em",
+              "ciclo", "tipo_matricula", "data_matricula", "serie", "instituicao", "negocio"]
 
 
 def _fonte_vendas(cur):
@@ -252,21 +280,27 @@ def _fonte_vendas(cur):
     return f"{mx}|{n}", cols, ([_iso(v) for v in r] for r in _stream(cur, sql))
 
 
+def _principal() -> str:
+    from routes.bwipo_sync import _PRINCIPAL_SQL  # mesma regra do Dashboard Comercial
+
+    return _PRINCIPAL_SQL
+
+
 def _fonte_negocios(cur):
     chave = chave_hash()
-    cur.execute("""SELECT COALESCE(MAX(updated_at)::text, ''), COUNT(*) FROM bwipo_deals
-                   WHERE NOT is_deleted AND pipeline_name = 'Pipeline Principal'""")
+    cur.execute(f"""SELECT COALESCE(MAX(d.updated_at)::text, ''), COUNT(*) FROM bwipo_deals d
+                   WHERE NOT d.is_deleted AND {_principal()}""")
     mx, n = cur.fetchone()
     cols = ["numero", "titulo", "etapa", "ganho", "dono_bwipo_id", "dono_nome", "rgm", "telefone_hash",
             "criado_em", "atualizado_em"]
-    sql = """SELECT d.number, d.title, d.stage_name, COALESCE(s.is_won, FALSE), d.owner_id, d.owner_name,
+    sql = f"""SELECT d.number, d.title, d.stage_name, COALESCE(s.is_won, FALSE), d.owner_id, d.owner_name,
                     d.rgm_norm, d.phone_norm, d.created_at, d.updated_at
              FROM bwipo_deals d LEFT JOIN bwipo_stages s ON s.id = d.stage_id
-             WHERE NOT d.is_deleted AND d.pipeline_name = 'Pipeline Principal' ORDER BY d.number"""
+             WHERE NOT d.is_deleted AND {_principal()} ORDER BY d.number"""
 
     def linhas():
         for num, tit, et, ganho, oid, onome, rgm, tel, cr, up in _stream(cur, sql):
-            yield [num, tit, et, "true" if ganho else "false", oid, onome, rgm,
+            yield [num, mascarar(tit), et, "true" if ganho else "false", oid, onome, rgm,
                    hash_pii("telefone", tel, chave) or "", _iso(cr), _iso(up)]
     return f"{mx}|{n}|{chave_versao()}", cols, linhas()
 
@@ -282,7 +316,7 @@ def _fonte_contatos(cur):
 
     def linhas():
         for num, nome, rid, rnome, rgm, cpf, tel, mail, cr in _stream(cur, sql):
-            yield [num, nome, rid, rnome, rgm, hash_pii("cpf", cpf, chave) or "",
+            yield [num, mascarar(nome), rid, rnome, rgm, hash_pii("cpf", cpf, chave) or "",
                    hash_pii("telefone", tel, chave) or "", hash_pii("email", mail, chave) or "", _iso(cr)]
     return f"{mx}|{n}|{chave_versao()}", cols, linhas()
 
