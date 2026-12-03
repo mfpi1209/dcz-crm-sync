@@ -23,6 +23,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Kommo Dispatcher aposentado** (o Kommo foi desligado): entrou em `telas_aposentadas.PADRAO_APOSENTADAS`; sai dos dois menus no próximo boot e o admin traz de volta em `/app/telas_aposentadas`. Código e rotas continuam.
 - **O que não muda:** a aba Usuários já era só admin no front; o texto da nota nova continua indo no aviso para quem abriu o chamado.
 
+### 2026-12-02 — Follow-ups: mensagens prontas e respostas rápidas do CRM na escolha da mensagem
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** além dos modelos da Meta, listar as mensagens prontas do CRM, com a lista organizada.
+- `EscolherModelo` virou `EscolherMensagem` (`Balao` em arquivo próprio): três tipos (Modelos da Meta, Mensagens prontas, Respostas rápidas) com contagem, agrupados por categoria; as que não servem ficam recolhidas, com o motivo. A busca olha os três.
+- **Dados:** `GET orq/regua/modelos` passou a devolver `prontas` e `prontasErro`. Sem `prontas` (serviço antigo), a tela pede para atualizar o serviço.
+- **O passo guarda uma cópia do texto** (`previa`) e a origem (`pronta`). Mudou no CRM: a tela avisa e oferece atualizar; não muda sozinho.
+- **Texto livre:** só sai até 24 h depois da última mensagem do aluno (o serviço confere antes). Sem botão da prova. Só preenche o nome do aluno; com arquivo ou outro campo, não serve.
+- **Mensagens da Régua (03/12):** no cartão "Envio das mensagens", cada mensagem tem "Trocar mensagem", com as mesmas três listas (`MensagemDaRegua.tsx`). A pronta vai em `regua.mensagens.<chave>.pronta` e `prontaTexto`, e só vale nos modos Direto e Teste: a automação do CRM só manda modelo da Meta. O modelo da Meta continua guardado e sai quando passou das 24 h. Mensagem cujo botão leva o link (prova, redação) não aceita pronta.
 
 ### 2026-12-03 — Match & Merge (Upload Comercial) só com o Bwipo, no front novo (`/app/match_merge`)
 - **Modelo usado:** Claude Sonnet 5.5.
@@ -76,6 +84,8 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Chave da IA:** `simulador_comercial/simulador_ia.py` (era `ai_service.py`, renomeado porque o painel já tem o pacote `ai_service` do Assistente IA) lê toda variável com prefixo `SIMULADOR_` — `SIMULADOR_OPENAI_API_KEY`, `SIMULADOR_OPENAI_MODEL` etc. Não usa o `OPENAI_API_KEY` do Assistente IA.
 - **Permissão:** `simulador_comercial` (fazer as avaliações) e `simulador_comercial_supervisor` (central de resultados, no lugar da senha do supervisor). Admin passa sempre.
 - **IA do candidato (ajuste local, 02/12):** o candidato não recebe mais a base institucional (catálogo, polos, preços) nem a nota "conferir no catálogo" da ficha — falava "no catálogo diz que…". Só o avaliador recebe a base. O prompt `prompts/candidato.md` foi reescrito a partir de 3 conversas reais em Aceite (Bwipo #121019, #22681, #121272): mensagens curtas, dúvidas práticas (grade, polo perto, turno, reajuste, transferência), rotina que adia e volta. Resposta vazia quando o consultor perguntou algo e termo interno (catálogo, pipeline, CRM, SIAA, Mar Aberto…) fazem o servidor pedir de novo à IA (até 3 tentativas). Visto em produção (02/12): a candidata respondia "vou preencher e te aviso" e travava, porque ela só fala quando o consultor age. Agora o prompt manda fazer a ação na mesma resposta, e promessa sem o evento pendente (formulário, autorização, pagamento) e sem `combinar_retorno` também faz o servidor pedir de novo.
+- **Filas (03/12):** Boleto Enviado e Pagamento Confirmado são só da pós, que tem taxa de matrícula: boleto enviado e não pago → Boleto Enviado; pagamento aprovado e dados de acesso (RGM) ainda não enviados → Pagamento Confirmado. A graduação não passa por essas filas: termina a prova e vai de Processo Seletivo para Aprovado/Reprovado, e fica lá até os dados serem enviados. Dados enviados → Aceite. Ninguém é esperado em Ganho (`refreshExpected` na AV03).
+- **Horário (03/12):** cada mensagem e item da timeline guarda o horário real em que foi criado (`at`). Ao retomar a sessão em outro dia, o relógio do topo avança para agora (`syncSessionClock`), as mensagens antigas mantêm a data delas e o atendimento continua. Etapas que o próprio simulador conclui (prova, pagamento) continuam automáticas de propósito: quem simula precisa da resposta na hora.
 - **Dados:** resultados no Postgres, tabela `simulador_tentativas` (criada na primeira gravação). Sessões/memória/consumo da IA seguem em SQLite (`SIMULADOR_AI_DB`, padrão `data/simulador/ia.sqlite3`, fora do Git); em produção esse arquivo some a cada deploy sem volume.
 
 ### 2026-12-02 — Telas aposentadas: Feedback Comercial, Macro Email e Dashboard Comercial (antigo) saem do menu, com lugar para recuperar

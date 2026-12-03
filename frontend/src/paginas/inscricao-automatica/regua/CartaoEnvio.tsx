@@ -2,6 +2,7 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { chamarBruto, erroDe } from "../bruto";
 import { Selo } from "../Selo";
+import { MensagemDaRegua, useMensagensDoCrm } from "./MensagemDaRegua";
 import { TesteBoletim } from "./TesteBoletim";
 import { CLASSE_CAMPO } from "../ui/Campo";
 import { ConfirmarAcao } from "../ui/ConfirmarAcao";
@@ -53,6 +54,8 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
     queryFn: () => chamarBruto<{ envios?: { itens: ItemEnvio[] } }>("orq/regua/envios"),
   });
 
+  const mensagens = useMensagensDoCrm(admin && temEnvio);
+
   // serviço antigo (sem envio direto): nada a mostrar
   if (!cfg || !cfg.envio) return null;
   const modo = cfg.envio as Modo;
@@ -94,6 +97,17 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
     });
   }
 
+  function trocarMensagem(k: string, campos: Record<string, unknown>, pronta: boolean) {
+    setPedido({
+      titulo: `Trocar a mensagem "${nome(k)}"?`,
+      texto: pronta
+        ? "Vale para o envio Direto e o teste, até 24 h depois da última mensagem do aluno. O texto é uma cópia do CRM."
+        : "Vale para o envio Direto e o teste. Com o envio Pelo CRM, abra a mensagem em Editar e atualize a automação para o CRM usar a troca.",
+      acao: "Trocar mensagem",
+      fazer: () => salvar({ regua: { mensagens: { [k]: campos } } }, `${nome(k)}: mensagem trocada.`),
+    });
+  }
+
   async function testar(k: string) {
     setErro("");
     setResultado("");
@@ -104,7 +118,7 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
     if (!final) return setErro("O CRM não informou o telefone do contato deste negócio. Sem saber para quem vai, o teste não é enviado.");
     setPedido({
       titulo: `Enviar o teste de "${nome(k)}" ao negócio ${negocio}?`,
-      texto: `Vai uma mensagem de verdade para ${p.contato?.nome ?? "o contato"}, telefone com final ${final}. Modelo ${p.modelo}, canal ${p.canal}.${p.texto ? ` Texto: ${p.texto}` : ""}`,
+      texto: `Vai uma mensagem de verdade para ${p.contato?.nome ?? "o contato"}, telefone com final ${final}. ${p.modelo === "mensagem pronta" ? "Mensagem pronta" : `Modelo ${p.modelo}`}, canal ${p.canal}.${p.texto ? ` Texto: ${p.texto}` : ""}`,
       acao: "Enviar teste",
       perigo: true,
       fazer: async () => {
@@ -183,7 +197,7 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
         )}
       </div>
       <p className="text-xs m-0" style={{ color: "var(--text-secondary)" }}>
-        O bloqueio vale para o envio direto, os follow-ups e a leitura do boletim do ENEM. As outras inscrições e as automações do CRM seguem normais.
+        O bloqueio vale para o envio direto e os follow-ups. A leitura do boletim do ENEM, as inscrições e as automações do CRM seguem normais.
       </p>
       {admin && negocio && <TesteBoletim negocio={negocio} />}
       <Tabela legenda="Mensagens do envio direto" colunas={[{ chave: "m", titulo: "Mensagem" }, { chave: "e", titulo: "No envio direto" }]} vazio="Sem mensagens.">
@@ -191,11 +205,12 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
           <tr key={k}>
             <td>
               <b>{nome(k)}</b>
-              <Sub>{m.modelo || "sem modelo"}</Sub>
+              {!admin && <Sub>{m.pronta ? "mensagem pronta" : m.modelo || "sem modelo"}</Sub>}
+              {admin && <MensagemDaRegua nome={nome(k)} m={m} dados={mensagens.data} carregando={mensagens.isFetching && !mensagens.data} onTrocar={(campos, pronta) => trocarMensagem(k, campos, pronta)} />}
               {admin && (
                 <span className="flex gap-2 flex-wrap mt-2">
                   <button type="button" className="controle" onClick={() => ligar(k)} aria-label={`${m.ativa ? "Desligar" : "Ligar"} ${nome(k)}`}>{m.ativa ? "Desligar" : "Ligar"}</button>
-                  <button type="button" className="controle" disabled={!negocio || !m.modelo} onClick={() => void testar(k)} aria-label={`Testar ${nome(k)} no negócio`}>Testar</button>
+                  <button type="button" className="controle" disabled={!negocio || !(m.modelo || m.pronta)} onClick={() => void testar(k)} aria-label={`Testar ${nome(k)} no negócio`}>Testar</button>
                 </span>
               )}
             </td>
@@ -203,6 +218,7 @@ export function CartaoEnvio({ regua, onAviso }: { regua: Regua; onAviso: (texto:
           </tr>
         ))}
       </Tabela>
+      {(mensagens.error || mensagens.data?.prontasErro) && <span className="text-xs" style={{ color: "var(--insa-err)" }}>Nem todas as mensagens foram lidas: {mensagens.error ? mensagens.error.message : mensagens.data?.prontasErro}</span>}
       {erro && <span role="alert" className="text-xs" style={{ color: "var(--insa-err)" }}>{erro}</span>}
       {resultado && <span role="status" className="text-xs">{resultado}</span>}
       {itens.length > 0 && (
