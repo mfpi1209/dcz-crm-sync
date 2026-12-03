@@ -57,7 +57,8 @@ class Renomear(BaseModel):
 
 class NovaMensagem(BaseModel):
     texto: str = Field(default="", max_length=8000)
-    anexos: list[str] = Field(default_factory=list, max_length=5)
+    # só um teto de segurança do corpo: o limite real (AI_ATTACH_MAX_PER_MSG) é conferido em runs._validar_anexos
+    anexos: list[str] = Field(default_factory=list, max_length=20)
 
 
 class Avaliacao(BaseModel):
@@ -206,6 +207,7 @@ async def enviar(conversa_id: int, dados: NovaMensagem, u: perm.Usuario = Depend
 
 @router.post("/mensagens/{mensagem_id}/tentar-de-novo")
 async def tentar_de_novo(mensagem_id: int, u: perm.Usuario = Depends(usuario_com_assistente_ligado)):
+    anexos_ligados = bool((await settings_store.todas()).get("attachments_enabled"))
     async with db.pool().acquire() as conn:
         m = await conn.fetchrow(
             """SELECT m.id, m.conversation_id, m.status FROM ai_messages m JOIN ai_conversations c
@@ -218,10 +220,13 @@ async def tentar_de_novo(mensagem_id: int, u: perm.Usuario = Depends(usuario_com
             """SELECT id, content FROM ai_messages WHERE conversation_id = $1 AND id < $2 AND role = 'user'
                ORDER BY id DESC LIMIT 1""", m["conversation_id"], mensagem_id)
         anexos = []
-        if original:
+        if original and anexos_ligados:
+            # anexos desligados: tenta sem eles (só virariam marcador); vencidos/apagados ficam de fora sem erro
             anexos = [str(r["attachment_id"]) for r in await conn.fetch(
-                "SELECT attachment_id FROM ai_message_attachments WHERE message_id = $1 ORDER BY ordem",
-                original["id"])]
+                """SELECT ma.attachment_id FROM ai_message_attachments ma
+                     JOIN ai_attachments a ON a.id = ma.attachment_id
+                   WHERE ma.message_id = $1 AND a.apagado_em IS NULL AND a.expira_em > NOW()
+                   ORDER BY ma.ordem""", original["id"])]
     if not original:
         raise HTTPException(404, "Pergunta original não encontrada.")
     try:

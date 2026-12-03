@@ -303,7 +303,7 @@ async def test_limites_por_mensagem(cliente, ambiente):
     r = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi", "anexos": ids[:5]}, headers=cab(10))
     assert r.status_code == 400 and "Até 4 imagens por mensagem." in r.text
     r = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi", "anexos": ids}, headers=cab(10))
-    assert r.status_code in (400, 422)
+    assert r.status_code == 400 and "Até 5 anexos por mensagem." in r.text
     r = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi", "anexos": ids[:4]}, headers=cab(10))
     assert r.status_code == 200, r.text
 
@@ -921,6 +921,35 @@ async def test_upload_limite_de_soltos_e_de_mb_por_dia(cliente, ambiente):
     async with ambiente["pool"].acquire() as conn:  # o que passou de 24 h não conta mais
         await conn.execute("UPDATE ai_attachments SET criado_em = NOW() - INTERVAL '25 hours' WHERE user_id = 10")
     assert (await _enviar(cliente, 10)).status_code == 200
+
+
+async def test_tentar_de_novo_sem_anexos_desligados_ou_expirados(cliente, ambiente):
+    from app.llm import provider
+
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    provider.set_provedor(provider.ProvedorSimulado(falhar="A OpenAI não respondeu. Tente de novo."))
+    i1 = (await _enviar(cliente, 10, _png(cor=(1, 2, 3)), "um.png")).json()["id"]
+    i2 = (await _enviar(cliente, 10, _png(cor=(4, 5, 6)), "dois.png")).json()["id"]
+    cid = await _conversa(cliente)
+    run = (await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "veja", "anexos": [i1, i2]},
+                              headers=cab(10))).json()
+    await esperar_fim(cliente, 10, run["run_id"])
+    async with ambiente["pool"].acquire() as conn:
+        await conn.execute("UPDATE ai_attachments SET apagado_em = NOW() WHERE id = $1::uuid", i2)
+    r = await cliente.post(f"/api/mensagens/{run['mensagem_id']}/tentar-de-novo", headers=cab(10))
+    assert r.status_code == 200, r.text
+    await esperar_fim(cliente, 10, r.json()["run_id"])
+    await ligar(cliente, attachments_enabled=False)
+    provider.set_provedor(provider.ProvedorSimulado())
+    r2 = await cliente.post(f"/api/mensagens/{r.json()['mensagem_id']}/tentar-de-novo", headers=cab(10))
+    assert r2.status_code == 200, r2.text
+    assert (await esperar_fim(cliente, 10, r2.json()["run_id"]))[-1][0] == "fim"
+    users = [m for m in (await cliente.get(f"/api/conversas/{cid}", headers=cab(10))).json()["mensagens"]
+             if m["papel"] == "user"]
+    assert len(users) == 3
+    assert [a["id"] for a in users[1]["anexos"]] == [i1]
+    assert not users[2].get("anexos")
 
 
 async def test_reduzir_guarda_encurta_anexos_guardados(cliente, ambiente):
