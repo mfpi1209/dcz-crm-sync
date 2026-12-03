@@ -6,7 +6,9 @@ Endpoints:
   POST /api/match-merge/process      trigger full pipeline in background
   GET  /api/match-merge/status       processing state
   GET  /api/match-merge/preview      action preview (after processing)
-  POST /api/match-merge/execute      execute Kommo updates
+  POST /api/match-merge/execute      grava as atualizações no Bwipo (CRM comercial)
+
+O destino é sempre o Bwipo (`BWIPO_CRM_TOKEN`). Um `crm` no corpo é ignorado.
   GET  /api/match-merge/logs?since=N polling logs
 """
 
@@ -15,7 +17,6 @@ import io
 import os
 import json
 import threading
-import time
 from datetime import datetime, timezone, timedelta
 from pathlib import Path
 from collections import deque
@@ -37,9 +38,6 @@ _result = None
 _exec_running = False
 _exec_logs: deque = deque(maxlen=MAX_LOG_LINES)
 _exec_result = None
-_unif_running = False
-_unif_logs: deque = deque(maxlen=MAX_LOG_LINES)
-_unif_result = None
 _uploaded = {"candidatos": [], "matriculados": []}
 
 
@@ -53,6 +51,32 @@ def _add_log(line: str):
 
 def _add_exec_log(line: str):
     _exec_logs.append(f"{_ts()} {line.rstrip()}")
+
+
+SEM_TOKEN_BWIPO = "BWIPO_CRM_TOKEN não configurado"
+
+
+def _sem_token_bwipo():
+    """Resposta 503 quando o token do Bwipo comercial não está configurado; None se está."""
+    from services import bwipo_crm
+    if bwipo_crm._token():
+        return None
+    return jsonify({"error": SEM_TOKEN_BWIPO}), 503
+
+
+def _limite_de(raw):
+    """Limite da execução. Vazio/None = sem limite. Devolve (limite, erro)."""
+    if raw is None or (isinstance(raw, str) and not raw.strip()):
+        return None, None
+    if isinstance(raw, bool):
+        return None, "Limite inválido"
+    try:
+        n = int(str(raw).strip())
+    except (TypeError, ValueError):
+        return None, "Limite inválido"
+    if n <= 0:
+        return None, "Limite precisa ser maior que zero"
+    return n, None
 
 
 # ── Upload ──────────────────────────────────────────────────────
@@ -145,9 +169,9 @@ def mm_process():
 
     body = request.json if request.is_json else {}
     nivel = (body or {}).get("nivel", "grad")
-    crm_dest = _parse_crm_dest((body or {}).get("crm"))
-    if crm_dest == "__denied_bwipo__":
-        return jsonify({"error": "Novo CRM não está liberado neste ambiente."}), 403
+    sem_token = _sem_token_bwipo()
+    if sem_token:
+        return sem_token
 
     cand_dir = UPLOAD_DIR / nivel / "candidatos"
     mat_dir = UPLOAD_DIR / nivel / "matriculados"
@@ -165,55 +189,34 @@ def mm_process():
         global _running, _result
         _running = True
         try:
-            from match_merge_lib import run_pipeline, set_upload_crm
-            set_upload_crm(crm_dest)
-            _add_log(f"Destino: {'Novo CRM (Bwipo)' if crm_dest == 'bwipo' else 'Kommo'}")
+            from match_merge_lib import run_pipeline
+            _add_log("Destino: Bwipo")
             _result = run_pipeline(
                 candidatos_files=cand_files,
                 matriculados_files=mat_files,
                 nivel=nivel,
                 log_callback=_add_log,
             )
-            if isinstance(_result, dict):
-                _result["crm"] = crm_dest
         except Exception as e:
             import traceback
             _add_log(f"ERRO FATAL: {e}")
             _add_log(traceback.format_exc())
-            _result = {"error": str(e), "crm": crm_dest}
+            _result = {"error": str(e)}
         finally:
-            from match_merge_lib import set_upload_crm
-            set_upload_crm(None)
             _running = False
 
     t = threading.Thread(target=_run, daemon=True)
     t.start()
 
     return jsonify({"ok": True, "msg": "Pipeline iniciado.", "nivel": nivel,
-                    "candidatos": len(cand_files), "matriculados": len(mat_files),
-                    "crm": crm_dest})
-
-
-def _parse_crm_dest(raw) -> str:
-    """kommo (padrão) ou bwipo. bwipo só se a UI local estiver liberada."""
-    from match_merge_lib import bwipo_ui_enabled
-    name = (raw or "kommo").strip().lower()
-    if name in ("bwipo", "novo", "novo_crm", "comercialcruzeiro"):
-        if not bwipo_ui_enabled():
-            return "__denied_bwipo__"
-        return "bwipo"
-    return "kommo"
+                    "candidatos": len(cand_files), "matriculados": len(mat_files)})
 
 
 @match_merge_bp.route("/api/match-merge/data-corte", methods=["GET"])
 def mm_data_corte():
     """Data de corte usada no pipeline (regra D-1/D-2 ou override)."""
-    from match_merge_lib import _data_corte_info, bwipo_ui_enabled
-    return jsonify({
-        "ok": True,
-        **_data_corte_info(),
-        "bwipo_ui": bwipo_ui_enabled(),
-    })
+    from match_merge_lib import _data_corte_info
+    return jsonify({"ok": True, **_data_corte_info()})
 
 
 @match_merge_bp.route("/api/match-merge/status", methods=["GET"])
@@ -221,11 +224,8 @@ def mm_status():
     return jsonify({
         "running": _running,
         "exec_running": _exec_running,
-        "unif_running": _unif_running,
         "has_result": _result is not None,
         "has_exec_result": _exec_result is not None,
-        "has_unif_result": _unif_result is not None,
-        "crm": (_result or {}).get("crm") or "kommo",
     })
 
 
@@ -276,14 +276,11 @@ def mm_preview():
             "MOVER_PERDIDO": sum(1 for a in _result.get("acoes", []) if a["acao"] == "MOVER_PERDIDO"),
             "RESTAURAR": sum(1 for a in _result.get("acoes", []) if a["acao"] == "RESTAURAR"),
             "UNIFICAR": sum(1 for a in _result.get("acoes", []) if a["acao"] == "UNIFICAR"),
-            "UNIFICAR_AUTO": sum(1 for a in _result.get("acoes", []) if a["acao"] == "UNIFICAR" and a.get("auto_decided")),
-            "UNIFICAR_MANUAL": sum(1 for a in _result.get("acoes", []) if a["acao"] == "UNIFICAR" and not a.get("auto_decided")),
         },
         "acoes": paginated,
         "page": page,
         "per_page": per_page,
         "pages": (total + per_page - 1) // per_page if per_page else 1,
-        "crm": (_result or {}).get("crm") or "kommo",
     })
 
 
@@ -296,7 +293,7 @@ _CSV_COLUMNS = [
     ("curso_siaa", "Curso SIAA"),
     ("polo", "Polo"),
     ("situacao_siaa", "Sit. SIAA"),
-    ("situacao_kommo", "Sit. Kommo"),
+    ("situacao_bwipo", "Sit. Bwipo"),
     ("data_inscr", "Dt. Inscrição"),
     ("lead_fase", "Fase Funil"),
     ("match_tipo", "Match"),
@@ -308,10 +305,6 @@ _CSV_COLUMNS = [
     ("data_matricula", "Dt. Matrícula"),
     ("tipo_matricula", "Tipo Matrícula"),
     ("dup_lead_ids", "Lead IDs Duplicados"),
-    ("auto_decided", "Auto Decisão"),
-    ("auto_reason", "Motivo Auto"),
-    ("auto_keep_id", "Manter ID"),
-    ("auto_remove_id", "Remover ID"),
 ]
 
 
@@ -360,10 +353,21 @@ def mm_preview_export():
 
 @match_merge_bp.route("/api/match-merge/execute", methods=["POST"])
 def mm_execute():
-    """Execute Kommo updates for generated actions."""
+    """Grava no Bwipo as ações geradas."""
     global _exec_running, _exec_result
     if _exec_running:
         return jsonify({"error": "Execução já em andamento."}), 409
+
+    data = request.get_json(silent=True) or {}
+    limit, erro_limite = _limite_de(data.get("limit"))
+    if erro_limite:
+        return jsonify({"error": erro_limite}), 400
+    filtro = data.get("filtro", "")
+
+    sem_token = _sem_token_bwipo()
+    if sem_token:
+        return sem_token
+
     if _result is None or "error" in (_result or {}):
         return jsonify({"error": "Execute o pipeline primeiro."}), 400
 
@@ -371,22 +375,11 @@ def mm_execute():
     if not acoes:
         return jsonify({"error": "Nenhuma ação para executar."}), 400
 
-    data = request.json or {}
-    limit = data.get("limit")
-    filtro = data.get("filtro", "")
-    crm_dest = _result.get("crm") or _parse_crm_dest(data.get("crm"))
-    if crm_dest == "__denied_bwipo__":
-        return jsonify({"error": "Novo CRM não está liberado neste ambiente."}), 403
-    if crm_dest == "bwipo":
-        from match_merge_lib import bwipo_ui_enabled
-        if not bwipo_ui_enabled():
-            return jsonify({"error": "Novo CRM não está liberado neste ambiente."}), 403
-
     to_exec = acoes
     if filtro:
         to_exec = [a for a in to_exec if a["acao"] == filtro.upper()]
     if limit:
-        to_exec = to_exec[:int(limit)]
+        to_exec = to_exec[:limit]
 
     _exec_logs.clear()
     _exec_result = None
@@ -395,11 +388,8 @@ def mm_execute():
         global _exec_running, _exec_result
         _exec_running = True
         try:
-            from match_merge_lib import executar_acoes, set_upload_crm
-            set_upload_crm(crm_dest)
-            _add_exec_log(
-                f"Executando no {'Novo CRM (Bwipo)' if crm_dest == 'bwipo' else 'Kommo'}"
-            )
+            from match_merge_lib import executar_acoes
+            _add_exec_log("Executando no Bwipo")
             _exec_result = executar_acoes(to_exec, log_callback=_add_exec_log)
         except Exception as e:
             import traceback
@@ -407,8 +397,6 @@ def mm_execute():
             _add_exec_log(traceback.format_exc())
             _exec_result = {"error": str(e)}
         finally:
-            from match_merge_lib import set_upload_crm
-            set_upload_crm(None)
             _exec_running = False
 
     t = threading.Thread(target=_run, daemon=True)
@@ -425,86 +413,6 @@ def mm_exec_status():
     return jsonify({
         "running": _exec_running,
         "result": _exec_result,
-        "lines": lines[since:],
-        "total": len(lines),
-    })
-
-
-# ── Execute UNIFICAR em lote ─────────────────────────────────────
-
-def _add_unif_log(line: str):
-    _unif_logs.append(f"{_ts()} {line.rstrip()}")
-
-
-@match_merge_bp.route("/api/match-merge/execute-unificar-lote", methods=["POST"])
-def mm_execute_unificar_lote():
-    """Execute auto-decided UNIFICAR merges in batch."""
-    global _unif_running, _unif_result
-    if _unif_running:
-        return jsonify({"error": "Unificação em lote já em andamento."}), 409
-    if _result is None or "error" in (_result or {}):
-        return jsonify({"error": "Execute o pipeline primeiro."}), 400
-
-    acoes = _result.get("acoes", [])
-    auto_unif = [a for a in acoes if a["acao"] == "UNIFICAR" and a.get("auto_decided")]
-
-    if not auto_unif:
-        return jsonify({"error": "Nenhuma unificação automática disponível."}), 400
-
-    _unif_logs.clear()
-    _unif_result = None
-
-    def _run():
-        global _unif_running, _unif_result
-        _unif_running = True
-        ok_count = 0
-        err_count = 0
-        try:
-            from kommo_merge import merge_lead_pair
-            total = len(auto_unif)
-            _add_unif_log(f"Iniciando unificação em lote: {total} pares")
-            for i, a in enumerate(auto_unif, 1):
-                keep = a["auto_keep_id"]
-                remove = a["auto_remove_id"]
-                nome = a.get("nome", "?")
-                reason = a.get("auto_reason", "")
-                _add_unif_log(f"[{i}/{total}] {nome} — manter {keep}, remover {remove} ({reason})")
-                try:
-                    result = merge_lead_pair(keep, remove)
-                    if result.get("ok"):
-                        ok_count += 1
-                        _add_unif_log(f"  OK — job {result.get('job_id', '?')}")
-                    else:
-                        err_count += 1
-                        _add_unif_log(f"  ERRO: {result.get('error', 'desconhecido')}")
-                except Exception as e:
-                    err_count += 1
-                    _add_unif_log(f"  ERRO: {e}")
-                time.sleep(1)
-            _add_unif_log(f"Concluído: {ok_count} ok, {err_count} erros de {total}")
-            _unif_result = {"ok": ok_count, "error": err_count, "total": total}
-        except Exception as e:
-            import traceback
-            _add_unif_log(f"ERRO FATAL: {e}")
-            _add_unif_log(traceback.format_exc())
-            _unif_result = {"error": str(e)}
-        finally:
-            _unif_running = False
-
-    t = threading.Thread(target=_run, daemon=True)
-    t.start()
-
-    return jsonify({"ok": True, "msg": f"Unificando {len(auto_unif)} pares...",
-                    "total": len(auto_unif)})
-
-
-@match_merge_bp.route("/api/match-merge/unif-status", methods=["GET"])
-def mm_unif_status():
-    since = int(request.args.get("since", 0))
-    lines = list(_unif_logs)
-    return jsonify({
-        "running": _unif_running,
-        "result": _unif_result,
         "lines": lines[since:],
         "total": len(lines),
     })

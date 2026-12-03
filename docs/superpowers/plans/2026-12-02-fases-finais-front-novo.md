@@ -36,8 +36,8 @@ Acessos = últimos 30 dias até 28/11 (`/api/page-views/stats`). Tamanho = linha
 | C | Auditoria Comercial (`auditoria_comercial`) | 2 | 2.080 | **usuário decide: migrar ou aposentar** |
 | C | Macro E-mail (`macro_email`) | 2 | 1.180 | **usuário decide: migrar ou aposentar** |
 | C | Dashboard Comercial antigo (`comercial_rgm`) | 0 | 4.530 | candidato a aposentar a **tela**; as rotas `/api/comercial-rgm/*` ficam (Minha Performance usa) |
-| D | Inscrição Automática (conteúdo) | 31 | 3.060 | hoje só casca e abas no `/app/`; a tela antiga muda várias vezes por dia — migrar por último, de preferência onde ela está sendo desenvolvida |
-| D | Match & Merge (`match_merge`) | 125 | 1.000 | **grava no CRM**: fazer junto com o usuário, nunca sozinho |
+| D | Inscrição Automática (conteúdo) | 31 | 3.060 | **já migrada** (conferido em 02/12): as 7 abas estão no `/app/` e é lá que ela é desenvolvida desde 30/11; a tela antiga parou em 30/11. Falta só a aprovação na troca final |
+| D | Match & Merge (`match_merge`) | 125 | 1.000 | migrada em 02/12 (aguarda aprovação); **grava no CRM**: testar junto com o usuário, nunca sozinho |
 
 ## 3. Como cada tela é migrada (o mesmo processo das rodadas anteriores)
 

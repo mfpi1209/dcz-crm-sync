@@ -78,6 +78,9 @@ const DistComercial = lazy(() => import("./paginas/DistComercial").then((m) => (
 // Dashboard do quiz vocacional (sete visões e gráficos, leitura direta do Supabase): também sob demanda (leva o chart.js).
 const Vocacional = lazy(() => import("./paginas/Vocacional").then((m) => ({ default: m.Vocacional })));
 
+// Upload Comercial (Match & Merge): grava no CRM, com polling do pipeline e da execução; também sob demanda.
+const MatchMerge = lazy(() => import("./paginas/MatchMerge").then((m) => ({ default: m.MatchMerge })));
+
 const InscricaoAutomatica = lazy(() =>
   import("./paginas/inscricao-automatica/InscricaoAutomatica").then((m) => ({ default: m.InscricaoAutomatica })),
 );
@@ -112,6 +115,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
 
   dist_comercial: DistComercial, // 02/12: aguarda aprovação; grava a distribuição no CRM (n8n) e as regras de turno só por clique
   vocacional: Vocacional, // 02/12: aguarda aprovação; só lê (Supabase, chave pública), não grava nada
+  match_merge: MatchMerge, // 02/12: aguarda aprovação; grava no CRM — testar junto com o usuário
 
   schedule: AgendamentoTela, // 30/11: aguarda aprovação
   logs: Logs, // 30/11: aguarda aprovação
@@ -153,7 +157,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   "meta-campaigns": CampanhasMeta, // 01/12: aguarda aprovação
   premiacoes_internas: PremiacoesInternas, // 01/12: aguarda aprovação
   assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
-  inscricao_automatica: InscricaoAutomatica, // etapa 1: casca e abas; o conteúdo ainda está na tela atual
+  inscricao_automatica: InscricaoAutomatica, // as 7 abas já estão aqui (desenvolvida no /app/ desde 30/11); aguarda aprovação
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */
