@@ -38,9 +38,14 @@ export interface ChipAnexo {
   analise?: "pendente" | "preparando" | "pronta" | "erro";
   linhas?: number | null;
   erroAnalise?: string | null;
+  /** A tela parou de consultar o preparo (2 min, falhas seguidas ou 404/410) sem ele terminar. */
+  demorando?: boolean;
 }
 
 function textoAnalise(c: ChipAnexo): string | null {
+  if (c.demorando && c.analise !== "pronta" && c.analise !== "erro") {
+    return "A preparação está demorando; você pode enviar a pergunta e o assistente aguarda.";
+  }
   if (c.analise === "pendente" || c.analise === "preparando") return "Preparando a planilha…";
   if (c.analise === "pronta") return c.linhas != null ? `Pronta para análise (${c.linhas.toLocaleString("pt-BR")} linhas)` : "Pronta para análise";
   return null;

@@ -458,6 +458,101 @@ describe("Anexos no chat", () => {
     }
   });
 
+  it("depois de 2 min de preparo o chip avisa que está demorando e a consulta para", async () => {
+    rotas({ ...conversaNova, "GET /api/eu": EU_ANEXOS });
+    mocks.enviarAnexo.mockResolvedValue({ id: "p1", tipo: "arquivo", nome: "base.xlsx", tamanho: 9000, expirado: false, analise: "pendente" });
+    mocks.estadoAnexo.mockResolvedValue({ analise: "preparando", linhas: null, erro: null });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      montar();
+      colar(await screen.findByLabelText("Sua pergunta"), new File(["x"], "base.xlsx"));
+      await screen.findByText("Preparando a planilha…");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(119000);
+      });
+      expect(screen.getByText("Preparando a planilha…")).toBeTruthy();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(30000);
+      });
+      expect(mocks.estadoAnexo).toHaveBeenCalledTimes(60);
+      expect(screen.getByText("A preparação está demorando; você pode enviar a pergunta e o assistente aguarda.")).toBeTruthy();
+      expect(botaoEnviar().disabled).toBe(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20000);
+      });
+      expect(mocks.estadoAnexo).toHaveBeenCalledTimes(60);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("falhas seguidas ou 404 na consulta do preparo: aviso neutro e a consulta para", async () => {
+    rotas({ ...conversaNova, "GET /api/eu": EU_ANEXOS });
+    mocks.enviarAnexo.mockResolvedValue({ id: "p1", tipo: "arquivo", nome: "base.xlsx", tamanho: 9000, expirado: false, analise: "pendente" });
+    mocks.estadoAnexo.mockRejectedValue(new Error("rede"));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { unmount } = montar();
+      colar(await screen.findByLabelText("Sua pergunta"), new File(["x"], "base.xlsx"));
+      await screen.findByText("Preparando a planilha…");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(8000);
+      });
+      expect(screen.getByText("Preparando a planilha…")).toBeTruthy(); // 4 falhas: ainda tenta
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(mocks.estadoAnexo).toHaveBeenCalledTimes(5);
+      expect(screen.getByText("A preparação está demorando; você pode enviar a pergunta e o assistente aguarda.")).toBeTruthy();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20000);
+      });
+      expect(mocks.estadoAnexo).toHaveBeenCalledTimes(5);
+      unmount();
+    } finally {
+      vi.useRealTimers();
+    }
+    // 404/410: para na hora
+    mocks.estadoAnexo.mockReset();
+    mocks.estadoAnexo.mockRejectedValue(new ErroIA(404, "Anexo não encontrado."));
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      montar();
+      colar(await screen.findByLabelText("Sua pergunta"), new File(["x"], "base.xlsx"));
+      await screen.findByText("Preparando a planilha…");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10000);
+      });
+      expect(mocks.estadoAnexo).toHaveBeenCalledTimes(1);
+      expect(screen.getByText("A preparação está demorando; você pode enviar a pergunta e o assistente aguarda.")).toBeTruthy();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("sair da tela para a consulta do preparo", async () => {
+    rotas({ ...conversaNova, "GET /api/eu": EU_ANEXOS });
+    mocks.enviarAnexo.mockResolvedValue({ id: "p1", tipo: "arquivo", nome: "base.xlsx", tamanho: 9000, expirado: false, analise: "pendente" });
+    mocks.estadoAnexo.mockResolvedValue({ analise: "preparando", linhas: null, erro: null });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      const { unmount } = montar();
+      colar(await screen.findByLabelText("Sua pergunta"), new File(["x"], "base.xlsx"));
+      await screen.findByText("Preparando a planilha…");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(4000);
+      });
+      expect(mocks.estadoAnexo).toHaveBeenCalledTimes(2);
+      unmount();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(20000);
+      });
+      expect(mocks.estadoAnexo).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
   it("remover o chip em preparo para a consulta", async () => {
     rotas({ ...conversaNova, "GET /api/eu": EU_ANEXOS, "DELETE /api/anexos/p1": { ok: true } });
     mocks.enviarAnexo.mockResolvedValue({ id: "p1", tipo: "arquivo", nome: "base.xlsx", tamanho: 9000, expirado: false, analise: "pendente" });

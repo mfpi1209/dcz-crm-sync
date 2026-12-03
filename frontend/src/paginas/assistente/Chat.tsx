@@ -212,8 +212,14 @@ export function Chat({ eu }: { eu: Eu }) {
     [],
   );
 
-  /** Consulta o preparo da planilha a cada 2 s, por até 2 min; para ao ficar pronta, dar erro, sair da barra ou desmontar. */
+  /**
+   * Consulta o preparo da planilha a cada 2 s, por até 2 min (60 consultas); para ao ficar pronta, dar erro, sair da
+   * barra ou desmontar. Passados os 2 min, depois de 5 falhas seguidas ou com 404/410, o chip mostra um aviso neutro
+   * ("está demorando"): enviar a pergunta continua liberado e o serviço espera o preparo.
+   */
   async function acompanharAnalise(chave: string, id: string) {
+    const demorou = () => setChips((cs) => cs.map((c) => (c.chave === chave ? { ...c, demorando: true } : c)));
+    let falhas = 0;
     for (let i = 0; i < 60; i++) {
       await new Promise<void>((ok) => {
         const t = setTimeout(() => {
@@ -229,10 +235,16 @@ export function Chat({ eu }: { eu: Eu }) {
         const analise = e.analise === "pendente" || e.analise === "preparando" || e.analise === "pronta" || e.analise === "erro" ? e.analise : undefined;
         setChips((cs) => cs.map((c) => (c.chave === chave ? { ...c, analise, linhas: e.linhas, erroAnalise: e.erro } : c)));
         if (analise === "pronta" || analise === "erro" || !analise) return;
-      } catch {
-        // falha de rede passageira: tenta na próxima volta
+        falhas = 0;
+      } catch (e) {
+        if (!montado.current || !chipsRef.current.some((c) => c.chave === chave)) return;
+        // 404/410: o anexo sumiu ou venceu; não adianta insistir
+        if (e instanceof ErroIA && (e.status === 404 || e.status === 410)) return demorou();
+        // falha de rede passageira: tenta na próxima volta (até 5 seguidas)
+        if (++falhas >= 5) return demorou();
       }
     }
+    if (montado.current && chipsRef.current.some((c) => c.chave === chave)) demorou();
   }
 
   async function subir(chave: string, arquivo: File) {
