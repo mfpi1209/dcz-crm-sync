@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
 
@@ -53,12 +54,28 @@ class ErroModelo(Exception):
 
 
 MSG_SEM_IMAGEM = "O modelo configurado não lê imagens. Escolha outro em Gestão → Geral."
+MSG_IMAGEM_INVALIDA = "A imagem não pôde ser lida pelo modelo. Tente outro print."
 
 
-def _recusa_de_imagem(e: Exception) -> bool:
-    """`BadRequestError` cuja mensagem (ou parâmetro) cita image/input_image."""
-    texto = " ".join(str(x or "") for x in (getattr(e, "message", None) or str(e), getattr(e, "param", None)))
-    return "image" in texto.lower()
+def _tem_imagem(entrada: list) -> bool:
+    return any(isinstance(p, dict) and p.get("type") == "input_image"
+               for i in entrada or [] if isinstance(i, dict) and isinstance(i.get("content"), list)
+               for p in i["content"])
+
+
+def _recusa_de_imagem(e: Exception, entrada: list) -> str | None:
+    """Mensagem própria para `BadRequestError` causado pela imagem do pedido, ou None (erro genérico).
+    Só vale se o pedido levou `input_image` e o erro (mensagem, parâmetro ou código) fala de imagem:
+    "não suporta imagem" vira MSG_SEM_IMAGEM; imagem inválida ou grande demais, MSG_IMAGEM_INVALIDA."""
+    if not _tem_imagem(entrada):
+        return None
+    texto = " ".join(str(x or "") for x in (getattr(e, "message", None) or str(e), getattr(e, "param", None),
+                                            getattr(e, "code", None))).lower()
+    if not re.search(r"image|input_image", texto):
+        return None
+    if re.search(r"support", texto):  # unsupported / not supported / only supported by / does not support
+        return MSG_SEM_IMAGEM
+    return MSG_IMAGEM_INVALIDA
 
 
 def _sem_imagens(item: dict) -> tuple[dict, int]:
@@ -146,8 +163,9 @@ class ProvedorOpenAI:
         except openai.NotFoundError as e:
             raise ErroModelo("Modelo não encontrado na conta da OpenAI. Avise o administrador.", temporario=False) from e
         except openai.BadRequestError as e:
-            if _recusa_de_imagem(e):
-                raise ErroModelo(MSG_SEM_IMAGEM, temporario=False) from e
+            motivo = _recusa_de_imagem(e, p.input)
+            if motivo:
+                raise ErroModelo(motivo, temporario=False) from e
             raise ErroModelo(f"A OpenAI recusou o pedido: {getattr(e, 'code', None) or 'parâmetro inválido'}.",
                              temporario=False) from e
         except openai.RateLimitError as e:
