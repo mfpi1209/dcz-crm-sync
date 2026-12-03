@@ -1,0 +1,279 @@
+"""Consulta isolada em DuckDB: validação do SQL, trava da conexão, máscara, limites, tempo e exportação."""
+from __future__ import annotations
+
+import csv
+import gzip
+import io
+import json
+import re
+import threading
+import time
+
+import duckdb
+import openpyxl
+import pytest
+
+from app.planilhas import consulta as cq
+from app.planilhas import normalizar as nz
+from app.planilhas.consulta import ErroConsulta, TabelaFonte
+
+CHAVE = b"chave-de-teste"
+SEGREDO = "SEGREDO-SENTINELA-123"
+_CPF_RE = re.compile(r"\d{3}\.?\d{3}\.?\d{3}-?\d{2}")
+_DIGITOS_RE = re.compile(r"\d{10,11}")
+
+
+def _cpf(n: int) -> str:
+    """CPF válido (com dígitos verificadores) a partir de um número de 9 dígitos."""
+    base = f"{n:09d}"
+    for k in (9, 10):
+        soma = sum(int(base[i]) * (k + 1 - i) for i in range(k))
+        base += str((soma * 10 % 11) % 10)
+    return base
+
+
+POLOS = ["Centro", "Norte", "Sul"]
+
+
+@pytest.fixture
+def fontes(tmp_path):
+    """p1: 500 alunos (Parquet); ref_x: 3 pessoas da referência do painel (CSV gzip, só hash)."""
+    linhas = []
+    for i in range(500):
+        cpf = _cpf(123456000 + i)
+        linhas.append((i, f"Aluno {i}", cpf, nz.hash_pii("cpf", cpf, CHAVE), POLOS[i % 3],
+                       f"b{10 + i % 4}", 1234567890, "1990-01-0" + str(1 + i % 9)))
+    linhas[7] = (7, "=1+1", *linhas[7][2:])  # fórmula na planilha: exporta como texto
+    p1 = tmp_path / "p1.parquet"
+    origem = tmp_path / "p1.csv"  # parâmetros em lote no DuckDB são lentos: CSV → Parquet
+    with open(origem, "w", encoding="utf-8", newline="") as f:
+        csv.writer(f).writerows(linhas)
+    con = duckdb.connect()
+    con.execute(f"COPY (SELECT * FROM read_csv('{origem.as_posix()}', header=false, columns={{'id': 'INTEGER', "
+                "'nome': 'VARCHAR', 'cpf': 'VARCHAR', 'cpf_hash': 'VARCHAR', 'polo': 'VARCHAR', "
+                "'dono_bwipo_id': 'VARCHAR', 'numero': 'BIGINT', 'nascimento': 'VARCHAR'})) "
+                f"TO '{p1.as_posix()}' (FORMAT PARQUET)")
+    con.close()
+    origem.unlink()
+
+    ref = tmp_path / "ref_x.csv.gz"
+    with gzip.open(ref, "wt", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["cpf_hash", "nome_ref", "dono_bwipo_id"])
+        for i in (3, 42, 499):
+            w.writerow([nz.hash_pii("cpf", _cpf(123456000 + i), CHAVE), f"Pessoa {i}", f"b{10 + i % 4}"])
+
+    sentinela = tmp_path / "sentinela.csv"
+    sentinela.write_text(f"segredo\n{SEGREDO}\n", encoding="utf-8")
+    return {
+        "tabelas": {
+            "p1": TabelaFonte(caminho=p1, formato="parquet", filtro_sql=None),
+            "ref_x": TabelaFonte(caminho=ref, formato="csv_gz", filtro_sql=None),
+        },
+        "linhas": linhas,
+        "sentinela": sentinela,
+        "dir": tmp_path,
+    }
+
+
+def _rodar(fontes, sql, **kw):
+    kw.setdefault("timeout_s", 10)
+    kw.setdefault("memoria_mb", 256)
+    return cq.executar(sql, fontes["tabelas"], **kw)
+
+
+# ---------------------------------------------------------------- resultado básico
+def test_select_simples_e_total(fontes):
+    r = _rodar(fontes, "SELECT polo, COUNT(*) n FROM p1 GROUP BY 1 ORDER BY 1")
+    assert r.colunas == ["polo", "n"]
+    assert r.total == 3 and not r.truncado and r.xlsx is None
+    assert r.linhas == [["Centro", 167], ["Norte", 167], ["Sul", 166]]
+    assert isinstance(r.ms, int) and r.ms >= 0
+
+    r = _rodar(fontes, "SELECT id, polo FROM p1 ORDER BY id DESC", limite=200)
+    assert r.total == 500 and r.truncado and len(r.linhas) == 200
+    assert r.linhas[0] == [499, "Norte"] and r.linhas[199][0] == 300  # ordem preservada
+
+
+def test_limite_de_caracteres(fontes):
+    r = _rodar(fontes, "SELECT id, nome, polo FROM p1 ORDER BY id", limite=500, max_chars=1000)
+    assert r.total == 500 and r.truncado
+    assert 0 < len(r.linhas) < 500
+    assert len(json.dumps(r.linhas, ensure_ascii=False)) <= 1000
+
+
+def test_colunas_repetidas_e_tipos(fontes):
+    r = _rodar(fontes, "SELECT id, id, DATE '2026-10-01' d, 2.5::DECIMAL(4,1) v FROM p1 WHERE id = 1")
+    assert r.colunas == ["id", "id_1", "d", "v"]
+    assert r.linhas == [[1, 1, "2026-10-01", 2.5]]
+    json.dumps(r.linhas)  # serializável para o modelo
+
+
+# ---------------------------------------------------------------- bloqueios
+def _bloqueios(sentinela) -> list[str]:
+    s = sentinela.as_posix()
+    return [
+        "SELECT * FROM read_csv('/etc/passwd')",
+        f"SELECT * FROM read_csv('{s}')",
+        f"SELECT * FROM read_csv_auto('{s}')",
+        f"SELECT * FROM '{s}'",
+        f"WITH c AS (SELECT * FROM read_text('{s}')) SELECT * FROM c",
+        f"SELECT * FROM p1 WHERE nome IN (SELECT segredo FROM read_csv('{s}'))",
+        f"SELECT (SELECT max(content) FROM read_text('{s}')) x",
+        "COPY p1 TO 'x.csv'",
+        "ATTACH 'x.db'",
+        "PRAGMA version",
+        "INSTALL httpfs",
+        "LOAD httpfs",
+        "SET threads=8",
+        "SELECT 1; DROP TABLE p1",
+        "SELECT 1 /* ; */ ; SELECT 2",
+        "SELECT * FROM outra",
+        "SELECT * FROM read_parquet('*.parquet')",
+        "SELECT * FROM glob('*')",
+        f"SELECT * FROM sniff_csv('{s}')",
+        "SELECT * FROM query_table('p1')",
+        "SELECT * FROM query('SELECT 1')",
+        "SELECT * FROM duckdb_settings()",
+        "SELECT * FROM sqlite_master",
+        "SELECT * FROM information_schema.tables",
+        "SELECT * FROM memory.main.p1",
+        "SELECT * FROM (WITH outra AS (SELECT 1) SELECT * FROM outra) a, outra",
+        "CREATE TABLE z AS SELECT 1",
+        "DROP TABLE p1",
+        "EXPLAIN SELECT 1",
+        "PIVOT p1 ON polo USING count(*)",
+        "SELECT FROM",
+    ]
+
+
+def test_bloqueios(fontes):
+    tabelas = set(fontes["tabelas"])
+    for sql in _bloqueios(fontes["sentinela"]):
+        with pytest.raises(ErroConsulta) as e1:
+            cq.validar_sql(sql, tabelas)
+        with pytest.raises(ErroConsulta) as e2:
+            _rodar(fontes, sql)
+        for e in (e1, e2):
+            assert SEGREDO not in str(e.value), sql
+    assert not (fontes["dir"] / "x.csv").exists()
+
+
+def test_bloqueios_so_pelo_parser(fontes, monkeypatch):
+    """Sem a checagem por texto, a árvore do parser do DuckDB sozinha já recusa tudo."""
+    nunca = re.compile(r"(?!x)x")
+    monkeypatch.setattr(cq, "_PALAVRAS_PROIBIDAS", nunca)
+    monkeypatch.setattr(cq, "_FUNCOES_TEXTO", nunca)
+    for sql in _bloqueios(fontes["sentinela"]):
+        with pytest.raises(ErroConsulta):
+            cq.validar_sql(sql, set(fontes["tabelas"]))
+
+
+@pytest.mark.parametrize("sql", [
+    "SELECT * FROM p1",
+    "FROM p1 SELECT polo",
+    "WITH c AS (SELECT * FROM p1) SELECT count(*) FROM c",
+    "SELECT * FROM main.p1 a JOIN ref_x b USING (cpf_hash)",
+    "SELECT sum(range) FROM range(10)",
+    "SELECT 'COPY p1 TO x; DROP TABLE p1' AS texto",
+    'SELECT polo AS "set" FROM p1',
+    "SELECT 1 -- DELETE no comentário",
+    "SELECT count(*) FROM p1;",
+    "DESCRIBE p1",
+])
+def test_permitidos(fontes, sql):
+    cq.validar_sql(sql, set(fontes["tabelas"]))
+    _rodar(fontes, sql)
+
+
+def test_trava_vale_mesmo_sem_validacao(fontes, monkeypatch):
+    """A conexão travada é a barreira final: mesmo se a validação deixasse passar, nada sai do DuckDB."""
+    monkeypatch.setattr(cq, "validar_sql", lambda sql, tabelas: None)
+    s = fontes["sentinela"].as_posix()
+    destino = (fontes["dir"] / "vazou.csv").as_posix()
+    for sql in [f"SELECT * FROM read_csv('{s}')", f"SELECT * FROM read_text('{s}')",
+                f"COPY p1 TO '{destino}'", "SET enable_external_access=true", "INSTALL httpfs",
+                f"ATTACH '{(fontes['dir'] / 'x.db').as_posix()}'"]:
+        with pytest.raises(ErroConsulta) as e:
+            _rodar(fontes, sql)
+        assert SEGREDO not in str(e.value), sql
+    assert not (fontes["dir"] / "vazou.csv").exists()
+    assert not (fontes["dir"] / "x.db").exists()
+
+
+# ---------------------------------------------------------------- máscara
+def test_mascara(fontes):
+    r = _rodar(fontes, "SELECT cpf AS x, nome || ' ' || cpf AS y, numero, cpf::BIGINT AS z, "
+                       "cpf::DECIMAL(11,0) AS w, [cpf, '11987654321'] AS l, 'fale em a@b.com.br' AS e "
+                       "FROM p1 ORDER BY id LIMIT 50")
+    assert r.total == 50
+    for linha in r.linhas:
+        texto = json.dumps(linha, ensure_ascii=False)
+        assert not _CPF_RE.search(texto), texto
+        assert not _DIGITOS_RE.search(texto), texto
+        assert "a@b.com.br" not in texto
+
+
+def test_hash_nao_e_mascarado(fontes):
+    r = _rodar(fontes, "SELECT cpf_hash, cpf_hash AS h FROM p1 WHERE id = 3")
+    esperado = nz.hash_pii("cpf", _cpf(123456003), CHAVE)
+    assert r.linhas == [[esperado, esperado]]
+
+
+def test_coluna_sensivel_da_planilha(fontes):
+    r = _rodar(fontes, "SELECT nascimento, polo FROM p1 WHERE id = 3", sensiveis_planilha={"nascimento", "cpf"})
+    assert r.linhas == [["****", "Centro"]]
+
+
+# ---------------------------------------------------------------- tempo, escopo, junção
+def test_timeout(fontes):
+    antes = threading.active_count()
+    t0 = time.monotonic()
+    with pytest.raises(ErroConsulta) as e:
+        _rodar(fontes, "SELECT sum(range) FROM range(10000000000)", timeout_s=1)
+    assert time.monotonic() - t0 <= 3
+    assert "tempo" in str(e.value)
+    assert threading.active_count() == antes  # o Timer não fica pendurado
+
+
+def test_filtro_de_escopo(fontes):
+    tabelas = dict(fontes["tabelas"])
+    tabelas["p1"] = TabelaFonte(caminho=tabelas["p1"].caminho, formato="parquet",
+                                filtro_sql="dono_bwipo_id IN ('b10')")
+    r = cq.executar("SELECT DISTINCT dono_bwipo_id FROM p1", tabelas, timeout_s=10, memoria_mb=256)
+    assert r.linhas == [["b10"]]
+    r = cq.executar("SELECT count(*) FROM p1", tabelas, timeout_s=10, memoria_mb=256)
+    assert r.linhas == [[125]]
+    tabelas["ref_x"] = TabelaFonte(caminho=tabelas["ref_x"].caminho, formato="csv_gz",
+                                   filtro_sql="dono_bwipo_id IN ('b13')")
+    r = cq.executar("SELECT nome_ref FROM ref_x ORDER BY 1", tabelas, timeout_s=10, memoria_mb=256)
+    assert r.linhas == [["Pessoa 3"], ["Pessoa 499"]]
+
+
+def test_join_por_hash(fontes):
+    r = _rodar(fontes, "SELECT p1.id, p1.nome, ref_x.nome_ref FROM p1 JOIN ref_x ON p1.cpf_hash = ref_x.cpf_hash "
+                       "ORDER BY p1.id")
+    assert r.linhas == [[3, "Aluno 3", "Pessoa 3"], [42, "Aluno 42", "Pessoa 42"], [499, "Aluno 499", "Pessoa 499"]]
+
+
+# ---------------------------------------------------------------- exportação
+def test_exportar(fontes):
+    r = _rodar(fontes, "SELECT id, nome, cpf, 'ligar 11987654321' AS contato FROM p1 ORDER BY id",
+               exportar=True, limite=10)
+    assert r.total == 500 and len(r.linhas) == 10 and r.truncado
+    wb = openpyxl.load_workbook(io.BytesIO(r.xlsx))
+    linhas = list(wb.active.iter_rows(values_only=True))
+    assert linhas[0] == ("id", "nome", "cpf", "contato")
+    assert len(linhas) == 1 + r.total
+    assert linhas[1][2] == _cpf(123456000)               # CPF da planilha sem máscara
+    assert "11987654321" not in linhas[1][3]             # coluna que não é da planilha: mascarada
+    celula = wb.active.cell(row=9, column=2)             # id 7: "=1+1" na planilha
+    assert celula.value == "=1+1" and celula.data_type == "s"
+    # modelo continua recebendo tudo mascarado
+    assert not _CPF_RE.search(json.dumps(r.linhas))
+
+
+def test_exportar_respeita_maximo(fontes):
+    r = _rodar(fontes, "SELECT id FROM p1", exportar=True, export_max=120)
+    linhas = list(openpyxl.load_workbook(io.BytesIO(r.xlsx)).active.iter_rows(values_only=True))
+    assert r.total == 500 and len(linhas) == 1 + 120
