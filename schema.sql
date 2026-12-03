@@ -98,3 +98,13 @@ ALTER TABLE app_users ADD COLUMN IF NOT EXISTS kommo_user_id INTEGER;
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS email_cruzeiro TEXT;
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS categoria TEXT;
 ALTER TABLE app_users ADD COLUMN IF NOT EXISTS datacrazy_user_id TEXT;
+
+-- Telas aposentadas (02/12/2026): saem dos menus, mas o código e as rotas continuam.
+CREATE TABLE IF NOT EXISTS telas_aposentadas (
+    pagina       TEXT PRIMARY KEY,
+    aposentada   BOOLEAN NOT NULL DEFAULT TRUE,
+    alterado_em  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    alterado_por TEXT NOT NULL DEFAULT ''
+);
+INSERT INTO telas_aposentadas (pagina) VALUES ('auditoria_comercial'), ('macro_email'), ('comercial_rgm')
+ON CONFLICT (pagina) DO NOTHING;

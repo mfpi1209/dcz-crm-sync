@@ -49,6 +49,8 @@ const Recadastros = lazy(() => import("./paginas/Recadastros").then((m) => ({ de
 const Dashboard = lazy(() => import("./paginas/Dashboard").then((m) => ({ default: m.Dashboard })));
 // Tela grande (muitos blocos de escrita): também sob demanda, fora do pacote principal.
 const PrecosBwipo = lazy(() => import("./paginas/PrecosBwipo").then((m) => ({ default: m.PrecosBwipo })));
+// Só admin, uso raro: também sob demanda.
+const TelasAposentadas = lazy(() => import("./paginas/TelasAposentadas").then((m) => ({ default: m.TelasAposentadas })));
 const AssistenteIA = lazy(() => import("./paginas/AssistenteIA").then((m) => ({ default: m.AssistenteIA })));
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
 // Tela grande (renovação, agenda, históricos): também sob demanda.
@@ -158,6 +160,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   premiacoes_internas: PremiacoesInternas, // 01/12: aguarda aprovação
   assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
   inscricao_automatica: InscricaoAutomatica, // as 7 abas já estão aqui (desenvolvida no /app/ desde 30/11); aguarda aprovação
+  telas_aposentadas: TelasAposentadas, // 02/12: tela nova (não é migração)
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */

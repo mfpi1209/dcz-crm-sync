@@ -404,6 +404,8 @@ const PAGE_LABELS = {
     logs: 'Logs / Relatórios', distribuicao: 'Distribuição',
     ativacoes: 'Ativações Acadêmicas',
     motor_ativacoes: 'Motor de Ativações',
+    simulador_comercial: 'Simulador comercial',
+    simulador_comercial_supervisor: 'Simulador comercial · Supervisor (resultados)',
     intelligence: 'Inteligência', inadimplencia: 'Inadimplência',
     feedback: 'Feedback', config: 'Configurações', schedule: 'Agendamento',
     inscricao: 'Inscrições',
@@ -591,7 +593,7 @@ const PAGE_GROUPS_CONFIG = [
             'inscricao_automatica', 'inscricao_automatica_admin',
             'recadastros', 'comercial_dashboard', 'auditoria_comercial',
             'atualizar_preco', 'precos_bwipo', 'leads_parados', 'minha_performance', 'repasse',
-            'captacao', 'clicks', 'leads_promotores',
+            'captacao', 'clicks', 'leads_promotores', 'simulador_comercial', 'simulador_comercial_supervisor',
         ],
     },
     {

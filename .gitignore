@@ -30,3 +30,6 @@ static/**/*.br
 # Front novo (Fase 4): dependências e build saem do npm, não do Git
 frontend/node_modules/
 frontend/dist/
+
+# Simulador comercial (dados locais da IA)
+data/simulador/

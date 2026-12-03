@@ -90,6 +90,19 @@ class Config:
     embedding_model: str = field(default_factory=lambda: _str("AI_EMBEDDING_MODEL", "text-embedding-3-small"))
     embedding_dims: int = field(default_factory=lambda: _int("AI_EMBEDDING_DIMS", 1536))
 
+    # Anexos do chat (limites de infraestrutura; liga/desliga e retenção ficam em ai_settings).
+    attach_image_max_mb: int = field(default_factory=lambda: _int("AI_ATTACH_IMAGE_MAX_MB", 16))
+    attach_max_images: int = field(default_factory=lambda: _int("AI_ATTACH_MAX_IMAGES", 4))
+    attach_max_files: int = field(default_factory=lambda: _int("AI_ATTACH_MAX_FILES", 3))
+    attach_max_per_msg: int = field(default_factory=lambda: _int("AI_ATTACH_MAX_PER_MSG", 5))
+    attach_file_text_chars: int = field(default_factory=lambda: _int("AI_ATTACH_FILE_TEXT_CHARS", 40000))
+    attach_history_file_chars: int = field(default_factory=lambda: _int("AI_ATTACH_HISTORY_FILE_CHARS", 8000))
+    attach_image_tokens: int = field(default_factory=lambda: _int("AI_ATTACH_IMAGE_TOKENS", 1500))
+    # Cota de envio por usuário (os bytes vão para o Postgres compartilhado com o painel).
+    attach_uploads_per_min: int = field(default_factory=lambda: _int("AI_ATTACH_UPLOADS_PER_MIN", 20))
+    attach_max_loose: int = field(default_factory=lambda: _int("AI_ATTACH_MAX_LOOSE", 10))
+    attach_max_mb_day: int = field(default_factory=lambda: _int("AI_ATTACH_MAX_MB_DAY", 100))
+
     # Endereço público do CRM comercial, para os links dos negócios.
     bwipo_web_url: str = field(
         default_factory=lambda: _str("BWIPO_COMERCIAL_WEB_URL", "https://comercialcruzeiro.bwipo.com").rstrip("/")

@@ -17,6 +17,8 @@ export interface RespostaSaude {
   ocupacao?: Record<string, number> | null;
   openai?: Ok | null;
   painel?: { ok: boolean; status?: number; erro?: string };
+  /** Anexos do chat ainda guardados (sem os já apagados). */
+  anexos?: { quantidade: number; mb: number; vencendo_7d: number };
 }
 
 const ROTULO_OCUPACAO: Record<string, string> = {
@@ -111,6 +113,21 @@ export function Saude() {
             "—"
           )}
         </CartaoSaude>
+        <div className="cartao p-4 flex flex-col gap-1" role="group" aria-label="Anexos guardados">
+          <p className="rotulo">Anexos guardados</p>
+          <div className="text-sm" style={{ color: "var(--text-secondary)" }}>
+            {s.anexos ? (
+              <>
+                <p>
+                  Anexos: {num(s.anexos.quantidade)} ({s.anexos.mb.toLocaleString("pt-BR")} MB)
+                </p>
+                <p className="text-xs">{num(s.anexos.vencendo_7d)} vencem nos próximos 7 dias</p>
+              </>
+            ) : (
+              "—"
+            )}
+          </div>
+        </div>
       </div>
 
       <div className="grid gap-4 lg:grid-cols-2">

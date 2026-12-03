@@ -130,7 +130,7 @@
                         Feedback
                     </a>
                     {% endif %}
-                    {% if nav_can('macro_email') %}
+                    {% if nav_can('macro_email') and not nav_aposentada('macro_email') %}
                     <a href="#macro_email" onclick="navigate('macro_email')" class="sidebar-link sidebar-sub" data-page="macro_email">
                         <span class="material-symbols-outlined text-base">forward_to_inbox</span>
                         Macro Email
@@ -269,7 +269,7 @@
                         Dashboard Atendimentos
                     </a>
                     {% endif %}
-                    {% if nav_can('auditoria_comercial') %}
+                    {% if nav_can('auditoria_comercial') and not nav_aposentada('auditoria_comercial') %}
                     <a href="#auditoria_comercial" onclick="navigate('auditoria_comercial')" class="sidebar-link sidebar-sub" data-page="auditoria_comercial">
                         <span class="material-symbols-outlined text-base">rate_review</span>
                         Feedback Comercial
@@ -321,6 +321,12 @@
                     <a href="#leads_promotores" onclick="navigate('leads_promotores')" class="sidebar-link sidebar-sub" data-page="leads_promotores">
                         <span class="material-symbols-outlined text-base">groups</span>
                         Leads · Promotores
+                    </a>
+                    {% endif %}
+                    {% if nav_can('simulador_comercial') %}
+                    <a href="#simulador_comercial" onclick="navigate('simulador_comercial')" class="sidebar-link sidebar-sub" data-page="simulador_comercial">
+                        <span class="material-symbols-outlined text-base">school</span>
+                        Simulador comercial
                     </a>
                     {% endif %}
                 </div>
@@ -579,6 +585,12 @@
                     <a href="#logs" onclick="navigate('logs')" class="sidebar-link sidebar-sub" data-page="logs">
                         <span class="material-symbols-outlined text-base">description</span>
                         Logs / Relatórios
+                    </a>
+                    {% endif %}
+                    {% if nav_can('telas_aposentadas') %}
+                    <a href="/app/telas_aposentadas" class="sidebar-link sidebar-sub" data-page="telas_aposentadas">
+                        <span class="material-symbols-outlined text-base">inventory_2</span>
+                        Telas aposentadas
                     </a>
                     {% endif %}
                     {% endif %}

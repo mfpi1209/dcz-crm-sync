@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
-import { ia, type Mensagem } from "../cliente";
+import { AnexosMensagem } from "../Anexos";
+import { type AnexoPublico, ia, type Mensagem } from "../cliente";
 import { linkSeguro, Markdown } from "../Markdown";
 import { AvisoErro, Carregando, confirmar, dataHora, num, periodoDoMes, qs, Secao, Selo, SeletorPeriodo, Tabela, useNomeUsuario, Vazio, type Periodo } from "./comum";
 
@@ -138,6 +139,29 @@ function DetalheConversa({ id, admin, nome, aoFechar }: { id: number; admin: boo
       aoFechar();
     },
   });
+  // Só admin apaga anexo antes do prazo. A conversa não é relida (cada leitura vai para a auditoria):
+  // o anexo vira "expirado" no que já está na tela.
+  const apagarAnexo = useMutation({
+    mutationFn: (a: AnexoPublico) => ia(`/api/supervisao/anexos/${encodeURIComponent(a.id)}`, { method: "DELETE" }),
+    onSuccess: (_r, a) => {
+      qc.setQueryData<ConversaSupervisao>(["ia-supervisao", "conversa", id], (d) =>
+        d
+          ? {
+              ...d,
+              mensagens: d.mensagens.map((m) =>
+                m.anexos?.some((x) => x.id === a.id) ? { ...m, anexos: m.anexos.map((x) => (x.id === a.id ? { ...x, expirado: true } : x)) } : m,
+              ),
+            }
+          : d,
+      );
+    },
+  });
+  const aoApagarAnexo = admin
+    ? (a: AnexoPublico) => {
+        if (confirmar(`Apagar o anexo "${a.nome}" agora? O arquivo e o texto lido dele somem e não dá para desfazer; fica registrado na auditoria.`))
+          apagarAnexo.mutate(a);
+      }
+    : undefined;
 
   return (
     <section className="cartao p-5 flex flex-col gap-4" aria-label="Conversa aberta">
@@ -170,12 +194,13 @@ function DetalheConversa({ id, admin, nome, aoFechar }: { id: number; admin: boo
         </button>
       </div>
       {excluir.isError && <AvisoErro erro={excluir.error} />}
+      {apagarAnexo.isError && <AvisoErro erro={apagarAnexo.error} />}
       {q.isPending && <Carregando />}
       {q.isError && <AvisoErro erro={q.error} />}
       {q.data && (
         <ol className="flex flex-col gap-3">
           {q.data.mensagens.map((m) => (
-            <MensagemSupervisao key={m.id} m={m} />
+            <MensagemSupervisao key={m.id} m={m} aoApagarAnexo={aoApagarAnexo} />
           ))}
         </ol>
       )}
@@ -191,7 +216,7 @@ const STATUS_MSG: Record<string, string> = {
   fila: "Na fila",
 };
 
-function MensagemSupervisao({ m }: { m: Mensagem }) {
+function MensagemSupervisao({ m, aoApagarAnexo }: { m: Mensagem; aoApagarAnexo?: (a: AnexoPublico) => void }) {
   const usuario = m.papel === "user";
   return (
     <li
@@ -220,6 +245,8 @@ function MensagemSupervisao({ m }: { m: Mensagem }) {
           <Markdown texto={m.conteudo} />
         </div>
       )}
+
+      {usuario && m.anexos && m.anexos.length > 0 && <AnexosMensagem anexos={m.anexos} aoApagar={aoApagarAnexo} />}
 
       {m.erro && <p style={{ color: "var(--negativo)" }}>Erro: {m.erro}</p>}
 

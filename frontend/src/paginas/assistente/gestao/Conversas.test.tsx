@@ -40,7 +40,12 @@ const CONVERSA: ConversaSupervisao = {
   titulo: "Vendas de outubro",
   excluida: false,
   mensagens: [
-    msg({ id: 1, papel: "user", conteudo: "Quantas vendas o Hugo fez?" }),
+    msg({
+      id: 1,
+      papel: "user",
+      conteudo: "Quantas vendas o Hugo fez?",
+      anexos: [{ id: "a1", tipo: "arquivo", nome: "vendas.xlsx", tamanho: 2048, expirado: false }],
+    }),
     msg({ id: 2, papel: "assistant", conteudo: "", oculta: true }),
     msg({ id: 3, papel: "user", conteudo: "E a meta?" }),
     msg({
@@ -88,6 +93,9 @@ describe("Conversas (supervisão)", () => {
     expect(within(aberta).getByText(/Modelo gpt-x/)).toBeTruthy();
     // Coordenador não exclui.
     expect(within(aberta).queryByRole("button", { name: /Excluir definitivamente/ })).toBeNull();
+    // Vê o anexo (baixa), mas não apaga.
+    expect(within(aberta).getByRole("button", { name: /Baixar vendas\.xlsx/ })).toBeTruthy();
+    expect(within(aberta).queryByRole("button", { name: /Apagar anexo/ })).toBeNull();
     // Coordenador não consulta a lista de usuários do painel (rota só de admin).
     expect(chamadas.some((c) => c.caminho.startsWith("/api/admin/"))).toBe(false);
   });
@@ -112,5 +120,30 @@ describe("Conversas (supervisão)", () => {
     fireEvent.click(excluir);
     await waitFor(() => expect(chamadas.some((c) => c.metodo === "DELETE" && c.caminho === "/api/admin/conversas/42")).toBe(true));
     await waitFor(() => expect(screen.queryByRole("region", { name: "Conversa aberta" })).toBeNull());
+  });
+
+  it("admin apaga um anexo depois de confirmar e ele aparece como expirado", async () => {
+    const chamadas = rotas({
+      "GET /api/supervisao/conversas": { ...LISTA, escopo: "total" },
+      "GET /api/supervisao/conversas/42": CONVERSA,
+      "GET /api/admin/painel/usuarios": { itens: [] },
+      "DELETE /api/supervisao/anexos/a1": { ok: true },
+    });
+    renderizar(<Conversas admin />);
+    fireEvent.click(await screen.findByRole("button", { name: "Vendas de outubro" }));
+    const aberta = await screen.findByRole("region", { name: "Conversa aberta" });
+    const apagar = await within(aberta).findByRole("button", { name: "Apagar anexo vendas.xlsx" });
+
+    const confirm = vi.spyOn(window, "confirm").mockReturnValue(false);
+    fireEvent.click(apagar);
+    expect(chamadas.some((c) => c.metodo === "DELETE")).toBe(false);
+    confirm.mockReturnValue(true);
+    fireEvent.click(apagar);
+    await waitFor(() => expect(chamadas.some((c) => c.metodo === "DELETE" && c.caminho === "/api/supervisao/anexos/a1")).toBe(true));
+    expect(await within(aberta).findByText("expirado")).toBeTruthy();
+    expect(within(aberta).queryByRole("button", { name: /Baixar vendas\.xlsx/ })).toBeNull();
+    expect(within(aberta).queryByRole("button", { name: /Apagar anexo/ })).toBeNull();
+    // não reabre a conversa (cada abertura vira registro na auditoria)
+    expect(chamadas.filter((c) => c.caminho === "/api/supervisao/conversas/42")).toHaveLength(1);
   });
 });

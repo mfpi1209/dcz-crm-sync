@@ -64,7 +64,9 @@ export function montarMenu(
   telasNovas: ReadonlySet<string>,
   fixadas?: { fixadas: string[]; mais_usadas: string[] } | null,
 ): Menu {
-  const permitidas = new Set(nav.paginas.filter((p) => p in TITULOS));
+  // Aposentadas (estado no banco, /api/me) saem de grupos, avulsas, fixadas e busca; a rota continua abrindo.
+  const aposentadas = new Set(nav.aposentadas ?? []);
+  const permitidas = new Set(nav.paginas.filter((p) => p in TITULOS && !aposentadas.has(p)));
   const usadas = new Set<string>();
   const grupos: GrupoMenu[] = [];
 

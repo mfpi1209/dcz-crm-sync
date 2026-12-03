@@ -13,6 +13,7 @@ from pydantic import BaseModel, Field
 from redis.exceptions import TimeoutError as RedisTimeout
 
 from .. import actions, agent, audit, concurrency, db, perm, runs, settings_store
+from ..anexos import servico as anexos_servico
 from ..config import get_config
 from ..deps import usuario_atual, usuario_com_assistente_ligado
 from ..redis_client import chave, redis
@@ -55,7 +56,9 @@ class Renomear(BaseModel):
 
 
 class NovaMensagem(BaseModel):
-    texto: str = Field(min_length=1, max_length=8000)
+    texto: str = Field(default="", max_length=8000)
+    # só um teto de segurança do corpo: o limite real (AI_ATTACH_MAX_PER_MSG) é conferido em runs._validar_anexos
+    anexos: list[str] = Field(default_factory=list, max_length=20)
 
 
 class Avaliacao(BaseModel):
@@ -71,9 +74,16 @@ def _erro(e: runs.RunErro):
 async def eu(u: perm.Usuario = Depends(usuario_atual)):
     s = await settings_store.todas()
     niveis = await agent.niveis_do(u)
+    cfg = get_config()
     return {
         "usuario": {"id": u.id, "nome": u.nome, "perfil": u.perfil, "equipes": u.equipes},
-        "assistente": {"nome": s["assistant_name"], "ligado": bool(s["enabled"]), "modelo_definido": bool(s["model"])},
+        "assistente": {"nome": s["assistant_name"], "ligado": bool(s["enabled"]), "modelo_definido": bool(s["model"]),
+                      "anexos": {"ligado": bool(s["attachments_enabled"]), "imagem_mb": cfg.attach_image_max_mb,
+                                 "arquivo_mb": cfg.upload_max_mb, "max_imagens": cfg.attach_max_images,
+                                 "max_arquivos": cfg.attach_max_files, "max_total": cfg.attach_max_per_msg,
+                                 "tipos_imagem": [".png", ".jpg", ".jpeg", ".webp"],
+                                 "tipos_arquivo": [".xlsx", ".csv", ".pdf", ".docx", ".pptx", ".txt", ".md",
+                                                   ".json"]}},
         "pode": {
             "configurar": niveis["configuracao"] == "total",
             "supervisionar": niveis["supervisao"] in ("equipe", "total"),
@@ -144,6 +154,7 @@ async def mensagens_para_tela(u_visor: perm.Usuario, conversa_id: int, *, superv
             """SELECT id, role, content, status, error, run_id, sources, scopes, tools_used, actions, ungrounded,
                       created_at, completed_at, latency_ms, input_tokens, output_tokens, model
                FROM ai_messages WHERE conversation_id = $1 ORDER BY id""", conversa_id)
+        anexos = await anexos_servico.publicos_por_mensagem(conn, [r["id"] for r in linhas if r["role"] == "user"])
         ids_acoes = [a for r in linhas for a in (r["actions"] or [])]
         acoes = {}
         if ids_acoes:
@@ -166,6 +177,8 @@ async def mensagens_para_tela(u_visor: perm.Usuario, conversa_id: int, *, superv
             "acoes": [acoes[a] for a in (r["actions"] or []) if a in acoes] if visivel else [],
             "sem_fundamento": r["ungrounded"], "avaliacao": notas.get(r["id"]),
         }
+        if r["role"] == "user":
+            item["anexos"] = anexos.get(r["id"], [])
         if supervisao:
             item.update(ferramentas=r["tools_used"], latencia_ms=r["latency_ms"], tokens_entrada=r["input_tokens"],
                         tokens_saida=r["output_tokens"], modelo=r["model"])
@@ -187,13 +200,14 @@ async def abrir(conversa_id: int, u: perm.Usuario = Depends(usuario_atual)):
 @router.post("/conversas/{conversa_id}/mensagens")
 async def enviar(conversa_id: int, dados: NovaMensagem, u: perm.Usuario = Depends(usuario_com_assistente_ligado)):
     try:
-        return await runs.iniciar(u, conversa_id, dados.texto)
+        return await runs.iniciar(u, conversa_id, dados.texto, dados.anexos)
     except runs.RunErro as e:
         _erro(e)
 
 
 @router.post("/mensagens/{mensagem_id}/tentar-de-novo")
 async def tentar_de_novo(mensagem_id: int, u: perm.Usuario = Depends(usuario_com_assistente_ligado)):
+    anexos_ligados = bool((await settings_store.todas()).get("attachments_enabled"))
     async with db.pool().acquire() as conn:
         m = await conn.fetchrow(
             """SELECT m.id, m.conversation_id, m.status FROM ai_messages m JOIN ai_conversations c
@@ -202,13 +216,21 @@ async def tentar_de_novo(mensagem_id: int, u: perm.Usuario = Depends(usuario_com
             mensagem_id, u.id)
         if not m or m["status"] not in ("erro", "cancelada"):
             raise HTTPException(404, "Não há resposta com erro para tentar de novo.")
-        pergunta = await conn.fetchval(
-            """SELECT content FROM ai_messages WHERE conversation_id = $1 AND id < $2 AND role = 'user'
+        original = await conn.fetchrow(
+            """SELECT id, content FROM ai_messages WHERE conversation_id = $1 AND id < $2 AND role = 'user'
                ORDER BY id DESC LIMIT 1""", m["conversation_id"], mensagem_id)
-    if not pergunta:
+        anexos = []
+        if original and anexos_ligados:
+            # anexos desligados: tenta sem eles (só virariam marcador); vencidos/apagados ficam de fora sem erro
+            anexos = [str(r["attachment_id"]) for r in await conn.fetch(
+                """SELECT ma.attachment_id FROM ai_message_attachments ma
+                     JOIN ai_attachments a ON a.id = ma.attachment_id
+                   WHERE ma.message_id = $1 AND a.apagado_em IS NULL AND a.expira_em > NOW()
+                   ORDER BY ma.ordem""", original["id"])]
+    if not original:
         raise HTTPException(404, "Pergunta original não encontrada.")
     try:
-        return await runs.iniciar(u, m["conversation_id"], pergunta)
+        return await runs.iniciar(u, m["conversation_id"], original["content"], anexos)
     except runs.RunErro as e:
         _erro(e)
 
