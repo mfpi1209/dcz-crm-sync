@@ -1176,5 +1176,12 @@ async def test_imagem_invalida_tem_mensagem_propria():
     assert e.temporario is False
 
 
+async def test_tamanho_maximo_suportado_e_imagem_invalida():
+    e = await _erro_do_provedor(_erro_openai("Image exceeds the maximum supported size of 20MB."), _COM_IMAGEM)
+    assert e.mensagem == "A imagem não pôde ser lida pelo modelo. Tente outro print."
+    e = await _erro_do_provedor(_erro_openai("This model does not support image inputs."), _COM_IMAGEM)
+    assert e.mensagem == "O modelo configurado não lê imagens. Escolha outro em Gestão → Geral."
+
+
 def test_partes_da_mensagem_removida():
     assert not hasattr(agent, "partes_da_mensagem")

@@ -73,7 +73,8 @@ def _recusa_de_imagem(e: Exception, entrada: list) -> str | None:
                                             getattr(e, "code", None))).lower()
     if not re.search(r"image|input_image", texto):
         return None
-    if re.search(r"support", texto):  # unsupported / not supported / only supported by / does not support
+    # só frases de falta de suporte ("maximum supported size" é imagem grande demais, não modelo sem imagem)
+    if re.search(r"does not support|not supported|unsupported|only supported by", texto):
         return MSG_SEM_IMAGEM
     return MSG_IMAGEM_INVALIDA
 
