@@ -528,3 +528,129 @@ def test_preparo_espera_quem_esta_lendo(tmp_path):
         assert terminou.is_set()
     finally:
         set_config(antes)
+
+
+# ---------------------------------------------------------------- revisão final: testes que faltavam
+def _xlsx_rgms(rgms) -> bytes:
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["RGM", "Nome", "Curso"])
+    for i, r in enumerate(rgms):
+        ws.append([r, f"Aluno {i}", "ADM"])      # RGM numérico, como vem do Excel
+    return _wb_bytes(wb)
+
+
+def _gz_csv(texto: str) -> bytes:
+    import gzip
+
+    return gzip.compress(texto.encode("utf-8"))
+
+
+async def test_ja_subiu_contra_ref_envio_matriculados(cliente, pronto, atendente):
+    """"Esta planilha já subiu?": a mesma lista bate 100% com o último envio; outra lista, 0%."""
+    rgms = [50570000 + i for i in range(310)]
+    pronto["painel"].referencias["ref_envio_matriculados"] = ("f2:1|x", _gz_csv(
+        "envio_id,nivel,enviado_em,rgm,nome\n" + "".join(f"1,,2026-12-03T10:00:00,{r},A\n" for r in rgms)))
+    a1 = await _enviar(cliente, 1, _xlsx_rgms(rgms), "mesma.xlsx")
+    a2 = await _enviar(cliente, 1, _xlsx_rgms([60570000 + i for i in range(305)]), "outra.xlsx")
+    await worker.preparar_pendentes()
+    cid = await _conversa(cliente)
+    sql = ("SELECT count(*) AS total, count(*) FILTER (WHERE rgm IN (SELECT rgm FROM ref_envio_matriculados)) "
+           "AS no_painel FROM {t}")
+    msg = await _perguntar(cliente, cid, _consultar(sql.format(t="p1")), [a1, a2])
+    saida = _saida(msg)
+    assert saida["linhas"] == [[310, 310]] and saida["tabelas_usadas"] == ["p1", "ref_envio_matriculados"]
+    msg = await _perguntar(cliente, cid, _consultar(sql.format(t="p2")))
+    assert _saida(msg)["linhas"] == [[305, 0]]
+    msg = await _perguntar(cliente, cid, _consultar(
+        "SELECT count(*) AS n FROM p2 WHERE rgm NOT IN (SELECT rgm FROM ref_envio_matriculados)"))
+    assert _saida(msg)["linhas"] == [[305]]
+
+
+async def test_contrato_com_o_painel(cliente, pronto, atendente):
+    """Referências geradas pelo código do painel (tests/test_assistente_referencias.py::test_contrato_com_o_worker,
+    gravadas em fixtures/contrato_referencias.json), entregues pelo painel simulado e consultadas no worker."""
+    from pathlib import Path
+
+    contrato = json.loads((Path(__file__).parent / "fixtures" / "contrato_referencias.json").read_text("utf-8"))
+    for nome, ref in contrato.items():
+        pronto["painel"].referencias[nome] = (ref["versao"], _gz_csv(ref["csv"]))
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["RGM", "CPF", "Telefone", "Email"])
+    ws.append([50574191, "123.456.789-09", "11988887777", "ana@x.com"])
+    for i in range(305):
+        ws.append([60000000 + i, f"{i:011d}", f"1190000{i:04d}", f"x{i}@y.com"])
+    aid = await _enviar(cliente, 1, _wb_bytes(wb), "contrato.xlsx")
+    await worker.preparar_pendentes()
+    cid = await _conversa(cliente)
+
+    async def um(sql, anexos=()):
+        saida = _saida(await _perguntar(cliente, cid, _consultar(sql), anexos))
+        assert "erro" not in saida, saida
+        return saida["linhas"]
+
+    # cruzamentos: rgm (texto dos dois lados) e os três hashes (mesma chave e mesma normalização)
+    assert await um(
+        "SELECT (SELECT count(*) FROM planilha WHERE rgm IN (SELECT rgm FROM ref_envio_matriculados)) AS rgm, "
+        "(SELECT count(*) FROM planilha p JOIN ref_bwipo_contatos c ON p.cpf_hash = c.cpf_hash) AS por_cpf, "
+        "(SELECT count(*) FROM planilha p JOIN ref_envio_matriculados e "
+        " ON p.email_hash = e.email_hash AND p.telefone_hash = e.telefone_hash) AS email_tel, "
+        "(SELECT count(*) FROM planilha p JOIN ref_bwipo_negocios n ON p.telefone_hash = n.telefone_hash "
+        " AND n.ganho) AS negocio", [aid]) == [[1, 1, 1, 1]]
+    # datas em Brasília, sem offset; tipos do catálogo
+    assert await um(
+        "SELECT (SELECT max(enviado_em) FROM ref_envios) AS m, (SELECT max(enviado_em)::DATE FROM ref_envios) AS d, "
+        "(SELECT criado_em FROM ref_bwipo_contatos) AS c, (SELECT data_matricula FROM ref_vendas) AS dm, "
+        "(SELECT typeof(data_matricula) FROM ref_vendas) AS t, (SELECT dono_key FROM ref_vendas) AS k") == [
+        ["2026-12-03T10:00:00", "2026-12-03", "2026-11-30T23:30:00", "2026-10-05", "DATE", "123"]]
+    linhas = await um("SELECT * FROM ref_envio_matriculados ORDER BY rgm")
+    assert linhas[0] == ["1", None, "2026-12-03T10:00:00", "00012345", "Cai", "TRANCADO", "P1", "ADM", None, None,
+                         None, None]
+    assert [x[3] for x in linhas] == ["00012345", "50574191", "50574663"]
+    assert linhas[1][4] == "Ana ***@***" and linhas[2][4] == "Bia ***"
+    assert await um("SELECT nome FROM ref_bwipo_contatos UNION ALL SELECT titulo FROM ref_bwipo_negocios") == [
+        ["***@***"], ["Lead ***@***"]]
+
+
+async def test_supervisor_baixa_o_resultado_gerado(cliente, pronto, atendente):
+    p = pronto["painel"]
+    p.usuario(20, categoria="Supervisor Comercial", kommo=120, nome="Coord")
+    p.equipes["Equipe A"] = [10, 11, 20]
+    async with pronto["pool"].acquire() as c:
+        await c.execute("INSERT INTO ai_user_teams (user_id, equipe) VALUES (20, 'Equipe A')")
+        await c.execute("INSERT INTO ai_user_permissions (user_id, recurso, nivel) VALUES (10, 'planilhas', 'proprio')")
+    await perm.invalidar()
+    aid = await _enviar(cliente, 10, _xlsx_linhas(310))
+    await worker.preparar_pendentes()
+    cid = await _conversa(cliente, 10)
+    msg = await _perguntar(cliente, cid, _consultar("SELECT valor FROM planilha ORDER BY valor", True), [aid], uid=10)
+    arquivo = _saida(msg)["arquivo"]
+    r = await cliente.get(f"/api/anexos/{arquivo['id']}", headers=cab(20))
+    assert r.status_code == 200
+    linhas = list(openpyxl.load_workbook(io.BytesIO(r.content), read_only=True).active.iter_rows(values_only=True))
+    assert linhas[0] == ("valor",) and len(linhas) == 311
+    assert (await cliente.get(f"/api/anexos/{arquivo['id']}", headers=cab(11))).status_code == 404
+    aud = await _auditoria(pronto["pool"], "anexo_baixado")
+    assert aud and aud[-1]["dono"] == 10
+
+
+async def test_worker_recusa_conversa_de_outro_usuario(cliente, pronto, atendente):
+    from app.planilhas.consulta import ErroConsulta
+
+    aid = await _enviar(cliente, 10, _xlsx_linhas(305))
+    await worker.preparar_pendentes()
+    cid10 = await _conversa(cliente, 10)
+    await _perguntar(cliente, cid10, "oi", [aid], uid=10)
+    # o admin (acesso total) pede, direto na fila, uma consulta na conversa do consultor: recusada
+    with pytest.raises(ErroConsulta, match="Conversa não encontrada"):
+        await fila.pedir("consultar", {"user_id": 1, "conversation_id": cid10, "message_id": 1,
+                                       "sql": "SELECT count(*) FROM planilha"}, 10)
+    cid1 = await _conversa(cliente)
+    with pytest.raises(ErroConsulta, match="Conversa não encontrada"):   # e o consultor, na do admin
+        async with pronto["pool"].acquire() as c:
+            await c.execute("INSERT INTO ai_user_permissions (user_id, recurso, nivel) "
+                            "VALUES (10, 'planilhas', 'proprio')")
+        await perm.invalidar()
+        await fila.pedir("consultar", {"user_id": 10, "conversation_id": cid1, "message_id": 1,
+                                       "sql": "SELECT count(*) FROM planilha"}, 10)

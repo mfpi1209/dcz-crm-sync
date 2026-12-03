@@ -6,6 +6,7 @@ from __future__ import annotations
 
 import csv
 import gzip
+import hashlib
 import hmac
 import io
 import json
@@ -341,6 +342,65 @@ def test_texto_livre_sem_email(banco):
     assert _ler_csv(_conteudo(banco, "ref_bwipo_negocios"))[0]["titulo"] == "Lead ***@***"
     inad = _ler_csv(_conteudo(banco, "ref_envio_inadimplentes"))[0]
     assert inad["nome"] == "Cai ***@***" and inad["negocio"] == "contato: ***@***"
+
+
+# ── contrato painel → serviço ────────────────────────────────────────────
+# O painel gera as referências com dados fixos e grava (ou confere) o arquivo de contrato; o teste do serviço
+# (ai_service/tests/test_planilhas_ferramentas.py::test_contrato_com_o_painel) entrega esse arquivo pelo painel
+# simulado e consulta no worker. Mudou a geração? Rode com ATUALIZAR_CONTRATO=1 e rode o teste do serviço.
+CONTRATO = RAIZ / "ai_service" / "tests" / "fixtures" / "contrato_referencias.json"
+REFS_CONTRATO = ["ref_envios", "ref_envio_matriculados", "ref_vendas", "ref_bwipo_negocios", "ref_bwipo_contatos"]
+
+
+def _dados_do_contrato(alvo):
+    c = psycopg2.connect(alvo)
+    with c.cursor() as cur:
+        cur.execute("INSERT INTO xl_snapshots (tipo, filename, row_count, uploaded_at) "
+                    "VALUES ('matriculados', 'mat.xlsx', 3, '2026-12-03 13:00:00+00') RETURNING id")
+        sid = cur.fetchone()[0]
+        for d in (
+            {"rgm": "50574191", "nome": "Ana ana@x.com", "cpf": "123.456.789-09", "situacao": "EM CURSO",
+             "polo": "P1", "curso": "ADM", "ciclo": "2026/2", "fone_cel": "(11) 98888-7777", "email": "Ana@X.com"},
+            {"rgm": "50574663", "nome": "Bia 11 97777-6666", "cpf_digits": "98765432100", "situacao": "EM CURSO",
+             "polo": "P2", "curso": "DIR", "ciclo": "2026/2"},
+            {"rgm": "00012345", "nome": "Cai", "situacao": "TRANCADO", "polo": "P1", "curso": "ADM"},
+        ):
+            cur.execute("INSERT INTO xl_rows (snapshot_id, data) VALUES (%s, %s::jsonb)", (sid, json.dumps(d)))
+        cur.execute("""INSERT INTO bwipo_painel_base (rgm, nome, situacao, data_matricula, polo, nivel, ciclo,
+                           tipo_matricula, dono_key, dono_nome, fonte, built_at)
+                       VALUES ('50574191', 'Ana', 'EM CURSO', '2026-10-05', 'P1', 'GRAD', '2026/2', 'Novo', '123',
+                               'Hugo', 'bwipo', '2026-12-03 13:00:00+00')""")
+        cur.execute("INSERT INTO bwipo_stages VALUES ('s1', TRUE)")
+        cur.execute("""INSERT INTO bwipo_deals (id, number, title, stage_id, stage_name, pipeline_name, owner_id,
+                           owner_name, phone_norm, rgm_norm, created_at, updated_at)
+                       VALUES ('d1', 10, 'Lead ana@x.com', 's1', 'Ganho', 'Pipeline Principal', 'b10', 'Hugo',
+                               '11988887777', '50574191', '2026-12-01 02:30:00+00', '2026-12-03 13:00:00+00')""")
+        cur.execute("""INSERT INTO bwipo_contacts (id, number, name, email_norm, phone_norm, assigned_to_id,
+                           assigned_to_name, cpf_norm, rgm_norm, created_at, updated_at)
+                       VALUES ('c1', 20, 'ana@x.com', 'ana@x.com', '11988887777', 'b10', 'Hugo', '12345678909',
+                               '50574191', '2026-12-01 02:30:00+00', '2026-12-03 13:00:00+00')""")
+    c.commit()
+    c.close()
+
+
+def test_contrato_com_o_worker(banco):
+    _dados_do_contrato(banco)
+    assert set(ref.gerar(REFS_CONTRATO).values()) == {"gerada"}
+    atual = {}
+    for nome in REFS_CONTRATO:
+        versao, _, conteudo = ref.ler(nome)
+        atual[nome] = {"versao": versao, "csv": gzip.decompress(conteudo).decode("utf-8")}
+    for nome in ("ref_envio_matriculados", "ref_bwipo_negocios", "ref_bwipo_contatos"):   # têm *_hash
+        assert atual[nome]["versao"].endswith("|" + hashlib.sha256(b"ref:" + CHAVE.encode()).hexdigest()[:8])
+    if os.environ.get("ATUALIZAR_CONTRATO") == "1":
+        CONTRATO.parent.mkdir(parents=True, exist_ok=True)
+        CONTRATO.write_text(json.dumps(atual, ensure_ascii=False, indent=1) + "\n", encoding="utf-8")
+    gravado = json.loads(CONTRATO.read_text(encoding="utf-8"))
+    for nome in REFS_CONTRATO:
+        assert atual[nome]["csv"] == gravado[nome]["csv"], nome
+        # a versão tem partes que dependem do fuso do Postgres; o que o serviço lê é o formato e a impressão da chave
+        assert atual[nome]["versao"].split(":", 1)[0] == gravado[nome]["versao"].split(":", 1)[0]
+        assert atual[nome]["versao"].rsplit("|", 1)[-1] == gravado[nome]["versao"].rsplit("|", 1)[-1]
 
 
 class _Espiao(psycopg2.extensions.cursor):
