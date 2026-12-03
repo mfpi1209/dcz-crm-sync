@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from "react";
-import { apiResposta } from "../api";
+import { ErroApi, apiResposta } from "../api";
 import { type Dados, type Campanha, type Evento, type Lead, type Sessao, precisaRecarregar } from "./vocacional/calculo";
 import { type Filtros, PaginaCanal, PaginaCursos, PaginaFunil, PaginaLeads, PaginaQuiz, PaginaStatus, PaginaTrafego } from "./vocacional/Paginas";
 import { type PeriodoEscolhido, SeletorPeriodo, periodoInicial } from "./vocacional/Periodo";
@@ -10,11 +10,35 @@ import { type PeriodoEscolhido, SeletorPeriodo, periodoInicial } from "./vocacio
  * - ao abrir, lê `sessoes`, `eventos`, `leads` (quiz; `created_at >= início do período` quando o período tem início)
  *   e `campanhas` (`campanhas_meta`, todas as linhas), em páginas de 1000 linhas por `GET /api/vocacional/pagina`;
  * - as três do quiz numa fila e as campanhas noutra, em paralelo: no máximo 2 threads do servidor por vez (são só 4);
+ * - o servidor dá no máximo 2 vagas ao Vocacional (somando todos os usuários); ocupado = 429, e a tela espera
+ *   `ESPERA_OCUPADO_MS` e pede a mesma página de novo (até `TENTATIVAS_OCUPADO` vezes);
  * - trocar de aba ou de filtro não busca de novo; trocar o período só busca de novo se o início ficar mais antigo
  *   do que o já carregado (ou virar "Tudo");
  * - "Atualizar" refaz as leituras. Não grava nada. Sem atualização periódica.
  */
 export const TAMANHO_PAGINA = 1000;
+export const ESPERA_OCUPADO_MS = 1000;
+export const TENTATIVAS_OCUPADO = 120;
+
+function esperar(ms: number, sinal: AbortSignal): Promise<void> {
+  return new Promise((ok, falha) => {
+    if (sinal.aborted) return falha(new DOMException("cancelado", "AbortError"));
+    const t = setTimeout(ok, ms);
+    sinal.addEventListener("abort", () => { clearTimeout(t); falha(new DOMException("cancelado", "AbortError")); }, { once: true });
+  });
+}
+
+/** Uma página; se o servidor estiver com as vagas do Vocacional ocupadas (429), espera e pede de novo. */
+async function lerPagina(url: string, sinal: AbortSignal): Promise<Response> {
+  for (let tentativa = 1; ; tentativa++) {
+    try {
+      return await apiResposta(url, { signal: sinal });
+    } catch (e) {
+      if (!(e instanceof ErroApi) || e.status !== 429 || tentativa >= TENTATIVAS_OCUPADO) throw e;
+      await esperar(ESPERA_OCUPADO_MS, sinal);
+    }
+  }
+}
 export type TabelaVocacional = "sessoes" | "eventos" | "leads" | "campanhas";
 
 /** Endereço de uma página de leitura no servidor. */
@@ -28,7 +52,7 @@ async function lerTabela<T>(tabela: TabelaVocacional, desde: Date | null, sinal:
   const todas: T[] = [];
   let offset = 0;
   for (;;) {
-    const r = await apiResposta(urlLeitura(tabela, desde, offset), { signal: sinal });
+    const r = await lerPagina(urlLeitura(tabela, desde, offset), sinal);
     const pagina: unknown = await r.json();
     if (!Array.isArray(pagina)) throw new Error(`Erro ao buscar ${tabela}: resposta inesperada`);
     todas.push(...(pagina as T[]));

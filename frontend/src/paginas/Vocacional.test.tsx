@@ -436,6 +436,15 @@ describe("Vocacional", () => {
     expect(kpi("kpis-funil", "Visitantes")).toBe("4");
   });
 
+  it("servidor ocupado (429): espera e pede a mesma página de novo, sem mostrar erro", async () => {
+    let ocupado = 2;
+    const chamadas = tela({ quiz: (c) => (c.url.includes("tabela=leads") && ocupado-- > 0 ? json({ error: "Vocacional ocupado, tentando de novo" }, 429) : undefined) });
+    await waitFor(() => expect(document.querySelector('[data-teste="kpis-funil"]')).not.toBeNull(), { timeout: 6000 });
+    expect(chamadas.filter((c) => c.url.includes("tabela=leads")).map((c) => /offset=(\d+)/.exec(c.url)![1])).toEqual(["0", "0", "0"]);
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(kpi("kpis-funil", "Visitantes")).toBe("4");
+  }, 10000);
+
   it("erro numa leitura aparece na tela, com a mensagem do servidor", async () => {
     tela({ quiz: (c) => (c.url.includes("tabela=eventos") ? json({ error: "Erro ao buscar vocacional_events: 500" }, 502) : undefined) });
     const aviso = await screen.findByRole("alert");

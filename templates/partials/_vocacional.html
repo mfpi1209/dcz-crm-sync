@@ -935,7 +935,13 @@ async function vocFetchTabela(tabela, sinceIso) {
     while (true) {
         const q = new URLSearchParams({ tabela, offset: String(offset) });
         if (sinceIso) q.set('desde', sinceIso);
-        const res = await fetch(`/api/vocacional/pagina?${q.toString()}`, { credentials: 'same-origin' });
+        let res, tentativa = 0;
+        // Servidor com as 2 vagas do Vocacional ocupadas: 429; espera 1 s e pede a mesma página de novo.
+        while (true) {
+            res = await fetch(`/api/vocacional/pagina?${q.toString()}`, { credentials: 'same-origin' });
+            if (res.status !== 429 || ++tentativa >= 120) break;
+            await new Promise(r => setTimeout(r, 1000));
+        }
         if (!res.ok) {
             let msg = `Erro ao buscar ${tabela}: ${res.status}`;
             try { const j = await res.json(); if (j && j.error) msg = j.error; } catch (_) {}

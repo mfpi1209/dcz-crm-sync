@@ -8,6 +8,9 @@ GET /api/vocacional/pagina?tabela=sessoes|eventos|leads|campanhas&desde=<ISO>&of
 - devolve UMA página de 1000 linhas (a tela pede a seguinte enquanto vier cheia);
   cada pedido é curto (~0,5 s; campanhas ~0,7 s), para não prender as 4 threads do gunicorn;
   a tela lê o quiz numa fila e as campanhas noutra: no máximo 2 pedidos por vez;
+- **limite de 2 vagas** (somando todos os usuários): com as 2 ocupadas, responde na hora 429
+  (`Retry-After: 1`) e a tela espera e tenta de novo. Sobram sempre 2 das 4 threads para o login
+  e o resto do painel. O semáforo é do processo (produção tem 1 worker);
 - o servidor monta o endereço: a tela não escolhe tabela, colunas nem filtro livre;
 - quiz: `SUPABASE_VOCACIONAL_URL` / `SUPABASE_VOCACIONAL_KEY` (chave secreta, só no .env);
 - campanhas: `campanhas_meta` no projeto de campanhas, com a chave que o servidor já usa
@@ -19,6 +22,7 @@ from __future__ import annotations
 
 import logging
 import os
+import threading
 from datetime import datetime
 
 import requests
@@ -32,6 +36,8 @@ vocacional_bp = Blueprint("vocacional_bp", __name__)
 TAMANHO_PAGINA = 1000
 OFFSET_MAX = 5_000_000
 _TIMEOUT = (10, 60)
+VAGAS = 2
+_vagas = threading.BoundedSemaphore(VAGAS)
 
 # tabela pedida pela tela -> (projeto, tabela no Supabase, colunas, coluna de data do filtro, ordem)
 # Campanhas: só as 3 colunas que as telas usam (o cruzamento pelo telefone); a página cai de ~290 KB para ~105 KB.
@@ -98,6 +104,15 @@ def api_vocacional_pagina():
     except RuntimeError as e:
         logger.warning("vocacional: %s", e)
         return jsonify({"error": str(e)}), 500
+    if not _vagas.acquire(blocking=False):
+        return jsonify({"error": "Vocacional ocupado, tentando de novo"}), 429, {"Retry-After": "1"}
+    try:
+        return _ler_pagina(base, chave, nome, params)
+    finally:
+        _vagas.release()
+
+
+def _ler_pagina(base: str, chave: str, nome: str, params: dict):
     try:
         r = requests.get(
             f"{base}/rest/v1/{nome}",

@@ -101,5 +101,29 @@ def test_sem_login_ou_sem_a_pagina_nao_le(cliente, monkeypatch):
     assert cliente.pedidos == []
 
 
+def test_com_as_2_vagas_ocupadas_responde_429_sem_chamar_o_supabase(cliente):
+    assert voc._vagas.acquire(blocking=False) and voc._vagas.acquire(blocking=False)
+    try:
+        r = cliente.get("/api/vocacional/pagina?tabela=leads")
+        assert r.status_code == 429 and r.headers["Retry-After"] == "1"
+        assert cliente.pedidos == []
+    finally:
+        voc._vagas.release()
+        voc._vagas.release()
+    assert cliente.get("/api/vocacional/pagina?tabela=leads").status_code == 200
+
+
+def test_a_vaga_volta_mesmo_quando_o_supabase_falha(cliente, monkeypatch):
+    def cai(*a, **k):
+        raise requests.ConnectionError("x")
+
+    monkeypatch.setattr(voc.requests, "get", cai)
+    for _ in range(5):
+        assert cliente.get("/api/vocacional/pagina?tabela=eventos").status_code == 502
+    assert voc._vagas.acquire(blocking=False) and voc._vagas.acquire(blocking=False)
+    voc._vagas.release()
+    voc._vagas.release()
+
+
 def test_rota_exige_a_pagina_vocacional():
     assert voc.api_vocacional_pagina.paginas_exigidas == ("vocacional",)
