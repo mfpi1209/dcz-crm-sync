@@ -117,6 +117,16 @@ async def baixar(anexo_id: str, u: perm.Usuario = Depends(usuario_atual)):
     return await _servir(u, anexo_id, miniatura=False)
 
 
+@router.get("/{anexo_id}/estado")
+async def estado(anexo_id: str, u: perm.Usuario = Depends(usuario_atual)):
+    """Estado da preparação para análise (planilha grande): mesma visibilidade do download."""
+    a = await servico.obter_visivel(u, anexo_id)
+    perfil = a["perfil"]
+    linhas = perfil["linhas"] if a["analise"] == "pronta" and perfil else a["linhas"]
+    return JSONResponse({"analise": a["analise"], "linhas": linhas, "erro": a["analise_erro"]},
+                        headers=_CABECALHOS)
+
+
 @router.get("/{anexo_id}/miniatura")
 async def miniatura(anexo_id: str, u: perm.Usuario = Depends(usuario_atual)):
     return await _servir(u, anexo_id, miniatura=True)

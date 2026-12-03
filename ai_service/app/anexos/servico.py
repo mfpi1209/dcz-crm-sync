@@ -8,6 +8,7 @@ from fastapi import HTTPException
 
 from .. import audit, db, perm, settings_store
 from ..config import get_config
+from ..redis_client import chave, redis
 from .ingestao import Preparado
 
 MSG_PENDENTES = "Muitos anexos pendentes. Envie a pergunta ou remova alguns."
@@ -77,20 +78,38 @@ async def apagar_solto_do_dono(u: perm.Usuario, anexo_id: str) -> None:
 async def gravar(u: perm.Usuario, p: Preparado) -> dict:
     s = await settings_store.todas()
     dias = int(s["attachments_retention_days"])
+    # Planilha com mais linhas de dados que o limite (a primeira linha é o cabeçalho) vai para o preparo no worker.
+    analise = ("pendente" if p.formato == "planilha" and p.linhas is not None
+               and p.linhas - 1 > get_config().planilhas_min_linhas else None)
     async with db.pool().acquire() as conn, conn.transaction():
         aid = await conn.fetchval(
             """INSERT INTO ai_attachments (user_id, tipo, nome, mime, tamanho, sha256, formato, texto_extraido,
-                                           caracteres, linhas, truncado, largura, altura, expira_em)
-               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE, $11, $12, NOW() + make_interval(days => $13))
+                                           caracteres, linhas, truncado, largura, altura, expira_em, analise,
+                                           analise_em)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE, $11, $12, NOW() + make_interval(days => $13),
+                       $14, CASE WHEN $14::text IS NULL THEN NULL ELSE NOW() END)
                RETURNING id""",
             u.id, p.tipo, p.nome, p.mime, len(p.original), p.sha256, p.formato, p.texto,
-            len(p.texto) if p.texto is not None else None, p.linhas, p.largura, p.altura, dias)
+            len(p.texto) if p.texto is not None else None, p.linhas, p.largura, p.altura, dias, analise)
         await conn.execute("INSERT INTO ai_attachment_blobs (attachment_id, original, para_modelo) VALUES ($1, $2, $3)",
                            aid, p.original, p.para_modelo)
+    if analise:
+        await avisar_worker(str(aid))  # só DEPOIS do commit: o worker precisa achar a linha
     await audit.registrar("anexo_enviado", ator_id=u.id, ator_nome=u.username, alvo_tipo="anexo", alvo_id=str(aid),
                           detalhes={"nome": p.nome, "tipo": p.tipo, "tamanho": len(p.original), "sha256": p.sha256})
     return {"id": str(aid), "tipo": p.tipo, "nome": p.nome, "tamanho": len(p.original), "linhas": p.linhas,
-            "truncado": False, "largura": p.largura, "altura": p.altura}
+            "truncado": False, "largura": p.largura, "altura": p.altura, "analise": analise}
+
+
+async def avisar_worker(anexo_id: str) -> None:
+    """Acorda o worker pela fila do Redis. Se o Redis falhar, a varredura do banco (30 s) acha a linha."""
+    try:
+        r = redis()
+        k = chave("planilhas", "preparar")
+        await r.lpush(k, anexo_id)
+        await r.expire(k, 86400)
+    except Exception:  # noqa: BLE001
+        pass
 
 
 async def obter_visivel(u: perm.Usuario, anexo_id: str) -> asyncpg.Record:
@@ -101,7 +120,8 @@ async def obter_visivel(u: perm.Usuario, anexo_id: str) -> asyncpg.Record:
         async with db.pool().acquire() as conn:
             a = await conn.fetchrow(
                 """SELECT id, user_id, conversation_id, tipo, nome, mime, tamanho, expira_em, apagado_em,
-                          expira_em < NOW() AS expirado FROM ai_attachments WHERE id = $1::uuid""", anexo_id)
+                          expira_em < NOW() AS expirado, analise, analise_erro, linhas, perfil
+                   FROM ai_attachments WHERE id = $1::uuid""", anexo_id)
     except asyncpg.DataError:
         a = None  # id que não é UUID
     pode = False
@@ -140,3 +160,6 @@ async def expirar(conn, anexo_id: str) -> None:
     await conn.execute("DELETE FROM ai_attachment_blobs WHERE attachment_id = $1::uuid", anexo_id)
     await conn.execute("UPDATE ai_attachments SET texto_extraido = NULL, "
                        "apagado_em = COALESCE(apagado_em, NOW()) WHERE id = $1::uuid", anexo_id)
+    from ..planilhas.ingestao import apagar_cache  # import tardio: o preparo importa o banco e a extração
+
+    apagar_cache(anexo_id)  # Parquet do cache local do worker (se estiver neste processo)

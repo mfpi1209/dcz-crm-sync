@@ -103,6 +103,21 @@ class Config:
     attach_max_loose: int = field(default_factory=lambda: _int("AI_ATTACH_MAX_LOOSE", 10))
     attach_max_mb_day: int = field(default_factory=lambda: _int("AI_ATTACH_MAX_MB_DAY", 100))
 
+    # Análise de planilhas grandes (tudo roda no worker; a API só repassa pela fila do Redis).
+    planilhas_dir: str = field(default_factory=lambda: _str("AI_PLANILHAS_DIR", "/tmp/dczai-planilhas"))
+    planilhas_min_linhas: int = field(default_factory=lambda: _int("AI_PLANILHAS_MIN_LINHAS", 300))
+    planilhas_max_linhas: int = field(default_factory=lambda: _int("AI_PLANILHAS_MAX_LINHAS", 200000))
+    planilhas_concorrencia: int = field(default_factory=lambda: _int("AI_PLANILHAS_CONCORRENCIA", 2))
+    planilhas_timeout_s: float = field(default_factory=lambda: _float("AI_PLANILHAS_TIMEOUT_S", 20))
+    planilhas_memoria_mb: int = field(default_factory=lambda: _int("AI_PLANILHAS_MEMORIA_MB", 512))
+    planilhas_espera_s: float = field(default_factory=lambda: _float("AI_PLANILHAS_ESPERA_S", 90))
+    planilhas_preparo_s: float = field(default_factory=lambda: _float("AI_PLANILHAS_PREPARO_S", 45))
+    planilhas_export_max: int = field(default_factory=lambda: _int("AI_PLANILHAS_EXPORT_MAX", 100000))
+    # Chave do HMAC dos identificadores (cpf/telefone/email). Igual à do painel; fica fora do banco.
+    ref_hash_key: bytes = field(default_factory=lambda: _str("ASSISTENTE_IA_REF_HASH_KEY").encode("utf-8"))
+    # Teto do cache local das referências do painel (Parquet) no worker.
+    ref_cache_mb: int = field(default_factory=lambda: _int("AI_REF_CACHE_MB", 1024))
+
     # Endereço público do CRM comercial, para os links dos negócios.
     bwipo_web_url: str = field(
         default_factory=lambda: _str("BWIPO_COMERCIAL_WEB_URL", "https://comercialcruzeiro.bwipo.com").rstrip("/")
