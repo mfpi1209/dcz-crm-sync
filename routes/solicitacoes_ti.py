@@ -1249,7 +1249,8 @@ def patch_status(chamado_id: int):
                 """
                 UPDATE ti_chamado
                    SET status = %s,
-                       status_nota = %s,
+                       -- Sem nota nova, a anterior fica no card (03/12); o histórico guarda todas.
+                       status_nota = COALESCE(%s, status_nota),
                        updated_at = NOW(),
                        status_updated_at = NOW(),
                        status_updated_by = %s,
