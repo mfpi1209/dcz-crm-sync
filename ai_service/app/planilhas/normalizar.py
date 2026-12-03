@@ -120,6 +120,14 @@ def _mask_email(e: str) -> str:
     return f"{usuario[:1]}***@{dominio}"
 
 
+_TOKEN_COM_ARROBA = re.compile(r"""[^\s;,/<>()\[\]"']*@[^\s;,/<>()\[\]"']*""")
+
+
+def _mask_token_email(m: re.Match) -> str:
+    t = m.group()
+    return _mask_email(t) if _EMAIL.fullmatch(t) else "****"
+
+
 def _mask_texto(t: str) -> str:
     t = _CPF_FORMATADO.sub(lambda m: _mask_cpf("".join(m.groups())), t)
     t = _ONZE_DIGITOS.sub(lambda m: _mask_cpf(m.group()) if _cpf_valido(m.group()) else m.group(), t)
@@ -159,7 +167,9 @@ def mascarar(valor, tipo: str | None = None):
         d = re.sub(r"\D", "", valor)
         return _mask_tel(d) if d else "****"
     if tipo == "email":
-        return _mask_email(valor.strip()) if "@" in valor else "****"
+        # a célula pode ter vários endereços ("a@x.com; b@y.com"): cada pedaço com @ é mascarado; o que não for
+        # um e-mail reconhecível (sem domínio, com acento, "mailto:…") some inteiro
+        return _TOKEN_COM_ARROBA.sub(_mask_token_email, valor) if "@" in valor else "****"
     if tipo is not None:
         return "****"
     return _mask_texto(valor)

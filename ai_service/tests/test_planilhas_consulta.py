@@ -226,6 +226,18 @@ def test_hash_nao_e_mascarado(fontes):
     assert r.linhas == [[esperado, esperado]]
 
 
+def test_coluna_de_email_com_varios_enderecos(tmp_path):
+    pq = tmp_path / "e.parquet"
+    con = duckdb.connect()
+    con.execute("COPY (SELECT 'ana@x.com; beatriz.silva@gmail.com' AS email, "
+                f"'ana@x.com / joao.souza@hotmail.com' AS obs) TO '{pq.as_posix()}' (FORMAT PARQUET)")
+    con.close()
+    r = cq.executar("SELECT email, email AS e2, obs FROM p1", {"p1": TabelaFonte(pq, "parquet")}, timeout_s=10,
+                    memoria_mb=128, sensiveis_planilha={"email"})
+    assert r.linhas == [["a***@x.com; b***@gmail.com", "a***@x.com; b***@gmail.com",
+                         "a***@x.com / j***@hotmail.com"]]
+
+
 def test_coluna_sensivel_da_planilha(fontes):
     r = _rodar(fontes, "SELECT nascimento, polo FROM p1 WHERE id = 3", sensiveis_planilha={"nascimento", "cpf"})
     assert r.linhas == [["****", "Centro"]]

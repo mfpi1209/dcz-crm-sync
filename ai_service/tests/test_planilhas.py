@@ -77,6 +77,28 @@ def test_mascarar():
     assert nz.mascarar("2024-01-15") == "2024-01-15"
 
 
+def test_mascarar_varios_emails_na_celula():
+    """Coluna de e-mail com mais de um endereço: todos mascarados; o que não for e-mail válido com @ vira ****."""
+    assert nz.mascarar("ana@x.com; beatriz.silva@gmail.com", "email") == "a***@x.com; b***@gmail.com"
+    assert nz.mascarar("ana@x.com,bia@y.com.br / c@z.org", "email") == "a***@x.com,b***@y.com.br / c***@z.org"
+    assert nz.mascarar(" ana@x.com ", "email") == " a***@x.com "
+    for cru in ("ana@x.com; beatriz@localhost", "mailto:ana@x.com", "<ana@x.com>; joão.sá@x.com"):
+        m = nz.mascarar(cru, "email")
+        assert "ana@x" not in m and "beatriz@" not in m and "joão.sá@" not in m, m
+    assert nz.mascarar("sem email", "email") == "****"
+
+
+def test_perfil_mascara_todos_os_emails(tmp_path):
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(["Nome", "Email"])
+    for i in range(3):
+        ws.append([f"Aluno {i}", f"ana{i}@x.com; beatriz.silva{i}@gmail.com"])
+    perfil = pl.preparar_planilha("e.xlsx", _wb_bytes(wb), tmp_path, CHAVE)
+    ex = _perfil_aba(perfil)[1]["email"]["exemplos"]
+    assert ex and all("beatriz" not in e and e.count("***@") == 2 for e in ex), ex
+
+
 # ---------------------------------------------------------------- ingestão (unidade)
 def _wb_bytes(wb) -> bytes:
     buf = io.BytesIO()
