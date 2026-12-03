@@ -14,6 +14,7 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **As duas telas mudaram:** a nova (`frontend/src/paginas/Vocacional.tsx`) e a antiga (`templates/partials/_vocacional.html`, que ainda é a do menu). Nenhuma das duas tem mais URL nem chave do Supabase. As contas não mudaram.
 - **Depois do deploy:** fechar no Supabase do quiz a leitura (`SELECT`) pública de `vocacional_sessions`, `vocacional_events` e `vocacional_leads`, mantendo a gravação do site do quiz. Antes de fechar, confirmar se o quiz lê de volta o que grava (`insert ... select`/`return=representation`).
 - **Fora deste passo:** IA Comercial, Captação e Cadastro de Leads ainda leem o Supabase direto do navegador (mesmo modelo de correção, depois).
+
 ### 2026-12-03 — Assistente IA: análise de planilhas grandes
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** analisar planilhas XLSX/CSV com dezenas de milhares de linhas (e cruzá-las com dados do painel) sem mandar o arquivo ao modelo, e devolver o resultado em tela e em XLSX.
