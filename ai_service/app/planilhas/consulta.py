@@ -58,12 +58,14 @@ _HASH_HEX = re.compile(r"[0-9a-f]{64}")
 _ERRO_ASPAS_SIMPLES = re.compile(r"'(?:[^']|'')*'|'.*")
 _ERRO_ASPAS_DUPLAS = re.compile(r'"([^"]*)"|".*')
 _PALAVRA = re.compile(r"\w+")
+_CARACTERE_PII = re.compile(r"[\w.@%+\-()]")  # caracteres que podem estar dentro de um CPF, telefone ou e-mail
 _IDENT_ASPAS = re.compile(r'"((?:[^"]|"")*)"')
 
 # Funções de tabela permitidas no FROM (não tocam arquivo nem rede). Qualquer outra é recusada.
 _TABELA_FUNCOES_OK = {"range", "generate_series", "unnest"}
 # Funções escalares recusadas (arquivo, rede, SQL dinâmico, catálogo/configuração).
-_FUNCOES_PROIBIDAS = {"glob", "getenv", "query", "query_table", "sniff_csv", "httpfs"}
+# `error(x)` devolve x na mensagem de erro: seria um canal para valores da planilha.
+_FUNCOES_PROIBIDAS = {"glob", "getenv", "query", "query_table", "sniff_csv", "httpfs", "error"}
 _FUNCOES_PROIBIDAS_PREFIXO = ("read_", "parquet_", "pragma_", "duckdb_", "json_execute")
 _REFS_OK = {"BASE_TABLE", "JOIN", "SUBQUERY", "EMPTY", "EXPRESSION_LIST", "SHOW_REF", "TABLE_FUNCTION"}
 
@@ -150,8 +152,15 @@ def _andar(no, ctes: frozenset[str], tabelas: set[str] | None, citadas: set[str]
     if not isinstance(no, dict):
         return
     cte_map = no.get("cte_map")
-    if isinstance(cte_map, dict):  # o nome da CTE vale só dentro do nó que a define
-        ctes = ctes | {str(item.get("key") or "").lower() for item in cte_map.get("map") or []}
+    if isinstance(cte_map, dict):
+        # Escopo igual ao do DuckDB: o corpo de uma CTE só enxerga as CTEs ANTERIORES; o próprio nome (e os
+        # seguintes) ali é a tabela real (`WITH ref_a AS (SELECT * FROM ref_a)` lê a ref_a de verdade).
+        # O resto do nó (a consulta principal) enxerga todas.
+        nomes: list[str] = []
+        for item in cte_map.get("map") or []:
+            _andar(item.get("value"), ctes | frozenset(nomes), tabelas, citadas)
+            nomes.append(str(item.get("key") or "").lower())
+        ctes = ctes | frozenset(nomes)
     tipo = no.get("type")
     if "class" not in no and "sample" in no and isinstance(tipo, str) and not tipo.endswith("_NODE"):
         if tipo == "BASE_TABLE":
@@ -162,8 +171,12 @@ def _andar(no, ctes: frozenset[str], tabelas: set[str] | None, citadas: set[str]
             _checar_ref(no, ctes, tabelas)
     if tabelas is not None and no.get("class") == "FUNCTION":
         _checar_funcao(no)
-    for v in no.values():
-        _andar(v, ctes, tabelas, citadas)
+    # WITH RECURSIVE: o próprio nome só vale no lado recursivo ("right"); a âncora ("left") lê a tabela real.
+    proprio = str(no.get("cte_name") or "").lower() if tipo == "RECURSIVE_CTE_NODE" else ""
+    for k, v in no.items():
+        if k == "cte_map":
+            continue
+        _andar(v, ctes | {proprio} if proprio and k == "right" else ctes, tabelas, citadas)
 
 
 def _sem_literais(sql: str) -> str:
@@ -215,19 +228,34 @@ def _palavras(sql: str) -> set[str]:
         m.replace('""', '"').lower() for m in _IDENT_ASPAS.findall(sql)}
 
 
+_ERROS_ESTRUTURA = (duckdb.ParserException, duckdb.BinderException, duckdb.CatalogException)
+_ERROS_DADOS = (
+    (duckdb.ConversionException,
+     "Erro ao converter um valor (valor omitido). Use TRY_CAST ou confira o tipo da coluna."),
+    (duckdb.OutOfRangeException,
+     "Um valor ficou fora da faixa do tipo (valor omitido). Use um tipo maior (BIGINT, DOUBLE) ou TRY_CAST."),
+    (duckdb.InvalidInputException,
+     "Entrada inválida para uma função (valor omitido). Confira os argumentos e o formato dos valores."),
+)
+
+
+def _mensagem_execucao(e: Exception, conhecidos: set[str]) -> str:
+    """Erro do DuckDB ao rodar a consulta, sem valores da planilha.
+    Só erros de estrutura (parser, binder, catálogo), que citam o SQL e não os dados, trazem detalhe. Os demais
+    (conversão, entrada inválida, faixa, estouro…) acontecem sobre os dados e repetem o valor de vários jeitos
+    (com ou sem aspas, `strptime` repete a linha): recebem só uma mensagem fixa pela classe do erro."""
+    if isinstance(e, _ERROS_ESTRUTURA):
+        return f"Erro no SQL: {_resumo_erro(e, conhecidos)}"
+    for classe, texto in _ERROS_DADOS:
+        if isinstance(e, classe):
+            return texto
+    return f"Erro ao executar a consulta ({type(e).__name__}; detalhes omitidos)."
+
+
 def _resumo_erro(e: Exception, conhecidos: set[str] = frozenset()) -> str:
-    """Mensagem curta do DuckDB sem valores: o erro pode citar um valor da planilha (até de coluna sensível),
-    ex.: "Could not convert string '1990-01-04' to INT32".
-    - Erros de estrutura (parser, binder, catálogo) só citam o SQL: literais entre aspas simples viram '?' e,
-      entre aspas duplas, só ficam nomes conhecidos.
-    - Os demais (conversão, entrada inválida, faixa…) acontecem sobre os dados e podem repetir o valor até sem
-      aspas (strptime repete a linha com o valor): a mensagem é cortada antes da primeira aspa.
-    Depois, máscara de CPF/telefone/e-mail no que sobrou."""
+    """Detalhe de um erro de ESTRUTURA (parser, binder, catálogo), que cita o SQL e não os dados: literais entre
+    aspas simples viram '?'; entre aspas duplas, só ficam nomes conhecidos; depois, máscara de CPF/telefone/e-mail."""
     msg = " ".join(str(e)[:4000].split())
-    if not isinstance(e, (duckdb.ParserException, duckdb.BinderException, duckdb.CatalogException, ErroConsulta)):
-        corte = min((i for i in (msg.find("'"), msg.find('"')) if i >= 0), default=-1)
-        if corte >= 0:
-            msg = msg[:corte].rstrip() + " … (valor omitido; use TRY_CAST ou filtre os valores inválidos)"
     msg = _ERRO_ASPAS_SIMPLES.sub("'?'", msg)
 
     def _dupla(m: re.Match) -> str:
@@ -278,21 +306,51 @@ def _mascarar(v, tipo: str | None = None):
     return nz.mascarar(_decimal(v), tipo)
 
 
-def _cortar(v, max_texto: int, max_itens: int, marca: str = "…"):
-    """Corta textos (também dentro de listas e structs) e listas longas."""
+def _cortar(v, max_texto: int, max_itens: int):
+    """Corte simples (sem máscara) de textos, também dentro de listas e structs, e de listas longas."""
     if isinstance(v, str):
-        return v[:max_texto] + marca if len(v) > max_texto else v
+        return v[:max_texto]
     if isinstance(v, (list, tuple)):
-        return [_cortar(x, max_texto, max_itens, marca) for x in v[:max_itens]]
+        return [_cortar(x, max_texto, max_itens) for x in v[:max_itens]]
     if isinstance(v, dict):
-        return {k: _cortar(x, max_texto, max_itens, marca) for k, x in v.items()}
+        return {k: _cortar(x, max_texto, max_itens) for k, x in v.items()}
     return v
 
 
+def _sem_token_parcial(s: str) -> str:
+    """`s` acabou de ser cortado em `limite + _MARGEM_MASCARA`: o fim pode ser um CPF, telefone ou e-mail partido,
+    que a máscara não reconheceria. Volta até o último caractere que não faz parte desses dados (espaço, vírgula,
+    ponto e vírgula…), olhando só a margem; sem nenhum, corta a margem inteira. Nunca fica abaixo do limite."""
+    limite = len(s) - _MARGEM_MASCARA
+    for i in range(len(s) - 1, limite - 1, -1):
+        if not _CARACTERE_PII.match(s[i]):
+            return s[:i + 1]
+    return s[:limite]
+
+
+def _cortar_mascarar(v, tipo: str | None, limite: int, max_itens: int):
+    """Valor já primitivo → mascarado e com no máximo `limite` caracteres por texto (+ "…" quando cortou).
+    Ordem: cortar com folga (custo limitado) → tirar o pedaço final partido → mascarar → cortar no limite.
+    A máscara encolhe o texto, por isso o pedaço partido sai ANTES dela: senão ficaria abaixo do limite, cru.
+    O DuckDB entrega até `limite + _MARGEM_MASCARA + 1` caracteres e `max_itens + 1` itens (ver `_projecao`)."""
+    if isinstance(v, str):
+        cortado = len(v) > limite + _MARGEM_MASCARA
+        if cortado:
+            v = _sem_token_parcial(v[:limite + _MARGEM_MASCARA])
+        v = _mascarar(v, tipo)
+        if len(v) > limite:
+            v, cortado = v[:limite], True
+        return v + "…" if cortado else v
+    if isinstance(v, (list, tuple)):
+        r = [_cortar_mascarar(x, tipo, limite, max_itens) for x in v[:max_itens]]
+        return r + ["…"] if len(v) > max_itens else r
+    if isinstance(v, dict):
+        return {k: _cortar_mascarar(x, tipo, limite, max_itens) for k, x in v.items()}
+    return _mascarar(v, tipo)
+
+
 def _para_modelo(v, tipo: str | None):
-    """Cortar (com folga) → mascarar → cortar: a máscara nunca roda sobre texto enorme."""
-    v = _cortar(_primitivo(v), _MAX_CELULA_MODELO + _MARGEM_MASCARA, _MAX_ITENS_MODELO, "")
-    return _cortar(_mascarar(v, tipo), _MAX_CELULA_MODELO, _MAX_ITENS_MODELO)
+    return _cortar_mascarar(_primitivo(v), tipo, _MAX_CELULA_MODELO, _MAX_ITENS_MODELO)
 
 
 def _celula(ws, v, mascarar: bool):
@@ -300,16 +358,17 @@ def _celula(ws, v, mascarar: bool):
         return v
     v = _decimal(v)
     if isinstance(v, (list, tuple, dict)):
-        v = _cortar(_primitivo(v), _MAX_CELULA_XLSX, _MAX_ITENS_XLSX, "")
-        if mascarar:
-            v = _mascarar(v)
+        v = _primitivo(v)
+        v = (_cortar_mascarar(v, None, _MAX_CELULA_XLSX - 1, _MAX_ITENS_XLSX) if mascarar
+             else _cortar(v, _MAX_CELULA_XLSX, _MAX_ITENS_XLSX))
         v = json.dumps(v, ensure_ascii=False)
+    elif isinstance(v, str):
+        # coluna mascarada: mesmo cuidado do modelo (corte antes da máscara, sem pedaço partido, "…" no fim)
+        v = _cortar_mascarar(v, None, _MAX_CELULA_XLSX - 1, 0) if mascarar else v[:_MAX_CELULA_XLSX]
+    elif isinstance(v, float) and not math.isfinite(v):
+        return None
     else:
-        if isinstance(v, str):
-            v = v[:_MAX_CELULA_XLSX]  # antes da máscara
-        elif isinstance(v, float) and not math.isfinite(v):
-            return None
-        elif isinstance(v, (datetime, dtime)) and v.tzinfo is not None:
+        if isinstance(v, (datetime, dtime)) and v.tzinfo is not None:
             v = v.replace(tzinfo=None)
         elif not isinstance(v, (int, float, datetime, date, dtime, Decimal)):
             v = str(_primitivo(v))[:_MAX_CELULA_XLSX]
@@ -349,14 +408,15 @@ def _colunas(con, nome: str) -> list[str]:
     return [d[0] for d in con.execute(f'SELECT * FROM "{nome}" LIMIT 0').description]
 
 
-def _projecao(colunas: list[str], tipos: list[str], max_texto: int, max_itens: int) -> str:
-    """SELECT do resultado já cortado no DuckDB (texto com `left`, lista com fatia): nada enorme chega ao Python."""
+def _projecao(colunas: list[str], tipos: list[str], limite: int, max_itens: int) -> str:
+    """SELECT do resultado já cortado no DuckDB (texto com `left`, lista com fatia): nada enorme chega ao Python.
+    Entrega a folga da máscara e UM a mais (caractere/item), para o Python saber se houve corte."""
     partes = []
     for c, t in zip(colunas, tipos):
         if t == "VARCHAR":
-            partes.append(f"left({_ident(c)}, {max_texto}) AS {_ident(c)}")
+            partes.append(f"left({_ident(c)}, {limite + _MARGEM_MASCARA + 1}) AS {_ident(c)}")
         elif t.endswith("[]"):
-            partes.append(f"{_ident(c)}[1:{max_itens}] AS {_ident(c)}")
+            partes.append(f"{_ident(c)}[1:{max_itens + 1}] AS {_ident(c)}")
         else:
             partes.append(_ident(c))
     return ", ".join(partes)
@@ -425,7 +485,7 @@ def executar(sql: str, tabelas: dict[str, TabelaFonte], *, timeout_s: int, memor
         total = con.execute(f'SELECT count(*) FROM "{_RESULTADO}"').fetchone()[0]
 
         tipos = [(nz.coluna_sensivel(c) or "outro") if c in sensiveis_planilha else None for c in colunas]
-        proj = _projecao(colunas, tipos_sql, _MAX_CELULA_MODELO + _MARGEM_MASCARA, _MAX_ITENS_MODELO)
+        proj = _projecao(colunas, tipos_sql, _MAX_CELULA_MODELO, _MAX_ITENS_MODELO)
         linhas: list[list] = []
         usado = 2  # "[]"
         truncado = total > limite
@@ -455,7 +515,7 @@ def executar(sql: str, tabelas: dict[str, TabelaFonte], *, timeout_s: int, memor
         if isinstance(e, duckdb.OutOfMemoryException):
             raise ErroConsulta(f"A consulta precisou de mais memória que o limite ({int(memoria_mb)} MB). "
                                "Filtre ou agregue antes de listar.") from None
-        raise ErroConsulta(f"Erro ao executar a consulta: {_resumo_erro(e, conhecidos)}") from None
+        raise ErroConsulta(_mensagem_execucao(e, conhecidos)) from None
     finally:
         timer.cancel()
         timer.join()

@@ -139,6 +139,11 @@ def _bloqueios(sentinela) -> list[str]:
         "SELECT * FROM information_schema.tables",
         "SELECT * FROM memory.main.p1",
         "SELECT * FROM (WITH outra AS (SELECT 1) SELECT * FROM outra) a, outra",
+        "WITH outra AS (SELECT * FROM outra) SELECT * FROM outra",
+        "WITH a AS (SELECT * FROM outra), outra AS (SELECT 1) SELECT * FROM a",
+        "WITH RECURSIVE sqlite_master AS (SELECT * FROM sqlite_master UNION ALL "
+        "SELECT * FROM sqlite_master WHERE false) SELECT * FROM sqlite_master",
+        "SELECT error(nome) FROM p1",
         "CREATE TABLE z AS SELECT 1",
         "DROP TABLE p1",
         "EXPLAIN SELECT 1",
@@ -331,3 +336,91 @@ def test_tabelas_citadas():
     assert cq.tabelas_citadas("SELECT * FROM main.P2 JOIN ref_x USING (k)") == {"p2", "ref_x"}
     with pytest.raises(ErroConsulta):
         cq.tabelas_citadas("SELECT FROM")
+
+
+def test_escopo_de_cte_igual_ao_duckdb():
+    """O corpo de uma CTE lê a tabela real com o mesmo nome; só as CTEs anteriores valem lá dentro."""
+    sombra = "WITH ref_a AS (SELECT x + 1 AS x FROM ref_a) SELECT * FROM ref_a"
+    assert cq.tabelas_citadas(sombra) == {"ref_a"}
+    cq.validar_sql(sombra, {"ref_a"})
+    with pytest.raises(ErroConsulta):
+        cq.validar_sql(sombra, {"p1"})
+
+    depois = "WITH a AS (SELECT * FROM b), b AS (SELECT 1 AS y) SELECT * FROM a"
+    assert cq.tabelas_citadas(depois) == {"b"}
+    with pytest.raises(ErroConsulta):
+        cq.validar_sql(depois, {"p1"})
+
+    antes = "WITH a AS (SELECT * FROM p1), b AS (SELECT * FROM a) SELECT * FROM b"
+    assert cq.tabelas_citadas(antes) == {"p1"}
+    cq.validar_sql(antes, {"p1"})
+
+    recursiva = "WITH RECURSIVE t(n) AS (SELECT 1 UNION ALL SELECT n + 1 FROM t WHERE n < 3) SELECT * FROM t"
+    assert cq.tabelas_citadas(recursiva) == set()
+    cq.validar_sql(recursiva, {"p1"})
+    ancora = "WITH RECURSIVE t(n) AS (SELECT id FROM ref_b UNION ALL SELECT n + 1 FROM t WHERE n < 3) SELECT * FROM t"
+    assert cq.tabelas_citadas(ancora) == {"ref_b"}
+    with pytest.raises(ErroConsulta):
+        cq.validar_sql(ancora, {"p1"})
+
+
+def test_sombra_de_cte_le_a_tabela_real(fontes):
+    r = _rodar(fontes, "WITH p1 AS (SELECT id + 1000 AS id FROM p1) SELECT min(id) FROM p1")
+    assert r.linhas == [[1000]]
+
+
+# ---------------------------------------------------------------- corte sem pedaço cru (revisão 2)
+_EMAILS = ("SELECT string_agg('aluno.nome.sobrenome' || lpad(range::VARCHAR, 5, '0') || '@gmail.com', ', ' "
+           "ORDER BY range) AS e FROM range(2000)")
+_MASCARADO = re.compile(r"^\w\*\*\*@gmail\.com$")
+
+
+def _sem_email_cru(v: str) -> None:
+    assert v.endswith("…"), v[-80:]
+    assert "aluno.nome" not in v and "sobrenome" not in v, v[-200:]
+    for token in (t.strip() for t in v[:-1].split(",")):
+        assert not token or _MASCARADO.match(token), repr(token)
+
+
+def test_corte_nao_deixa_email_partido(fontes):
+    r = _rodar(fontes, _EMAILS, exportar=True)
+    _sem_email_cru(r.linhas[0][0])
+    assert len(r.linhas[0][0]) <= 1001
+    (celula,) = list(openpyxl.load_workbook(io.BytesIO(r.xlsx)).active.iter_rows(min_row=2, values_only=True))[0]
+    assert len(celula) <= 32767
+    _sem_email_cru(celula)
+
+
+def test_corte_nao_deixa_telefone_partido(fontes):
+    r = _rodar(fontes, "SELECT string_agg('(11) 98765-' || lpad(range::VARCHAR, 4, '0'), ', ' ORDER BY range) "
+                       "FROM range(2000)")
+    v = r.linhas[0][0]
+    assert v.endswith("…") and "98765" not in v and "(11)" not in v, v[-80:]  # só "(**) *****-0001" etc.
+
+
+def test_lista_longa_marcada(fontes):
+    r = _rodar(fontes, "SELECT list(id ORDER BY id) AS l FROM p1")
+    assert len(r.linhas[0][0]) == 101 and r.linhas[0][0][-1] == "…"
+
+
+# ---------------------------------------------------------------- erros de dados: mensagem fixa (revisão 2)
+@pytest.mark.parametrize("sql", [
+    "SELECT (id + 19900104)::TINYINT FROM p1",
+    "SELECT make_date((id + 19900104)::BIGINT, 1, 1) FROM p1",
+    "SELECT nascimento::INT FROM p1",
+    "SELECT strptime(nascimento || 'x', '%Y-%m-%d') FROM p1",
+    "SELECT regexp_matches('x', nome || '(') FROM p1",
+    "SELECT printf(nome || ' %d') FROM p1",
+])
+def test_erro_de_dados_sem_valor(fontes, sql):
+    with pytest.raises(ErroConsulta) as e:
+        _rodar(fontes, sql)
+    msg = str(e.value)
+    assert "199001" not in msg and "1990-01" not in msg and "Aluno" not in msg, msg
+    assert "valor omitido" in msg or "detalhes omitidos" in msg, msg
+
+
+def test_funcao_error_recusada(fontes):
+    with pytest.raises(ErroConsulta) as e:
+        _rodar(fontes, "SELECT error(nome) FROM p1")
+    assert "Aluno" not in str(e.value) and "error" in str(e.value)
