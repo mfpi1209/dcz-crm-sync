@@ -183,7 +183,6 @@ from routes.match_merge import match_merge_bp
 from routes.comercial_rgm import comercial_rgm_bp
 from routes.ativacoes import ativacoes_bp
 from routes.avisos import avisos_bp
-from routes.kommo_merge_route import kommo_merge_bp
 from routes.kommo_dispatcher import kommo_dispatcher_bp
 from routes.leads_parados import leads_parados_bp
 from routes.minha_performance import minha_performance_bp
@@ -225,7 +224,6 @@ app.register_blueprint(match_merge_bp)
 app.register_blueprint(comercial_rgm_bp)
 app.register_blueprint(ativacoes_bp)
 app.register_blueprint(avisos_bp)
-app.register_blueprint(kommo_merge_bp)
 app.register_blueprint(kommo_dispatcher_bp)
 app.register_blueprint(leads_parados_bp)
 app.register_blueprint(minha_performance_bp)

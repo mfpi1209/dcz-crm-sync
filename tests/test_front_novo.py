@@ -255,6 +255,14 @@ def test_vocacional_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     assert 'href="/app/vocacional"' not in html
 
 
+def test_match_merge_migrado_mas_menu_antigo_ainda_na_tela_antiga():
+    """Match & Merge (grava no CRM: Processar lê, Executar escreve) está no front novo; o link do menu antigo só troca após a aprovação."""
+    assert "match_merge" in _telas_novas()
+    assert "match_merge" not in TELAS_APROVADAS
+    html = (RAIZ / "templates" / "partials" / "_sidebar.html").read_text(encoding="utf-8")
+    assert 'href="/app/match_merge"' not in html
+
+
 def test_config_migrado_mas_menu_antigo_ainda_na_tela_antiga():
     """Configurações (com a edição da régua) está no front novo; o link do menu antigo só troca após a aprovação."""
     assert "config" in _telas_novas()

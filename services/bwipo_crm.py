@@ -1,6 +1,4 @@
-"""Cliente LOCAL do CRM comercial Bwipo (Upload Comercial).
-
-NÃO mexe no Kommo a menos que UPLOAD_COMERCIAL_CRM=bwipo.
+"""Cliente do CRM comercial Bwipo (Match & Merge / Upload Comercial).
 
 Auth: Bearer `BWIPO_CRM_TOKEN` (prefixo eduit_).
 API pública: https://integrations.bwipo.com  (tokens NÃO são aceitos em comercialcruzeiro.bwipo.com)
@@ -9,7 +7,6 @@ Front: https://comercialcruzeiro.bwipo.com
 Escrita de custom fields (confirmado no deal #5189):
     PUT /api/deals/{id}/custom-fields
     {"values": [{"fieldId": "<id>", "value": "<str>"}]}
-Flag do Upload Comercial: UPLOAD_COMERCIAL_CRM=bwipo (default continua Kommo).
 """
 from __future__ import annotations
 

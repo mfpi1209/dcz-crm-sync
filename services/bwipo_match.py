@@ -1,7 +1,6 @@
 """Match + execução do Upload Comercial no CRM Bwipo.
 
-Regras = as mesmas de match_merge_lib (gerar_acoes / executar_acoes).
-Só troca a fonte: índice live do Bwipo no lugar de kommo_sync + API v4.
+Regras de match_merge_lib (gerar_acoes / executar_acoes), com o índice live do Bwipo.
 """
 from __future__ import annotations
 
@@ -24,14 +23,27 @@ def _norm_person(name: str) -> str:
     return " ".join(raw.lower().split())
 
 
+def _conn_responsavel_historico():
+    """Conexão só de leitura com o espelho do histórico (regra: NOVO herda o responsável antigo)."""
+    import os
+    import psycopg2
+    return psycopg2.connect(
+        host=os.getenv("KOMMO_PG_HOST", os.getenv("DB_HOST", "localhost")),
+        port=os.getenv("KOMMO_PG_PORT", os.getenv("DB_PORT", "5432")),
+        user=os.getenv("KOMMO_PG_USER", os.getenv("DB_USER")),
+        password=os.getenv("KOMMO_PG_PASS", os.getenv("DB_PASS")),
+        dbname=os.getenv("KOMMO_PG_DB", "kommo_sync"),
+        connect_timeout=30,
+    )
+
+
 def _kommo_responsible_name(cpf: str) -> str:
     """Nome do responsável do lead no funil Kommo (mesmo CPF). Vazio se não achar."""
     digits = re.sub(r"[^0-9]", "", cpf or "")
     if len(digits) != 11 or digits in ("00000000000", "00000000009"):
         return ""
     try:
-        from match_merge_lib import get_kommo_conn
-        conn = get_kommo_conn()
+        conn = _conn_responsavel_historico()
         cur = conn.cursor()
         cur.execute(
             """
@@ -186,7 +198,7 @@ def match_inscritos() -> dict:
     n_fechado = 0
     divergencias = {
         "atualizar_matriculado": 0, "atualizar_aprovado": 0,
-        "ok": 0, "sem_situacao_kommo": 0, "lead_fechado": 0,
+        "ok": 0, "sem_situacao_bwipo": 0, "lead_fechado": 0,
     }
 
     for row in rows:
@@ -228,7 +240,7 @@ def match_inscritos() -> dict:
         tem_match = deal is not None
         lead_fechado = bool(deal and deal["lead_fechado"])
         siaa_sit = row[col_i["situacao_final"]]
-        kommo_sit = deal["situacao"] if deal else None
+        bwipo_sit = deal["situacao"] if deal else None
 
         if tem_match:
             com_match += 1
@@ -236,12 +248,12 @@ def match_inscritos() -> dict:
             if lead_fechado:
                 n_fechado += 1
                 divergencias["lead_fechado"] += 1
-            elif siaa_sit == "Matriculado" and kommo_sit != "Matriculado":
+            elif siaa_sit == "Matriculado" and bwipo_sit != "Matriculado":
                 divergencias["atualizar_matriculado"] += 1
-            elif siaa_sit == "Aprovado" and kommo_sit not in ("Aprovado", "Matriculado"):
+            elif siaa_sit == "Aprovado" and bwipo_sit not in ("Aprovado", "Matriculado"):
                 divergencias["atualizar_aprovado"] += 1
-            elif kommo_sit is None:
-                divergencias["sem_situacao_kommo"] += 1
+            elif bwipo_sit is None:
+                divergencias["sem_situacao_bwipo"] += 1
             else:
                 divergencias["ok"] += 1
 
@@ -268,7 +280,7 @@ def match_inscritos() -> dict:
             "rg": row[col_i["rg"]],
             "lead_id_match": deal["id"] if deal else None,
             "match_tipo": match_tipo,
-            "situacao_kommo": kommo_sit,
+            "situacao_bwipo": bwipo_sit,
             "lead_name": deal["name"] if deal else None,
             "lead_status_id": deal["status_id"] if deal else None,
             "lead_fase": deal["stage_name"] if deal else None,
@@ -338,7 +350,7 @@ def match_matriculados() -> dict:
             "tipo_matricula": row[col_i["tipo_matricula"]],
             "lead_id_match": deal["id"] if deal else None,
             "match_tipo": "rgm" if tem else None,
-            "situacao_kommo": deal["situacao"] if deal else None,
+            "situacao_bwipo": deal["situacao"] if deal else None,
             "lead_name": deal["name"] if deal else None,
             "status_id": deal["status_id"] if deal else None,
             "lead_pipeline_id": deal["pipeline_id"] if deal else None,
@@ -483,7 +495,7 @@ def aceite_presos(acoes_lead_ids: set) -> list[dict]:
             "curso_siaa": row["curso"],
             "polo": row["polo"],
             "situacao_siaa": row["sit"] or "Matriculado",
-            "situacao_kommo": deal.get("situacao") or "",
+            "situacao_bwipo": deal.get("situacao") or "",
             "match_tipo": match,
             "data_matricula": row["data"],
             "tipo_matricula": row["tipo"],
@@ -511,7 +523,7 @@ def rgm_indexes() -> tuple[dict, dict]:
 
 
 def verificar_novos(acoes: list[dict]) -> list[dict]:
-    """Equivalente a _verificar_novos_kommo_api: CPF já no CRM → não cria NOVO."""
+    """CPF já no Bwipo → não cria NOVO."""
     novos = [a for a in acoes if a.get("acao") == "NOVO" and a.get("cpf")]
     if not novos:
         return acoes
