@@ -25,6 +25,8 @@ from services.bwipo_comercial import (
     BwipoComercialError,
     api_base,
     configured,
+    count_created_between,
+    deal_total,
     delta_since_iso,
     flatten_contact,
     flatten_deal,
@@ -56,8 +58,9 @@ def _pg_kommo():
     return conectar(**_KOMMO_DSN)
 
 
-def _set_meta(cur, entity: str, status: str, records: int = 0, error: str | None = None, full: bool = False):
-    now = datetime.now(timezone.utc)
+def _set_meta(cur, entity: str, status: str, records: int = 0, error: str | None = None, full: bool = False,
+              quando: datetime | None = None):
+    now = quando or datetime.now(timezone.utc)
     cur.execute(
         """
         INSERT INTO bwipo_sync_metadata (entity_type, last_sync_at, last_full_sync_at,
@@ -105,26 +108,37 @@ def _upsert_user(cur, uid: str, name: str | None, email: str | None, raw: dict |
     )
 
 
+# Ponto de partida do Incremental (03/12): a hora em que COMEÇOU o último sync que terminou bem.
+# Gravado só no sucesso. Antes era o maior last_sync_at entre `deals` e `run`, e `run` era gravado
+# no início e na falha: um sync interrompido (erro, cancelar, deploy) adiantava o ponto e o que
+# faltou baixar sumia; e partir do FIM do sync perdia o que mudou durante ele.
+PONTO_INCREMENTAL = "deals_ponto"
+# Mais que isso sem sync bom → Full (antes, um piso de 7 dias descartava as mudanças sem avisar).
+DIAS_MAX_INCREMENTAL = 7
+
+
 def _last_sync_at(cur):
     cur.execute(
-        """
-        SELECT last_sync_at FROM bwipo_sync_metadata
-        WHERE entity_type IN ('deals', 'run') AND last_sync_at IS NOT NULL
-        ORDER BY last_sync_at DESC LIMIT 1
-        """
+        "SELECT last_sync_at FROM bwipo_sync_metadata WHERE entity_type = %s AND status = 'completed'",
+        (PONTO_INCREMENTAL,),
     )
     row = cur.fetchone()
-    return row[0] if row else None
+    # Sem ponto gravado (antes do primeiro sync com a regra nova) → None → Full.
+    return row[0] if row and row[0] else None
 
 
 def _resolve_sync_window(cur, mode: str):
-    """Incremental só com last_sync — senão vira Full, igual ao Kommo."""
+    """(full, since). Incremental parte do início do último sync bom, menos a folga."""
     if mode == "full":
         return True, None
     last = _last_sync_at(cur)
     if last is None:
         return True, None
-    return False, delta_since_iso(last)
+    if last.tzinfo is None:
+        last = last.replace(tzinfo=timezone.utc)
+    if datetime.now(timezone.utc) - last > timedelta(days=DIAS_MAX_INCREMENTAL):
+        return True, None
+    return False, delta_since_iso(last, lookback_days=0)
 
 
 def _upsert_contact(cur, row: dict) -> bool:
@@ -248,6 +262,9 @@ def _sync_contacts(cur, task: dict, full: bool, run_start, extra=None, only_item
         for raw in items:
             if _upsert_contact(cur, flatten_contact(raw)):
                 n += 1
+        # Confirma por página (03/12): o Full numa transação só caía no meio (conexão
+        # derrubada / deploy) e desfazia tudo. A marcação de apagados continua só no fim.
+        cur.connection.commit()
         pct = 15 + int(min(25, (seen / max(hint or seen, 1)) * 25))
         _task_log(task, f"Contatos {seen}" + (f" / {hint}" if hint else ""), pct)
     if full:
@@ -332,6 +349,7 @@ def _sync_deals(cur, task: dict, full: bool, run_start, extra=None) -> tuple[int
             if contact_raw and contact_raw.get("id"):
                 contacts.append(contact_raw)
             n += 1
+        cur.connection.commit()  # por página (ver _sync_contacts)
         pct = 42 + int(min(40, (seen / max(hint or seen, 1)) * 40))
         _task_log(task, f"Negócios {seen}" + (f" / {hint}" if hint else ""), pct)
     if full:
@@ -676,7 +694,11 @@ def _run_sync(task: dict, mode: str):
         full, since = _resolve_sync_window(cur, mode)
         extra = {"updatedSince": since} if since else None
         if mode != "full" and full:
-            _task_log(task, "Incremental sem last_sync — rodando Full.", 3)
+            _task_log(
+                task,
+                f"Incremental sem sync bom nos últimos {DIAS_MAX_INCREMENTAL} dias — rodando Full.",
+                3,
+            )
         elif extra:
             _task_log(task, f"Incremental: updatedSince={since}", 3)
         _set_meta(cur, "run", "running", 0, full=full)
@@ -714,6 +736,8 @@ def _run_sync(task: dict, mode: str):
             _task_log(task, f"Depara consultores falhou: {ue}", 87)
 
         _set_meta(cur, "run", "completed", n_c + n_d, full=full)
+        # Só aqui o ponto do Incremental avança, e para o INÍCIO deste sync.
+        _set_meta(cur, PONTO_INCREMENTAL, "completed", n_d, full=full, quando=run_start)
         conn.commit()
         _task_log(
             task,
@@ -860,6 +884,43 @@ def api_bwipo_status():
         return jsonify({"ok": False, "error": str(e)}), 500
 
 
+# Funil ao vivo (03/12): o total de cada etapa vem da API do Bwipo (como o Kanban), não do
+# espelho, que pode estar atrasado. A contagem (~25 chamadas) roda em segundo plano com cache;
+# o request nunca espera a API. Sem cache ainda, responde com o espelho e marca a fonte.
+_FUNIL_TTL_S = 120
+_funil_lock = threading.Lock()
+_funil_cache: dict = {"contagens": None, "novos_hoje": None, "ts": 0.0, "rodando": False}
+
+
+def _contar_funil_ao_vivo(stage_ids: list[str]) -> None:
+    try:
+        contagens = {sid: deal_total({"stageId": sid}) for sid in stage_ids}
+        try:
+            from zoneinfo import ZoneInfo
+            agora = datetime.now(ZoneInfo("America/Sao_Paulo"))
+            novos = count_created_between(agora.replace(hour=0, minute=0, second=0, microsecond=0), agora)
+        except Exception:
+            logger.exception("bwipo funil: novos de hoje ao vivo")
+            novos = None
+        with _funil_lock:
+            _funil_cache.update(contagens=contagens, novos_hoje=novos, ts=time.time())
+    except Exception:
+        logger.exception("bwipo funil ao vivo")
+    finally:
+        with _funil_lock:
+            _funil_cache["rodando"] = False
+
+
+def _funil_cache_atual(stage_ids: list[str]):
+    """(contagens, novos_hoje, ts) do cache; dispara a recontagem em segundo plano se venceu."""
+    with _funil_lock:
+        vencido = time.time() - _funil_cache["ts"] > _FUNIL_TTL_S
+        if vencido and not _funil_cache["rodando"] and configured():
+            _funil_cache["rodando"] = True
+            threading.Thread(target=_contar_funil_ao_vivo, args=(stage_ids,), daemon=True).start()
+        return _funil_cache["contagens"], _funil_cache["novos_hoje"], _funil_cache["ts"]
+
+
 @bwipo_bp.route("/api/bwipo/funnel")
 def api_bwipo_funnel():
     try:
@@ -883,6 +944,15 @@ def api_bwipo_funnel():
         )
         new_today = cur.fetchone()["cnt"]
         conn.close()
+        contagens, novos_vivo, ts = _funil_cache_atual([r["stage_id"] for r in rows])
+        fonte = "espelho"
+        if contagens:
+            fonte = "ao_vivo"
+            for r in rows:
+                if r["stage_id"] in contagens:
+                    r["total"] = contagens[r["stage_id"]]
+            if novos_vivo is not None:
+                new_today = novos_vivo
         stages = []
         for r in rows:
             slug = (r.get("slug") or "").replace("-", "_")
@@ -900,6 +970,10 @@ def api_bwipo_funnel():
             "data": {
                 "stages": stages,
                 "new_today": new_today,
+                "fonte": fonte,
+                "atualizado_em": (
+                    datetime.fromtimestamp(ts, timezone.utc).isoformat() if fonte == "ao_vivo" else None
+                ),
                 "total": sum(s["count"] for s in stages),
                 "by_stage": [
                     {

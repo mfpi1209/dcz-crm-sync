@@ -31,7 +31,7 @@ from helpers import (  # noqa: E402
 
 # ── Referência congelada: o código como estava no app.py até 27/11 ─────────
 _ALWAYS = ("avisos", "profile")
-_ADMIN_ONLY = frozenset({"siaa_consulta", "siaa_sessao", "match_inadimplentes", "materias_alunos", "tracker_tarefas", "conexao_siaa", "telas_aposentadas"})  # 02/12: telas_aposentadas é só admin
+_ADMIN_ONLY = frozenset({"siaa_consulta", "siaa_sessao", "match_inadimplentes", "materias_alunos", "tracker_tarefas", "conexao_siaa", "telas_aposentadas", "config"})  # 02/12: telas_aposentadas; 03/12: config
 _KNOWN = sorted(set(ALL_PAGES) | set(_ALWAYS) | {"dashboard"})
 
 

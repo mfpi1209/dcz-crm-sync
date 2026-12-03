@@ -207,8 +207,18 @@ def app_perm():
     app.secret_key = "teste"
 
     @app.route("/acao", methods=["POST"])
-    @permissoes.exige_pagina("config", "schedule")
+    @permissoes.exige_pagina("logs", "schedule")
     def acao():
+        return "feito"
+
+    @app.route("/config", methods=["POST"])
+    @permissoes.exige_pagina("config")
+    def config():
+        return "feito"
+
+    @app.route("/logs-ou-config")
+    @permissoes.exige_pagina("logs", "config")
+    def logs_ou_config():
         return "feito"
 
     @app.route("/so-admin")
@@ -235,7 +245,7 @@ def test_usuario_sem_a_pagina_recebe_403(app_perm, monkeypatch):
     assert r.status_code == 403 and r.get_json()["ok"] is False
 
 
-@pytest.mark.parametrize("pagina", ["config", "schedule"])
+@pytest.mark.parametrize("pagina", ["logs", "schedule"])
 def test_usuario_com_qualquer_das_paginas_passa(app_perm, monkeypatch, pagina):
     r = _cliente(app_perm, monkeypatch, USUARIO, paginas={pagina}).post("/acao")
     assert r.status_code == 200 and r.data == b"feito"
@@ -252,7 +262,25 @@ def test_admin_passa_sempre(app_perm, monkeypatch, sessao):
 
 
 def test_sem_sessao_recebe_403(app_perm, monkeypatch):
-    assert _cliente(app_perm, monkeypatch, {}, paginas={"config"}).post("/acao").status_code == 403
+    assert _cliente(app_perm, monkeypatch, {}, paginas={"logs"}).post("/acao").status_code == 403
+
+
+def test_config_e_so_admin_mesmo_gravada_no_usuario(app_perm, monkeypatch):
+    """03/12: Configurações é só admin (navegacao.SO_ADMIN), mesmo com `config` em user_permissions."""
+    c = _cliente(app_perm, monkeypatch, USUARIO, paginas={"config"})
+    assert c.post("/config").status_code == 403
+    assert c.get("/logs-ou-config").status_code == 403
+
+
+def test_rota_com_outra_pagina_alem_de_config_segue_valendo(app_perm, monkeypatch):
+    c = _cliente(app_perm, monkeypatch, USUARIO, paginas={"logs", "config"})
+    assert c.get("/logs-ou-config").status_code == 200
+    assert c.post("/config").status_code == 403
+
+
+def test_admin_abre_config(app_perm, monkeypatch):
+    c = _cliente(app_perm, monkeypatch, {"authenticated": True, "user_id": 1, "role": "admin"})
+    assert c.post("/config").status_code == 200
 
 
 def test_so_admin_barra_usuario_com_paginas(app_perm, monkeypatch):
