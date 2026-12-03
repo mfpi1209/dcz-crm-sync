@@ -59,6 +59,8 @@ _ERRO_ASPAS_SIMPLES = re.compile(r"'(?:[^']|'')*'|'.*")
 _ERRO_ASPAS_DUPLAS = re.compile(r'"([^"]*)"|".*')
 _PALAVRA = re.compile(r"\w+")
 _CARACTERE_PII = re.compile(r"[\w.@%+\-()]")  # caracteres que podem estar dentro de um CPF, telefone ou e-mail
+_FIM_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@?[A-Za-z0-9.\-]*$")
+_FIM_TELEFONE = re.compile(r"[\d\s()+\-.]*\d[\d\s()+\-.]*$")
 _IDENT_ASPAS = re.compile(r'"((?:[^"]|"")*)"')
 
 # Funções de tabela permitidas no FROM (não tocam arquivo nem rede). Qualquer outra é recusada.
@@ -319,13 +321,32 @@ def _cortar(v, max_texto: int, max_itens: int):
 
 def _sem_token_parcial(s: str) -> str:
     """`s` acabou de ser cortado em `limite + _MARGEM_MASCARA`: o fim pode ser um CPF, telefone ou e-mail partido,
-    que a máscara não reconheceria. Volta até o último caractere que não faz parte desses dados (espaço, vírgula,
-    ponto e vírgula…), olhando só a margem; sem nenhum, corta a margem inteira. Nunca fica abaixo do limite."""
+    que a máscara não reconheceria.
+    1. Volta até o último caractere que não faz parte desses dados (espaço, vírgula, ponto e vírgula…), olhando só
+       a margem. Sem nenhum (um "token" só, ex.: e-mails unidos por `_`), corta a margem inteira e volta até o fim
+       do último e-mail completo da cauda; sem e-mail, tira o pedaço final com cara de e-mail
+       (`[A-Za-z0-9._%+-]+@?[A-Za-z0-9.-]*`, as mesmas classes da máscara).
+    2. Tira a sequência final de dígitos, espaços e `()+-.` que tenha dígito: o telefone aceita espaço no meio
+       (`11 98765 4321`), então o espaço do passo 1 pode ter parado dentro dele.
+    O passo 2 e o fim de e-mail olham só os últimos `_MARGEM_MASCARA` caracteres (custo limitado)."""
     limite = len(s) - _MARGEM_MASCARA
     for i in range(len(s) - 1, limite - 1, -1):
         if not _CARACTERE_PII.match(s[i]):
-            return s[:i + 1]
-    return s[:limite]
+            s = s[:i + 1]
+            break
+    else:
+        s = s[:limite]
+        # Sem separador, a fronteira entre e-mails é ambígua (`_` e `.` cabem na parte local): corta logo depois
+        # do último e-mail que a própria máscara reconhece na cauda; sem nenhum, tira o fim com cara de e-mail.
+        fins = [m.end() for m in nz._EMAIL.finditer(s, max(0, len(s) - _MARGEM_MASCARA))]
+        s = s[:fins[-1]] if fins else _sem_fim(s, _FIM_EMAIL)
+    return _sem_fim(s, _FIM_TELEFONE)
+
+
+def _sem_fim(s: str, padrao: re.Pattern) -> str:
+    cauda = s[-_MARGEM_MASCARA:]
+    m = padrao.search(cauda)
+    return s[:len(s) - len(cauda) + m.start()] if m else s
 
 
 def _cortar_mascarar(v, tipo: str | None, limite: int, max_itens: int):

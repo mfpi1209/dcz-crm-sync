@@ -309,7 +309,7 @@ def test_celula_enorme_nao_estoura_tempo(fontes):
     r = _rodar(fontes, "SELECT repeat('a', 100000) AS x FROM range(3)", timeout_s=1, exportar=True)
     assert time.monotonic() - t0 <= 3
     celulas = [c for (c,) in openpyxl.load_workbook(io.BytesIO(r.xlsx)).active.iter_rows(min_row=2, values_only=True)]
-    assert len(celulas) == 3 and all(len(c) == 32767 for c in celulas)
+    assert len(celulas) == 3 and all(32000 < len(c) <= 32767 and c.endswith("…") for c in celulas)
 
 
 def test_erro_nao_mostra_valor_sensivel(fontes):
@@ -396,6 +396,35 @@ def test_corte_nao_deixa_telefone_partido(fontes):
                        "FROM range(2000)")
     v = r.linhas[0][0]
     assert v.endswith("…") and "98765" not in v and "(11)" not in v, v[-80:]  # só "(**) *****-0001" etc.
+
+
+_CORTE = 1000 + 200  # onde o texto do modelo é cortado antes da máscara
+
+
+def _texto_com_corte(prefixo: str, fone: str, k: int) -> str:
+    """`prefixo` + enchimento + `fone`, com o corte caindo logo depois de `fone[:k]`."""
+    base = prefixo + ", "
+    return base + "w" * (_CORTE - k - len(base) - 2) + ", " + fone + ", " + "y" * 400
+
+
+@pytest.mark.parametrize("fone", ["11 98765 4321", "(11) 98765 4321", "+55 11 98765 4321"])
+def test_corte_dentro_de_telefone_com_espacos(fontes, fone):
+    emails = ", ".join(f"aluno.nome.sobrenome{i:05d}@gmail.com" for i in range(28))
+    for k in range(1, len(fone)):
+        texto = _texto_com_corte(emails, fone, k)
+        assert texto[_CORTE - k:_CORTE] == fone[:k]
+        v = _rodar(fontes, f"SELECT '{texto}' AS t").linhas[0][0]
+        assert v.endswith("…"), (k, v[-60:])
+        assert len(re.sub(r"\D", "", v)) < 5, (k, v[-60:])  # e-mails mascarados não têm dígito
+
+
+def test_corte_sem_separador_nao_parte_email(fontes):
+    """E-mails unidos por `_` (nenhum separador na margem): o corte não deixa parte local crua."""
+    for desloca in range(0, 40):
+        sql = ("SELECT repeat('q', " + str(desloca) + ") || string_agg('aluno.nome.sobrenome' || "
+               "lpad(range::VARCHAR, 5, '0') || '@gmail.com', '_' ORDER BY range) AS e FROM range(200)")
+        v = _rodar(fontes, sql).linhas[0][0]
+        assert v.endswith("…") and "aluno" not in v and "sobrenome" not in v, (desloca, v[-80:])
 
 
 def test_lista_longa_marcada(fontes):
