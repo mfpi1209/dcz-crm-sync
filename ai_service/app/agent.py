@@ -141,11 +141,13 @@ def _inicio_do_anexo(nome: str) -> str:
 
 
 _FIM_DO_ANEXO = "— fim do anexo —"
+_FIM_NEUTRO = "- fim do anexo -"
 
 
 def _embrulhar(nome: str, corpo: str) -> str:
-    """Conteúdo do arquivo entre marcadores explícitos: o modelo vê onde começa e termina o dado."""
-    return f"{_inicio_do_anexo(nome)}\n{corpo}\n{_FIM_DO_ANEXO}"
+    """Conteúdo do arquivo entre marcadores explícitos: o modelo vê onde começa e termina o dado. O marcador
+    de fim que vier dentro do arquivo é trocado por um texto neutro (o arquivo não fecha o bloco antes da hora)."""
+    return f"{_inicio_do_anexo(nome)}\n{corpo.replace(_FIM_DO_ANEXO, _FIM_NEUTRO)}\n{_FIM_DO_ANEXO}"
 
 
 def _desembrulhar(nome: str, corpo: str) -> str:
