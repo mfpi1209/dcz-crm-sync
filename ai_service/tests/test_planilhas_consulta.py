@@ -295,9 +295,9 @@ def test_mascara_de_email_linear():
 
 def test_celula_enorme_nao_estoura_tempo(fontes):
     t0 = time.monotonic()
-    r = _rodar(fontes, "SELECT repeat('a', 100000) AS x", timeout_s=1)
+    r = _rodar(fontes, "SELECT repeat('a', 200000) AS x", timeout_s=1)
     assert time.monotonic() - t0 <= 3
-    assert len(r.linhas[0][0]) <= 1001
+    assert len(r.linhas[0][0]) == 1001 and r.linhas[0][0].endswith("…")
 
     t0 = time.monotonic()
     r = _rodar(fontes, "SELECT repeat('a.', 20000) AS x, [repeat('b', 40000)] AS l FROM range(10)", timeout_s=1)
@@ -309,7 +309,7 @@ def test_celula_enorme_nao_estoura_tempo(fontes):
     r = _rodar(fontes, "SELECT repeat('a', 100000) AS x FROM range(3)", timeout_s=1, exportar=True)
     assert time.monotonic() - t0 <= 3
     celulas = [c for (c,) in openpyxl.load_workbook(io.BytesIO(r.xlsx)).active.iter_rows(min_row=2, values_only=True)]
-    assert len(celulas) == 3 and all(32000 < len(c) <= 32767 and c.endswith("…") for c in celulas)
+    assert len(celulas) == 3 and all(len(c) == 32767 and c.endswith("…") for c in celulas)
 
 
 def test_erro_nao_mostra_valor_sensivel(fontes):
@@ -378,8 +378,11 @@ _MASCARADO = re.compile(r"^\w\*\*\*@gmail\.com$")
 def _sem_email_cru(v: str) -> None:
     assert v.endswith("…"), v[-80:]
     assert "aluno.nome" not in v and "sobrenome" not in v, v[-200:]
-    for token in (t.strip() for t in v[:-1].split(",")):
+    *tokens, ultimo = (t.strip() for t in v[:-1].split(","))
+    for token in tokens:
         assert not token or _MASCARADO.match(token), repr(token)
+    # o corte final (sobre o texto já mascarado) pode partir a última máscara: "a***@gma…"
+    assert not ultimo or "***@gmail.com".startswith(ultimo[1:]), repr(ultimo)
 
 
 def test_corte_nao_deixa_email_partido(fontes):
@@ -398,7 +401,7 @@ def test_corte_nao_deixa_telefone_partido(fontes):
     assert v.endswith("…") and "98765" not in v and "(11)" not in v, v[-80:]  # só "(**) *****-0001" etc.
 
 
-_CORTE = 1000 + 200  # onde o texto do modelo é cortado antes da máscara
+_CORTE = 1000 + 200  # onde ficava o corte antes da máscara até a revisão 3; segue como caso de regressão
 
 
 def _texto_com_corte(prefixo: str, fone: str, k: int) -> str:
@@ -430,6 +433,75 @@ def test_corte_sem_separador_nao_parte_email(fontes):
 def test_lista_longa_marcada(fontes):
     r = _rodar(fontes, "SELECT list(id ORDER BY id) AS l FROM p1")
     assert len(r.linhas[0][0]) == 101 and r.linhas[0][0][-1] == "…"
+
+
+# ---------------------------------------------------------------- corte pelo invariante 10× (revisão 4)
+_MASCARA_CPF = re.compile(r"\*\*\*\.\d{3}\.\d{3}-\*\*")
+_MASCARA_TEL = re.compile(r"\(\*\*\) \*{4,5}-\d{4}")
+# máscara partida pelo corte final (só sobra o que a máscara já mostra)
+_MASCARA_PARTIDA = re.compile(r"(\*\*\*\.\d{0,3}(\.\d{0,3}(-\**)?)?|\(\*{0,2}\)? ?\**-?\d{0,4})…$")
+
+
+def _digitos_crus(v: str) -> list[str]:
+    """Sequências com 5+ dígitos (aceitando separadores de CPF/telefone) fora das máscaras completas."""
+    resto = _MASCARA_PARTIDA.sub("…", _MASCARA_TEL.sub("#", _MASCARA_CPF.sub("#", v)))
+    return [m.group() for m in re.finditer(r"\d[\d\s().+\-]*", resto) if len(re.sub(r"\D", "", m.group())) >= 5]
+
+
+@pytest.mark.parametrize("token", ["123.456.789-09", "(11) 98765-4321"])
+@pytest.mark.parametrize("juntor", [" ", "\t", "  ", "-", "+"])
+def test_corte_de_lista_formatada_sem_digitos_crus(fontes, token, juntor):
+    """CPFs/telefones formatados unidos por espaço, tab, `-`, `+`: em 300 deslocamentos o corte cru (10 × 1.000) e o
+    corte final (1.000) passam por todas as posições de um token, e nenhum pedaço cru sobra."""
+    n = 11000 // (len(token) + len(juntor)) + 1  # > 2.000 e > 10.000 caracteres: os dois cortes acontecem
+    sql = (f"SELECT repeat('#', range::INT) || '{token}' || repeat('{juntor}' || '{token}', {n}) AS t "
+           "FROM range(300) ORDER BY range")
+    r = _rodar(fontes, sql, limite=300, max_chars=10**6)
+    assert len(r.linhas) == 300
+    for desloca, (v,) in enumerate(r.linhas):
+        assert v.endswith("…") and len(v) == 1001, (desloca, v[-60:])
+        assert not _digitos_crus(v), (desloca, _digitos_crus(v)[:3], v[-60:])
+
+
+def test_corte_de_lista_formatada_xlsx(fontes):
+    """Célula mascarada do XLSX: o mesmo invariante com limite 32.766 (+ "…" = 32.767)."""
+    for desloca in (0, 5, 11):
+        r = _rodar(fontes, f"SELECT repeat('#', {desloca}) || repeat(' 123.456.789-09', 25000) AS x", exportar=True)
+        (celula,) = list(openpyxl.load_workbook(io.BytesIO(r.xlsx)).active.iter_rows(min_row=2, values_only=True))[0]
+        assert len(celula) == 32767 and celula.endswith("…")
+        assert not _digitos_crus(celula), (desloca, celula[-60:])
+
+
+@pytest.mark.parametrize("email,juntor", [
+    ("aluno.nome.sobrenome{i:04d}@gmail.com", ", "),
+    ("z" + "q" * 63 + "@b.co", ", "),   # pior caso: parte local de 64 e domínio curto
+    ("z" + "q" * 63 + "@b.co", " "),
+    ("z" + "q" * 63 + "@b.c", ", "),
+])
+def test_corte_so_de_emails_sem_parte_local_crua(fontes, email, juntor):
+    for qtd in (200, 400):
+        texto = juntor.join(email.format(i=i) for i in range(qtd))
+        sql = f"SELECT repeat('#', range::INT) || '{texto}' AS t FROM range(70) ORDER BY range"
+        r = _rodar(fontes, sql, limite=70, max_chars=10**6)
+        for desloca, (v,) in enumerate(r.linhas):
+            assert v.endswith("…"), (qtd, desloca, v[-60:])
+            assert "aluno" not in v and "sobrenome" not in v and "qq" not in v, (qtd, desloca, v[-80:])
+
+
+def test_mascara_do_corte_e_rapida():
+    """Uma máscara sobre o texto cortado em 10 × 1.000 caracteres custa menos de 50 ms, em formatos adversos."""
+    formas = {
+        "dígitos": "1" * 10000,
+        "cpfs": ("123.456.789-09 " * 700)[:10000],
+        "telefones": ("(11) 98765-4321 " * 700)[:10000],
+        "e-mails": ("aluno.nome@gmail.com, " * 500)[:10000],
+        "locais sem domínio": ("a" * 150 + "@") * 66,
+        "pontos e dígitos": "1." * 5000,
+    }
+    for nome, s in formas.items():
+        t0 = time.perf_counter()
+        cq._cortar_mascarar(s + "x" * 5000, None, 1000, 100)
+        assert time.perf_counter() - t0 < 0.05, nome
 
 
 # ---------------------------------------------------------------- erros de dados: mensagem fixa (revisão 2)

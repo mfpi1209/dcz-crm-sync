@@ -46,9 +46,17 @@ _RESULTADO = "__resultado_consulta"
 _LOTE = 5000
 _MAX_CELULA_MODELO = 1000
 _MAX_CELULA_XLSX = 32767
-# O texto é cortado ANTES da máscara (custo limitado) com esta folga, mascarado e cortado de novo: um CPF,
-# telefone ou e-mail que cruze o primeiro corte fica além do corte final.
-_MARGEM_MASCARA = 200
+# Corte com máscara (`_cortar_mascarar`), por invariante e sem heurística de "token partido":
+#   1. o texto CRU é cortado em `_FATOR_CORTE × limite` (no DuckDB, `_projecao`; custo limitado);
+#   2. a máscara roda sobre esse texto inteiro;
+#   3. o texto MASCARADO é cortado em `limite`.
+# Por que nada cru sobra: a máscara não encolhe CPF (14 → 14, 11 dígitos → 14) nem telefone (≥ 10 → 14/15; o pior é
+# "+55-(11)-98765-4321", 19 → 15). Só o e-mail encolhe: parte local ≤ 64 vira "x***", e o pior caso é 64 + "@" +
+# domínio de 3 ("b.c") = 68 → "z***@b.c" = 8 (≈ 11,8%). Um casamento da máscara tem no máximo 640 caracteres
+# (64 + 1 + 63 + 8 × 64), então o corte do passo 1 só muda a máscara nos últimos 640 caracteres crus. Antes deles
+# há pelo menos (10L − 640) × 8/68 caracteres já mascarados, que é > L para L ≥ 427: L = 1.000 → ≥ 1.101;
+# L = 32.766 → ≥ 38.473. O pedaço cru do corte cai sempre depois do corte final.
+_FATOR_CORTE = 10
 _MAX_ITENS_MODELO = 100      # itens de uma lista (LIST) por célula
 _MAX_ITENS_XLSX = 1000
 _EXPORT_MAX_S = 60           # a exportação (até 100 mil linhas) tem prazo próprio, contado ao terminar a consulta
@@ -58,9 +66,6 @@ _HASH_HEX = re.compile(r"[0-9a-f]{64}")
 _ERRO_ASPAS_SIMPLES = re.compile(r"'(?:[^']|'')*'|'.*")
 _ERRO_ASPAS_DUPLAS = re.compile(r'"([^"]*)"|".*')
 _PALAVRA = re.compile(r"\w+")
-_CARACTERE_PII = re.compile(r"[\w.@%+\-()]")  # caracteres que podem estar dentro de um CPF, telefone ou e-mail
-_FIM_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@?[A-Za-z0-9.\-]*$")
-_FIM_TELEFONE = re.compile(r"[\d\s()+\-.]*\d[\d\s()+\-.]*$")
 _IDENT_ASPAS = re.compile(r'"((?:[^"]|"")*)"')
 
 # Funções de tabela permitidas no FROM (não tocam arquivo nem rede). Qualquer outra é recusada.
@@ -319,46 +324,15 @@ def _cortar(v, max_texto: int, max_itens: int):
     return v
 
 
-def _sem_token_parcial(s: str) -> str:
-    """`s` acabou de ser cortado em `limite + _MARGEM_MASCARA`: o fim pode ser um CPF, telefone ou e-mail partido,
-    que a máscara não reconheceria.
-    1. Volta até o último caractere que não faz parte desses dados (espaço, vírgula, ponto e vírgula…), olhando só
-       a margem. Sem nenhum (um "token" só, ex.: e-mails unidos por `_`), corta a margem inteira e volta até o fim
-       do último e-mail completo da cauda; sem e-mail, tira o pedaço final com cara de e-mail
-       (`[A-Za-z0-9._%+-]+@?[A-Za-z0-9.-]*`, as mesmas classes da máscara).
-    2. Tira a sequência final de dígitos, espaços e `()+-.` que tenha dígito: o telefone aceita espaço no meio
-       (`11 98765 4321`), então o espaço do passo 1 pode ter parado dentro dele.
-    O passo 2 e o fim de e-mail olham só os últimos `_MARGEM_MASCARA` caracteres (custo limitado)."""
-    limite = len(s) - _MARGEM_MASCARA
-    for i in range(len(s) - 1, limite - 1, -1):
-        if not _CARACTERE_PII.match(s[i]):
-            s = s[:i + 1]
-            break
-    else:
-        s = s[:limite]
-        # Sem separador, a fronteira entre e-mails é ambígua (`_` e `.` cabem na parte local): corta logo depois
-        # do último e-mail que a própria máscara reconhece na cauda; sem nenhum, tira o fim com cara de e-mail.
-        fins = [m.end() for m in nz._EMAIL.finditer(s, max(0, len(s) - _MARGEM_MASCARA))]
-        s = s[:fins[-1]] if fins else _sem_fim(s, _FIM_EMAIL)
-    return _sem_fim(s, _FIM_TELEFONE)
-
-
-def _sem_fim(s: str, padrao: re.Pattern) -> str:
-    cauda = s[-_MARGEM_MASCARA:]
-    m = padrao.search(cauda)
-    return s[:len(s) - len(cauda) + m.start()] if m else s
-
-
 def _cortar_mascarar(v, tipo: str | None, limite: int, max_itens: int):
     """Valor já primitivo → mascarado e com no máximo `limite` caracteres por texto (+ "…" quando cortou).
-    Ordem: cortar com folga (custo limitado) → tirar o pedaço final partido → mascarar → cortar no limite.
-    A máscara encolhe o texto, por isso o pedaço partido sai ANTES dela: senão ficaria abaixo do limite, cru.
-    O DuckDB entrega até `limite + _MARGEM_MASCARA + 1` caracteres e `max_itens + 1` itens (ver `_projecao`)."""
+    Ordem (ver `_FATOR_CORTE`): cortar o cru em `_FATOR_CORTE × limite` → mascarar → cortar no limite. O DuckDB já
+    entrega textos cortados em `_FATOR_CORTE × limite` (ver `_projecao`); o corte aqui cobre itens de listas e
+    structs. "…" quando o valor original passava do limite (o corte do DuckDB fica bem acima dele, então o tamanho
+    recebido basta) ou quando o texto mascarado passou. Listas com mais de `max_itens` ganham um item "…"."""
     if isinstance(v, str):
-        cortado = len(v) > limite + _MARGEM_MASCARA
-        if cortado:
-            v = _sem_token_parcial(v[:limite + _MARGEM_MASCARA])
-        v = _mascarar(v, tipo)
+        cortado = len(v) > limite
+        v = _mascarar(v[:_FATOR_CORTE * limite], tipo)
         if len(v) > limite:
             v, cortado = v[:limite], True
         return v + "…" if cortado else v
@@ -384,7 +358,7 @@ def _celula(ws, v, mascarar: bool):
              else _cortar(v, _MAX_CELULA_XLSX, _MAX_ITENS_XLSX))
         v = json.dumps(v, ensure_ascii=False)
     elif isinstance(v, str):
-        # coluna mascarada: mesmo cuidado do modelo (corte antes da máscara, sem pedaço partido, "…" no fim)
+        # coluna mascarada: mesmo corte do modelo (cru em 10×, máscara, corte final; "…" no fim)
         v = _cortar_mascarar(v, None, _MAX_CELULA_XLSX - 1, 0) if mascarar else v[:_MAX_CELULA_XLSX]
     elif isinstance(v, float) and not math.isfinite(v):
         return None
@@ -429,13 +403,17 @@ def _colunas(con, nome: str) -> list[str]:
     return [d[0] for d in con.execute(f'SELECT * FROM "{nome}" LIMIT 0').description]
 
 
-def _projecao(colunas: list[str], tipos: list[str], limite: int, max_itens: int) -> str:
+def _projecao(colunas: list[str], tipos: list[str], max_textos: list[int], max_itens: int) -> str:
     """SELECT do resultado já cortado no DuckDB (texto com `left`, lista com fatia): nada enorme chega ao Python.
-    Entrega a folga da máscara e UM a mais (caractere/item), para o Python saber se houve corte."""
+    `max_textos[i]`: caracteres entregues da coluna i (`_FATOR_CORTE × limite` nas mascaradas; ver `_FATOR_CORTE`).
+    Listas vêm com UM item a mais, para o Python saber se houve corte."""
     partes = []
-    for c, t in zip(colunas, tipos):
+    for c, t, n in zip(colunas, tipos, max_textos):
         if t == "VARCHAR":
-            partes.append(f"left({_ident(c)}, {limite + _MARGEM_MASCARA + 1}) AS {_ident(c)}")
+            partes.append(f"left({_ident(c)}, {int(n)}) AS {_ident(c)}")
+        elif t == "VARCHAR[]":
+            partes.append(f"list_transform({_ident(c)}[1:{max_itens + 1}], lambda x: left(x, {int(n)})) "
+                          f"AS {_ident(c)}")
         elif t.endswith("[]"):
             partes.append(f"{_ident(c)}[1:{max_itens + 1}] AS {_ident(c)}")
         else:
@@ -506,7 +484,7 @@ def executar(sql: str, tabelas: dict[str, TabelaFonte], *, timeout_s: int, memor
         total = con.execute(f'SELECT count(*) FROM "{_RESULTADO}"').fetchone()[0]
 
         tipos = [(nz.coluna_sensivel(c) or "outro") if c in sensiveis_planilha else None for c in colunas]
-        proj = _projecao(colunas, tipos_sql, _MAX_CELULA_MODELO, _MAX_ITENS_MODELO)
+        proj = _projecao(colunas, tipos_sql, [_FATOR_CORTE * _MAX_CELULA_MODELO] * len(colunas), _MAX_ITENS_MODELO)
         linhas: list[list] = []
         usado = 2  # "[]"
         truncado = total > limite
@@ -524,7 +502,9 @@ def executar(sql: str, tabelas: dict[str, TabelaFonte], *, timeout_s: int, memor
         xlsx = None
         if exportar:
             timer.cancel()  # a exportação tem prazo próprio
-            proj = _projecao(colunas, tipos_sql, _MAX_CELULA_XLSX, _MAX_ITENS_XLSX)
+            proj = _projecao(colunas, tipos_sql,
+                             [_MAX_CELULA_XLSX if c in da_planilha else _FATOR_CORTE * (_MAX_CELULA_XLSX - 1)
+                              for c in colunas], _MAX_ITENS_XLSX)
             xlsx = _exportar(con, proj, colunas, da_planilha, export_max)
         return ResultadoConsulta(colunas=colunas, linhas=linhas, total=int(total), truncado=truncado,
                                  ms=int((time.monotonic() - inicio) * 1000), xlsx=xlsx)
