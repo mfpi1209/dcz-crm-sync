@@ -31,5 +31,3 @@ static/**/*.br
 frontend/node_modules/
 frontend/dist/
 
-# Simulador comercial (dados locais da IA)
-data/simulador/
