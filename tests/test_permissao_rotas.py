@@ -226,9 +226,12 @@ def test_sem_a_pagina_recebe_403(app_falso, monkeypatch, endpoint):
 
 @pytest.mark.parametrize("endpoint", sorted(ep for ep, p in MAPA.items() if p))
 def test_com_qualquer_uma_das_paginas_passa(app_falso, monkeypatch, endpoint):
+    from navegacao import SO_ADMIN
     for pagina in MAPA[endpoint]:
         c = _cliente(app_falso, monkeypatch, paginas={pagina})
-        assert c.get(app_falso.rota_de[endpoint]).status_code == 200, pagina
+        # 03/12: página só de admin (ex.: config) não libera a rota para outro perfil.
+        esperado = 403 if pagina in SO_ADMIN else 200
+        assert c.get(app_falso.rota_de[endpoint]).status_code == esperado, pagina
 
 
 @pytest.mark.parametrize("endpoint", sorted(MAPA))

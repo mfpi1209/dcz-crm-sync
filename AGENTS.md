@@ -4,6 +4,25 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-03 — Espelho Bwipo: Incremental parte do início do último sync bom; funil do Sync Bwipo ao vivo
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido (usuário, 03/12):** o Sync Bwipo mostrava números diferentes do Kanban (ex.: 5.003 × ~1.900 em Aguardando Resposta); o Sync Comercial estava certo.
+- **Causa:** o Sync Comercial pergunta o total de cada etapa à API; o Sync Bwipo contava o espelho `bwipo_deals`, que estava errado em 3.890 negócios (3.792 nunca rebaixados depois de mudar). O filtro `updatedSince` da API está correto. O defeito era o ponto de partida do Incremental: `_last_sync_at` usava o maior `last_sync_at` entre `deals` e `run`, e `run` era gravado no **início** e na **falha** do sync → sync interrompido (erro, cancelar, deploy) adiantava o ponto; e partir do **fim** do sync perdia o que mudou durante ele. Havia ainda um piso de 7 dias que descartava mudanças. Último Full: 23/09.
+- **Regra nova:** ponto próprio `deals_ponto` (`PONTO_INCREMENTAL`) = hora em que **começou** o último sync que terminou bem; gravado só no sucesso. Falha/cancelamento não mexem nele. Sem ponto, ou mais de 7 dias (`DIAS_MAX_INCREMENTAL`) desde ele → Full (antes, piso silencioso). A linha `run` continua só para mostrar status/erro na tela.
+- **Full mais robusto:** `_sync_contacts` e `_sync_deals` confirmam no banco **por página** (antes uma transação só: em 03/12 o banco derrubou a conexão e tudo foi desfeito). A marcação de apagados continua só no fim de um Full completo.
+- **Funil do Sync Bwipo ao vivo:** `/api/bwipo/funnel` mantém o formato, mas os totais vêm de `deal_total({"stageId": ...})` e os novos de hoje de `count_created_between`, contados em segundo plano com cache de 2 min (`_funil_cache`); o request nunca espera a API. Sem cache, responde com o espelho e `fonte: "espelho"`. Vale para a tela antiga e a nova sem mudar o front.
+- **Sync Comercial (`kommo_sync`) continua no menu** (decisão do usuário em 03/12: "vamos continuar com as 2 pags por enquanto"). Status, leads por etapa, mudanças recentes e os botões de sync dele ainda leem/baixam do Kommo; só o funil é Bwipo ao vivo.
+- **Reparo de 03/12:** recarga completa dos negócios do espelho com commit por página (script fora do repo), apagados conferidos 1 a 1 na API, e `deals_ponto` gravado com o início da recarga.
+- **O que não muda:** o espelho continua não vendo mudança só em campo personalizado (não altera `updatedAt`) nem negócio apagado sem Full — ver `docs/pendencia-match-merge-indice-bwipo.md`. O espelho segue alimentando Dashboard Comercial, dono da venda e evasão.
+
+### 2026-12-03 — Configurações só de admin; nota do chamado não some ao mudar de fase; Kommo Dispatcher aposentado
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido (usuário, 03/12):** "as config é só admin"; e a nota do chamado não pode sumir quando a fase muda.
+- **Config:** `config` entrou em `navegacao.SO_ADMIN` (menu antigo, menu novo e `/app/config`). No servidor, `permissoes.tem_alguma_pagina` **descarta as páginas de `SO_ADMIN` para quem não é admin**, mesmo gravadas em `user_permissions`. Rota que exige só `config` (turmas, ciclos e CRUD) passa a ser só de admin; rota que aceita `config` **ou** outra página (`logs`, `schedule`) segue valendo pela outra. Vale para todas as páginas de `SO_ADMIN`, que já eram escondidas no menu.
+- **Nota do chamado:** `PUT` de status grava `status_nota = COALESCE(%s, status_nota)`. Sem nota nova (vazia vira `None`), a nota anterior fica no card; o histórico (`ti_chamado_evento`) continua guardando cada uma.
+- **Kommo Dispatcher aposentado** (o Kommo foi desligado): entrou em `telas_aposentadas.PADRAO_APOSENTADAS`; sai dos dois menus no próximo boot e o admin traz de volta em `/app/telas_aposentadas`. Código e rotas continuam.
+- **O que não muda:** a aba Usuários já era só admin no front; o texto da nota nova continua indo no aviso para quem abriu o chamado.
+
 ### 2026-12-02 — Follow-ups: mensagens prontas e respostas rápidas do CRM na escolha da mensagem
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** além dos modelos da Meta, listar as mensagens prontas do CRM, com a lista organizada.

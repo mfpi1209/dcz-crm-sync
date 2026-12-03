@@ -20,7 +20,7 @@ import telas_aposentadas as ta  # noqa: E402
 from helpers import ALL_PAGES  # noqa: E402
 from routes.telas_aposentadas import telas_aposentadas_bp  # noqa: E402
 
-TRES = {"auditoria_comercial", "macro_email", "comercial_rgm"}
+PADRAO = {"auditoria_comercial", "macro_email", "comercial_rgm", "kommo_dispatcher"}  # 03/12: + Kommo Dispatcher
 
 
 class BancoFalso:
@@ -96,10 +96,10 @@ def banco(monkeypatch):
 # ── banco, semente e cache ────────────────────────────────────────────────
 def test_ensure_semeia_as_tres_e_e_idempotente(banco):
     ta._ensure_telas_aposentadas_table()
-    assert set(banco.linhas) == TRES
-    assert ta.paginas_aposentadas() == TRES
+    assert set(banco.linhas) == PADRAO
+    assert ta.paginas_aposentadas() == PADRAO
     ta._ensure_telas_aposentadas_table()
-    assert set(banco.linhas) == TRES
+    assert set(banco.linhas) == PADRAO
 
 
 def test_tela_restaurada_nao_volta_a_ser_aposentada_no_proximo_boot(banco):
@@ -107,7 +107,7 @@ def test_tela_restaurada_nao_volta_a_ser_aposentada_no_proximo_boot(banco):
     ta.definir("macro_email", False, "ana@x")
     ta._ensure_telas_aposentadas_table()  # novo boot
     assert banco.linhas["macro_email"]["aposentada"] is False
-    assert ta.paginas_aposentadas() == TRES - {"macro_email"}
+    assert ta.paginas_aposentadas() == PADRAO - {"macro_email"}
 
 
 def test_definir_grava_quem_mudou_e_invalida_o_cache(banco):
@@ -141,17 +141,17 @@ def test_cache_expira_pelo_ttl(banco, monkeypatch):
 def test_banco_fora_usa_o_padrao_e_registra_no_log(caplog):
     # a conftest já troca o get_conn por um que falha
     with caplog.at_level(logging.WARNING, logger="telas_aposentadas"):
-        assert ta.paginas_aposentadas() == TRES
+        assert ta.paginas_aposentadas() == PADRAO
     assert "telas_aposentadas" in caplog.text
     # a falha também fica em cache curto: o menu não martela o banco
-    assert ta.paginas_aposentadas() == TRES
+    assert ta.paginas_aposentadas() == PADRAO
 
 
 def test_listar_devolve_todas_as_linhas(banco):
     ta._ensure_telas_aposentadas_table()
     ta.definir("macro_email", False, "ana@x")
     por_pagina = {t["pagina"]: t for t in ta.listar()}
-    assert set(por_pagina) == TRES
+    assert set(por_pagina) == PADRAO
     assert por_pagina["macro_email"]["aposentada"] is False
     assert por_pagina["macro_email"]["alterado_por"] == "ana@x"
     assert por_pagina["macro_email"]["alterado_em"].startswith("2026-12-03")
@@ -162,9 +162,9 @@ def test_listar_devolve_todas_as_linhas(banco):
 def test_para_api_traz_aposentadas(banco):
     ta._ensure_telas_aposentadas_table()
     nav = navegacao.Menu("admin", set(ALL_PAGES), "", "adm").para_api()
-    assert nav["aposentadas"] == sorted(TRES)
+    assert nav["aposentadas"] == sorted(PADRAO)
     # `pode` continua igual: a permissão não muda, só o menu esconde
-    assert all(p in nav["paginas"] for p in TRES)
+    assert all(p in nav["paginas"] for p in PADRAO)
 
 
 def test_api_me_traz_aposentadas():
@@ -175,7 +175,7 @@ def test_api_me_traz_aposentadas():
         d = cli.get("/api/me").get_json()
     finally:
         _parar(patches)
-    assert d["nav"]["aposentadas"] == sorted(TRES)  # banco fora: padrão
+    assert d["nav"]["aposentadas"] == sorted(PADRAO)  # banco fora: padrão
     assert "telas_aposentadas" in d["nav"]["paginas"]
 
 
@@ -208,7 +208,7 @@ def _links(html):
 
 def test_sidebar_antiga_esconde_as_aposentadas_e_mostra_o_link_do_admin():
     adm = navegacao.Menu("admin", set(ALL_PAGES), "", "adm")
-    html = _sidebar(adm, TRES)
+    html = _sidebar(adm, PADRAO)
     assert not ({"macro_email", "auditoria_comercial"} & _links(html))
     assert 'href="/app/telas_aposentadas"' in html
     assert "telas_aposentadas" in _links(html)
@@ -217,7 +217,7 @@ def test_sidebar_antiga_esconde_as_aposentadas_e_mostra_o_link_do_admin():
 
 def test_sidebar_antiga_volta_com_a_tela_restaurada():
     adm = navegacao.Menu("admin", set(ALL_PAGES), "", "adm")
-    html = _sidebar(adm, TRES - {"macro_email"})
+    html = _sidebar(adm, PADRAO - {"macro_email"})
     assert "macro_email" in _links(html)
     assert "auditoria_comercial" not in _links(html)
 
@@ -253,7 +253,7 @@ def test_get_admin_lista(banco):
     assert r.status_code == 200
     d = r.get_json()
     assert d["ok"] is True
-    assert {t["pagina"] for t in d["telas"]} == TRES
+    assert {t["pagina"] for t in d["telas"]} == PADRAO
     assert set(d["telas"][0]) == {"pagina", "titulo", "aposentada", "alterado_em", "alterado_por"}
 
 
@@ -310,9 +310,9 @@ def test_rotas_das_telas_aposentadas_continuam_no_codigo():
     assert "loadMacroEmail()" in utils and "acLoadPage()" in utils
 
 
-@pytest.mark.parametrize("pagina", sorted(TRES))
+@pytest.mark.parametrize("pagina", sorted(PADRAO))
 def test_admin_e_quem_tem_a_permissao_ainda_podem_abrir_a_tela(pagina):
     assert navegacao.Menu("admin", set(), "", "a@x").pode(pagina)
     assert navegacao.Menu("viewer", {pagina}, "", "f@x").pode(pagina)
-    with patch.object(navegacao, "paginas_aposentadas", return_value=frozenset(TRES)):
+    with patch.object(navegacao, "paginas_aposentadas", return_value=frozenset(PADRAO)):
         assert navegacao.Menu("viewer", {pagina}, "", "f@x").pode(pagina)
