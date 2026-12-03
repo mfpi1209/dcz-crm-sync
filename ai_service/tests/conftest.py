@@ -92,6 +92,8 @@ class PainelFalso:
     chamadas: list[tuple[str, dict]] = field(default_factory=list)
     fora_do_ar: bool = False
     atraso_s: float = 0.0
+    referencias: dict[str, tuple[str, bytes]] = field(default_factory=dict)   # nome -> (versão, csv gzip)
+    baixadas: list[str] = field(default_factory=list)                           # downloads 200 feitos
 
     def usuario(self, uid: int, *, role="viewer", categoria="Comercial", kommo=None, bwipo=None,
                 paginas=("assistente_ia", "minha_performance"), pode=True, nome=None):
@@ -131,6 +133,16 @@ class PainelFalso:
                 "kommo_uids": [self.usuarios[i]["kommo_user_id"] for i in ids if self.usuarios.get(i, {}).get("kommo_user_id")],
                 "bwipo_ids": [b for i in ids for b in self.usuarios.get(i, {}).get("bwipo_user_ids", [])],
                 "membros": [{"user_id": i} for i in ids]})
+        if "/referencias/" in caminho:
+            nome = caminho.rsplit("/", 1)[1]
+            if nome not in self.referencias:
+                return httpx.Response(404, json={"error": "Referência ainda não gerada"})
+            versao, conteudo = self.referencias[nome]
+            if request.url.params.get("versao") == versao:
+                return httpx.Response(304, headers={"X-Ref-Versao": versao})
+            self.baixadas.append(nome)
+            return httpx.Response(200, content=conteudo, headers={
+                "Content-Type": "application/gzip", "X-Ref-Versao": versao, "X-Ref-Linhas": "2"})
         if "/listas/" in caminho:
             return httpx.Response(200, json={"itens": [{"id": i, "username": u["username"]} for i, u in self.usuarios.items()]})
         if "/ferramentas/" in caminho:
