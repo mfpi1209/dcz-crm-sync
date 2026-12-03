@@ -8,6 +8,7 @@ import json
 import re
 import threading
 import time
+from datetime import datetime, timedelta, timezone
 
 import duckdb
 import openpyxl
@@ -525,3 +526,57 @@ def test_funcao_error_recusada(fontes):
     with pytest.raises(ErroConsulta) as e:
         _rodar(fontes, "SELECT error(nome) FROM p1")
     assert "Aluno" not in str(e.value) and "error" in str(e.value)
+
+
+# ---------------------------------------------------------------- revisão final: datas e tipos das referências
+def _ref_envios(tmp_path, linhas) -> TabelaFonte:
+    ref = tmp_path / "ref_envios.csv.gz"
+    with gzip.open(ref, "wt", encoding="utf-8", newline="") as f:
+        w = csv.writer(f)
+        w.writerow(["envio_id", "rgm", "cpf_hash", "enviado_em", "dono_key"])
+        w.writerows(linhas)
+    return TabelaFonte(caminho=ref, formato="csv_gz")
+
+
+def test_referencia_com_data_e_offset(tmp_path):
+    """Data com offset (cópia antiga do painel) vira TIMESTAMP de Brasília: nada de TIMESTAMPTZ (pede pytz)."""
+    t = {"ref_envios": _ref_envios(tmp_path, [
+        [1, "50574191", "ab" * 32, "2026-12-03T13:00:00.123456+00:00", "123"],
+        [1, "50574663", "cd" * 32, "2026-12-03T10:00:00-03:00", "bw:Fulano"]])}
+    for exportar in (False, True):
+        r = cq.executar("SELECT * FROM ref_envios ORDER BY rgm", t, timeout_s=10, memoria_mb=256, exportar=exportar)
+        assert r.linhas[0][3] == "2026-12-03T10:00:00.123456" and r.linhas[1][3] == "2026-12-03T10:00:00"
+    r = cq.executar("SELECT max(enviado_em) AS m, current_date AS hoje, current_setting('TimeZone') AS tz "
+                    "FROM ref_envios", t, timeout_s=10, memoria_mb=256)
+    hoje = datetime.now(timezone(timedelta(hours=-3))).date().isoformat()   # Brasília: UTC-3 o ano todo
+    assert r.linhas == [["2026-12-03T10:00:00.123456", hoje, "America/Sao_Paulo"]]
+    for exportar in (False, True):   # now() é TIMESTAMPTZ: sai como hora de Brasília, sem pytz
+        r = cq.executar("SELECT now() AS agora, now()::DATE AS d FROM ref_envios LIMIT 1", t, timeout_s=10,
+                        memoria_mb=256, exportar=exportar)
+        assert r.linhas[0][0].startswith(hoje) and r.linhas[0][1] == hoje
+
+
+def test_referencia_le_identificadores_como_texto(tmp_path):
+    """rgm de 8 dígitos na referência é texto como na planilha: IN, NOT IN, JOIN e EXCEPT funcionam."""
+    t = {"ref_envios": _ref_envios(tmp_path, [[1, "50574191", "ab" * 32, "2026-12-03T10:00:00", "123"],
+                                             [2, "00123", "", "2026-12-03T10:00:00", "456"]])}
+    pq = tmp_path / "s.parquet"
+    con = duckdb.connect()
+    con.execute(f"COPY (SELECT * FROM (VALUES ('50574191'), ('1'), ('00123')) v(rgm)) TO '{pq.as_posix()}' "
+                "(FORMAT PARQUET)")
+    con.close()
+    t["planilha"] = TabelaFonte(caminho=pq, formato="parquet")
+    def um(sql):
+        return cq.executar(sql, t, timeout_s=10, memoria_mb=256).linhas
+
+    assert um("SELECT typeof(rgm), typeof(envio_id), typeof(dono_key), typeof(cpf_hash), typeof(enviado_em) "
+              "FROM ref_envios LIMIT 1") == [["VARCHAR", "VARCHAR", "VARCHAR", "VARCHAR", "TIMESTAMP"]]
+    assert um("SELECT count(*) FROM planilha WHERE rgm IN (SELECT rgm FROM ref_envios)") == [[2]]
+    assert um("SELECT count(*) FROM planilha WHERE rgm NOT IN (SELECT rgm FROM ref_envios)") == [[1]]
+    assert um("SELECT count(*) FROM planilha JOIN ref_envios USING (rgm)") == [[2]]
+    assert um("SELECT rgm FROM planilha EXCEPT SELECT rgm FROM ref_envios") == [["1"]]
+    assert um("SELECT rgm FROM ref_envios WHERE rgm LIKE '00%'") == [["00123"]]   # zero à esquerda preservado
+    # tipos declarados pelo chamador valem mais que o nome
+    t["ref_envios"].tipos = {"envio_id": "BIGINT", "enviado_em": "TIMESTAMP", "nao_existe": "DATE"}
+    assert um("SELECT typeof(envio_id), typeof(enviado_em), typeof(rgm) FROM ref_envios LIMIT 1") == [
+        ["BIGINT", "TIMESTAMP", "VARCHAR"]]

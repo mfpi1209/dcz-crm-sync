@@ -16,6 +16,8 @@ planilha inteiras). A máscara protege contra exposição acidental, não contra
 """
 from __future__ import annotations
 
+import csv
+import gzip
 import io
 import json
 import logging
@@ -76,6 +78,11 @@ _FUNCOES_PROIBIDAS = {"glob", "getenv", "query", "query_table", "sniff_csv", "ht
 _FUNCOES_PROIBIDAS_PREFIXO = ("read_", "parquet_", "pragma_", "duckdb_", "json_execute")
 _REFS_OK = {"BASE_TABLE", "JOIN", "SUBQUERY", "EMPTY", "EXPRESSION_LIST", "SHOW_REF", "TABLE_FUNCTION"}
 
+# Carga das referências (CSV gzip): colunas que são identificadores viram texto; tipos aceitos na declaração.
+_IDENTIFICADORES = {"rgm", "numero", "envio_id", "dono_key", "dono_bwipo_id", "responsavel_bwipo_id", "nivel"}
+_TIPOS_OK = {"VARCHAR", "BIGINT", "DOUBLE", "DATE", "TIMESTAMP", "BOOLEAN"}
+FUSO = "America/Sao_Paulo"
+
 # Segunda checagem, sobre o texto sem strings, identificadores entre aspas e comentários.
 _PALAVRAS_PROIBIDAS = re.compile(
     r"\b(COPY|ATTACH|DETACH|INSTALL|LOAD|PRAGMA|EXPORT|IMPORT|SET|CALL|CREATE|INSERT|UPDATE|DELETE|DROP|ALTER)\b",
@@ -94,6 +101,9 @@ class TabelaFonte:
     caminho: Path
     formato: Literal["parquet", "csv_gz"]
     filtro_sql: str | None = None  # escopo já montado pelo chamador (confiável), ex.: dono_bwipo_id IN ('a','b')
+    # csv_gz: tipo de cada coluna (nome → tipo SQL), quando o chamador sabe. Coluna ausente no arquivo é ignorada;
+    # as não declaradas seguem `_tipo_por_nome` e, por fim, a detecção do DuckDB.
+    tipos: dict[str, str] | None = None
 
 
 @dataclass
@@ -387,16 +397,50 @@ def _ident(nome: str) -> str:
     return '"' + nome.replace('"', '""') + '"'
 
 
+def _tipo_por_nome(coluna: str) -> str | None:
+    """Identificadores das referências são sempre texto, como na planilha (rgm `50574191` detectado como BIGINT
+    não compara com o rgm VARCHAR da planilha e perde zero à esquerda)."""
+    c = coluna.lower()
+    if c in _IDENTIFICADORES or c.endswith(("_hash", "_id")):
+        return "VARCHAR"
+    return None
+
+
+def _cabecalho_csv_gz(caminho: Path) -> list[str]:
+    with gzip.open(caminho, "rt", encoding="utf-8", newline="") as f:
+        return next(csv.reader(f), [])
+
+
+def _literal(s: str) -> str:
+    return "'" + s.replace("'", "''") + "'"
+
+
 def _carregar(con, nome: str, fonte: TabelaFonte) -> None:
     caminho = _sql_caminho(fonte.caminho)
     if fonte.formato == "parquet":
         origem = f"read_parquet('{caminho}')"
     elif fonte.formato == "csv_gz":
-        origem = f"read_csv('{caminho}', header=true, compression='gzip', sample_size=-1)"
+        tipos = {}
+        for col in _cabecalho_csv_gz(fonte.caminho):
+            tipo = (fonte.tipos or {}).get(col) or _tipo_por_nome(col)
+            if tipo:
+                if tipo not in _TIPOS_OK:
+                    raise ValueError(f"tipo de coluna inválido: {tipo!r}")
+                # data e hora: lida com fuso (aceita offset) e convertida para Brasília logo abaixo
+                tipos[col] = "TIMESTAMPTZ" if tipo == "TIMESTAMP" else tipo
+        declarados = ", ".join(f"{_literal(c)}: {_literal(t)}" for c, t in tipos.items())
+        origem = (f"read_csv('{caminho}', header=true, compression='gzip', sample_size=-1"
+                  + (f", types={{{declarados}}}" if declarados else "") + ")")
     else:
         raise ValueError(f"formato desconhecido: {fonte.formato}")
     onde = f" WHERE ({fonte.filtro_sql})" if fonte.filtro_sql else ""
     con.execute(f'CREATE TABLE "{nome}" AS SELECT * FROM {origem}{onde}')
+    # TIMESTAMP WITH TIME ZONE precisa de pytz para chegar ao Python: vira TIMESTAMP na hora de Brasília
+    # (a conexão está em America/Sao_Paulo).
+    for col, tipo in con.execute(f'SELECT column_name, data_type FROM information_schema.columns '
+                                 f'WHERE table_name = {_literal(nome)}').fetchall():
+        if tipo == "TIMESTAMP WITH TIME ZONE":
+            con.execute(f'ALTER TABLE "{nome}" ALTER {_ident(col)} TYPE TIMESTAMP')
 
 
 def _colunas(con, nome: str) -> list[str]:
@@ -416,6 +460,8 @@ def _projecao(colunas: list[str], tipos: list[str], max_textos: list[int], max_i
                           f"AS {_ident(c)}")
         elif t.endswith("[]"):
             partes.append(f"{_ident(c)}[1:{max_itens + 1}] AS {_ident(c)}")
+        elif t == "TIMESTAMP WITH TIME ZONE":   # ex.: now(); o Python só o recebe com pytz → hora de Brasília
+            partes.append(f"CAST({_ident(c)} AS TIMESTAMP) AS {_ident(c)}")
         else:
             partes.append(_ident(c))
     return ", ".join(partes)
@@ -456,6 +502,8 @@ def executar(sql: str, tabelas: dict[str, TabelaFonte], *, timeout_s: int, memor
         timer.start()
         con.execute(f"SET memory_limit='{int(memoria_mb)}MB'")
         con.execute("SET threads=2")
+        # "hoje", now() e a conversão das datas das referências na hora de Brasília (o container roda em UTC)
+        con.execute(f"SET TimeZone='{FUSO}'")
         con.execute(f"SET temp_directory='{_sql_caminho(Path(temp))}'")
         con.execute("SET autoinstall_known_extensions=false")
         con.execute("SET autoload_known_extensions=false")
@@ -465,7 +513,7 @@ def executar(sql: str, tabelas: dict[str, TabelaFonte], *, timeout_s: int, memor
                 _carregar(con, nome, fonte)
             except duckdb.InterruptException:
                 raise
-            except duckdb.Error as e:
+            except (duckdb.Error, OSError, EOFError, UnicodeDecodeError) as e:
                 log.warning("planilhas: falha ao carregar %s: %s", nome, e)
                 raise ErroConsulta(f"Não foi possível carregar a tabela {nome}.") from None
             cols = _colunas(con, nome)

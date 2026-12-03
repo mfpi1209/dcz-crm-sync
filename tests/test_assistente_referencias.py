@@ -302,3 +302,24 @@ def test_disparador_matriculados(banco, monkeypatch):
     assert l["telefone_hash"] == h(b"1133334444")
     assert l["email_hash"] == h(b"a@ucs.com")
     assert l["tipo_matricula"] == "Novo" and l["serie"] == "1" and l["negocio"] == "Grad"
+
+
+# ── revisão final (03/12/2026) ───────────────────────────────────────────
+def test_datas_em_brt_sem_offset(banco):
+    """TIMESTAMPTZ sai em hora de Brasília e sem offset (o DuckDB do serviço não lê offset sem pytz)."""
+    c = psycopg2.connect(banco)
+    with c.cursor() as cur:
+        cur.execute("INSERT INTO xl_snapshots (tipo, filename, row_count, uploaded_at) "
+                    "VALUES ('matriculados', 'a.xlsx', 1, '2026-12-03 13:00:00.5+00') RETURNING id")
+        sid = cur.fetchone()[0]
+        cur.execute("INSERT INTO xl_rows (snapshot_id, data) VALUES (%s, '{\"rgm\": \"100\"}'::jsonb)", (sid,))
+        cur.execute("""INSERT INTO bwipo_deals (id, number, title, pipeline_name, created_at, updated_at) VALUES
+                       ('d1', 1, 'A', 'Pipeline Principal', '2026-12-03 02:00:00+00', '2026-12-03 13:00:00+00')""")
+    c.commit()
+    c.close()
+    assert set(ref.gerar(["ref_envios", "ref_envio_matriculados", "ref_bwipo_negocios"]).values()) == {"gerada"}
+    assert _ler_csv(_conteudo(banco, "ref_envios"))[0]["enviado_em"] == "2026-12-03T10:00:00.500000"
+    assert _ler_csv(_conteudo(banco, "ref_envio_matriculados"))[0]["enviado_em"] == "2026-12-03T10:00:00.500000"
+    neg = _ler_csv(_conteudo(banco, "ref_bwipo_negocios"))[0]
+    assert neg["criado_em"] == "2026-12-02T23:00:00" and neg["atualizado_em"] == "2026-12-03T10:00:00"
+    assert ref.versao_atual("ref_envios").startswith(ref.FORMATO + ":")

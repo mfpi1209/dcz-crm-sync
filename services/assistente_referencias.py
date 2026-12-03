@@ -26,6 +26,7 @@ import re
 import unicodedata
 from datetime import date, datetime, timedelta, timezone
 from typing import Callable, Iterable
+from zoneinfo import ZoneInfo
 
 import psycopg2.extras
 
@@ -36,6 +37,10 @@ logger = logging.getLogger(__name__)
 TIPOS_ENVIO = ("matriculados", "inadimplentes", "acesso_ava", "sem_rematricula", "concluintes", "lista_alunos")
 ITERSIZE = 2000
 MAX_COLUNAS_EXTRAS = 60
+_BRT = ZoneInfo("America/Sao_Paulo")
+# Formato do conteúdo, na frente de toda versão: muda quando a geração muda (datas sem offset, máscara de e-mail),
+# para as referências já gravadas serem refeitas na próxima volta do job mesmo sem a fonte mudar.
+FORMATO = "f2"
 
 # Colunas extras de xl_rows.data que podem sair (lista de permissão; o resto é descartado).
 _PERMITIDAS = frozenset({
@@ -125,7 +130,13 @@ def garantir_tabela(cur=None) -> None:
 
 # ── fontes ────────────────────────────────────────────────────────────────
 def _iso(v):
-    if isinstance(v, (datetime, date)):
+    """Data/hora em ISO. TIMESTAMPTZ vira hora de Brasília SEM offset: o DuckDB do serviço leria o offset como
+    `TIMESTAMP WITH TIME ZONE`, que pede pytz para chegar ao Python (e a consulta falhava)."""
+    if isinstance(v, datetime):
+        if v.tzinfo is not None:
+            v = v.astimezone(_BRT).replace(tzinfo=None)
+        return v.isoformat()
+    if isinstance(v, date):
         return v.isoformat()
     return v
 
@@ -371,6 +382,7 @@ def gerar(nomes: list[str] | None = None) -> dict[str, str]:
                 cur.execute("SELECT versao FROM assistente_referencias WHERE nome = %s", (nome,))
                 atual = cur.fetchone()
                 versao, colunas, linhas = fonte(cur)
+                versao = f"{FORMATO}:{versao}"
                 if atual and atual[0] == versao:
                     resultado[nome] = "igual"
                     conn.rollback()
