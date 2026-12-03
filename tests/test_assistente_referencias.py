@@ -18,6 +18,7 @@ from unittest.mock import patch
 
 import flask
 import psycopg2
+import psycopg2.extensions
 import pytest
 
 RAIZ = Path(__file__).resolve().parents[1]
@@ -340,3 +341,71 @@ def test_texto_livre_sem_email(banco):
     assert _ler_csv(_conteudo(banco, "ref_bwipo_negocios"))[0]["titulo"] == "Lead ***@***"
     inad = _ler_csv(_conteudo(banco, "ref_envio_inadimplentes"))[0]
     assert inad["nome"] == "Cai ***@***" and inad["negocio"] == "contato: ***@***"
+
+
+class _Espiao(psycopg2.extensions.cursor):
+    sqls: list[str] = []
+
+    def execute(self, sql, params=None):
+        _Espiao.sqls.append(sql if isinstance(sql, str) else sql.decode())
+        return super().execute(sql, params)
+
+
+def test_fonte_igual_nao_le_as_colunas(banco, monkeypatch):
+    """Fonte sem mudança: só a consulta barata da versão; nada de jsonb_object_keys nem leitura das linhas."""
+    _snap(banco, "matriculados", None, [{"rgm": "100", "ciclo": "2026/2"}])
+    _snap(banco, "inadimplentes", None, [{"rgm": "1", "dias_atraso": "3"}])
+    tudo = [f"ref_envio_{t}" for t in ref.TIPOS_ENVIO] + ["ref_envios", "ref_vendas"]
+    assert set(ref.gerar(tudo).values()) == {"gerada"}
+    monkeypatch.setattr(ref, "get_conn", lambda: psycopg2.connect(banco, cursor_factory=_Espiao))
+    _Espiao.sqls = []
+    assert set(ref.gerar(tudo).values()) == {"igual"}
+    assert not any("jsonb_object_keys" in s for s in _Espiao.sqls)
+    assert not any("FROM xl_rows" in s for s in _Espiao.sqls)
+    _snap(banco, "matriculados", None, [{"rgm": "200", "ciclo": "2027/1"}])
+    _Espiao.sqls = []
+    assert ref.gerar(["ref_envio_matriculados"]) == {"ref_envio_matriculados": "gerada"}
+    assert any("jsonb_object_keys" in s for s in _Espiao.sqls)
+
+
+def test_disparador_igual_fecha_a_conexao(banco, monkeypatch):
+    _sql(banco, """CREATE TABLE matriculados_snapshots (id UUID PRIMARY KEY, created_at TIMESTAMPTZ DEFAULT NOW());
+                   CREATE TABLE matriculados_rows (id SERIAL PRIMARY KEY, snapshot_id UUID, data JSONB)""")
+    _sql(banco, "INSERT INTO matriculados_snapshots (id) VALUES ('11111111-1111-1111-1111-111111111111')")
+    abertas = []
+
+    def conectar():
+        c = psycopg2.connect(banco)
+        abertas.append(c)
+        return c
+
+    monkeypatch.setattr(ref, "get_disparos_conn", conectar)
+    assert ref.gerar(["ref_disparador_matriculados"]) == {"ref_disparador_matriculados": "gerada"}
+    assert ref.gerar(["ref_disparador_matriculados"]) == {"ref_disparador_matriculados": "igual"}
+    assert len(abertas) == 3 and all(c.closed for c in abertas)   # versão, leitura, versão
+
+
+def test_bwipo_intervalo_minimo(banco, monkeypatch):
+    _sql(banco, """INSERT INTO bwipo_contacts (id, number, name, created_at, updated_at)
+                   SELECT 'c' || i, i, 'Nome ' || i, NOW(), NOW() - interval '1 day' FROM generate_series(1, 200) i""")
+    assert ref.gerar(["ref_bwipo_contatos"]) == {"ref_bwipo_contatos": "gerada"}
+    # edição de um card (MAX(updated_at) muda, contagem igual): cópia recente continua
+    _sql(banco, "UPDATE bwipo_contacts SET name = 'Outro', updated_at = NOW() WHERE id = 'c1'")
+    assert ref.gerar(["ref_bwipo_contatos"]) == {"ref_bwipo_contatos": "adiada"}
+    # +1 contato em 200 (0,5%): ainda adiada
+    _sql(banco, "INSERT INTO bwipo_contacts (id, number, name, updated_at) VALUES ('n1', 900, 'N', NOW())")
+    assert ref.gerar(["ref_bwipo_contatos"]) == {"ref_bwipo_contatos": "adiada"}
+    # +3 (2%): refaz
+    _sql(banco, """INSERT INTO bwipo_contacts (id, number, name, updated_at) VALUES
+                   ('n2', 901, 'N', NOW()), ('n3', 902, 'N', NOW()), ('n4', 903, 'N', NOW())""")
+    assert ref.gerar(["ref_bwipo_contatos"]) == {"ref_bwipo_contatos": "gerada"}
+    # passado o intervalo (aqui: 0 min), uma edição refaz
+    _sql(banco, "UPDATE bwipo_contacts SET name = 'De novo', updated_at = NOW() + interval '1 s' WHERE id = 'c2'")
+    assert ref.gerar(["ref_bwipo_contatos"]) == {"ref_bwipo_contatos": "adiada"}
+    monkeypatch.setenv("ASSISTENTE_IA_REF_BWIPO_MIN", "0")
+    assert ref.gerar(["ref_bwipo_contatos"]) == {"ref_bwipo_contatos": "gerada"}
+    # troca de chave refaz na hora, mesmo com intervalo
+    monkeypatch.setenv("ASSISTENTE_IA_REF_BWIPO_MIN", "30")
+    _sql(banco, "UPDATE bwipo_contacts SET updated_at = NOW() + interval '2 s' WHERE id = 'c3'")
+    monkeypatch.setenv("ASSISTENTE_IA_REF_HASH_KEY", "outra-chave")
+    assert ref.gerar(["ref_bwipo_contatos"]) == {"ref_bwipo_contatos": "gerada"}

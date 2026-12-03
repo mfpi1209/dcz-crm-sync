@@ -6,7 +6,10 @@ Ele nunca recebe CPF, telefone ou e-mail em claro: as referências trazem só `c
 serviço aplica a mesma normalização e a mesma chave na planilha, para casar pelas pontas.
 
 Um job (a cada `ASSISTENTE_IA_REF_MIN`, padrão 5 min) gera cada referência só quando a fonte mudou
-(a "versão" é a impressão digital da fonte) e grava o CSV gzip em `assistente_referencias`. A rota
+(a "versão" é a impressão digital da fonte, calculada por uma consulta barata antes de qualquer leitura pesada) e
+grava o CSV gzip em `assistente_referencias`. As do Bwipo, cuja versão muda a cada edição de card, esperam
+`ASSISTENTE_IA_REF_BWIPO_MIN` (padrão 30 min) desde a última geração, a não ser que a contagem mude mais de 1%
+ou a chave troque. A rota
 interna `/api/assistente/interno/referencias/<nome>` entrega o conteúdo. O conteúdo fica no banco,
 não em disco, porque o job roda no worker e a rota, no site (processos diferentes).
 
@@ -174,12 +177,17 @@ def _stream(cur, sql: str, params=()):
         c.close()
 
 
+# Cada fonte devolve `(versão, montar)`: a versão sai de uma consulta barata; `montar()` → (colunas, linhas) só
+# roda quando a versão mudou (a descoberta das colunas extras e a leitura pesada ficam para quando vai gerar).
 def _fonte_envios(cur):
     cur.execute("SELECT COALESCE(MAX(id), 0), COUNT(*) FROM xl_snapshots")
     mx, n = cur.fetchone()
-    cols = ["envio_id", "tipo", "nivel", "arquivo", "linhas", "enviado_em"]
-    sql = "SELECT id, tipo, COALESCE(nivel, ''), filename, row_count, uploaded_at FROM xl_snapshots ORDER BY id"
-    return f"{mx}-{n}", cols, ((a, b, c, d, e, _iso(f)) for a, b, c, d, e, f in _stream(cur, sql))
+
+    def montar():
+        cols = ["envio_id", "tipo", "nivel", "arquivo", "linhas", "enviado_em"]
+        sql = "SELECT id, tipo, COALESCE(nivel, ''), filename, row_count, uploaded_at FROM xl_snapshots ORDER BY id"
+        return cols, ((a, b, c, d, e, _iso(f)) for a, b, c, d, e, f in _stream(cur, sql))
+    return f"{mx}-{n}", montar
 
 
 def _fonte_envio(tipo: str):
@@ -194,41 +202,44 @@ def _fonte_envio(tipo: str):
         ids = [s[0] for s in snaps]
         versao = (",".join(str(i) for i in sorted(ids)) or "vazio") + "|" + chave_versao()
         meta = {s[0]: (s[1], _iso(s[2])) for s in snaps}
-        extras: list[str] = []
-        if ids:
-            cur.execute("SELECT DISTINCT jsonb_object_keys(data) FROM xl_rows WHERE snapshot_id = ANY(%s)", (ids,))
-            vistos = sorted(r[0] for r in cur.fetchall())
-            base_slugs = {"envio_id", "nivel", "enviado_em", "rgm", "nome", "situacao", "polo", "curso", "ciclo",
-                          "cpf_hash", "telefone_hash", "email_hash"}
-            for k in vistos:
-                s = _slug_coluna(k)
-                if not _permitida(k) or s in base_slugs or s in extras:
-                    continue
-                extras.append(s)
-            extras = extras[:MAX_COLUNAS_EXTRAS]
-        mapa = {}  # slug -> chave original (a primeira)
-        if ids:
-            for k in vistos:
-                mapa.setdefault(_slug_coluna(k), k)
-        cols = ["envio_id", "nivel", "enviado_em", "rgm", "nome", "situacao", "polo", "curso", "ciclo",
-                "cpf_hash", "telefone_hash", "email_hash"] + extras
 
-        def linhas():
-            if not ids:
-                return
-            sql = "SELECT snapshot_id, data FROM xl_rows WHERE snapshot_id = ANY(%s) ORDER BY id"
-            for sid, d in _stream(cur, sql, (ids,)):
-                d = d or {}
-                nivel, em = meta[sid]
-                cpf = d.get("cpf_digits") or d.get("cpf")
-                tel = d.get("fone_cel") or d.get("telefone") or d.get("fone_res") or d.get("fone_com")
-                mail = d.get("email") or d.get("email_acad")
-                rgm = d.get("rgm") or d.get("rgm_digits") or ""
-                yield ([sid, nivel, em, rgm, mascarar(d.get("nome", "")), d.get("situacao", ""), d.get("polo", ""),
-                        d.get("curso", ""), d.get("ciclo", ""), hash_pii("cpf", cpf, chave) or "",
-                        hash_pii("telefone", tel, chave) or "", hash_pii("email", mail, chave) or ""]
-                       + [mascarar(_celula(d.get(mapa[s]))) for s in extras])
-        return versao, cols, linhas()
+        def montar():
+            extras: list[str] = []
+            mapa: dict[str, str] = {}  # slug -> chave original (a primeira)
+            if ids:
+                cur.execute("SELECT DISTINCT jsonb_object_keys(data) FROM xl_rows WHERE snapshot_id = ANY(%s)",
+                            (ids,))
+                vistos = sorted(r[0] for r in cur.fetchall())
+                base_slugs = {"envio_id", "nivel", "enviado_em", "rgm", "nome", "situacao", "polo", "curso", "ciclo",
+                              "cpf_hash", "telefone_hash", "email_hash"}
+                for k in vistos:
+                    mapa.setdefault(_slug_coluna(k), k)
+                    s = _slug_coluna(k)
+                    if not _permitida(k) or s in base_slugs or s in extras:
+                        continue
+                    extras.append(s)
+                extras = extras[:MAX_COLUNAS_EXTRAS]
+            cols = ["envio_id", "nivel", "enviado_em", "rgm", "nome", "situacao", "polo", "curso", "ciclo",
+                    "cpf_hash", "telefone_hash", "email_hash"] + extras
+
+            def linhas():
+                if not ids:
+                    return
+                sql = "SELECT snapshot_id, data FROM xl_rows WHERE snapshot_id = ANY(%s) ORDER BY id"
+                for sid, d in _stream(cur, sql, (ids,)):
+                    d = d or {}
+                    nivel, em = meta[sid]
+                    cpf = d.get("cpf_digits") or d.get("cpf")
+                    tel = d.get("fone_cel") or d.get("telefone") or d.get("fone_res") or d.get("fone_com")
+                    mail = d.get("email") or d.get("email_acad")
+                    rgm = d.get("rgm") or d.get("rgm_digits") or ""
+                    yield ([sid, nivel, em, rgm, mascarar(d.get("nome", "")), d.get("situacao", ""),
+                            d.get("polo", ""), d.get("curso", ""), d.get("ciclo", ""),
+                            hash_pii("cpf", cpf, chave) or "", hash_pii("telefone", tel, chave) or "",
+                            hash_pii("email", mail, chave) or ""]
+                           + [mascarar(_celula(d.get(mapa[s]))) for s in extras])
+            return cols, linhas()
+        return versao, montar
     return fonte
 
 
@@ -240,19 +251,19 @@ def _celula(v):
 
 def _fonte_disparador(cur):
     chave = chave_hash()
-    dconn = get_disparos_conn()
+    # A conexão da versão fecha já aqui (caminho "igual" inclusive); a leitura abre a sua em `montar`.
+    vconn = get_disparos_conn()
     try:
-        with dconn.cursor() as c:
+        with vconn.cursor() as c:
             c.execute("SELECT id::text, created_at FROM matriculados_snapshots ORDER BY created_at DESC LIMIT 1")
             snap = c.fetchone()
-    except Exception:
-        dconn.close()
-        raise
+    finally:
+        vconn.close()
     if not snap:
-        dconn.close()
-        return "vazio", _COLS_DISP, iter(())
+        return "vazio", lambda: (_COLS_DISP, iter(()))
     sid, criado = snap
     versao = f"{sid}|{chave_versao()}"
+
     def j(*chaves):
         return "COALESCE(" + ", ".join(f"NULLIF(r.data->>'{c}', '')" for c in chaves) + ", '')"
 
@@ -270,6 +281,7 @@ def _fonte_disparador(cur):
     """
 
     def linhas():
+        dconn = get_disparos_conn()  # aberta só quando a leitura começa; fecha no fim (ou no close() do gerador)
         try:
             for (rgm, nome, sit, polo, curso, cpf, tel, mail, ciclo, tipo, dmat, serie, inst, neg) in _stream(
                     dconn, sql, (sid,)):
@@ -278,7 +290,7 @@ def _fonte_disparador(cur):
                        _iso(criado), ciclo, tipo, dmat, serie, inst, mascarar(neg)]
         finally:
             dconn.close()
-    return versao, _COLS_DISP, linhas()
+    return versao, lambda: (_COLS_DISP, linhas())
 
 
 _COLS_DISP = ["rgm", "nome", "situacao", "polo", "curso", "cpf_hash", "telefone_hash", "email_hash", "enviado_em",
@@ -288,11 +300,14 @@ _COLS_DISP = ["rgm", "nome", "situacao", "polo", "curso", "cpf_hash", "telefone_
 def _fonte_vendas(cur):
     cur.execute("SELECT COALESCE(MAX(built_at)::text, ''), COUNT(*) FROM bwipo_painel_base")
     mx, n = cur.fetchone()
-    cols = ["rgm", "nome", "situacao", "data_matricula", "polo", "nivel", "ciclo", "tipo_matricula",
-            "dono_key", "dono_nome", "fonte"]
-    sql = """SELECT rgm, nome, situacao, data_matricula, polo, nivel, ciclo, tipo_matricula,
-                    dono_key, dono_nome, fonte FROM bwipo_painel_base ORDER BY rgm"""
-    return f"{mx}|{n}", cols, ([_iso(v) for v in r] for r in _stream(cur, sql))
+
+    def montar():
+        cols = ["rgm", "nome", "situacao", "data_matricula", "polo", "nivel", "ciclo", "tipo_matricula",
+                "dono_key", "dono_nome", "fonte"]
+        sql = """SELECT rgm, nome, situacao, data_matricula, polo, nivel, ciclo, tipo_matricula,
+                        dono_key, dono_nome, fonte FROM bwipo_painel_base ORDER BY rgm"""
+        return cols, ([_iso(v) for v in r] for r in _stream(cur, sql))
+    return f"{mx}|{n}", montar
 
 
 def _principal() -> str:
@@ -317,7 +332,7 @@ def _fonte_negocios(cur):
         for num, tit, et, ganho, oid, onome, rgm, tel, cr, up in _stream(cur, sql):
             yield [num, mascarar(tit), et, "true" if ganho else "false", oid, onome, rgm,
                    hash_pii("telefone", tel, chave) or "", _iso(cr), _iso(up)]
-    return f"{mx}|{n}|{chave_versao()}", cols, linhas()
+    return f"{mx}|{n}|{chave_versao()}", lambda: (cols, linhas())
 
 
 def _fonte_contatos(cur):
@@ -333,7 +348,7 @@ def _fonte_contatos(cur):
         for num, nome, rid, rnome, rgm, cpf, tel, mail, cr in _stream(cur, sql):
             yield [num, mascarar(nome), rid, rnome, rgm, hash_pii("cpf", cpf, chave) or "",
                    hash_pii("telefone", tel, chave) or "", hash_pii("email", mail, chave) or "", _iso(cr)]
-    return f"{mx}|{n}|{chave_versao()}", cols, linhas()
+    return f"{mx}|{n}|{chave_versao()}", lambda: (cols, linhas())
 
 
 def chave_versao() -> str:
@@ -341,7 +356,7 @@ def chave_versao() -> str:
     return hashlib.sha256(b"ref:" + chave_hash()).hexdigest()[:8]
 
 
-def fontes() -> dict[str, Callable]:
+def fontes() -> dict[str, Callable[..., tuple[str, Callable[[], tuple[list[str], Iterable]]]]]:
     f: dict[str, Callable] = {"ref_envios": _fonte_envios}
     for t in TIPOS_ENVIO:
         f[f"ref_envio_{t}"] = _fonte_envio(t)
@@ -368,6 +383,31 @@ def _compactar(colunas: list[str], linhas: Iterable) -> tuple[bytes, int]:
     return buf.getvalue(), n
 
 
+# Bwipo: a versão é MAX(updated_at)|contagem, que muda a cada edição de card; sem um intervalo mínimo, ~30 MB eram
+# refeitos a cada volta do job (5 min) no Postgres compartilhado.
+_BWIPO = {"ref_bwipo_negocios", "ref_bwipo_contatos"}
+
+
+def _bwipo_min() -> int:
+    try:
+        return max(0, int(os.environ.get("ASSISTENTE_IA_REF_BWIPO_MIN", "30")))
+    except ValueError:
+        return 30
+
+
+def _so_atualizacoes(antiga: str, nova: str) -> bool:
+    """Mesma chave e mesmo formato, e a contagem mudou até 1%: só edições (a cópia recente ainda serve)."""
+    try:
+        f_a, resto_a = antiga.split(":", 1)
+        f_n, resto_n = nova.split(":", 1)
+        _, n_a, chave_a = resto_a.rsplit("|", 2)
+        _, n_n, chave_n = resto_n.rsplit("|", 2)
+        n_a, n_n = int(n_a), int(n_n)
+    except ValueError:
+        return False
+    return f_a == f_n and chave_a == chave_n and abs(n_n - n_a) <= 0.01 * n_a
+
+
 def gerar(nomes: list[str] | None = None) -> dict[str, str]:
     catalogo = fontes()
     alvo = nomes if nomes is not None else list(catalogo)
@@ -383,15 +423,24 @@ def gerar(nomes: list[str] | None = None) -> dict[str, str]:
         try:
             with conn.cursor() as cur:
                 garantir_tabela(cur)
-                cur.execute("SELECT versao FROM assistente_referencias WHERE nome = %s", (nome,))
+                cur.execute("""SELECT versao, gerado_em > NOW() - make_interval(mins => %s)
+                               FROM assistente_referencias WHERE nome = %s""", (_bwipo_min(), nome))
                 atual = cur.fetchone()
-                versao, colunas, linhas = fonte(cur)
+                versao, montar = fonte(cur)
                 versao = f"{FORMATO}:{versao}"
                 if atual and atual[0] == versao:
                     resultado[nome] = "igual"
                     conn.rollback()
                     continue
-                conteudo, n = _compactar(colunas, linhas)
+                if nome in _BWIPO and atual and atual[1] and _so_atualizacoes(atual[0], versao):
+                    resultado[nome] = "adiada"   # Bwipo mudou pouco e a cópia é recente: espera o intervalo
+                    conn.rollback()
+                    continue
+                colunas, linhas = montar()
+                try:
+                    conteudo, n = _compactar(colunas, linhas)
+                finally:
+                    getattr(linhas, "close", lambda: None)()
                 cur.execute(
                     """INSERT INTO assistente_referencias (nome, versao, linhas, colunas, gerado_em, conteudo)
                        VALUES (%s, %s, %s, %s, NOW(), %s)
