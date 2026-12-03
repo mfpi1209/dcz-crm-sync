@@ -277,3 +277,57 @@ def test_exportar_respeita_maximo(fontes):
     r = _rodar(fontes, "SELECT id FROM p1", exportar=True, export_max=120)
     linhas = list(openpyxl.load_workbook(io.BytesIO(r.xlsx)).active.iter_rows(values_only=True))
     assert r.total == 500 and len(linhas) == 1 + 120
+
+
+# ---------------------------------------------------------------- custo limitado (revisão)
+def test_mascara_de_email_linear():
+    t0 = time.monotonic()
+    assert nz.mascarar("a." * 50000) == "a." * 50000  # sem @: nada a mascarar
+    assert nz.mascarar("x" * 100000 + " fale com joao@exemplo.com.br").endswith("j***@exemplo.com.br")
+    assert nz.mascarar("b" * 100000 + "@" + "c" * 100000) == "b" * 100000 + "@" + "c" * 100000
+    assert time.monotonic() - t0 < 1
+
+
+def test_celula_enorme_nao_estoura_tempo(fontes):
+    t0 = time.monotonic()
+    r = _rodar(fontes, "SELECT repeat('a', 100000) AS x", timeout_s=1)
+    assert time.monotonic() - t0 <= 3
+    assert len(r.linhas[0][0]) <= 1001
+
+    t0 = time.monotonic()
+    r = _rodar(fontes, "SELECT repeat('a.', 20000) AS x, [repeat('b', 40000)] AS l FROM range(10)", timeout_s=1)
+    assert time.monotonic() - t0 <= 3
+    assert r.total == 10 and r.linhas
+    assert all(len(linha[0]) <= 1001 for linha in r.linhas)
+
+    t0 = time.monotonic()
+    r = _rodar(fontes, "SELECT repeat('a', 100000) AS x FROM range(3)", timeout_s=1, exportar=True)
+    assert time.monotonic() - t0 <= 3
+    celulas = [c for (c,) in openpyxl.load_workbook(io.BytesIO(r.xlsx)).active.iter_rows(min_row=2, values_only=True)]
+    assert len(celulas) == 3 and all(len(c) == 32767 for c in celulas)
+
+
+def test_erro_nao_mostra_valor_sensivel(fontes):
+    with pytest.raises(ErroConsulta) as e:
+        _rodar(fontes, "SELECT nascimento::INT FROM p1", sensiveis_planilha={"nascimento"})
+    assert "1990" not in str(e.value)
+    with pytest.raises(ErroConsulta) as e:
+        _rodar(fontes, "SELECT strptime(nascimento || 'x', '%Y-%m-%d') FROM p1")
+    assert "1990" not in str(e.value)
+    with pytest.raises(ErroConsulta) as e:  # identificadores conhecidos continuam visíveis
+        _rodar(fontes, "SELECT p1.naoexiste FROM p1")
+    assert "naoexiste" in str(e.value)
+    with pytest.raises(ErroConsulta) as e:
+        _rodar(fontes, 'SELECT "Nome Errado" FROM p1')
+    assert '"Nome Errado"' in str(e.value) and '"nome"' in str(e.value)
+
+
+# ---------------------------------------------------------------- tabelas citadas (para o worker)
+def test_tabelas_citadas():
+    assert cq.tabelas_citadas("WITH c AS (SELECT * FROM p1) SELECT * FROM c") == {"p1"}
+    assert cq.tabelas_citadas(
+        "SELECT * FROM planilha WHERE cpf_hash IN (SELECT cpf_hash FROM ref_vendas) "
+        "AND id IN (SELECT id FROM p1_aba)") == {"planilha", "ref_vendas", "p1_aba"}
+    assert cq.tabelas_citadas("SELECT * FROM main.P2 JOIN ref_x USING (k)") == {"p2", "ref_x"}
+    with pytest.raises(ErroConsulta):
+        cq.tabelas_citadas("SELECT FROM")

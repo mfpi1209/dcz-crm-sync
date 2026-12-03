@@ -88,7 +88,9 @@ def hash_pii(tipo: str, valor, chave: bytes) -> str | None:
 # ── máscara ────────────────────────────────────────────────────────────────
 _CPF_FORMATADO = re.compile(r"(?<!\d)(\d{3})\.(\d{3})\.(\d{3})-(\d{2})(?!\d)")
 _ONZE_DIGITOS = re.compile(r"(?<!\d)\d{11}(?!\d)")
-_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]+@[A-Za-z0-9\-]+(?:\.[A-Za-z0-9\-]+)+")
+# Partes com tamanho máximo (64 antes do @, rótulos de até 63): custo linear mesmo em textos enormes sem @
+# (com `+` sem limite, uma sequência longa de letras custava tempo quadrático).
+_EMAIL = re.compile(r"[A-Za-z0-9._%+\-]{1,64}@[A-Za-z0-9\-]{1,63}(?:\.[A-Za-z0-9\-]{1,63}){1,8}")
 _TELEFONE = re.compile(r"(?<![\d.])(?:\+?55[\s-]?)?\(?\d{2}\)?[\s-]?9?\d{4}[\s-]?\d{4}(?!\d)")
 
 
@@ -121,7 +123,8 @@ def _mask_email(e: str) -> str:
 def _mask_texto(t: str) -> str:
     t = _CPF_FORMATADO.sub(lambda m: _mask_cpf("".join(m.groups())), t)
     t = _ONZE_DIGITOS.sub(lambda m: _mask_cpf(m.group()) if _cpf_valido(m.group()) else m.group(), t)
-    t = _EMAIL.sub(lambda m: _mask_email(m.group()), t)
+    if "@" in t:
+        t = _EMAIL.sub(lambda m: _mask_email(m.group()), t)
     return _TELEFONE.sub(lambda m: _mask_tel(re.sub(r"\D", "", m.group())), t)
 
 
