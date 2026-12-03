@@ -391,44 +391,56 @@ describe("Imagem ampliada", () => {
   const criadas = () => vi.mocked(URL.createObjectURL).mock.results.map((r) => r.value as string);
   const revogadas = () => vi.mocked(URL.revokeObjectURL).mock.calls.map((c) => c[0]);
 
-  it("clique repetido durante o download baixa o original uma vez só", async () => {
-    const soltas = originalPendente();
+  async function miniaturaCarregada() {
+    const img = await screen.findByRole("img", { name: "print.png" });
+    await waitFor(() => expect(img.getAttribute("src")).toMatch(/^blob:/));
+    return img.getAttribute("src")!;
+  }
+
+  it("ampliar mostra a miniatura já carregada, sem baixar o original", async () => {
+    originalPendente();
     render(<AnexosMensagem anexos={[IMG]} />);
-    const abrir = screen.getByRole("button", { name: "Abrir imagem print.png" });
-    fireEvent.click(abrir);
-    fireEvent.click(abrir);
-    fireEvent.click(abrir);
-    await waitFor(() => expect(mocks.baixar).toHaveBeenCalledWith("/api/anexos/i1"));
-    expect(mocks.baixar.mock.calls.filter((c) => c[0] === "/api/anexos/i1")).toHaveLength(1);
-    await act(async () => soltas.forEach((ok) => ok(new Blob(["o"]))));
-    expect(await screen.findByRole("dialog", { name: "Imagem print.png" })).toBeTruthy();
+    const mini = await miniaturaCarregada();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir imagem print.png" }));
+    const dialogo = await screen.findByRole("dialog", { name: "Imagem print.png" });
+    expect(dialogo.querySelector("img")!.getAttribute("src")).toBe(mini);
+    expect(mocks.baixar.mock.calls.map((c) => c[0])).toEqual(["/api/anexos/i1/miniatura"]);
+    fireEvent.click(screen.getByRole("button", { name: "Fechar imagem" }));
+    expect(screen.queryByRole("dialog")).toBeNull();
+    expect(revogadas()).not.toContain(mini); // a miniatura continua na conversa
+    expect(screen.getByRole("img", { name: "print.png" }).getAttribute("src")).toBe(mini);
   });
 
-  it("sair da tela antes do download terminar não deixa URL sem liberar", async () => {
+  it("Baixar traz o original uma vez só, mesmo com cliques repetidos", async () => {
+    const soltas = originalPendente();
+    const clicar = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    render(<AnexosMensagem anexos={[IMG]} />);
+    await miniaturaCarregada();
+    fireEvent.click(screen.getByRole("button", { name: "Abrir imagem print.png" }));
+    const baixarBotao = await screen.findByRole("button", { name: "Baixar print.png" });
+    fireEvent.click(baixarBotao);
+    fireEvent.click(baixarBotao);
+    fireEvent.click(baixarBotao);
+    await waitFor(() => expect(soltas).toHaveLength(1));
+    expect(mocks.baixar.mock.calls.filter((c) => c[0] === "/api/anexos/i1")).toHaveLength(1);
+    await act(async () => soltas[0](new Blob(["o"])));
+    await waitFor(() => expect(clicar).toHaveBeenCalledTimes(1));
+    const original = criadas()[criadas().length - 1];
+    await waitFor(() => expect(revogadas()).toContain(original), { timeout: 2500 });
+    clicar.mockRestore();
+  });
+
+  it("sair da tela antes do download do original terminar não deixa URL sem liberar", async () => {
     const soltas = originalPendente();
     const { unmount } = render(<AnexosMensagem anexos={[IMG]} />);
-    await waitFor(() => expect(screen.getByRole("img", { name: "print.png" }).getAttribute("src")).toMatch(/^blob:/));
+    await miniaturaCarregada();
     fireEvent.click(screen.getByRole("button", { name: "Abrir imagem print.png" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Baixar print.png" }));
     await waitFor(() => expect(soltas).toHaveLength(1));
     unmount();
     await act(async () => soltas[0](new Blob(["o"])));
-    expect(criadas().length).toBeGreaterThan(0);
+    expect(criadas()).toHaveLength(1); // só a miniatura: o original nem virou URL
     for (const url of criadas()) expect(revogadas()).toContain(url);
-  });
-
-  it("abrir, fechar e abrir de novo libera a URL anterior", async () => {
-    mocks.baixar.mockResolvedValue(new Blob(["x"]));
-    render(<AnexosMensagem anexos={[IMG]} />);
-    const abrir = screen.getByRole("button", { name: "Abrir imagem print.png" });
-    fireEvent.click(abrir);
-    const primeira = (await screen.findByRole("dialog", { name: "Imagem print.png" })).querySelector("img")!.getAttribute("src")!;
-    fireEvent.click(screen.getByRole("button", { name: "Fechar imagem" }));
-    expect(screen.queryByRole("dialog")).toBeNull();
-    expect(revogadas()).toContain(primeira);
-    fireEvent.click(abrir);
-    const segunda = (await screen.findByRole("dialog", { name: "Imagem print.png" })).querySelector("img")!.getAttribute("src")!;
-    expect(segunda).not.toBe(primeira);
-    expect(revogadas()).not.toContain(segunda);
   });
 });
 

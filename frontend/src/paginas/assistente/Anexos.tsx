@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type AnexoPublico, baixar, ErroIA, extensao } from "./cliente";
 
 /**
@@ -85,8 +85,11 @@ function Expirado({ a }: { a: AnexoPublico }) {
   );
 }
 
-/** Imagem em tamanho maior (o original), por cima da tela. */
-function Ampliada({ src, nome, aoFechar }: { src: string; nome: string; aoFechar: () => void }) {
+/**
+ * Imagem em tamanho maior, por cima da tela. Mostra a miniatura já carregada (recodificada até 2048 px, sem
+ * EXIF); o original só vem pelo botão Baixar.
+ */
+function Ampliada({ src, nome, aoFechar, aoBaixar }: { src: string; nome: string; aoFechar: () => void; aoBaixar: () => void }) {
   useEffect(() => {
     const tecla = (e: KeyboardEvent) => {
       if (e.key === "Escape") aoFechar();
@@ -104,9 +107,23 @@ function Ampliada({ src, nome, aoFechar }: { src: string; nome: string; aoFechar
       onClick={aoFechar}
     >
       <img src={src} alt={nome} className="max-w-full max-h-full rounded-lg" onClick={(e) => e.stopPropagation()} />
-      <button type="button" className="botao-icone absolute top-3 right-3" aria-label="Fechar imagem" autoFocus onClick={aoFechar}>
-        <span className="material-symbols-outlined" aria-hidden>close</span>
-      </button>
+      <div className="absolute top-3 right-3 flex gap-2">
+        <button
+          type="button"
+          className="botao-icone"
+          aria-label={`Baixar ${nome}`}
+          title="Baixar o original"
+          onClick={(e) => {
+            e.stopPropagation();
+            aoBaixar();
+          }}
+        >
+          <span className="material-symbols-outlined" aria-hidden>download</span>
+        </button>
+        <button type="button" className="botao-icone" aria-label="Fechar imagem" autoFocus onClick={aoFechar}>
+          <span className="material-symbols-outlined" aria-hidden>close</span>
+        </button>
+      </div>
     </div>
   );
 }
@@ -114,8 +131,7 @@ function Ampliada({ src, nome, aoFechar }: { src: string; nome: string; aoFechar
 function Miniatura({ a }: { a: AnexoPublico }) {
   const [src, setSrc] = useState<string | null>(null);
   const [falha, setFalha] = useState<"expirado" | "erro" | null>(null);
-  const [grande, setGrande] = useState<string | null>(null);
-  const grandeRef = useRef<string | null>(null);
+  const [aberta, setAberta] = useState(false);
   const montado = useRef(false);
   const baixando = useRef(false);
 
@@ -146,30 +162,34 @@ function Miniatura({ a }: { a: AnexoPublico }) {
     montado.current = true;
     return () => {
       montado.current = false;
-      if (grandeRef.current) URL.revokeObjectURL(grandeRef.current);
-      grandeRef.current = null;
     };
   }, []);
 
-  function fechar() {
-    if (grandeRef.current) URL.revokeObjectURL(grandeRef.current);
-    grandeRef.current = null;
-    setGrande(null);
-  }
+  const fechar = useCallback(() => setAberta(false), []);
 
-  /** Baixa o original (até 16 MB) uma vez por clique; clique repetido durante o download é ignorado. */
-  async function ampliar() {
+  /**
+   * Baixa o original (até 16 MB, pode ter EXIF) só por ação explícita; clique repetido durante o download é
+   * ignorado. A URL do original vive só até o navegador começar a salvar.
+   */
+  async function baixarOriginal() {
     if (baixando.current) return;
     baixando.current = true;
     try {
       const blob = await baixar(`/api/anexos/${encodeURIComponent(a.id)}`);
       if (!montado.current) return; // saiu da tela durante o download: nem cria a URL
       const url = URL.createObjectURL(blob);
-      if (grandeRef.current) URL.revokeObjectURL(grandeRef.current);
-      grandeRef.current = url;
-      setGrande(url);
+      const link = document.createElement("a");
+      link.href = url;
+      link.download = a.nome || "imagem";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+      setTimeout(() => URL.revokeObjectURL(url), 1000);
     } catch (e) {
-      if (montado.current && e instanceof ErroIA && e.status === 410) setFalha("expirado");
+      if (montado.current && e instanceof ErroIA && e.status === 410) {
+        setAberta(false);
+        setFalha("expirado");
+      }
     } finally {
       baixando.current = false;
     }
@@ -184,7 +204,9 @@ function Miniatura({ a }: { a: AnexoPublico }) {
         style={{ borderColor: "var(--border)", background: "var(--bg-elevated)" }}
         aria-label={`Abrir imagem ${a.nome}`}
         title={a.nome}
-        onClick={() => void ampliar()}
+        onClick={() => {
+          if (src) setAberta(true);
+        }}
       >
         {src ? (
           <img src={src} alt={a.nome} className="w-full h-full object-cover" />
@@ -194,7 +216,7 @@ function Miniatura({ a }: { a: AnexoPublico }) {
           </span>
         )}
       </button>
-      {grande && <Ampliada src={grande} nome={a.nome} aoFechar={fechar} />}
+      {aberta && src && <Ampliada src={src} nome={a.nome} aoFechar={fechar} aoBaixar={() => void baixarOriginal()} />}
     </>
   );
 }
