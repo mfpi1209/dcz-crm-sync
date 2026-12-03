@@ -9,9 +9,11 @@ import { ConfirmarAcao } from "../ui/ConfirmarAcao";
 import { useAdmin } from "../ui/papel";
 import { Sub, Tabela } from "../ui/Tabela";
 import { chavesRegua } from "./dados";
-import { EscolherModelo, Balao } from "./EscolherModelo";
+import { Balao } from "./Balao";
+import { EscolherMensagem } from "./EscolherMensagem";
+import { useMensagensDoCrm } from "./MensagemDaRegua";
 import { EM_HORAS, haQuanto, naoTesta, naUnidade, NOME_GRUPO, novoId, problema, quandoEntra, saiEm, temasDe, textoData, unidadeDe, type Tema, type Unidade } from "./passos";
-import type { ConfigEnvio, ConfigFollowups, ModeloMeta, PassoFollowup, PreviaTeste, Regua, RespostaRegua } from "./tipos";
+import type { ConfigEnvio, ConfigFollowups, MensagemPronta, ModeloMeta, PassoFollowup, PreviaTeste, Regua, RespostaRegua } from "./tipos";
 
 interface Pedido {
   titulo: string;
@@ -33,16 +35,7 @@ export function Followups({ regua, onAviso }: { regua: Regua; onAviso: (texto: s
   const [grupo, setGrupo] = useState("");
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const [erro, setErro] = useState("");
-  const modelos = useQuery({
-    queryKey: chavesRegua.modelos,
-    enabled: admin && temPassos,
-    staleTime: 60_000,
-    queryFn: async () => {
-      const r = await chamarBruto<{ modelos?: ModeloMeta[] }>("orq/regua/modelos");
-      if (!r.ok) throw new Error(erroDe(r));
-      return r.modelos ?? [];
-    },
-  });
+  const modelos = useMensagensDoCrm(admin && temPassos);
   const agenda = useQuery({
     queryKey: [...chavesRegua.regua, "agenda"],
     enabled: Boolean(fu?.ativo) && temPassos,
@@ -85,7 +78,7 @@ export function Followups({ regua, onAviso }: { regua: Regua; onAviso: (texto: s
     if (!r.ok || !final) return setErro(r.ok ? "Não sei para qual telefone vai. O teste não foi enviado." : erroDe(r));
     setPedido({
       titulo: `Enviar este teste ao negócio ${r.previa!.negocio ?? ""}?`,
-      texto: `Vai uma mensagem de verdade para o telefone com final ${final}. Modelo ${r.previa!.modelo}. ${r.previa!.texto ?? ""}`,
+      texto: `Vai uma mensagem de verdade para o telefone com final ${final}. ${r.previa!.modelo === "mensagem pronta" ? "Mensagem pronta:" : `Modelo ${r.previa!.modelo}.`} ${r.previa!.texto ?? ""}`,
       acao: "Enviar teste",
       perigo: true,
       fazer: async () => {
@@ -132,7 +125,7 @@ export function Followups({ regua, onAviso }: { regua: Regua; onAviso: (texto: s
         ))}
       </div>
       {temas.filter((t) => t.grupo === atual).map((t) => (
-        <CartaoTema key={`${t.id}:${JSON.stringify(t.passos)}`} tema={t} admin={admin} ativo={fu.ativo} envioDireto={envio.envio === "direto"} modelos={modelos.data ?? []} carregandoModelos={modelos.isFetching && !modelos.data} erroModelos={modelos.error ? String((modelos.error as Error).message) : ""} horario={fu.horario} podeTestar={Boolean(bloqueio?.ativo && bloqueio.numero)}
+        <CartaoTema key={`${t.id}:${JSON.stringify(t.passos)}`} tema={t} admin={admin} ativo={fu.ativo} envioDireto={envio.envio === "direto"} modelos={modelos.data?.modelos ?? []} prontas={modelos.data?.prontas} carregandoModelos={modelos.isFetching && !modelos.data} erroModelos={modelos.error ? String((modelos.error as Error).message) : modelos.data?.prontasErro ?? ""} horario={fu.horario} podeTestar={Boolean(bloqueio?.ativo && bloqueio.numero)}
           onSalvar={(passos) => setPedido({ titulo: `Salvar "${t.rotulo}"?`, texto: `${passos.filter((p) => p.ligado).length} de ${passos.length} passo(s) ligado(s). Vale também para quem já está nesta situação.`, acao: "Salvar passos", fazer: () => salvar({ followups: { situacoes: { [t.id]: { passos } } } }, `"${t.rotulo}" salvo.`) })}
           onTestar={(p) => void testar(t, p)} />
       ))}
@@ -153,7 +146,7 @@ export function Followups({ regua, onAviso }: { regua: Regua; onAviso: (texto: s
   );
 }
 
-function CartaoTema({ tema, admin, ativo, envioDireto, modelos, carregandoModelos, erroModelos, horario, podeTestar, onSalvar, onTestar }: { tema: Tema; admin: boolean; ativo: boolean; envioDireto: boolean; modelos: ModeloMeta[]; carregandoModelos: boolean; erroModelos: string; horario: ConfigFollowups["horario"]; podeTestar: boolean; onSalvar: (p: PassoFollowup[]) => void; onTestar: (p: PassoFollowup) => void }) {
+function CartaoTema({ tema, admin, ativo, envioDireto, modelos, prontas, carregandoModelos, erroModelos, horario, podeTestar, onSalvar, onTestar }: { tema: Tema; admin: boolean; ativo: boolean; envioDireto: boolean; modelos: ModeloMeta[]; prontas?: MensagemPronta[]; carregandoModelos: boolean; erroModelos: string; horario: ConfigFollowups["horario"]; podeTestar: boolean; onSalvar: (p: PassoFollowup[]) => void; onTestar: (p: PassoFollowup) => void }) {
   const [passos, setPassos] = useState(tema.passos);
   const [agora] = useState(() => Date.now());
   // unidade escolhida: fica fixa enquanto digita (60 minutos não vira 1 hora no meio)
@@ -209,8 +202,8 @@ function CartaoTema({ tema, admin, ativo, envioDireto, modelos, carregandoModelo
                   <label>às (opcional) <input type="time" className={CLASSE_CAMPO} style={{ width: "auto" }} aria-label={`Horário · ${nome}`} value={p.hora} onChange={(e) => mudar(p.id, { hora: e.target.value })} /></label>
                   {p.quem === "aluno" ? (
                     <>
-                      <EscolherModelo rotulo={nome} modelos={modelos} carregando={carregandoModelos} valor={p.modelo} onEscolher={(m) => mudar(p.id, { modelo: m.nome, previa: (m.corpo ?? "").slice(0, 1024) })} />
-                      <label><input type="checkbox" checked={p.botaoProva} onChange={(e) => mudar(p.id, { botaoProva: e.target.checked })} /> botão com o link da prova</label>
+                      <EscolherMensagem rotulo={nome} modelos={modelos} prontas={prontas} carregando={carregandoModelos} passo={p} onEscolher={(x) => mudar(p.id, x)} />
+                      {!p.pronta && <label><input type="checkbox" checked={p.botaoProva} onChange={(e) => mudar(p.id, { botaoProva: e.target.checked })} /> botão com o link da prova</label>}
                     </>
                   ) : (
                     <input className={CLASSE_CAMPO} style={{ maxWidth: 260 }} maxLength={200} aria-label={`Texto · ${nome}`} placeholder={tema.acao || "o que o atendente deve fazer"} value={p.texto} onChange={(e) => mudar(p.id, { texto: e.target.value })} />
@@ -220,7 +213,7 @@ function CartaoTema({ tema, admin, ativo, envioDireto, modelos, carregandoModelo
                   {p.quem === "aluno" && semTeste && <Sub>{semTeste}</Sub>}
                 </div>
               )}
-              {p.quem === "aluno" && p.previa && !modelos.some((m) => m.nome === p.modelo) && <Balao texto={p.previa} />}
+              {p.quem === "aluno" && p.previa && !admin && <Balao texto={p.previa} />}
               {p.quem === "atendente" && (
                 <p aria-label={`Nota no card · ${nome}`} className="text-xs m-0 p-2 rounded-lg" style={{ background: "var(--insa-warn-bg)", color: "var(--text-primary)" }}>
                   👤 Nota no card: {tema.tags[0]} ({haQuanto(p.horas)}) · {p.texto || tema.acao}
@@ -237,7 +230,7 @@ function CartaoTema({ tema, admin, ativo, envioDireto, modelos, carregandoModelo
           <button type="button" className="controle controle-primario" disabled={!mudou || !!falta} onClick={() => onSalvar(passos)}>Salvar</button>
           {mudou && <button type="button" className="controle" onClick={() => setPassos(tema.passos)}>Desfazer</button>}
           {falta && <span role="alert" className="text-xs" style={{ color: "var(--insa-err)" }}>{falta}</span>}
-          {erroModelos && <span className="text-xs" style={{ color: "var(--insa-err)" }}>Modelos não lidos: {erroModelos}</span>}
+          {erroModelos && <span className="text-xs" style={{ color: "var(--insa-err)" }}>Nem todas as mensagens foram lidas: {erroModelos}</span>}
         </div>
       )}
     </section>

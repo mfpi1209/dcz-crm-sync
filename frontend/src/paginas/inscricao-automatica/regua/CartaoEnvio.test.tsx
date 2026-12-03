@@ -9,6 +9,7 @@ vi.mock("../ui/papel", () => ({ useAdmin: () => estado.admin }));
 const chamadas: { rota: string; corpo?: unknown }[] = [];
 vi.mock("../bruto", () => ({
   chamarBruto: async (rota: string, o?: { corpo: unknown }) => {
+    if (rota === "orq/regua/modelos") return { ok: true, modelos: [{ nome: "m_prova", status: "APPROVED", corpo: "Oi" }], prontas: [{ id: "interno:t1", tipo: "interno", nome: "Boas-vindas", categoria: "", corpo: "Olá, tudo bem?", temArquivo: false }] };
     if (rota === "orq/regua/boletim-teste") return { ok: false };
     if (rota === "orq/regua/envios") return { ok: true, envios: { itens: [{ chave: "J000001:prova", jobId: "J000001", mensagem: "prova", estado: "indeterminada", motivo: "timeout", criadoEm: "2026-12-01T13:00:00Z" }] } };
     chamadas.push({ rota, corpo: o?.corpo });
@@ -35,6 +36,24 @@ describe("Envio das mensagens", () => {
     fireEvent.click(screen.getByRole("button", { name: "Enviar teste" }));
     await waitFor(() => expect(chamadas[1]?.corpo).toEqual({ mensagem: "prova", enviar: true }));
     expect(chamadas).toHaveLength(2);
+  });
+  it("troca pela mensagem pronta do CRM só depois de confirmar", async () => {
+    montar();
+    fireEvent.click(screen.getByRole("button", { name: "Trocar mensagem · Link da prova" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mensagens prontas (1)" }));
+    fireEvent.click(screen.getByRole("button", { name: "Boas-vindas" }));
+    fireEvent.click(screen.getByRole("button", { name: "Usar esta mensagem" }));
+    expect(chamadas).toHaveLength(0);
+    fireEvent.click(screen.getByRole("button", { name: "Trocar mensagem" }));
+    await waitFor(() => expect(chamadas[0]?.corpo).toEqual({ regua: { mensagens: { prova: { pronta: "interno:t1", prontaTexto: "Olá, tudo bem?" } } } }));
+  });
+  it("mensagem com botão do link não aceita mensagem pronta", async () => {
+    montar(regua({ envio: "crm", mensagens: { prova: { modelo: "m_prova", botao: "{{x}}" } } }));
+    fireEvent.click(screen.getByRole("button", { name: "Trocar mensagem · Link da prova" }));
+    fireEvent.click(await screen.findByRole("button", { name: "Mensagens prontas (1)" }));
+    fireEvent.click(screen.getByText("Não servem (1)"));
+    fireEvent.click(screen.getByRole("button", { name: /Boas-vindas.*precisa do botão/ }));
+    expect((screen.getByRole("button", { name: "Usar esta mensagem" }) as HTMLButtonElement).disabled).toBe(true);
   });
   it("sem saber o telefone do contato, não oferece o envio", async () => {
     estado.finalTelefone = null;

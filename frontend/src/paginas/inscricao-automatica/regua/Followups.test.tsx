@@ -2,7 +2,7 @@ import { cleanup, fireEvent, render, screen, waitFor, within } from "@testing-li
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { Followups } from "./Followups";
-import { haQuanto, naoTesta, novoId, passosEmUso, problema, saiEm, unidadeDe } from "./passos";
+import { haQuanto, naoTesta, novoId, passosEmUso, problema, prontaNaoServe, saiEm, unidadeDe } from "./passos";
 import type { PassoFollowup, Regua } from "./tipos";
 
 const estado = { admin: true };
@@ -10,7 +10,11 @@ vi.mock("../ui/papel", () => ({ useAdmin: () => estado.admin }));
 const chamadas: { rota: string; corpo?: unknown }[] = [];
 vi.mock("../bruto", () => ({
   chamarBruto: async (rota: string, o?: { corpo: unknown }) => {
-    if (rota === "orq/regua/modelos") return { ok: true, modelos: [{ nome: "fup_nota", status: "APPROVED", corpo: "Mande a nota" }, { nome: "com_variavel", status: "APPROVED", corpo: "Oi {{1}}" }, { nome: "em_analise", status: "PENDING", corpo: "x" }] };
+    if (rota === "orq/regua/modelos") return { ok: true, modelos: [{ nome: "fup_nota", status: "APPROVED", corpo: "Mande a nota" }, { nome: "com_variavel", status: "APPROVED", corpo: "Oi {{1}}" }, { nome: "em_analise", status: "PENDING", corpo: "x" }], prontas: [
+      { id: "interno:t1", tipo: "interno", nome: "Boas-vindas", categoria: "Início", corpo: "Oi, {{contato.primeiroNome}}!", temArquivo: false },
+      { id: "interno:t2", tipo: "interno", nome: "Folheto", categoria: "", corpo: "Veja", temArquivo: true },
+      { id: "rapida:r1", tipo: "rapida", nome: "Pedir nota", categoria: "", corpo: "Mande a sua nota", temArquivo: false },
+    ] };
     if (rota === "orq/acompanhamento") return { ok: true, acompanhamento: { lista: [{ id: "J000004", situacao: { tag: "ENEM · Aguardando nota", desde: "", proximo: { em: "2026-12-03T13:00:00Z", passo: 1, total: 2, quem: "aluno" } } }] } };
     chamadas.push({ rota, corpo: o?.corpo });
     return { ok: true, previa: { negocio: "76748", modelo: "fup_nota", canal: "c", texto: "Mande a nota", contato: { finalTelefone: "1234" } } };
@@ -46,7 +50,7 @@ describe("conta do horário", () => {
     expect(saiEm(T0, passo("a"), { ...h, dias: [] })).toBeNull();
   });
   it("valida, cria id novo e entende o formato antigo", () => {
-    expect(problema([passo("a", { ligado: true })])).toMatch(/modelo/);
+    expect(problema([passo("a", { ligado: true })])).toMatch(/mensagem/);
     expect(problema([passo("a", { horas: NaN })])).toMatch(/tempo/);
     expect(novoId([passo("p1"), passo("p2")])).toBe("p3");
     expect(passosEmUso({ ativo: true, situacoes: { x: { atendente: [2] } } }, "x", []).map((p) => p.horas)).toEqual([48]);
@@ -60,15 +64,15 @@ describe("aba Follow-ups", () => {
     const tempos = tema().getAllByLabelText(/^Tempo · Mensagem ao aluno/);
     expect(tempos).toHaveLength(2);
     fireEvent.change(tempos[1], { target: { value: "3" } });
-    fireEvent.click(tema().getByRole("button", { name: "Escolher modelo · Mensagem ao aluno 2" }));
+    fireEvent.click(tema().getByRole("button", { name: "Escolher mensagem · Mensagem ao aluno 2" }));
     fireEvent.click(await tema().findByRole("button", { name: /com_variavel · não serve: tem campo para preencher/ }));
-    expect((tema().getByRole("button", { name: "Usar este modelo" }) as HTMLButtonElement).disabled).toBe(true);
+    expect((tema().getByRole("button", { name: "Usar esta mensagem" }) as HTMLButtonElement).disabled).toBe(true);
     expect(tema().getByRole("button", { name: /em_analise · não serve: em análise na Meta/ })).toBeTruthy();
-    fireEvent.change(tema().getByLabelText(/^Buscar modelo/), { target: { value: "mande a" } });
+    fireEvent.change(tema().getByLabelText(/^Buscar mensagem/), { target: { value: "mande a" } });
     expect(tema().queryByRole("button", { name: /com_variavel/ })).toBeNull();
     fireEvent.click(tema().getByRole("button", { name: "fup_nota" }));
     expect(tema().getByRole("figure", { name: "Prévia da mensagem" }).textContent).toContain("Mande a nota");
-    fireEvent.click(tema().getByRole("button", { name: "Usar este modelo" }));
+    fireEvent.click(tema().getByRole("button", { name: "Usar esta mensagem" }));
     const chave = tema().getByRole("switch", { name: "Mensagem ao aluno 2" });
     expect(chave.getAttribute("aria-checked")).toBe("false");
     expect(chave.textContent).toContain("DESLIGADO");
@@ -81,6 +85,29 @@ describe("aba Follow-ups", () => {
     const corpo = chamadas[0].corpo as { followups: { situacoes: Record<string, { passos: PassoFollowup[] }> } };
     expect(Object.keys(corpo.followups.situacoes)).toEqual(["enem.aguardandoNota"]);
     expect(corpo.followups.situacoes["enem.aguardandoNota"].passos[2]).toMatchObject({ id: "p1", quem: "aluno", horas: 72, ligado: true, modelo: "fup_nota", previa: "Mande a nota" });
+  });
+  it("usa uma mensagem pronta do CRM: separada por tipo e categoria, sem botão da prova", async () => {
+    montar();
+    fireEvent.click(tema().getByRole("button", { name: "Escolher mensagem · Mensagem ao aluno 1" }));
+    fireEvent.click(await tema().findByRole("button", { name: "Mensagens prontas (2)" }));
+    expect(tema().getByText(/Só saem até 24 h/)).toBeTruthy();
+    expect(tema().getByText("Não servem (1)")).toBeTruthy();
+    expect(tema().queryByRole("button", { name: "Pedir nota" })).toBeNull();
+    fireEvent.click(within(tema().getByRole("region", { name: "Início" })).getByRole("button", { name: "Boas-vindas" }));
+    fireEvent.click(tema().getByRole("button", { name: "Usar esta mensagem" }));
+    expect(tema().queryByLabelText(/botão com o link/)).toBeNull();
+    fireEvent.click(tema().getByRole("button", { name: "Salvar" }));
+    fireEvent.click(screen.getByRole("button", { name: "Salvar passos" }));
+    await waitFor(() => expect(chamadas).toHaveLength(1));
+    const corpo = chamadas[0].corpo as { followups: { situacoes: Record<string, { passos: PassoFollowup[] }> } };
+    expect(corpo.followups.situacoes["enem.aguardandoNota"].passos[0]).toMatchObject({ modelo: "", pronta: "interno:t1", previa: "Oi, {{contato.primeiroNome}}!", botaoProva: false });
+  });
+  it("avisa quando o texto mudou no CRM e copia o novo", async () => {
+    montar(regua({ situacoes: { "enem.aguardandoNota": { passos: [passo("p1", { pronta: "rapida:r1", previa: "Texto velho" })] } } }));
+    expect(tema().getByText("Texto velho")).toBeTruthy();
+    fireEvent.click(await tema().findByRole("button", { name: /O texto mudou no CRM/ }));
+    expect(tema().getByText("Mande a sua nota")).toBeTruthy();
+    expect(prontaNaoServe({ corpo: "{{negocio.valor}}", temArquivo: false })).toMatch(/campo/);
   });
   it("não deixa salvar mensagem ligada sem modelo", () => {
     montar();
@@ -143,7 +170,7 @@ describe("aba Follow-ups", () => {
   });
   it("o botão Testar travado diz o motivo", () => {
     montar();
-    expect(tema().getByText("Para testar, escolha o modelo e salve.")).toBeTruthy();
+    expect(tema().getByText("Para testar, escolha a mensagem e salve.")).toBeTruthy();
     expect(naoTesta(passo("a", { modelo: "m" }), false, true)).toMatch(/salve antes/);
     expect(naoTesta(passo("a", { modelo: "m" }), true, false)).toMatch(/negócio de teste/);
     expect(naoTesta(passo("a", { modelo: "m" }), true, true)).toBe("");

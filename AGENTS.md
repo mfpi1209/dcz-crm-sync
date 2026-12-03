@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-02 — Follow-ups: mensagens prontas e respostas rápidas do CRM na escolha da mensagem
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** além dos modelos da Meta, listar as mensagens prontas do CRM, com a lista organizada.
+- `EscolherModelo` virou `EscolherMensagem` (`Balao` em arquivo próprio): três tipos (Modelos da Meta, Mensagens prontas, Respostas rápidas) com contagem, agrupados por categoria; as que não servem ficam recolhidas, com o motivo. A busca olha os três.
+- **Dados:** `GET orq/regua/modelos` passou a devolver `prontas` e `prontasErro`. Sem `prontas` (serviço antigo), a tela pede para atualizar o serviço.
+- **O passo guarda uma cópia do texto** (`previa`) e a origem (`pronta`). Mudou no CRM: a tela avisa e oferece atualizar; não muda sozinho.
+- **Texto livre:** só sai até 24 h depois da última mensagem do aluno (o serviço confere antes). Sem botão da prova. Só preenche o nome do aluno; com arquivo ou outro campo, não serve.
+- **Mensagens da Régua (03/12):** no cartão "Envio das mensagens", cada mensagem tem "Trocar mensagem", com as mesmas três listas (`MensagemDaRegua.tsx`). A pronta vai em `regua.mensagens.<chave>.pronta` e `prontaTexto`, e só vale nos modos Direto e Teste: a automação do CRM só manda modelo da Meta. O modelo da Meta continua guardado e sai quando passou das 24 h. Mensagem cujo botão leva o link (prova, redação) não aceita pronta.
+
 ### 2026-12-03 — Match & Merge (Upload Comercial) só com o Bwipo, no front novo (`/app/match_merge`)
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido (decisão do usuário em 03/12):** o Kommo não é mais usado; o CRM comercial é o Bwipo (org Comercial Cruzeiro). O Match & Merge trabalha **só com o Bwipo** e **nenhum código dele cita o Kommo** (tela antiga, tela nova, rotas e `match_merge_lib.py`). Junto: migração da tela para o front novo (`frontend/src/paginas/MatchMerge.tsx` + `paginas/match-merge/`: `base.ts`, `Previa.tsx`; `lazy` em `telas.tsx`), trava de permissão nas duas rotas que gravam e validação do limite. **Grava no Bwipo:** quem publica deve testar junto com o usuário, nunca sozinho. O menu antigo continua na tela antiga (`_sidebar.html` e `TELAS_APROVADAS` intocados; `match_merge` em `TELAS_NOVAS` com `// 02/12: aguarda aprovação; grava no CRM — testar junto com o usuário`).
