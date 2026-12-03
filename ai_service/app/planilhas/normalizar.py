@@ -5,6 +5,7 @@ vetores): é isso que permite cruzar a planilha com as referências sem expor CP
 """
 from __future__ import annotations
 
+import hashlib
 import hmac
 import re
 import unicodedata
@@ -83,6 +84,12 @@ def hash_pii(tipo: str, valor, chave: bytes) -> str | None:
     if not n:
         return None
     return hmac.new(chave, n.encode("utf-8"), "sha256").hexdigest()
+
+
+def impressao_chave(chave: bytes) -> str:
+    """Impressão digital da chave do HMAC, igual à do painel (`chave_versao()`, sufixo `|xxxxxxxx` da versão das
+    referências com hash): diz se os dois lados usam a mesma chave sem expor a chave. Vazia = sem chave."""
+    return hashlib.sha256(b"ref:" + chave).hexdigest()[:8] if chave else ""
 
 
 # ── máscara ────────────────────────────────────────────────────────────────

@@ -1,6 +1,7 @@
 """Análise de planilhas grandes: preparo no worker (perfil + Parquet), estado e limpeza."""
 from __future__ import annotations
 
+import hashlib
 import hmac
 import io
 import shutil
@@ -86,6 +87,13 @@ def test_mascarar_varios_emails_na_celula():
         m = nz.mascarar(cru, "email")
         assert "ana@x" not in m and "beatriz@" not in m and "joão.sá@" not in m, m
     assert nz.mascarar("sem email", "email") == "****"
+
+
+def test_perfil_guarda_a_impressao_da_chave(tmp_path):
+    p = pl.preparar_planilha("alunos.xlsx", _xlsx_complexo(3), tmp_path / "a", CHAVE)
+    assert p["hash_chave"] == hashlib.sha256(b"ref:" + CHAVE).hexdigest()[:8]
+    p = pl.preparar_planilha("alunos.xlsx", _xlsx_complexo(3), tmp_path / "b", b"")
+    assert p["hash_chave"] == "" and "cpf_hash" not in _perfil_aba(p)[1]
 
 
 def test_perfil_mascara_todos_os_emails(tmp_path):

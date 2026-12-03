@@ -64,6 +64,10 @@ _MAX_ITENS_XLSX = 1000
 _EXPORT_MAX_S = 60           # padrão do prazo próprio da exportação (`export_s`), contado ao terminar a consulta
 _TEMP_MAX_MB = 1024          # padrão do teto do disco temporário (`temp_mb`; no worker `AI_PLANILHAS_TEMP_MB`)
 MSG_GRANDE_DEMAIS = "A consulta ficou grande demais; filtre ou agregue antes de cruzar."
+MSG_HASH_BLOQUEADO = (
+    "As colunas *_hash não podem ser usadas com {refs}: a chave de hash do assistente é diferente da do painel "
+    "(ou está vazia), então CPF, telefone e e-mail não casariam e o resultado diria \"não encontrado\" por engano. "
+    "Avise o administrador (ASSISTENTE_IA_REF_HASH_KEY); enquanto isso, cruze por RGM.")
 _HASH_HEX = re.compile(r"[0-9a-f]{64}")
 # Valores citados em mensagens de erro do DuckDB: literal entre aspas simples sempre some; entre aspas duplas,
 # só fica se for nome conhecido (tabela, coluna ou palavra do próprio SQL). `|'.*` pega literal sem fechamento.
@@ -106,6 +110,9 @@ class TabelaFonte:
     # csv_gz: tipo de cada coluna (nome → tipo SQL), quando o chamador sabe. Coluna ausente no arquivo é ignorada;
     # as não declaradas seguem `_tipo_por_nome` e, por fim, a detecção do DuckDB.
     tipos: dict[str, str] | None = None
+    # A chave do HMAC difere da do painel (ou está vazia): as colunas `*_hash` ficam fora da tabela e um SQL que
+    # cite qualquer coluna `*_hash` é recusado (cruzaria hashes de chaves diferentes e diria "não encontrado").
+    hash_bloqueado: bool = False
 
 
 @dataclass
@@ -226,6 +233,34 @@ def validar_sql(sql: str, tabelas: set[str]) -> None:
         _andar(_arvore(con, sql), frozenset(), {t.lower() for t in tabelas}, set())
     finally:
         con.close()
+
+
+def _colunas_citadas(no, out: set[str]) -> set[str]:
+    """Nomes de coluna (último pedaço, em minúsculas) citados na árvore do parser, inclusive em JOIN … USING."""
+    if isinstance(no, list):
+        for x in no:
+            _colunas_citadas(x, out)
+    elif isinstance(no, dict):
+        if no.get("class") == "COLUMN_REF" and no.get("column_names"):
+            out.add(str(no["column_names"][-1]).lower())
+        for c in no.get("using_columns") or []:
+            out.add(str(c).lower())
+        for v in no.values():
+            _colunas_citadas(v, out)
+    return out
+
+
+def _checar_hash(sql: str, tabelas: dict[str, "TabelaFonte"]) -> None:
+    bloqueadas = sorted(n for n, f in tabelas.items() if f.hash_bloqueado)
+    if not bloqueadas:
+        return
+    con = duckdb.connect(":memory:")
+    try:
+        citadas = _colunas_citadas(_arvore(con, sql), set())
+    finally:
+        con.close()
+    if any(c.endswith("_hash") for c in citadas):
+        raise ErroConsulta(MSG_HASH_BLOQUEADO.format(refs=", ".join(bloqueadas)))
 
 
 def tabelas_citadas(sql: str) -> set[str]:
@@ -419,11 +454,13 @@ def _literal(s: str) -> str:
 
 def _carregar(con, nome: str, fonte: TabelaFonte) -> None:
     caminho = _sql_caminho(fonte.caminho)
+    cabecalho: list[str] = []
     if fonte.formato == "parquet":
         origem = f"read_parquet('{caminho}')"
     elif fonte.formato == "csv_gz":
         tipos = {}
-        for col in _cabecalho_csv_gz(fonte.caminho):
+        cabecalho = _cabecalho_csv_gz(fonte.caminho)
+        for col in cabecalho:
             tipo = (fonte.tipos or {}).get(col) or _tipo_por_nome(col)
             if tipo:
                 if tipo not in _TIPOS_OK:
@@ -436,7 +473,9 @@ def _carregar(con, nome: str, fonte: TabelaFonte) -> None:
     else:
         raise ValueError(f"formato desconhecido: {fonte.formato}")
     onde = f" WHERE ({fonte.filtro_sql})" if fonte.filtro_sql else ""
-    con.execute(f'CREATE TABLE "{nome}" AS SELECT * FROM {origem}{onde}')
+    fora = [c for c in cabecalho if c.lower().endswith("_hash")] if fonte.hash_bloqueado else []
+    sel = "*" + (f" EXCLUDE ({', '.join(_ident(c) for c in fora)})" if fora else "")
+    con.execute(f'CREATE TABLE "{nome}" AS SELECT {sel} FROM {origem}{onde}')
     # TIMESTAMP WITH TIME ZONE precisa de pytz para chegar ao Python: vira TIMESTAMP na hora de Brasília
     # (a conexão está em America/Sao_Paulo).
     for col, tipo in con.execute(f'SELECT column_name, data_type FROM information_schema.columns '
@@ -488,6 +527,7 @@ def executar(sql: str, tabelas: dict[str, TabelaFonte], *, timeout_s: int, memor
         if not _NOME_TABELA.match(nome):
             raise ValueError(f"nome de tabela inválido: {nome!r}")
     validar_sql(sql, set(tabelas))
+    _checar_hash(sql, tabelas)
 
     inicio = time.monotonic()
     prazo = inicio + timeout_s

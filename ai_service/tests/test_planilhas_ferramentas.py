@@ -163,6 +163,38 @@ async def test_referencias_pela_ferramenta(cliente, pronto, atendente):
     assert any(c.startswith("rgm VARCHAR") for c in refs["ref_envio_matriculados"]["colunas"])
 
 
+async def test_chave_trocada_prepara_a_planilha_de_novo(cliente, pronto, atendente):
+    """Planilha pronta com `_hash` de outra chave volta a pendente no próximo uso e é refeita com a chave atual."""
+    import hashlib
+
+    pronto["cfg"].planilhas_preparo_s = 1
+    aid = await _enviar(cliente, 1, _xlsx_com_cpf(305))
+    await worker.preparar_pendentes()
+    cid = await _conversa(cliente)
+    msg = await _perguntar(cliente, cid, _consultar("SELECT count(cpf_hash) AS n FROM planilha"), [aid])
+    assert _saida(msg)["linhas"] == [[305]]
+    pronto["cfg"].ref_hash_key = b"chave-nova"
+    msg = await _perguntar(cliente, cid, _consultar("SELECT count(cpf_hash) AS n FROM planilha"))
+    assert "ainda está sendo preparada" in _saida(msg)["erro"]
+    async with pronto["pool"].acquire() as c:
+        assert await c.fetchval("SELECT analise FROM ai_attachments WHERE id = $1::uuid", aid) == "pendente"
+    assert await worker.preparar_pendentes() == 1
+    msg = await _perguntar(cliente, cid, _consultar(
+        "SELECT count(*) FILTER (WHERE cpf_hash = '" + _hmac(b"chave-nova", "12345670010") + "') AS n FROM planilha"))
+    assert _saida(msg)["linhas"] == [[1]]
+    async with pronto["pool"].acquire() as c:
+        perfil = await c.fetchval("SELECT perfil FROM ai_attachments WHERE id = $1::uuid", aid)
+    perfil = json.loads(perfil) if isinstance(perfil, str) else perfil
+    assert perfil["hash_chave"] == hashlib.sha256(b"ref:chave-nova").hexdigest()[:8]
+    assert await worker.preparar_pendentes() == 0          # mesma chave: não refaz de novo
+
+
+def _hmac(chave: bytes, texto: str) -> str:
+    import hmac
+
+    return hmac.new(chave, texto.encode(), "sha256").hexdigest()
+
+
 # ---------------------------------------------------------------- quem recebe as ferramentas
 async def test_ferramentas_so_com_permissao_e_planilha(cliente, pronto):
     # consultor (planilhas bloqueado), mesmo com planilha na conversa

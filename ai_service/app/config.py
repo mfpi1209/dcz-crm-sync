@@ -144,6 +144,9 @@ class Config:
             faltam.append("AI_CREDENTIALS_KEY")
         if self.llm_provider == "openai" and not self.openai_api_key:
             faltam.append("OPENAI_API_KEY")
+        if not self.ref_hash_key:
+            faltam.append("ASSISTENTE_IA_REF_HASH_KEY (igual à do painel; sem ela a planilha não cruza CPF, "
+                          "telefone e e-mail com as referências)")
         return faltam
 
 

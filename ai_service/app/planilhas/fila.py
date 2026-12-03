@@ -28,6 +28,7 @@ from ..config import get_config
 from ..knowledge.extract import ConteudoInvalido
 from ..redis_client import chave, redis
 from . import consulta, ingestao, referencias
+from . import normalizar as nz
 from .consulta import ErroConsulta, TabelaFonte
 
 log = logging.getLogger("ai.planilhas.fila")
@@ -181,6 +182,25 @@ async def _esperar_preparo(conversa_id: int, user_id: int, limite: float) -> lis
         await asyncio.sleep(max(0.05, min(0.5, limite - time.time())))
 
 
+async def _repreparar_chave_trocada(conversa_id: int, user_id: int) -> None:
+    """Planilha pronta cujos `_hash` foram feitos com outra chave (ou sem chave) volta a `pendente`: o preparo
+    refeito usa a chave atual. A espera do preparo (`_esperar_preparo`) cobre o tempo do refazer."""
+    from ..anexos import servico  # import tardio (ver `consultar`)
+
+    atual = nz.impressao_chave(get_config().ref_hash_key)
+    async with db.pool().acquire() as conn:
+        todas = await planilhas_da_conversa(conn, conversa_id, user_id)
+        velhas = [str(a["id"]) for a in todas if pronta(a) and (a["perfil"] or {}).get("hash_chave") != atual]
+        if not velhas:
+            return
+        await conn.execute(
+            """UPDATE ai_attachments SET analise = 'pendente', analise_em = NOW()
+               WHERE id = ANY($1::uuid[]) AND analise = 'pronta'""", velhas)
+    log.warning("planilhas %s preparadas com outra chave de hash; preparando de novo", ", ".join(velhas))
+    for aid in velhas:
+        await servico.avisar_worker(aid)
+
+
 def _tempos(prazo: float, exportar: bool) -> tuple[int, float]:
     """(timeout da consulta, prazo da exportação) com o que resta até `prazo`."""
     cfg = get_config()
@@ -212,6 +232,7 @@ async def consultar(dados: dict, prazo: float, sem: asyncio.Semaphore) -> dict:
             "SELECT user_id FROM ai_conversations WHERE id = $1 AND deleted_at IS NULL", conversa_id)
     if dono != u.id:
         raise ErroConsulta("Conversa não encontrada.")
+    await _repreparar_chave_trocada(conversa_id, u.id)
     todas = await _esperar_preparo(conversa_id, u.id, min(time.time() + cfg.planilhas_preparo_s, prazo))
     mapa, fora, recente = tabelas_da_conversa(todas)
     for nome in sorted(citadas):

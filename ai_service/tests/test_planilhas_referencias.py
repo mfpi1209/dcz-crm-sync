@@ -166,6 +166,50 @@ async def test_ids_seguros_no_filtro(amb):
             referencias.literal_ids([ruim])
 
 
+def _fp(chave: bytes) -> str:
+    import hashlib
+
+    return hashlib.sha256(b"ref:" + chave).hexdigest()[:8]   # mesma receita do painel (`chave_versao()`)
+
+
+async def test_chave_de_hash_diferente_do_painel(amb):
+    admin = await perm.carregar_usuario(1)
+    p = amb["painel"]
+    chave = b"chave-de-teste"
+    assert referencias.nz.impressao_chave(chave) == _fp(chave) and referencias.nz.impressao_chave(b"") == ""
+    p.referencias["ref_bwipo_negocios"] = ("f2:2026|2|" + _fp(chave), _gz("numero,dono_bwipo_id,telefone_hash\n1,b10,aa\n"))
+    p.referencias["ref_bwipo_contatos"] = ("f2:2026|1|" + _fp(b"outra"), _gz("numero,responsavel_bwipo_id,cpf_hash\n1,b10,aa\n"))
+    # chave vazia no assistente: toda referência com *_hash fica marcada, mesmo antes de baixar
+    amb["cfg"].ref_hash_key = b""
+    por_nome = {r["nome"]: r for r in await referencias.disponiveis(admin)}
+    assert por_nome["ref_bwipo_negocios"]["hash"] == referencias.AVISO_HASH
+    assert por_nome["ref_vendas"]["hash"] is None                 # sem colunas de hash
+    t = await referencias.montar(admin, {"ref_bwipo_negocios", "ref_vendas"})
+    assert t["ref_bwipo_negocios"].hash_bloqueado and not t["ref_vendas"].hash_bloqueado
+    # mesma chave do painel: liberada; chave diferente: bloqueada
+    amb["cfg"].ref_hash_key = chave
+    t = await referencias.montar(admin, {"ref_bwipo_negocios", "ref_bwipo_contatos"})
+    assert not t["ref_bwipo_negocios"].hash_bloqueado and t["ref_bwipo_contatos"].hash_bloqueado
+    por_nome = {r["nome"]: r for r in await referencias.disponiveis(admin)}
+    assert por_nome["ref_bwipo_negocios"]["hash"] is None
+    assert por_nome["ref_bwipo_contatos"]["hash"] == referencias.AVISO_HASH
+    assert por_nome["ref_disparador_matriculados"]["hash"] is None   # não baixada: não dá para saber ainda
+    with pytest.raises(consulta.ErroConsulta, match="chave de hash do assistente é diferente"):
+        consulta.executar("SELECT cpf_hash FROM ref_bwipo_contatos", t, timeout_s=10, memoria_mb=256)
+    assert consulta.executar("SELECT numero FROM ref_bwipo_contatos", t, timeout_s=10,
+                             memoria_mb=256).linhas == [["1"]]
+
+
+def test_saude_aponta_chave_de_hash_vazia():
+    from app.config import Config
+
+    c = Config()
+    c.ref_hash_key = b""
+    assert any(p.startswith("ASSISTENTE_IA_REF_HASH_KEY") for p in c.problemas())
+    c.ref_hash_key = b"x"
+    assert not any(p.startswith("ASSISTENTE_IA_REF_HASH_KEY") for p in c.problemas())
+
+
 async def test_evicao_por_tamanho(amb):
     admin = await perm.carregar_usuario(1)
     amb["cfg"].ref_cache_mb = 0  # tudo é excesso; a referência corrente é preservada

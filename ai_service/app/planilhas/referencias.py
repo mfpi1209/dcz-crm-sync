@@ -29,6 +29,7 @@ from pathlib import Path
 
 from .. import painel, perm
 from ..config import get_config
+from . import normalizar as nz
 from .consulta import ErroConsulta, TabelaFonte
 
 log = logging.getLogger("ai.planilhas.refs")
@@ -321,6 +322,23 @@ def tipos(ref: RefDef) -> dict[str, str]:
     return {c.nome: c.tipo for c in ref.colunas}
 
 
+AVISO_HASH = ("chave de hash diferente do painel: as colunas *_hash desta referência não casam com as da planilha "
+              "(não use; cruze por rgm)")
+
+
+def hash_ok(ref: RefDef, meta: dict | None) -> bool | None:
+    """A chave do HMAC é a mesma do painel? O painel põe a impressão da chave no fim da versão (`…|xxxxxxxx`).
+    Sem colunas de hash: True. Chave vazia aqui: False. Sem cópia local ainda: None (não dá para saber)."""
+    if not ref.tem_hash:
+        return True
+    atual = nz.impressao_chave(get_config().ref_hash_key)
+    if not atual:
+        return False
+    if not meta:
+        return None
+    return str(meta.get("versao") or "").rsplit("|", 1)[-1] == atual
+
+
 async def disponiveis(u) -> list[dict]:
     """Referências com acesso, colunas (do catálogo, mais as extras do arquivo já baixado) e, quando já baixadas,
     linhas e atualização. Não baixa nada."""
@@ -335,6 +353,7 @@ async def disponiveis(u) -> list[dict]:
             "linhas": meta["linhas"] if meta else None,
             "atualizado_em": meta["atualizado_em"] if meta else None,
             "acesso": motivo is None, "motivo": motivo,
+            "hash": AVISO_HASH if hash_ok(ref, meta) is False else None,
         })
     return out
 
@@ -353,6 +372,10 @@ async def montar(u, nomes: set[str]) -> dict[str, TabelaFonte]:
     out: dict[str, TabelaFonte] = {}
     for ref, filtro in plano:
         meta = await _garantir(u, ref.nome)
+        ok = hash_ok(ref, meta)
+        if not ok:
+            log.warning("referência %s: chave de hash diferente da do painel (ou vazia); colunas *_hash bloqueadas",
+                        ref.nome)
         out[ref.nome] = TabelaFonte(caminho=_dir() / meta["arquivo"], formato="csv_gz", filtro_sql=filtro,
-                                    tipos=tipos(ref))
+                                    tipos=tipos(ref), hash_bloqueado=not ok)
     return out

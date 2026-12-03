@@ -306,7 +306,8 @@ def preparar_planilha(nome: str, dados: bytes, destino: Path, chave_hash: bytes)
         raise ConteudoInvalido("Não foi possível ler a planilha (arquivo corrompido ou fora do padrão).") from e
     if not abas:
         raise ConteudoInvalido("A planilha não tem dados (nenhuma linha de cabeçalho com dados abaixo).")
-    return {"abas": abas, "linhas": total}
+    # impressão da chave usada nos `_hash`: se a chave mudar, a planilha é preparada de novo no próximo uso
+    return {"abas": abas, "linhas": total, "hash_chave": nz.impressao_chave(chave_hash)}
 
 
 # ── cache do anexo ─────────────────────────────────────────────────────────
@@ -343,8 +344,12 @@ def preparar_em_cache(anexo_id: str, nome: str, dados: bytes) -> dict:
     destino = dir_anexo(anexo_id)
     destino.parent.mkdir(parents=True, exist_ok=True)
     tmp = destino.with_name(f"{destino.name}.novo-{uuid.uuid4().hex[:8]}")
+    chave = get_config().ref_hash_key
+    if not chave:
+        log.warning("ASSISTENTE_IA_REF_HASH_KEY vazia: a planilha %s fica sem colunas _hash (não cruza CPF, "
+                    "telefone e e-mail com as referências)", anexo_id)
     try:
-        perfil = preparar_planilha(nome, dados, tmp, get_config().ref_hash_key)
+        perfil = preparar_planilha(nome, dados, tmp, chave)
         with tranca_disco(anexo_id):
             if destino.exists():
                 shutil.rmtree(destino, ignore_errors=True)

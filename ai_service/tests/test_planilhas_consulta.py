@@ -555,6 +555,23 @@ def test_cruzamento_enorme_para_no_limite_de_disco(tmp_path):
     assert time.monotonic() - t0 < 10
 
 
+# ---------------------------------------------------------------- revisão final: chave de hash diferente do painel
+def test_hash_bloqueado(fontes):
+    tabelas = dict(fontes["tabelas"])
+    tabelas["ref_x"] = TabelaFonte(caminho=tabelas["ref_x"].caminho, formato="csv_gz", hash_bloqueado=True)
+    for sql in ("SELECT p1.id FROM p1 JOIN ref_x ON p1.cpf_hash = ref_x.cpf_hash",
+                "SELECT count(*) FROM p1 WHERE cpf_hash IN (SELECT cpf_hash FROM ref_x)",
+                'SELECT "CPF_HASH" FROM ref_x',
+                "SELECT count(*) FROM p1 JOIN ref_x USING (cpf_hash)"):
+        with pytest.raises(ErroConsulta) as e:
+            cq.executar(sql, tabelas, timeout_s=10, memoria_mb=256)
+        assert str(e.value) == cq.MSG_HASH_BLOQUEADO.format(refs="ref_x") and "cruze por RGM" in str(e.value)
+    r = cq.executar("SELECT * FROM ref_x ORDER BY nome_ref", tabelas, timeout_s=10, memoria_mb=256)
+    assert r.colunas == ["nome_ref", "dono_bwipo_id"] and len(r.linhas) == 3   # *_hash fora da tabela
+    # sem bloqueio, o mesmo cruzamento funciona
+    assert len(_rodar(fontes, "SELECT p1.id FROM p1 JOIN ref_x ON p1.cpf_hash = ref_x.cpf_hash").linhas) == 3
+
+
 # ---------------------------------------------------------------- revisão final: datas e tipos das referências
 def _ref_envios(tmp_path, linhas) -> TabelaFonte:
     ref = tmp_path / "ref_envios.csv.gz"
