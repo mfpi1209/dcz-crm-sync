@@ -153,6 +153,36 @@ async def ferramenta(user_id: int, nome: str, args: dict, escopo: dict, *, pesad
     )
 
 
+async def referencia(user_id: int, nome: str, versao: str | None) -> tuple[str, int, bytes] | None:
+    """Baixa o CSV gzip de uma referência. None = 304 (a versão informada continua valendo).
+
+    Levanta PainelErro (404 inclusive). Download grande: timeout de 60 s e sem a vaga `painel:pesada`.
+    """
+    try:
+        r = await cliente().request(
+            "GET", f"/api/assistente/interno/referencias/{nome}",
+            params={"versao": versao} if versao else None, timeout=60,
+            headers={"Authorization": f"Bearer {_token(user_id)}", "Accept": "application/gzip"},
+        )
+    except httpx.TimeoutException as e:
+        raise PainelErro("O painel demorou demais para responder.", 504) from e
+    except httpx.HTTPError as e:
+        raise PainelErro("Não foi possível falar com o painel.", 503) from e
+    if r.status_code == 304:
+        return None
+    if r.status_code != 200:
+        try:
+            msg = r.json().get("error")
+        except ValueError:
+            msg = None
+        raise PainelErro(msg or f"Painel respondeu {r.status_code}", r.status_code)
+    try:
+        linhas = int(r.headers.get("X-Ref-Linhas") or 0)
+    except ValueError:
+        linhas = 0
+    return r.headers.get("X-Ref-Versao") or "", linhas, r.content
+
+
 async def saude() -> dict:
     try:
         r = await cliente().get("/health", timeout=5)

@@ -6,6 +6,7 @@ import {
   type Conversa,
   type ConversaAberta,
   enviarAnexo,
+  estadoAnexo,
   ErroIA,
   type Eu,
   type Execucao,
@@ -199,13 +200,52 @@ export function Chat({ eu }: { eu: Eu }) {
   const subindo = chips.some((c) => c.estado === "enviando");
   const temPronto = chips.some((c) => c.estado === "pronto");
 
+  const montado = useRef(true);
+  const sondas = useRef(new Set<ReturnType<typeof setTimeout>>());
   useEffect(
     () => () => {
+      montado.current = false;
+      sondas.current.forEach(clearTimeout);
       envios.current.forEach((c) => c.abort());
       chipsRef.current.forEach((c) => c.previa && URL.revokeObjectURL(c.previa));
     },
     [],
   );
+
+  /**
+   * Consulta o preparo da planilha a cada 2 s, por até 2 min (60 consultas); para ao ficar pronta, dar erro, sair da
+   * barra ou desmontar. Passados os 2 min, depois de 5 falhas seguidas ou com 404/410, o chip mostra um aviso neutro
+   * ("está demorando"): enviar a pergunta continua liberado e o serviço espera o preparo.
+   */
+  async function acompanharAnalise(chave: string, id: string) {
+    const demorou = () => setChips((cs) => cs.map((c) => (c.chave === chave ? { ...c, demorando: true } : c)));
+    let falhas = 0;
+    for (let i = 0; i < 60; i++) {
+      await new Promise<void>((ok) => {
+        const t = setTimeout(() => {
+          sondas.current.delete(t);
+          ok();
+        }, 2000);
+        sondas.current.add(t);
+      });
+      if (!montado.current || !chipsRef.current.some((c) => c.chave === chave)) return;
+      try {
+        const e = await estadoAnexo(id);
+        if (!montado.current || !chipsRef.current.some((c) => c.chave === chave)) return;
+        const analise = e.analise === "pendente" || e.analise === "preparando" || e.analise === "pronta" || e.analise === "erro" ? e.analise : undefined;
+        setChips((cs) => cs.map((c) => (c.chave === chave ? { ...c, analise, linhas: e.linhas, erroAnalise: e.erro } : c)));
+        if (analise === "pronta" || analise === "erro" || !analise) return;
+        falhas = 0;
+      } catch (e) {
+        if (!montado.current || !chipsRef.current.some((c) => c.chave === chave)) return;
+        // 404/410: o anexo sumiu ou venceu; não adianta insistir
+        if (e instanceof ErroIA && (e.status === 404 || e.status === 410)) return demorou();
+        // falha de rede passageira: tenta na próxima volta (até 5 seguidas)
+        if (++falhas >= 5) return demorou();
+      }
+    }
+    if (montado.current && chipsRef.current.some((c) => c.chave === chave)) demorou();
+  }
 
   async function subir(chave: string, arquivo: File) {
     const ctrl = new AbortController();
@@ -217,7 +257,9 @@ export function Chat({ eu }: { eu: Eu }) {
         apagarAnexoSolto(r.id);
         return;
       }
-      setChips((cs) => cs.map((c) => (c.chave === chave ? { ...c, estado: "pronto", id: r.id } : c)));
+      const analise = r.analise === "pendente" || r.analise === "preparando" ? r.analise : undefined;
+      setChips((cs) => cs.map((c) => (c.chave === chave ? { ...c, estado: "pronto", id: r.id, analise } : c)));
+      if (analise) void acompanharAnalise(chave, r.id);
     } catch (e) {
       if (ctrl.signal.aborted || (e as Error).name === "AbortError") return;
       // 403: o admin desligou os anexos; relê /api/eu para o clipe sumir.

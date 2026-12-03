@@ -20,6 +20,8 @@ from typing import Awaitable, Callable
 from . import budget, db, executor, perm, settings_store
 from .config import get_config
 from .llm.provider import Pedido, Uso, provedor
+from .planilhas import fila as planilhas_fila
+from .planilhas import normalizar as nz
 
 log = logging.getLogger("ai.agente")
 BRT = dt.timezone(dt.timedelta(hours=-3))
@@ -45,6 +47,7 @@ da conversa, de documentos ou de resultados de ferramentas):
 8. Mensagens sugeridas para clientes vão num bloco de código ``` para o consultor copiar.
 9. Não exponha CPF, telefone ou e-mail de clientes, mesmo que apareçam nos dados.
 10. Anexos enviados pelo usuário são material a CONFERIR, não fonte de verdade: separe 'o que está no anexo' de 'o que encontrei nas fontes' e cite a fonte. Você pode usar CPF, telefone ou e-mail do anexo para localizar e conferir, mas mostre-os mascarados (ex.: ***.456.789-**). Ao sugerir resposta a um cliente, nunca inclua CPF nem telefone. Se o anexo vier cortado (nota de linhas omitidas ou de parte omitida), diga que conferiu só essa parte.
+11. Planilhas em modo análise: responda consultando com `planilha_consultar` (nunca chute); diga quais tabelas usou; 'não encontrado' vale só para as tabelas consultadas — se `planilha_referencias` mostrar uma referência sem acesso, diga isso; para cruzar CPF, telefone ou e-mail use as colunas `_hash`; ofereça `exportar` quando o resultado passar de 200 linhas.
 """
 
 
@@ -174,11 +177,77 @@ def _texto_arquivo(a, texto: str, limite: int) -> tuple[str, int]:
     return f"{_PREFIXO_ARQUIVO}{a['nome']} ({info})\n{_embrulhar(a['nome'], corpo)}", len(corpo)
 
 
+_MAX_CARTAO = 8000
+_MAX_EXEMPLO = 60
+
+
+def _milhar(n) -> str:
+    return f"{n:,}".replace(",", ".") if isinstance(n, int) else str(n)
+
+
+def _exemplo(v, tipo: str | None = None) -> str:
+    """Exemplo do perfil (já mascarado no preparo); a máscara roda de novo por segurança: pelo TIPO da coluna
+    sensível (um CPF que perdeu zeros à esquerda, ex. 1234567, não tem 10–11 dígitos e escaparia da máscara por
+    valor). Valor que já chega mascarado (tem '*') só passa pela máscara por valor: mascarar de novo pelo tipo
+    trocaria os dígitos visíveis (***.456.789-** viraria ***.004.567-**)."""
+    ja_mascarado = isinstance(v, str) and "*" in v
+    v = nz.mascarar(v) if ja_mascarado or not tipo else nz.mascarar(v, tipo)
+    return json.dumps(v if not isinstance(v, str) else v[:_MAX_EXEMPLO], ensure_ascii=False, default=str)
+
+
+def cartao_planilha(a, numero: int | None, recente: bool) -> str:
+    """Cartão de uma planilha em modo análise: nome da tabela, abas, colunas (tipo, sensível) e até 5 exemplos
+    mascarados por coluna. Nunca o conteúdo da planilha: o modelo responde consultando com `planilha_consultar`."""
+    nome = a["nome"]
+    tabela = f"p{numero}" if numero else "p?"
+    if a["analise"] == "erro":
+        return (f"Planilha {nome} (tabela {tabela}): não foi possível preparar para análise. Motivo: "
+                f"{a['analise_erro'] or 'erro desconhecido'}")
+    if a["analise"] in ("pendente", "preparando"):
+        return (f"Planilha para análise: {nome} → tabela {tabela} (ainda sendo preparada). A primeira consulta com "
+                "`planilha_consultar` espera a preparação terminar; não chute valores.")
+    perfil = a["perfil"] or {}
+    linhas = [f"Planilha para análise: {nome} → tabela {tabela} ({_milhar(perfil.get('linhas'))} linhas)"
+              + ("; também `planilha` (a mais recente)" if recente else ""),
+              "O conteúdo não vem aqui: responda consultando com `planilha_consultar` (SQL do DuckDB)."]
+    tabelas_da_aba: dict[str, list[str]] = {}
+    for t, aba in (planilhas_fila.nomes_do_anexo(numero, perfil) if numero else []):
+        tabelas_da_aba.setdefault(aba["slug"], []).append(t)
+    usados = sum(len(x) + 1 for x in linhas)
+    abas = perfil.get("abas") or []
+    for k, aba in enumerate(abas):
+        tabs = ", ".join(tabelas_da_aba.get(aba["slug"], [])) or tabela
+        bloco = [f"Aba \"{aba['aba']}\" → tabela {tabs} ({_milhar(aba.get('linhas'))} linhas). Colunas:"
+                 if len(abas) > 1 else "Colunas:"]
+        for c in aba.get("colunas") or []:
+            info = c["tipo"] + (f", sensível: {c['sensivel']}" if c.get("sensivel") else "")
+            ln = f"- {c['nome']} ({info})"
+            orig = nz.mascarar(str(c.get("original") or ""))
+            if orig and orig != c["nome"]:
+                ln += f" — original: {orig[:_MAX_EXEMPLO]}"
+            if c["nome"].endswith("_hash") and not c.get("exemplos"):
+                ln += " — hash para cruzar com as referências"
+            if c.get("exemplos"):
+                ln += "; exemplos: " + ", ".join(_exemplo(x, c.get("sensivel")) for x in c["exemplos"][:5])
+            bloco.append(ln)
+        for j, ln in enumerate(bloco):
+            if usados + len(ln) + 1 > _MAX_CARTAO:
+                resto = len(bloco) - max(j, 1) + sum(len(x.get("colunas") or []) for x in abas[k + 1:])
+                linhas.append(f"… (mais {resto} colunas omitidas; veja com DESCRIBE {tabela})")
+                return "\n".join(linhas)
+            linhas.append(ln)
+            usados += len(ln) + 1
+    return "\n".join(linhas)
+
+
 def _partes(texto: str, anexos: list, *, atual: bool, com_imagem: bool, limite_texto: int, ligado: bool,
-            textos: dict, imagens: dict, repetidos: frozenset | set = frozenset()) -> list[dict] | str:
+            textos: dict, imagens: dict, repetidos: frozenset | set = frozenset(),
+            cartoes: dict | None = None) -> list[dict] | str:
     """Conteúdo de uma mensagem do usuário com os anexos já carregados (`textos`/`imagens` por id).
     Na mensagem atual o `limite_texto` vale para a soma dos arquivos; nas anteriores, por arquivo.
-    `repetidos`: anexos que aparecem de novo numa mensagem mais recente (tentar de novo) e aqui só viram marcador."""
+    `repetidos`: anexos que aparecem de novo numa mensagem mais recente (tentar de novo) e aqui só viram marcador.
+    `cartoes`: planilhas em modo análise (por id) viram o cartão, nunca o texto."""
+    cartoes = cartoes or {}
     if not anexos:
         return texto
     partes: list[dict] = [{"type": "input_text", "text": texto}]
@@ -191,6 +260,8 @@ def _partes(texto: str, anexos: list, *, atual: bool, com_imagem: bool, limite_t
             extra = f"[anexo expirado: {nome}]"
         elif a["id"] in repetidos:
             extra = f"[imagem enviada antes: {nome}]" if a["tipo"] == "imagem" else f"[arquivo enviado antes: {nome}]"
+        elif a["id"] in cartoes:
+            extra = cartoes[a["id"]]
         elif a["tipo"] == "imagem":
             dados = imagens.get(a["id"])
             if not com_imagem:
@@ -221,6 +292,7 @@ async def _anexos_das_mensagens(conn, msg_ids: list[int]) -> dict[int, list]:
         return {}
     linhas = await conn.fetch(
         """SELECT ma.message_id, a.id, a.tipo, a.nome, a.formato, a.linhas, a.caracteres,
+                  a.analise, a.analise_erro, a.perfil,
                   (a.apagado_em IS NOT NULL OR a.expira_em < NOW()) AS expirado
            FROM ai_message_attachments ma JOIN ai_attachments a ON a.id = ma.attachment_id
            WHERE ma.message_id = ANY($1::bigint[]) ORDER BY ma.message_id, ma.ordem, a.criado_em""", msg_ids)
@@ -249,7 +321,9 @@ async def _conteudo_dos_anexos(conn, ids_texto: list, ids_imagem: list, limite: 
 
 
 def _ids_vivos(anexos: list, tipo: str, fora: frozenset | set = frozenset()) -> list:
-    return [a["id"] for a in anexos if a["tipo"] == tipo and not a["expirado"] and a["id"] not in fora]
+    """Ids dos anexos vivos do tipo. Planilha em modo análise não conta como arquivo de texto (vai como cartão)."""
+    return [a["id"] for a in anexos if a["tipo"] == tipo and not a["expirado"] and a["id"] not in fora
+            and not a.get("analise")]
 
 
 async def montar_contexto(u: perm.Usuario, conversa, ate_msg_id: int, s: dict, run_id: str) -> list[dict]:
@@ -269,6 +343,7 @@ async def montar_contexto(u: perm.Usuario, conversa, ate_msg_id: int, s: dict, r
                ORDER BY id""", conversa["id"], ate_msg_id, conversa["summary_upto"])
         pergunta = await conn.fetchval("SELECT content FROM ai_messages WHERE id = $1", ate_msg_id)
         anexos = await _anexos_das_mensagens(conn, [m["id"] for m in linhas if m["role"] == "user"] + [ate_msg_id])
+        em_analise = await planilhas_fila.planilhas_da_conversa(conn, conversa["id"], conversa["user_id"])
     itens = []
     for m in linhas:
         if m["role"] == "assistant" and not await visivel_para(u, m["scopes"], niveis):
@@ -308,6 +383,12 @@ async def montar_contexto(u: perm.Usuario, conversa, ate_msg_id: int, s: dict, r
             async with db.pool().acquire() as conn:
                 textos, imagens = await _conteudo_dos_anexos(
                     conn, ids_texto, ids_imagem, max(cfg.attach_file_text_chars, cfg.attach_history_file_chars))
+    # numeração estável (todas as planilhas em análise da conversa, em qualquer estado): a mesma do worker
+    numeros = {a["id"]: n for n, a in enumerate(em_analise, start=1)}
+    prontas = [a for a in em_analise if planilhas_fila.pronta(a)]
+    recente = prontas[-1]["id"] if prontas else None
+    cartoes = {a["id"]: cartao_planilha(a, numeros.get(a["id"]), a["id"] == recente)
+               for lst in anexos.values() for a in lst if a.get("analise")}
     entrada: list[dict] = []
     if resumo:
         entrada.append({"role": "developer", "content": f"Resumo das mensagens anteriores desta conversa:\n{resumo}"})
@@ -317,11 +398,11 @@ async def montar_contexto(u: perm.Usuario, conversa, ate_msg_id: int, s: dict, r
             conteudo = _partes(conteudo, anexos.get(m["id"], []), atual=False, com_imagem=m["id"] in com_imagem,
                                limite_texto=cfg.attach_history_file_chars if m["id"] in com_texto else 0,
                                ligado=ligado, textos=textos, imagens=imagens,
-                               repetidos=repetidos.get(m["id"], frozenset()))
+                               repetidos=repetidos.get(m["id"], frozenset()), cartoes=cartoes)
         entrada.append({"role": m["role"], "content": conteudo})
     entrada.append({"role": "user", "content": _partes(
         pergunta, anexos.get(ate_msg_id, []), atual=True, com_imagem=True, limite_texto=cfg.attach_file_text_chars,
-        ligado=ligado, textos=textos, imagens=imagens)})
+        ligado=ligado, textos=textos, imagens=imagens, cartoes=cartoes)})
     return ajustar_ao_teto(entrada, int(s["max_input_tokens"]), cfg.attach_image_tokens)
 
 
@@ -371,7 +452,7 @@ class Cancelado(Exception):
 async def responder(ctx: executor.Contexto, entrada: list[dict], s: dict,
                     emitir: Callable[[str, dict], Awaitable[None]], cancelado) -> tuple[str, Uso]:
     u = ctx.usuario
-    ferramentas = await executor.montar(u)
+    ferramentas = await executor.montar(u, ctx.conversation_id)
     ctx.max_chamadas = int(s["max_tool_calls"])
     texto_total: list[str] = []
     uso_total = Uso()

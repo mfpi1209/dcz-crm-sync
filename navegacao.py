@@ -34,7 +34,7 @@ def assistente_ia_ligado() -> bool:
 # _ensure_chamados_ti_page.
 SEMPRE = ("avisos", "profile")
 # Páginas restritas a admin — nunca visíveis para outros perfis, mesmo com permissão explícita.
-SO_ADMIN = frozenset({"siaa_consulta", "siaa_sessao", "match_inadimplentes", "materias_alunos", "tracker_tarefas", "conexao_siaa", "telas_aposentadas"})
+SO_ADMIN = frozenset({"siaa_consulta", "siaa_sessao", "match_inadimplentes", "materias_alunos", "tracker_tarefas", "conexao_siaa", "telas_aposentadas", "config"})  # 03/12: Configurações só admin
 # Conjunto completo conhecido pelo front (PAGES no utils.js + páginas pessoais)
 CONHECIDAS = sorted(set(ALL_PAGES) | set(SEMPRE) | {"dashboard"})
 

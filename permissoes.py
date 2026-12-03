@@ -28,6 +28,10 @@ def tem_alguma_pagina(*paginas: str) -> bool:
     if (session.get("role") or "") == "admin" or session.get("user_id", 0) == 0:
         return True
     uid = session.get("user_id")
+    # Página só de admin (navegacao.SO_ADMIN) não vale para outro perfil, nem gravada
+    # em user_permissions: o menu já a esconde e o servidor segue a mesma regra (03/12).
+    from navegacao import SO_ADMIN
+    paginas = tuple(p for p in paginas if p not in SO_ADMIN)
     if not uid or not paginas:
         return False
     conn = get_conn()

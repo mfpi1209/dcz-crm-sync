@@ -263,7 +263,7 @@ async def test_mensagem_so_com_anexo(cliente, ambiente):
     msgs = (await cliente.get(f"/api/conversas/{cid}", headers=cab(10))).json()["mensagens"]
     assert msgs[0]["conteudo"] == "Confira o anexo."
     assert msgs[0]["anexos"][0]["nome"] == "foto.png" and msgs[0]["anexos"][0]["id"] == aid
-    assert msgs[1]["papel"] == "assistant" and "anexos" not in msgs[1]
+    assert msgs[1]["papel"] == "assistant" and msgs[1]["anexos"] == []  # resposta sem anexo gerado
 
 
 async def test_texto_vazio_sem_anexo_continua_recusado(cliente, ambiente):
@@ -513,6 +513,8 @@ async def test_historico_so_duas_imagens(cliente, ambiente):
 
 async def test_historico_texto_so_do_arquivo_mais_recente(cliente, ambiente):
     _usuarios_api(ambiente["painel"])
+    # caminho do texto cortado: a planilha fica fora do modo análise (cartão + consulta, ver test_planilhas_ferramentas)
+    ambiente["cfg"].planilhas_min_linhas = 100000
     await _ligar_anexos(cliente)
     cap = _capturar()
     cid = await _conversa(cliente)
@@ -531,6 +533,8 @@ async def test_historico_texto_so_do_arquivo_mais_recente(cliente, ambiente):
 
 async def test_planilha_cortada_com_nota(cliente, ambiente):
     _usuarios_api(ambiente["painel"])
+    # caminho do texto cortado: a planilha fica fora do modo análise (cartão + consulta, ver test_planilhas_ferramentas)
+    ambiente["cfg"].planilhas_min_linhas = 100000
     await _ligar_anexos(cliente)
     cap = _capturar()
     arq = (await _enviar(cliente, 10, _xlsx(5000), "grande.xlsx")).json()["id"]

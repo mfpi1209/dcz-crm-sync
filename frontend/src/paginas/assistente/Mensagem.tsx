@@ -174,6 +174,11 @@ export function Mensagem({
             {m.andamento || "Pensando"}
           </p>
         )}
+        {m.anexos && m.anexos.length > 0 && (
+          <div className="mt-2">
+            <AnexosMensagem anexos={m.anexos} />
+          </div>
+        )}
         {m.acoes?.map((a) => <CartaoAcao key={a.id} acao={a} />)}
         <Fontes fontes={m.fontes} />
         {m.sem_fundamento && m.status === "ok" && (
