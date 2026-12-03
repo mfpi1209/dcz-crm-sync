@@ -64,6 +64,8 @@ def criar_app() -> FastAPI:
     app = FastAPI(title="Assistente IA Eduit", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     cfg = get_config()
     prefixo = os.environ.get("AI_PATH_PREFIX", "/ai").rstrip("/")
+    # Antes de `seguranca`: fica por dentro dela e já vê o caminho sem o prefixo.
+    app.add_middleware(anexos.LimiteDoEnvio)
 
     @app.middleware("http")
     async def seguranca(request: Request, call_next):

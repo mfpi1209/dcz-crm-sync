@@ -7,7 +7,22 @@ import asyncpg
 from fastapi import HTTPException
 
 from .. import audit, db, perm, settings_store
+from ..config import get_config
 from .ingestao import Preparado
+
+MSG_PENDENTES = "Muitos anexos pendentes. Envie a pergunta ou remova alguns."
+
+
+async def conferir_cota(u: perm.Usuario) -> None:
+    """Recusa (429) quem já tem muitos anexos soltos ou subiu MB demais nas últimas 24 h."""
+    cfg = get_config()
+    async with db.pool().acquire() as conn:
+        r = await conn.fetchrow(
+            """SELECT count(*) FILTER (WHERE conversation_id IS NULL) AS soltos,
+                      COALESCE(SUM(tamanho) FILTER (WHERE criado_em > NOW() - INTERVAL '24 hours'), 0) AS bytes_dia
+               FROM ai_attachments WHERE user_id = $1 AND apagado_em IS NULL""", u.id)
+    if r["soltos"] >= cfg.attach_max_loose or r["bytes_dia"] >= cfg.attach_max_mb_day * 1024 * 1024:
+        raise HTTPException(429, {"erro": MSG_PENDENTES, "codigo": "anexos_pendentes"})
 
 
 async def gravar(u: perm.Usuario, p: Preparado) -> dict:

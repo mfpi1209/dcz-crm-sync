@@ -98,6 +98,10 @@ class Config:
     attach_file_text_chars: int = field(default_factory=lambda: _int("AI_ATTACH_FILE_TEXT_CHARS", 40000))
     attach_history_file_chars: int = field(default_factory=lambda: _int("AI_ATTACH_HISTORY_FILE_CHARS", 8000))
     attach_image_tokens: int = field(default_factory=lambda: _int("AI_ATTACH_IMAGE_TOKENS", 1500))
+    # Cota de envio por usuário (os bytes vão para o Postgres compartilhado com o painel).
+    attach_uploads_per_min: int = field(default_factory=lambda: _int("AI_ATTACH_UPLOADS_PER_MIN", 20))
+    attach_max_loose: int = field(default_factory=lambda: _int("AI_ATTACH_MAX_LOOSE", 10))
+    attach_max_mb_day: int = field(default_factory=lambda: _int("AI_ATTACH_MAX_MB_DAY", 100))
 
     # Endereço público do CRM comercial, para os links dos negócios.
     bwipo_web_url: str = field(

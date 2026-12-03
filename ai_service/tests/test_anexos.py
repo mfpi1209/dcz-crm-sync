@@ -832,3 +832,103 @@ async def test_saude_mostra_anexos(cliente, ambiente):
         await conn.execute("UPDATE ai_attachments SET expira_em = NOW() + INTERVAL '3 days' WHERE id = $1::uuid", aid)
     a = (await cliente.get("/api/admin/saude", headers=cab(1))).json()["anexos"]
     assert a["quantidade"] == 1 and a["vencendo_7d"] == 1 and isinstance(a["mb"], float)
+
+
+# ---------------------------------------------------------------- revisão final: limites, retry, retenção, acesso
+async def test_upload_grande_demais_recusado_sem_ler_o_corpo(cliente, ambiente, monkeypatch):
+    from starlette.requests import Request
+
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    lidos: list[int] = []
+    form = Request.form
+
+    def espiar(self, *a, **k):
+        lidos.append(1)
+        return form(self, *a, **k)
+
+    monkeypatch.setattr(Request, "form", espiar)
+    limite = (max(16, 15) + 1) * 1024 * 1024
+    r = await cliente.post("/api/anexos", content=b"--x--\r\n",
+                           headers={**cab(10), "Content-Type": "multipart/form-data; boundary=x",
+                                    "Content-Length": str(limite + 1)})
+    assert r.status_code == 413 and r.json()["erro"] == "Arquivo grande demais."
+    assert lidos == []
+
+
+def _multipart(nome: str, dados: bytes) -> tuple[bytes, str]:
+    fronteira = "fronteira123"
+    corpo = (f"--{fronteira}\r\nContent-Disposition: form-data; name=\"arquivo\"; filename=\"{nome}\"\r\n"
+             f"Content-Type: application/octet-stream\r\n\r\n").encode() + dados + f"\r\n--{fronteira}--\r\n".encode()
+    return corpo, f"multipart/form-data; boundary={fronteira}"
+
+
+async def test_upload_sem_tamanho_ou_com_tamanho_falso_e_cortado(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    ambiente["cfg"].attach_image_max_mb = 1
+    ambiente["cfg"].upload_max_mb = 1  # corpo máximo: 2 MB
+    corpo, tipo = _multipart("dados.txt", b"a" * (3 * 1024 * 1024))
+
+    async def pedacos():
+        for i in range(0, len(corpo), 256 * 1024):
+            yield corpo[i:i + 256 * 1024]
+
+    r = await cliente.post("/api/anexos", content=pedacos(), headers={**cab(10), "Content-Type": tipo})
+    assert r.status_code == 413 and r.json()["erro"] == "Arquivo grande demais."
+    r = await cliente.post("/api/anexos", content=corpo,
+                           headers={**cab(10), "Content-Type": tipo, "Content-Length": "1000"})
+    assert r.status_code == 413 and r.json()["erro"] == "Arquivo grande demais."
+    async with ambiente["pool"].acquire() as conn:
+        assert await conn.fetchval("SELECT count(*) FROM ai_attachments") == 0
+    pequeno, tipo = _multipart("ok.txt", b"linha de texto\n")
+    r = await cliente.post("/api/anexos", content=pequeno, headers={**cab(10), "Content-Type": tipo})
+    assert r.status_code == 200, r.text
+
+
+async def test_upload_limite_por_minuto(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    ambiente["cfg"].attach_uploads_per_min = 2
+    ambiente["cfg"].attach_max_loose = 100
+    assert (await _enviar(cliente, 10)).status_code == 200
+    assert (await _enviar(cliente, 10)).status_code == 200
+    r = await _enviar(cliente, 10)
+    assert r.status_code == 429 and "Muitos anexos em pouco tempo" in r.json()["erro"]
+    assert (await _enviar(cliente, 11)).status_code == 200  # a conta é por usuário
+    cid = await _conversa(cliente)  # e não gasta a cota das perguntas
+    r = await cliente.post(f"/api/conversas/{cid}/mensagens", json={"texto": "oi"}, headers=cab(10))
+    assert r.status_code == 200, r.text
+
+
+async def test_upload_limite_de_soltos_e_de_mb_por_dia(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    ambiente["cfg"].attach_max_loose = 2
+    a1 = (await _enviar(cliente, 10)).json()["id"]
+    assert (await _enviar(cliente, 10)).status_code == 200
+    r = await _enviar(cliente, 10)
+    assert r.status_code == 429 and r.json()["erro"] == "Muitos anexos pendentes. Envie a pergunta ou remova alguns."
+    cid = await _conversa(cliente)
+    await _perguntar(cliente, cid, "veja", [a1])  # um deles foi para a conversa: libera uma vaga
+    assert (await _enviar(cliente, 10)).status_code == 200
+    ambiente["cfg"].attach_max_loose = 100
+    ambiente["cfg"].attach_max_mb_day = 1
+    async with ambiente["pool"].acquire() as conn:
+        await conn.execute("UPDATE ai_attachments SET tamanho = 600000 WHERE user_id = 10")
+    r = await _enviar(cliente, 10)
+    assert r.status_code == 429 and r.json()["erro"] == "Muitos anexos pendentes. Envie a pergunta ou remova alguns."
+    async with ambiente["pool"].acquire() as conn:  # o que passou de 24 h não conta mais
+        await conn.execute("UPDATE ai_attachments SET criado_em = NOW() - INTERVAL '25 hours' WHERE user_id = 10")
+    assert (await _enviar(cliente, 10)).status_code == 200
+
+
+async def test_baixar_com_assistente_desligado(cliente, ambiente):
+    _usuarios_api(ambiente["painel"])
+    await _ligar_anexos(cliente)
+    aid, _ = await _anexo_ligado(ambiente, cliente, 10)
+    await ligar(cliente, enabled=False)
+    for uid in (10, 1):
+        assert (await cliente.get(f"/api/anexos/{aid}", headers=cab(uid))).status_code == 200
+        assert (await cliente.get(f"/api/anexos/{aid}/miniatura", headers=cab(uid))).status_code == 200
+    assert (await _enviar(cliente, 10)).status_code == 503

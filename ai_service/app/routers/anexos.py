@@ -7,12 +7,14 @@ from urllib.parse import quote
 import anyio.to_thread
 import asyncpg
 from fastapi import APIRouter, Depends, File, HTTPException, Request, UploadFile
-from fastapi.responses import Response
+from fastapi.responses import JSONResponse, Response
+from starlette.datastructures import Headers
+from starlette.types import ASGIApp, Message, Receive, Scope, Send
 
-from .. import audit, db, perm, settings_store
+from .. import audit, concurrency, db, perm, settings_store
 from ..anexos import ingestao, servico
 from ..config import get_config
-from ..deps import exige_admin, usuario_com_assistente_ligado
+from ..deps import exige_admin, usuario_atual, usuario_com_assistente_ligado
 from ..knowledge.extract import ConteudoInvalido
 
 router = APIRouter(prefix="/api/anexos")
@@ -20,6 +22,48 @@ supervisao = APIRouter(prefix="/api/supervisao")
 # Decodificar imagem/PDF é pesado em CPU e memória: um por vez em cada processo.
 _decodificar = asyncio.Semaphore(1)
 _CABECALHOS = {"Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"}
+MSG_GRANDE = "Arquivo grande demais."
+
+
+def limite_do_corpo() -> int:
+    """Teto do corpo do envio: o maior anexo aceito + 1 MB para o envelope multipart."""
+    cfg = get_config()
+    return (max(cfg.attach_image_max_mb, cfg.upload_max_mb) + 1) * 1024 * 1024
+
+
+class LimiteDoEnvio:
+    """Middleware ASGI: limita o corpo de `POST /api/anexos` ANTES do multipart ser lido (o Starlette grava o
+    corpo todo em disco). Recusa na hora pelo Content-Length e conta os bytes recebidos para o corpo sem
+    Content-Length ou com valor falso. Precisa ficar por dentro do middleware que tira o prefixo `/ai`."""
+
+    def __init__(self, app: ASGIApp) -> None:
+        self.app = app
+
+    async def __call__(self, scope: Scope, receive: Receive, send: Send) -> None:
+        if (scope["type"] != "http" or scope.get("method") != "POST"
+                or scope.get("path", "").rstrip("/") != router.prefix):
+            await self.app(scope, receive, send)
+            return
+        limite = limite_do_corpo()
+        try:
+            declarado = int(Headers(scope=scope).get("content-length") or -1)
+        except ValueError:
+            declarado = -1
+        if declarado > limite:
+            await JSONResponse({"erro": MSG_GRANDE}, status_code=413, headers=_CABECALHOS)(scope, receive, send)
+            return
+        recebidos = 0
+
+        async def receber() -> Message:
+            nonlocal recebidos
+            msg = await receive()
+            if msg["type"] == "http.request":
+                recebidos += len(msg.get("body", b""))
+                if recebidos > limite:
+                    raise HTTPException(413, MSG_GRANDE)
+            return msg
+
+        await self.app(scope, receber, send)
 
 
 @router.post("")
@@ -28,6 +72,12 @@ async def enviar(arquivo: UploadFile = File(...), u: perm.Usuario = Depends(usua
     if not s.get("attachments_enabled"):
         raise HTTPException(403, "Anexos desligados pelo administrador.")
     cfg = get_config()
+    try:
+        await concurrency.limite_taxa(u.id, cfg.attach_uploads_per_min, escopo="anexo",
+                                      motivo="Muitos anexos em pouco tempo. Espere um minuto e tente de novo.")
+    except concurrency.Ocupado as e:
+        raise HTTPException(429, {"erro": e.motivo, "codigo": e.codigo}) from e
+    await servico.conferir_cota(u)
     limite = max(cfg.attach_image_max_mb, cfg.upload_max_mb) * 1024 * 1024
     dados = await arquivo.read(limite + 1)  # um byte a mais basta para a ingestão recusar com a mensagem certa
     nome = ingestao.nome_seguro(arquivo.filename or "", arquivo.content_type or "")
@@ -61,13 +111,14 @@ async def _servir(u: perm.Usuario, anexo_id: str, *, miniatura: bool) -> Respons
     return Response(dados, media_type=mime, headers={**_CABECALHOS, "Content-Disposition": disp})
 
 
+# Ver/baixar não exige o assistente ligado: a supervisão continua com ele desligado (o acesso é de obter_visivel).
 @router.get("/{anexo_id}")
-async def baixar(anexo_id: str, u: perm.Usuario = Depends(usuario_com_assistente_ligado)):
+async def baixar(anexo_id: str, u: perm.Usuario = Depends(usuario_atual)):
     return await _servir(u, anexo_id, miniatura=False)
 
 
 @router.get("/{anexo_id}/miniatura")
-async def miniatura(anexo_id: str, u: perm.Usuario = Depends(usuario_com_assistente_ligado)):
+async def miniatura(anexo_id: str, u: perm.Usuario = Depends(usuario_atual)):
     return await _servir(u, anexo_id, miniatura=True)
 
 
