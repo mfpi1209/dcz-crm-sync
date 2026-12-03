@@ -100,6 +100,31 @@ describe("Conversas (supervisão)", () => {
     expect(chamadas.some((c) => c.caminho.startsWith("/api/admin/"))).toBe(false);
   });
 
+  it("mostra o resultado gerado na resposta do assistente e baixa", async () => {
+    const gerada: ConversaSupervisao = {
+      ...CONVERSA,
+      mensagens: [
+        msg({ id: 1, papel: "user", conteudo: "filtra" }),
+        msg({
+          id: 2,
+          papel: "assistant",
+          conteudo: "Segue.",
+          anexos: [{ id: "g1", tipo: "arquivo", nome: "resultado-20261203-101500.xlsx", tamanho: 4096, expirado: false, origem: "gerado" }],
+        }),
+      ],
+    };
+    rotas({ "GET /api/supervisao/conversas": LISTA, "GET /api/supervisao/conversas/42": gerada });
+    const { baixar } = await import("../cliente");
+    vi.mocked(baixar).mockResolvedValue(new Blob(["x"]));
+    Object.assign(URL, { createObjectURL: vi.fn(() => "blob:1"), revokeObjectURL: vi.fn() });
+    vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    renderizar(<Conversas admin={false} />);
+    fireEvent.click(await screen.findByRole("button", { name: "Vendas de outubro" }));
+    const aberta = await screen.findByRole("region", { name: "Conversa aberta" });
+    fireEvent.click(await within(aberta).findByRole("button", { name: /Baixar resultado/ }));
+    await waitFor(() => expect(baixar).toHaveBeenCalledWith("/api/anexos/g1"));
+  });
+
   it("admin exclui definitivamente depois de confirmar", async () => {
     const chamadas = rotas({
       "GET /api/supervisao/conversas": { ...LISTA, escopo: "total" },

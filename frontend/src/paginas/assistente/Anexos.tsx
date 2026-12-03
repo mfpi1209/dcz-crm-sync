@@ -34,6 +34,16 @@ export interface ChipAnexo {
   erro?: string;
   /** URL local do próprio arquivo (só imagem), sem rede. */
   previa?: string;
+  /** Planilha grande: preparo da análise (o envio da pergunta não espera por ele). */
+  analise?: "pendente" | "preparando" | "pronta" | "erro";
+  linhas?: number | null;
+  erroAnalise?: string | null;
+}
+
+function textoAnalise(c: ChipAnexo): string | null {
+  if (c.analise === "pendente" || c.analise === "preparando") return "Preparando a planilha…";
+  if (c.analise === "pronta") return c.linhas != null ? `Pronta para análise (${c.linhas.toLocaleString("pt-BR")} linhas)` : "Pronta para análise";
+  return null;
 }
 
 export function ChipsDaPergunta({ chips, aoRemover }: { chips: ChipAnexo[]; aoRemover: (chave: string) => void }) {
@@ -60,9 +70,13 @@ export function ChipsDaPergunta({ chips, aoRemover }: { chips: ChipAnexo[]; aoRe
               <span className="truncate max-w-[14rem] text-xs font-medium" style={{ color: "var(--text-primary)" }}>{c.nome}</span>
               {erro ? (
                 <span role="alert" className="text-[11px] max-w-[16rem]" style={{ color: "var(--negativo)" }}>{c.erro}</span>
+              ) : c.analise === "erro" ? (
+                <span role="alert" className="text-[11px] max-w-[16rem]" style={{ color: "var(--negativo)" }}>
+                  {c.erroAnalise || "Não foi possível preparar a planilha."}
+                </span>
               ) : (
                 <span className="text-[11px]" style={{ color: "var(--text-muted)" }}>
-                  {c.estado === "enviando" ? "Enviando…" : tamanhoLegivel(c.tamanho)}
+                  {c.estado === "enviando" ? "Enviando…" : (textoAnalise(c) ?? tamanhoLegivel(c.tamanho))}
                 </span>
               )}
             </span>
@@ -222,6 +236,7 @@ function Miniatura({ a }: { a: AnexoPublico }) {
 }
 
 function Arquivo({ a }: { a: AnexoPublico }) {
+  const gerado = a.origem === "gerado";
   const [falha, setFalha] = useState<"expirado" | "erro" | null>(null);
   async function baixarArquivo() {
     try {
@@ -240,9 +255,15 @@ function Arquivo({ a }: { a: AnexoPublico }) {
   }
   if (falha === "expirado") return <Expirado a={a} />;
   return (
-    <button type="button" className="fonte-chip" aria-label={`Baixar ${a.nome} (${tamanhoLegivel(a.tamanho)})`} onClick={() => void baixarArquivo()}>
+    <button
+      type="button"
+      className="fonte-chip"
+      aria-label={gerado ? `Baixar resultado ${a.nome} (${tamanhoLegivel(a.tamanho)})` : `Baixar ${a.nome} (${tamanhoLegivel(a.tamanho)})`}
+      title={gerado ? a.nome : undefined}
+      onClick={() => void baixarArquivo()}
+    >
       <span className="material-symbols-outlined text-[14px]" aria-hidden>{iconeDoArquivo(a.nome)}</span>
-      {a.nome} · {tamanhoLegivel(a.tamanho)}
+      {gerado ? "Resultado (XLSX)" : a.nome} · {tamanhoLegivel(a.tamanho)}
       {falha === "erro" && <span style={{ color: "var(--negativo)" }}> (não baixou, tente de novo)</span>}
     </button>
   );

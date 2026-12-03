@@ -8,11 +8,12 @@ const mocks = vi.hoisted(() => ({
   acompanhar: vi.fn(),
   enviarAnexo: vi.fn(),
   baixar: vi.fn(),
+  estadoAnexo: vi.fn(),
 }));
 
 vi.mock("./assistente/cliente", async (orig) => {
   const real = await orig<typeof import("./assistente/cliente")>();
-  return { ...real, ia: mocks.ia, acompanhar: mocks.acompanhar, enviarAnexo: mocks.enviarAnexo, baixar: mocks.baixar };
+  return { ...real, ia: mocks.ia, acompanhar: mocks.acompanhar, enviarAnexo: mocks.enviarAnexo, baixar: mocks.baixar, estadoAnexo: mocks.estadoAnexo };
 });
 vi.mock("./assistente/gestao/Gestao", () => ({ Gestao: () => <p>Área de gestão</p> }));
 
@@ -67,6 +68,7 @@ beforeEach(() => {
   mocks.acompanhar.mockReset();
   mocks.enviarAnexo.mockReset();
   mocks.baixar.mockReset();
+  mocks.estadoAnexo.mockReset();
   Element.prototype.scrollIntoView = vi.fn();
   urls = 0;
   Object.assign(URL, { createObjectURL: vi.fn(() => `blob:${++urls}`), revokeObjectURL: vi.fn() });
@@ -398,6 +400,107 @@ describe("Anexos no chat", () => {
     const src = img.getAttribute("src");
     unmount();
     expect(URL.revokeObjectURL).toHaveBeenCalledWith(src);
+    clicar.mockRestore();
+  });
+
+  it("chip de planilha grande mostra preparando e depois pronta", async () => {
+    rotas({ ...conversaNova, "GET /api/eu": EU_ANEXOS });
+    mocks.enviarAnexo.mockResolvedValue({ id: "p1", tipo: "arquivo", nome: "base.xlsx", tamanho: 9000, expirado: false, analise: "pendente" });
+    mocks.estadoAnexo
+      .mockResolvedValueOnce({ analise: "preparando", linhas: null, erro: null })
+      .mockResolvedValueOnce({ analise: "pronta", linhas: 32847, erro: null });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      montar();
+      const caixa = await screen.findByLabelText("Sua pergunta");
+      colar(caixa, new File(["x"], "base.xlsx"));
+      expect(await screen.findByText("Preparando a planilha…")).toBeTruthy();
+      // preparando não trava o envio
+      expect(botaoEnviar().disabled).toBe(false);
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(screen.getByText("Preparando a planilha…")).toBeTruthy();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(screen.getByText("Pronta para análise (32.847 linhas)")).toBeTruthy();
+      expect(mocks.estadoAnexo).toHaveBeenCalledWith("p1");
+      // pronta: não consulta mais
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10000);
+      });
+      expect(mocks.estadoAnexo).toHaveBeenCalledTimes(2);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("erro no preparo aparece no chip e a consulta para", async () => {
+    rotas({ ...conversaNova, "GET /api/eu": EU_ANEXOS });
+    mocks.enviarAnexo.mockResolvedValue({ id: "p1", tipo: "arquivo", nome: "base.xlsx", tamanho: 9000, expirado: false, analise: "pendente" });
+    mocks.estadoAnexo.mockResolvedValue({ analise: "erro", linhas: null, erro: "Planilha acima de 200.000 linhas." });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      montar();
+      colar(await screen.findByLabelText("Sua pergunta"), new File(["x"], "base.xlsx"));
+      await screen.findByText("Preparando a planilha…");
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(2000);
+      });
+      expect(screen.getByText("Planilha acima de 200.000 linhas.")).toBeTruthy();
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10000);
+      });
+      expect(mocks.estadoAnexo).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("remover o chip em preparo para a consulta", async () => {
+    rotas({ ...conversaNova, "GET /api/eu": EU_ANEXOS, "DELETE /api/anexos/p1": { ok: true } });
+    mocks.enviarAnexo.mockResolvedValue({ id: "p1", tipo: "arquivo", nome: "base.xlsx", tamanho: 9000, expirado: false, analise: "pendente" });
+    mocks.estadoAnexo.mockResolvedValue({ analise: "preparando", linhas: null, erro: null });
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      montar();
+      colar(await screen.findByLabelText("Sua pergunta"), new File(["x"], "base.xlsx"));
+      await screen.findByText("Preparando a planilha…");
+      fireEvent.click(screen.getByRole("button", { name: "Remover anexo base.xlsx" }));
+      await act(async () => {
+        await vi.advanceTimersByTimeAsync(10000);
+      });
+      expect(mocks.estadoAnexo).not.toHaveBeenCalled();
+    } finally {
+      vi.useRealTimers();
+    }
+  });
+
+  it("resposta do assistente com resultado para baixar", async () => {
+    const base = { erro: null, run_id: null, criada_em: "", oculta: false, fontes: [], acoes: [], sem_fundamento: false, avaliacao: null };
+    rotas({
+      "GET /api/eu": EU_ANEXOS,
+      "GET /api/conversas": { conversas: [{ id: 3, titulo: "Antiga", criada_em: "", atualizada_em: new Date().toISOString() }] },
+      "GET /api/conversas/3": {
+        id: 3, titulo: "Antiga", mensagens: [
+          { ...base, id: 1, papel: "user", status: "ok", conteudo: "filtra" },
+          {
+            ...base, id: 2, papel: "assistant", status: "ok", conteudo: "Segue o resultado.", anexos: [
+              { id: "g1", tipo: "arquivo", nome: "resultado-20261203-101500.xlsx", tamanho: 4096, expirado: false, origem: "gerado" },
+            ],
+          },
+        ],
+      },
+    });
+    mocks.baixar.mockResolvedValue(new Blob(["x"]));
+    const clicar = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(() => {});
+    montar();
+    fireEvent.click(await screen.findByRole("button", { name: "Antiga" }));
+    fireEvent.click(await screen.findByRole("button", { name: /Resultado \(XLSX\)|Baixar resultado/ }));
+    await waitFor(() => expect(mocks.baixar).toHaveBeenCalledWith("/api/anexos/g1"));
+    await waitFor(() => expect(clicar).toHaveBeenCalled());
+    expect(screen.getByText(/Resultado \(XLSX\)/)).toBeTruthy();
     clicar.mockRestore();
   });
 });

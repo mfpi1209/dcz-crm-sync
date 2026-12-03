@@ -4,6 +4,20 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-03 — Assistente IA: análise de planilhas grandes
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** analisar planilhas XLSX/CSV com dezenas de milhares de linhas (e cruzá-las com dados do painel) sem mandar o arquivo ao modelo, e devolver o resultado em tela e em XLSX.
+- **Regra:**
+  - Planilha com mais de 300 linhas de dados (`AI_PLANILHAS_MIN_LINHAS`), até 15 MB e 200.000 linhas, vira Parquet no `assistente-ia-worker` e é consultada com SQL (DuckDB). Sandbox do lado do worker: uma conexão nova por consulta, tabelas carregadas antes de `SET enable_external_access=false` e `SET lock_configuration=true`, uma única instrução SELECT/WITH, 512 MB, 2 threads, 20 s e no máximo 2 consultas simultâneas.
+  - Numeração estável: `p1..pn` na ordem de envio (`p<n>_<aba>` com várias abas); `planilha` é a mais recente pronta.
+  - O gateway do painel **continua sem mandar CPF, telefone ou e-mail em claro**: as referências `ref_*` trazem `cpf_hash`, `telefone_hash` e `email_hash` (HMAC-SHA256 com `ASSISTENTE_IA_REF_HASH_KEY`, a mesma no painel, no `assistente-ia` e no `assistente-ia-worker`). Cada referência segue o nível de permissão do usuário; sem acesso aparece como "sem acesso" e o modelo não conclui "não está no painel".
+  - Ao modelo vão resultados mascarados (até 200 linhas e 30.000 caracteres, com o total); a exportação XLSX (`exportar=true`, até 100.000 linhas) só deixa sem máscara as colunas que vieram da planilha.
+  - Permissão nova `planilhas` ("Analisar planilhas grandes": admin total, coordenador equipe, consultor bloqueado), que só liga as ferramentas.
+  - Tela: o chip da planilha mostra "Preparando a planilha…" e depois "Pronta para análise (N linhas)" (consulta a cada 2 s por até 2 min; não trava o envio); a resposta do assistente mostra o chip "Resultado (XLSX)", também na supervisão.
+  - Implantação: mesma `ASSISTENTE_IA_REF_HASH_KEY` nos três lugares; `PAINEL_INTERNAL_URL` e `ASSISTENTE_IA_GATEWAY_SECRET` no worker; migrations 005 e 006 rodam no boot; worker com uma réplica.
+- **O que não muda:** planilha de até 300 linhas e os demais anexos seguem o fluxo de texto de 02/12; o painel não envia dado pessoal em claro ao serviço; permissões da supervisão e a auditoria.
+- **Testes:** `ai_service/tests/` (planilhas e anexos), `frontend/src/paginas/AssistenteIA.test.tsx` e `gestao/Conversas.test.tsx`. Detalhes em `docs/assistente-ia/README.md` (seção 10).
+
 ### 2026-12-02 — Assistente IA: anexos no chat (imagens e documentos)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** anexar imagens e documentos à pergunta do Assistente IA (clipe, arrastar e soltar, colar print com Ctrl+V), ver os anexos na conversa e na supervisão, e o admin ligar/desligar e definir a guarda.
