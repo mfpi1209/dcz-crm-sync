@@ -3,6 +3,9 @@ mensagem também é visto por quem supervisiona o dono (mesma regra da supervis�
 anexo solto (ainda sem conversa) é só do dono. Quem não pode ver recebe 404."""
 from __future__ import annotations
 
+import datetime as dt
+import hashlib
+
 import asyncpg
 from fastapi import HTTPException
 
@@ -101,6 +104,45 @@ async def gravar(u: perm.Usuario, p: Preparado) -> dict:
             "truncado": False, "largura": p.largura, "altura": p.altura, "analise": analise}
 
 
+MIME_XLSX = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+_BRT = dt.timezone(dt.timedelta(hours=-3))
+
+
+def nome_resultado(agora: dt.datetime | None = None) -> str:
+    """`resultado-AAAAMMDD-HHMMSS.xlsx`, no horário de Brasília."""
+    return f"resultado-{(agora or dt.datetime.now(_BRT)).astimezone(_BRT):%Y%m%d-%H%M%S}.xlsx"
+
+
+async def gravar_gerado(u: perm.Usuario, conversa_id: int, msg_id: int, nome: str, dados: bytes,
+                        linhas: int | None = None) -> dict:
+    """Anexo GERADO pelo assistente (resultado exportado): `origem='gerado'`, na conversa e ligado à mensagem do
+    assistente. Mesma visibilidade e prazo dos outros anexos (o dono e quem supervisiona o dono). Recusa (ValueError)
+    se a mensagem não for uma resposta do assistente nesta conversa do usuário."""
+    s = await settings_store.todas()
+    dias = int(s["attachments_retention_days"])
+    async with db.pool().acquire() as conn, conn.transaction():
+        ok = await conn.fetchval(
+            """SELECT 1 FROM ai_messages m JOIN ai_conversations c ON c.id = m.conversation_id
+               WHERE m.id = $1 AND m.conversation_id = $2 AND m.role = 'assistant'
+                 AND c.user_id = $3 AND c.deleted_at IS NULL""", msg_id, conversa_id, u.id)
+        if not ok:
+            raise ValueError("mensagem do assistente não encontrada para este usuário")
+        aid = await conn.fetchval(
+            """INSERT INTO ai_attachments (user_id, conversation_id, tipo, nome, mime, tamanho, sha256, formato,
+                                           linhas, expira_em, origem)
+               VALUES ($1, $2, 'arquivo', $3, $4, $5, $6, 'planilha', $7, NOW() + make_interval(days => $8),
+                       'gerado')
+               RETURNING id""",
+            u.id, conversa_id, nome, MIME_XLSX, len(dados), hashlib.sha256(dados).hexdigest(), linhas, dias)
+        await conn.execute("INSERT INTO ai_attachment_blobs (attachment_id, original) VALUES ($1, $2)", aid, dados)
+        ordem = await conn.fetchval(
+            "SELECT COALESCE(MAX(ordem) + 1, 0) FROM ai_message_attachments WHERE message_id = $1", msg_id)
+        await conn.execute(
+            "INSERT INTO ai_message_attachments (message_id, attachment_id, ordem) VALUES ($1, $2, $3)",
+            msg_id, aid, ordem)
+    return {"id": str(aid), "tipo": "arquivo", "nome": nome, "tamanho": len(dados), "origem": "gerado"}
+
+
 async def avisar_worker(anexo_id: str) -> None:
     """Acorda o worker pela fila do Redis. Se o Redis falhar, a varredura do banco (30 s) acha a linha."""
     try:
@@ -143,7 +185,7 @@ async def publicos_por_mensagem(conn, msg_ids: list[int]) -> dict[int, list[dict
     if not msg_ids:
         return {}
     linhas = await conn.fetch(
-        """SELECT ma.message_id, a.id, a.tipo, a.nome, a.tamanho,
+        """SELECT ma.message_id, a.id, a.tipo, a.nome, a.tamanho, a.origem,
                   (a.apagado_em IS NOT NULL OR a.expira_em < NOW()) AS expirado
            FROM ai_message_attachments ma JOIN ai_attachments a ON a.id = ma.attachment_id
            WHERE ma.message_id = ANY($1::bigint[]) ORDER BY ma.message_id, ma.ordem, a.criado_em""", msg_ids)
@@ -151,7 +193,7 @@ async def publicos_por_mensagem(conn, msg_ids: list[int]) -> dict[int, list[dict
     for r in linhas:
         out.setdefault(r["message_id"], []).append(
             {"id": str(r["id"]), "tipo": r["tipo"], "nome": r["nome"], "tamanho": r["tamanho"],
-             "expirado": bool(r["expirado"])})
+             "expirado": bool(r["expirado"]), "origem": r["origem"]})
     return out
 
 

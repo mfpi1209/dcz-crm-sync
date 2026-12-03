@@ -16,8 +16,10 @@ import os
 import re
 import shutil
 import tempfile
+import threading
 import uuid
 from collections.abc import Iterator
+from contextlib import contextmanager
 from datetime import date, datetime, time, timedelta
 from pathlib import Path
 
@@ -308,16 +310,45 @@ def preparar_planilha(nome: str, dados: bytes, destino: Path, chave_hash: bytes)
 
 
 # ── cache do anexo ─────────────────────────────────────────────────────────
+# Uma tranca por anexo, de thread (o preparo e a leitura do DuckDB rodam em threads): a troca do diretório
+# (`preparar_em_cache`) espera a leitura em andamento terminar, e a leitura nunca pega o diretório no meio da troca.
+_disco_guarda = threading.Lock()
+_disco: dict[str, list] = {}   # id -> [tranca, quantos usam]
+
+
+@contextmanager
+def tranca_disco(anexo_id: str, espera_s: float | None = None):
+    """Tranca exclusiva do diretório do anexo. Com `espera_s`, levanta `TimeoutError` se não conseguir a tempo."""
+    anexo_id = str(anexo_id)
+    with _disco_guarda:
+        item = _disco.setdefault(anexo_id, [threading.Lock(), 0])
+        item[1] += 1
+    try:
+        if not item[0].acquire(timeout=-1 if espera_s is None else max(0.0, espera_s)):
+            raise TimeoutError(anexo_id)
+        try:
+            yield
+        finally:
+            item[0].release()
+    finally:
+        with _disco_guarda:
+            item[1] -= 1
+            if item[1] <= 0:
+                _disco.pop(anexo_id, None)
+
+
 def preparar_em_cache(anexo_id: str, nome: str, dados: bytes) -> dict:
-    """Prepara em um diretório temporário e troca pelo definitivo (quem consulta nunca vê pela metade)."""
+    """Prepara em um diretório temporário e troca pelo definitivo (quem consulta nunca vê pela metade).
+    A troca acontece com a tranca do anexo (`tranca_disco`), a mesma que a consulta segura enquanto lê."""
     destino = dir_anexo(anexo_id)
     destino.parent.mkdir(parents=True, exist_ok=True)
     tmp = destino.with_name(f"{destino.name}.novo-{uuid.uuid4().hex[:8]}")
     try:
         perfil = preparar_planilha(nome, dados, tmp, get_config().ref_hash_key)
-        if destino.exists():
-            shutil.rmtree(destino, ignore_errors=True)
-        os.replace(tmp, destino)
+        with tranca_disco(anexo_id):
+            if destino.exists():
+                shutil.rmtree(destino, ignore_errors=True)
+            os.replace(tmp, destino)
     except BaseException:
         shutil.rmtree(tmp, ignore_errors=True)
         raise
@@ -331,8 +362,13 @@ def apagar_cache(anexo_id: str) -> None:
 _trancas: dict[str, asyncio.Lock] = {}
 
 
+def tem_parquet(anexo_id: str) -> bool:
+    return _tem_parquet(dir_anexo(anexo_id))
+
+
 async def garantir_parquet(anexo_id: str) -> Path:
-    """Diretório com os Parquet do anexo; refaz a partir do original se o cache sumiu."""
+    """Diretório com os Parquet do anexo; refaz a partir do original se o cache sumiu (um refazer por vez por
+    anexo; a troca do diretório usa a `tranca_disco`)."""
     anexo_id = str(anexo_id)
     d = dir_anexo(anexo_id)
     if _tem_parquet(d):

@@ -60,7 +60,8 @@ CATALOGO: dict[str, RefDef] = {r.nome: r for r in (
     _acad("ref_envio_lista_alunos", "Último envio da Lista de alunos de cada nível."),
     _acad("ref_disparador_matriculados", "Matriculados do Disparador (último upload)."),
     RefDef("ref_vendas", "vendas", False, "dono_key",
-           "Vendas (matrículas SIAA) com o dono de cada venda; `dono_key` é o id do consultor no Kommo."),
+           "Vendas (matrículas SIAA) com o dono de cada venda; `dono_key` é o id do consultor no Kommo; "
+           "vendas cujo dono no Bwipo não tem cadastro no Kommo só aparecem para quem tem acesso total."),
     RefDef("ref_bwipo_negocios", "crm_leitura", False, "dono_bwipo_id",
            "Negócios do Pipeline Principal do Bwipo (telefone só como hash)."),
     RefDef("ref_bwipo_contatos", "crm_leitura", False, "responsavel_bwipo_id",

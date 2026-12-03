@@ -113,6 +113,8 @@ class Config:
     planilhas_espera_s: float = field(default_factory=lambda: _float("AI_PLANILHAS_ESPERA_S", 90))
     planilhas_preparo_s: float = field(default_factory=lambda: _float("AI_PLANILHAS_PREPARO_S", 45))
     planilhas_export_max: int = field(default_factory=lambda: _int("AI_PLANILHAS_EXPORT_MAX", 100000))
+    # Prazo da exportação (XLSX), à parte da consulta; consulta + exportação cabem na espera da API.
+    planilhas_export_s: float = field(default_factory=lambda: _float("AI_PLANILHAS_EXPORT_S", 60))
     # Chave do HMAC dos identificadores (cpf/telefone/email). Igual à do painel; fica fora do banco.
     ref_hash_key: bytes = field(default_factory=lambda: _str("ASSISTENTE_IA_REF_HASH_KEY").encode("utf-8"))
     # Teto do cache local das referências do painel (Parquet) no worker.

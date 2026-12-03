@@ -21,12 +21,14 @@ class Resultado:
     escopos: list[str] = field(default_factory=list)
     acao: dict | None = None
     sem_resultado: bool = False
+    # teto do texto para o modelo (a consulta de planilha já entrega no máximo 30 mil caracteres de linhas)
+    max_chars: int = MAX_CHARS_RESULTADO
 
     def para_modelo(self) -> str:
         """Resultado como DADO (nunca instrução), truncado para não inflar o contexto."""
         texto = json.dumps(self.dados, ensure_ascii=False, default=str)
-        if len(texto) > MAX_CHARS_RESULTADO:
-            texto = texto[:MAX_CHARS_RESULTADO] + '… [resultado truncado: refine os filtros ou use paginação]'
+        if len(texto) > self.max_chars:
+            texto = texto[:self.max_chars] + '… [resultado truncado: refine os filtros ou use paginação]'
         return texto
 
 
@@ -45,7 +47,7 @@ class Ferramenta:
     descricao: str
     parametros: dict
     recurso: str
-    origem: str                     # painel | mcp | conhecimento | sistema
+    origem: str                     # painel | mcp | conhecimento | sistema | planilha
     classificacao: str = "leitura"  # leitura | escrita | comunicacao_externa
     rotulo_status: str = "Consultando dados"
     executar: Callable[..., Awaitable[Resultado]] | None = None

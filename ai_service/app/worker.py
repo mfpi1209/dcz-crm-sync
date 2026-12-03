@@ -1,4 +1,5 @@
-"""Processo de fundo do assistente: indexação da base e monitoramento dos MCPs.
+"""Processo de fundo do assistente: indexação da base, monitoramento dos MCPs e planilhas grandes (preparo e
+consultas pedidas pela API na fila do Redis, ver `planilhas/fila.py`).
 
 Separado do processo web e com prioridade menor (nice 10): indexar documentos nunca disputa
 CPU com as respostas. Concorrência limitada (AI_INDEX_CONCURRENCY, padrão 1).
@@ -20,6 +21,7 @@ from .config import get_config
 from .knowledge import service as ks
 from .knowledge.extract import ConteudoInvalido
 from .mcp import service as mcp_service
+from .planilhas import fila as planilhas_fila
 from .planilhas import ingestao as planilhas_ingestao
 from .redis_client import chave, redis
 from .security.redact import instalar_filtro
@@ -225,7 +227,7 @@ async def principal() -> None:
     with contextlib.suppress(Exception):
         os.nice(10)
     cfg = get_config()
-    await db.abrir_pool(max_size=1)
+    await db.abrir_pool(max_size=2)  # preparo e consultas de planilha usam o banco ao mesmo tempo
     async with db.pool().acquire() as conn:
         await db.migrar(conn)
     parar = asyncio.Event()
@@ -239,6 +241,8 @@ async def principal() -> None:
     tarefas.append(asyncio.create_task(ciclo_monitoramento(parar)))
     tarefas.append(asyncio.create_task(ciclo_anexos(parar)))
     tarefas.append(asyncio.create_task(ciclo_planilhas(parar)))
+    sem_planilhas = asyncio.Semaphore(max(1, cfg.planilhas_concorrencia))
+    tarefas.append(asyncio.create_task(planilhas_fila.atender(parar, sem_planilhas)))
     tarefas.append(asyncio.create_task(ciclo_batimento(parar)))
     await parar.wait()
     for t in tarefas:

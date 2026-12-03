@@ -23,7 +23,7 @@ from . import audit, db, perm
 from .config import get_config
 from .knowledge import service as conhecimento
 from .redis_client import chave, redis
-from .tools import base, mcp_tools, painel_tools
+from .tools import base, mcp_tools, painel_tools, planilha_tools
 
 log = logging.getLogger("ai.executor")
 
@@ -97,12 +97,23 @@ def _ferramenta_lacuna() -> base.Ferramenta:
     )
 
 
-async def montar(u: perm.Usuario) -> dict[str, base.Ferramenta]:
-    """Lista oferecida ao modelo: só o que o usuário pode usar agora."""
+async def _tem_planilha_em_analise(u: perm.Usuario, conversa_id: int) -> bool:
+    async with db.pool().acquire() as conn:
+        return bool(await conn.fetchval(
+            """SELECT EXISTS (SELECT 1 FROM ai_attachments WHERE conversation_id = $1 AND user_id = $2
+                                AND analise IS NOT NULL AND apagado_em IS NULL)""", conversa_id, u.id))
+
+
+async def montar(u: perm.Usuario, conversa_id: int | None = None) -> dict[str, base.Ferramenta]:
+    """Lista oferecida ao modelo: só o que o usuário pode usar agora. As de planilha, só com a permissão
+    `planilhas` e numa conversa com planilha em análise."""
     disponiveis: list[base.Ferramenta] = []
     for f in painel_tools.ferramentas():
         if await perm.nivel(u, f.recurso) != "bloqueado":
             disponiveis.append(f)
+    if (conversa_id is not None and await perm.nivel(u, "planilhas") != "bloqueado"
+            and await _tem_planilha_em_analise(u, conversa_id)):
+        disponiveis += planilha_tools.ferramentas()
     if await perm.nivel(u, "conhecimento") != "bloqueado":
         disponiveis.append(_ferramenta_conhecimento())
     disponiveis.append(_ferramenta_lacuna())
@@ -115,6 +126,8 @@ async def montar(u: perm.Usuario) -> dict[str, base.Ferramenta]:
 
 async def _registrar(ctx: Contexto, f: base.Ferramenta, args: dict, status: str, detalhe: str | None,
                      ms: int, chars: int | None) -> None:
+    if f.origem == "planilha" and isinstance(args.get("sql"), str):
+        args = {**args, "sql": planilha_tools.sql_para_auditoria(args["sql"])}  # sem CPF/telefone/e-mail no log
     integ = f.extra.get("row", {}).get("integration_id") if f.origem == "mcp" else None
     nome_real = f.extra.get("row", {}).get("name", f.nome) if f.origem == "mcp" else f.nome
     try:
@@ -198,6 +211,8 @@ async def executar(ctx: Contexto, ferramentas: dict[str, base.Ferramenta], nome:
 async def _com_cache(ctx: Contexto, f: base.Ferramenta, args: dict, esc: perm.Escopo) -> base.Resultado:
     cfg = get_config()
     limite = cfg.mcp_timeout_s + 10 if f.origem == "mcp" else cfg.painel_timeout_s + 20
+    if f.origem == "planilha":
+        limite = cfg.planilhas_espera_s + 10  # a própria espera da fila responde antes, com mensagem
     if f.classificacao != "leitura" or f.origem not in ("painel", "mcp"):
         return await asyncio.wait_for(f.executar(ctx, args, esc, f), timeout=limite)
     # chave isolada por usuário, escopo e argumentos

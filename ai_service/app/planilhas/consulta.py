@@ -59,7 +59,7 @@ _MAX_CELULA_XLSX = 32767
 _FATOR_CORTE = 10
 _MAX_ITENS_MODELO = 100      # itens de uma lista (LIST) por célula
 _MAX_ITENS_XLSX = 1000
-_EXPORT_MAX_S = 60           # a exportação (até 100 mil linhas) tem prazo próprio, contado ao terminar a consulta
+_EXPORT_MAX_S = 60           # padrão do prazo próprio da exportação (`export_s`), contado ao terminar a consulta
 _HASH_HEX = re.compile(r"[0-9a-f]{64}")
 # Valores citados em mensagens de erro do DuckDB: literal entre aspas simples sempre some; entre aspas duplas,
 # só fica se for nome conhecido (tabela, coluna ou palavra do próprio SQL). `|'.*` pega literal sem fechamento.
@@ -427,13 +427,13 @@ def _erro_tempo(timeout_s: int) -> ErroConsulta:
 
 def executar(sql: str, tabelas: dict[str, TabelaFonte], *, timeout_s: int, memoria_mb: int, limite: int = 200,
              max_chars: int = 30000, exportar: bool = False, export_max: int = 100000,
-             sensiveis_planilha: set[str] = frozenset()) -> ResultadoConsulta:
+             sensiveis_planilha: set[str] = frozenset(), export_s: float = _EXPORT_MAX_S) -> ResultadoConsulta:
     """Roda `sql` em uma conexão DuckDB nova, só com `tabelas`, e devolve o resultado mascarado para o modelo
     (até `limite` linhas e `max_chars` caracteres) e, com `exportar`, o XLSX de até `export_max` linhas.
 
     Prazos: `timeout_s` vale para a carga, a consulta e o preparo do resultado do modelo (DuckDB interrompido
-    pelo Timer; o laço em Python confere o prazo a cada linha). A exportação tem prazo próprio (`_EXPORT_MAX_S`),
-    porque 100 mil linhas no openpyxl levam mais que os 20 s da consulta."""
+    pelo Timer; o laço em Python confere o prazo a cada linha). A exportação tem prazo próprio (`export_s`, no
+    worker `AI_PLANILHAS_EXPORT_S`), porque 100 mil linhas no openpyxl levam mais que os 20 s da consulta."""
     for nome in tabelas:
         if not _NOME_TABELA.match(nome):
             raise ValueError(f"nome de tabela inválido: {nome!r}")
@@ -505,7 +505,7 @@ def executar(sql: str, tabelas: dict[str, TabelaFonte], *, timeout_s: int, memor
             proj = _projecao(colunas, tipos_sql,
                              [_MAX_CELULA_XLSX if c in da_planilha else _FATOR_CORTE * (_MAX_CELULA_XLSX - 1)
                               for c in colunas], _MAX_ITENS_XLSX)
-            xlsx = _exportar(con, proj, colunas, da_planilha, export_max)
+            xlsx = _exportar(con, proj, colunas, da_planilha, export_max, export_s)
         return ResultadoConsulta(colunas=colunas, linhas=linhas, total=int(total), truncado=truncado,
                                  ms=int((time.monotonic() - inicio) * 1000), xlsx=xlsx)
     except ErroConsulta:
@@ -524,11 +524,12 @@ def executar(sql: str, tabelas: dict[str, TabelaFonte], *, timeout_s: int, memor
         shutil.rmtree(temp, ignore_errors=True)
 
 
-def _exportar(con, proj: str, colunas: list[str], da_planilha: set[str], export_max: int) -> bytes:
+def _exportar(con, proj: str, colunas: list[str], da_planilha: set[str], export_max: int,
+              export_s: float = _EXPORT_MAX_S) -> bytes:
     """XLSX (write_only) em lotes. Colunas da planilha saem sem máscara (o dado é do usuário); as demais,
     mascaradas. "Da planilha" é decidido pelo NOME da coluna do resultado: um alias que coincide com um nome
     da planilha sai sem máscara, e uma coluna da planilha renomeada sai mascarada."""
-    prazo = time.monotonic() + _EXPORT_MAX_S
+    prazo = time.monotonic() + export_s
     wb = openpyxl.Workbook(write_only=True)
     ws = wb.create_sheet("resultado")
     ws.append(colunas)
@@ -537,7 +538,7 @@ def _exportar(con, proj: str, colunas: list[str], da_planilha: set[str], export_
     while lote := cur.fetchmany(_LOTE):
         for bruta in lote:
             if time.monotonic() > prazo:
-                raise ErroConsulta(f"A exportação passou do tempo limite de {_EXPORT_MAX_S} s. "
+                raise ErroConsulta(f"A exportação passou do tempo limite de {int(export_s)} s. "
                                    "Exporte menos linhas ou menos colunas.")
             ws.append([_celula(ws, v, m) for v, m in zip(bruta, mascarar)])
     buf = io.BytesIO()
