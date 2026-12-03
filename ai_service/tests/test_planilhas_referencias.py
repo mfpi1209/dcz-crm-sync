@@ -39,9 +39,13 @@ async def test_disponiveis_por_perfil(amb):
     todas = await referencias.disponiveis(admin)
     assert {r["nome"] for r in todas} == set(referencias.CATALOGO)
     assert all(r["acesso"] for r in todas)
-    # nada foi baixado só por listar
+    # nada foi baixado só por listar, mas as colunas (do catálogo) aparecem desde o primeiro uso
     assert amb["painel"].baixadas == []
-    assert all(r["colunas"] == [] and r["linhas"] is None for r in todas)
+    assert all(r["colunas"] and r["colunas_extras"] == [] and r["linhas"] is None for r in todas)
+    env = {r["nome"]: r for r in todas}["ref_envio_matriculados"]
+    assert any(c.startswith("rgm VARCHAR — ") for c in env["colunas"])
+    tel = next(c for c in env["colunas"] if c.startswith("telefone_hash"))
+    assert "1º telefone não vazio" in tel and "cada coluna de telefone" in tel
 
     coord = await perm.carregar_usuario(20)
     por_nome = {r["nome"]: r for r in await referencias.disponiveis(coord)}
@@ -55,7 +59,39 @@ async def test_disponiveis_traz_colunas_do_cache(amb):
     admin = await perm.carregar_usuario(1)
     await referencias.montar(admin, {"ref_bwipo_negocios"})
     r = {x["nome"]: x for x in await referencias.disponiveis(admin)}["ref_bwipo_negocios"]
-    assert r["colunas"] == ["numero", "dono_bwipo_id"] and r["linhas"] == 2 and r["atualizado_em"]
+    assert r["colunas_extras"] == [] and r["linhas"] == 2 and r["atualizado_em"]
+    assert any(c.startswith("dono_bwipo_id VARCHAR") for c in r["colunas"])
+    # coluna a mais no arquivo baixado (ex.: extra de um relatório) aparece em colunas_extras
+    amb["painel"].referencias["ref_envio_matriculados"] = ("v1", _gz("rgm,nivel,dias_atraso\n1,grad,3\n"))
+    await referencias.montar(admin, {"ref_envio_matriculados"})
+    r = {x["nome"]: x for x in await referencias.disponiveis(admin)}["ref_envio_matriculados"]
+    assert r["colunas_extras"] == ["dias_atraso"]
+
+
+async def test_montar_le_com_os_tipos_do_catalogo(amb):
+    """rgm de 8 dígitos e envio_id numérico chegam como texto: cruzam com o rgm (texto) da planilha."""
+    amb["painel"].referencias["ref_envio_matriculados"] = ("v1", _gz(
+        "envio_id,nivel,enviado_em,rgm,nome,cpf_hash\n"
+        "7,,2026-12-03T10:00:00,50574191,Ana,\n7,,2026-12-03T10:00:00,00000123,Bia,\n"))
+    admin = await perm.carregar_usuario(1)
+    t = await referencias.montar(admin, {"ref_envio_matriculados"})
+    assert t["ref_envio_matriculados"].tipos["rgm"] == "VARCHAR"
+    assert t["ref_envio_matriculados"].tipos["enviado_em"] == "TIMESTAMP"
+    import duckdb
+
+    pq = amb["cfg"].planilhas_dir + "/s.parquet"
+    con = duckdb.connect()
+    con.execute(f"COPY (SELECT * FROM (VALUES ('50574191'), ('99999999')) v(rgm)) TO '{pq}' (FORMAT PARQUET)")
+    con.close()
+    t["planilha"] = consulta.TabelaFonte(caminho=pq, formato="parquet")
+
+    def um(sql):
+        return consulta.executar(sql, t, timeout_s=10, memoria_mb=256).linhas
+
+    assert um("SELECT count(*) FROM planilha WHERE rgm IN (SELECT rgm FROM ref_envio_matriculados)") == [[1]]
+    assert um("SELECT count(*) FROM planilha WHERE rgm NOT IN (SELECT rgm FROM ref_envio_matriculados)") == [[1]]
+    assert um("SELECT rgm, typeof(envio_id), typeof(enviado_em) FROM ref_envio_matriculados ORDER BY rgm") == [
+        ["00000123", "VARCHAR", "TIMESTAMP"], ["50574191", "VARCHAR", "TIMESTAMP"]]
 
 
 async def test_montar_filtra_por_dono(amb):
@@ -125,7 +161,7 @@ async def test_ids_seguros_no_filtro(amb):
     with pytest.raises(consulta.ErroConsulta, match="identificador"):
         await referencias.montar(c, {"ref_bwipo_negocios"})
     assert referencias.literal_ids(["a_b:c-1.2"]) == "('a_b:c-1.2')"
-    for ruim in ["a'b", "a b", "", "x" * 101, "a;b", 'a"b']:
+    for ruim in ["a'b", "a b", "", "x" * 101, "a;b", 'a"b', "abc\n"]:
         with pytest.raises(consulta.ErroConsulta):
             referencias.literal_ids([ruim])
 

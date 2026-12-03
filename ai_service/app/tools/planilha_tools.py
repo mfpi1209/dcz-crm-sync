@@ -66,7 +66,7 @@ async def _referencias(ctx, args: dict, esc: perm.Escopo, f=None) -> Resultado:
         r = await fila.pedir("referencias", {"user_id": ctx.usuario.id}, get_config().planilhas_espera_s)
     except ErroConsulta as e:
         raise _erro(e) from None
-    return Resultado(dados=r, escopos=[esc.tag()], max_chars=20000)
+    return Resultado(dados=r, escopos=[esc.tag()], max_chars=30000)   # colunas descritas de 11 referências
 
 
 def ferramentas() -> list[Ferramenta]:

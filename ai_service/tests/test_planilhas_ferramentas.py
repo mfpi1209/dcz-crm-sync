@@ -144,14 +144,23 @@ async def test_erro_de_sql_volta_ao_modelo(cliente, pronto, atendente):
     assert "erro" in _saida(msg)
 
 
+def _saida_completa(cap) -> dict:
+    """Resultado inteiro da última ferramenta, como foi ao modelo (a resposta simulada corta em 4.000 caracteres)."""
+    saidas = [i for i in cap.pedidos[-1].input if i.get("type") == "function_call_output"]
+    return json.loads(saidas[-1]["output"])
+
+
 async def test_referencias_pela_ferramenta(cliente, pronto, atendente):
+    cap = _Capturador()
+    provider.set_provedor(cap)
     aid = await _enviar(cliente, 1, _xlsx_linhas(310))
     await worker.preparar_pendentes()
     cid = await _conversa(cliente)
-    msg = await _perguntar(cliente, cid, "[ferramenta:planilha_referencias {}]", [aid])
-    refs = {r["nome"]: r for r in _saida(msg)["referencias"]}
+    await _perguntar(cliente, cid, "[ferramenta:planilha_referencias {}]", [aid])
+    refs = {r["nome"]: r for r in _saida_completa(cap)["referencias"]}
     assert "ref_vendas" in refs and refs["ref_vendas"]["acesso"] is True
     assert "só aparecem para quem tem acesso total" in refs["ref_vendas"]["descricao"]
+    assert any(c.startswith("rgm VARCHAR") for c in refs["ref_envio_matriculados"]["colunas"])
 
 
 # ---------------------------------------------------------------- quem recebe as ferramentas

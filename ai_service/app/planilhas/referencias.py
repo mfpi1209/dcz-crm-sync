@@ -34,7 +34,14 @@ from .consulta import ErroConsulta, TabelaFonte
 log = logging.getLogger("ai.planilhas.refs")
 
 REVERIFICAR_S = 60
-_ID_OK = re.compile(r"^[A-Za-z0-9_:\-.]{1,100}$")
+_ID_OK = re.compile(r"[A-Za-z0-9_:\-.]{1,100}")   # sempre com fullmatch ("$" aceitaria um \n no fim)
+
+
+@dataclass(frozen=True)
+class Coluna:
+    nome: str
+    tipo: str          # tipo SQL na carga (identificadores sempre VARCHAR, como na planilha)
+    descricao: str
 
 
 @dataclass(frozen=True)
@@ -44,28 +51,111 @@ class RefDef:
     total_obrigatorio: bool
     coluna_dono: str | None
     descricao: str
+    colunas: tuple[Coluna, ...] = ()
+
+    @property
+    def tem_hash(self) -> bool:
+        return any(c.nome.endswith("_hash") for c in self.colunas)
 
 
-def _acad(nome: str, descricao: str, recurso: str = "academico") -> RefDef:
-    return RefDef(nome, recurso, True, None, descricao)
+def _c(nome: str, tipo: str, descricao: str) -> Coluna:
+    return Coluna(nome, tipo, descricao)
+
+
+_HASH = "HMAC em hex (igual ao `_hash` da planilha)"
+_CPF = _c("cpf_hash", "VARCHAR", f"CPF como {_HASH}")
+_EMAIL = _c("email_hash", "VARCHAR", f"e-mail como {_HASH}")
+_TEL_UM = ("telefone como {h}: só o 1º telefone não vazio ({ordem}); na planilha cada coluna de telefone tem o "
+           "próprio `_hash`, então compare com cada uma")
+_ENVIO = (
+    _c("envio_id", "VARCHAR", "id do envio (liga com ref_envios.envio_id)"),
+    _c("nivel", "VARCHAR", "nível do envio (vazio = graduação)"),
+    _c("enviado_em", "TIMESTAMP", "data e hora do envio (Brasília)"),
+    _c("rgm", "VARCHAR", "RGM do aluno (texto, 8 dígitos)"),
+    _c("nome", "VARCHAR", "nome do aluno (números longos e e-mails mascarados)"),
+    _c("situacao", "VARCHAR", "situação no relatório"),
+    _c("polo", "VARCHAR", "polo"),
+    _c("curso", "VARCHAR", "curso"),
+    _c("ciclo", "VARCHAR", "ciclo"),
+    _CPF,
+    _c("telefone_hash", "VARCHAR", _TEL_UM.format(h=_HASH, ordem="celular, residencial ou comercial")),
+    _EMAIL,
+)
+_EXTRAS = " Pode ter mais colunas do relatório (variam por envio; veja `colunas` depois do primeiro uso)."
+
+
+def _acad(nome: str, descricao: str, recurso: str = "academico", colunas: tuple[Coluna, ...] = _ENVIO) -> RefDef:
+    return RefDef(nome, recurso, True, None, descricao, colunas)
 
 
 CATALOGO: dict[str, RefDef] = {r.nome: r for r in (
-    _acad("ref_envios", "Relatórios enviados ao painel (um por tipo, nível e envio)."),
-    _acad("ref_envio_matriculados", "Último envio de Matriculados de cada nível (alunos matriculados)."),
-    _acad("ref_envio_inadimplentes", "Último envio de Inadimplentes de cada nível.", "financeiro"),
-    _acad("ref_envio_acesso_ava", "Último envio de Acesso ao AVA de cada nível."),
-    _acad("ref_envio_sem_rematricula", "Último envio de Sem rematrícula de cada nível."),
-    _acad("ref_envio_concluintes", "Último envio de Concluintes de cada nível."),
-    _acad("ref_envio_lista_alunos", "Último envio da Lista de alunos de cada nível."),
-    _acad("ref_disparador_matriculados", "Matriculados do Disparador (último upload)."),
+    _acad("ref_envios", "Relatórios enviados ao painel (um por tipo, nível e envio).", colunas=(
+        _c("envio_id", "VARCHAR", "id do envio"),
+        _c("tipo", "VARCHAR", "tipo do relatório (matriculados, inadimplentes, acesso_ava, …)"),
+        _c("nivel", "VARCHAR", "nível (vazio = graduação)"),
+        _c("arquivo", "VARCHAR", "nome do arquivo enviado"),
+        _c("linhas", "BIGINT", "linhas do arquivo"),
+        _c("enviado_em", "TIMESTAMP", "data e hora do envio (Brasília)"))),
+    _acad("ref_envio_matriculados", "Último envio de Matriculados de cada nível (alunos matriculados)." + _EXTRAS),
+    _acad("ref_envio_inadimplentes", "Último envio de Inadimplentes de cada nível." + _EXTRAS, "financeiro"),
+    _acad("ref_envio_acesso_ava", "Último envio de Acesso ao AVA de cada nível." + _EXTRAS),
+    _acad("ref_envio_sem_rematricula", "Último envio de Sem rematrícula de cada nível." + _EXTRAS),
+    _acad("ref_envio_concluintes", "Último envio de Concluintes de cada nível." + _EXTRAS),
+    _acad("ref_envio_lista_alunos", "Último envio da Lista de alunos de cada nível." + _EXTRAS),
+    _acad("ref_disparador_matriculados", "Matriculados do Disparador (último upload).", colunas=(
+        _c("rgm", "VARCHAR", "RGM do aluno (texto)"),
+        _c("nome", "VARCHAR", "nome do aluno (números longos e e-mails mascarados)"),
+        _c("situacao", "VARCHAR", "situação da matrícula"),
+        _c("polo", "VARCHAR", "polo"),
+        _c("curso", "VARCHAR", "curso"),
+        _CPF,
+        _c("telefone_hash", "VARCHAR", _TEL_UM.format(
+            h=_HASH, ordem="celular, residencial, comercial ou telefone")),
+        _EMAIL,
+        _c("enviado_em", "TIMESTAMP", "data e hora do upload (Brasília)"),
+        _c("ciclo", "VARCHAR", "ciclo"),
+        _c("tipo_matricula", "VARCHAR", "tipo de matrícula"),
+        _c("data_matricula", "VARCHAR", "data da matrícula como veio no arquivo (texto; às vezes serial do Excel)"),
+        _c("serie", "VARCHAR", "série"),
+        _c("instituicao", "VARCHAR", "instituição"),
+        _c("negocio", "VARCHAR", "negócio"))),
     RefDef("ref_vendas", "vendas", False, "dono_key",
            "Vendas (matrículas SIAA) com o dono de cada venda; `dono_key` é o id do consultor no Kommo; "
-           "vendas cujo dono no Bwipo não tem cadastro no Kommo só aparecem para quem tem acesso total."),
+           "vendas cujo dono no Bwipo não tem cadastro no Kommo só aparecem para quem tem acesso total.", (
+               _c("rgm", "VARCHAR", "RGM (texto)"),
+               _c("nome", "VARCHAR", "nome do aluno"),
+               _c("situacao", "VARCHAR", "situação no último relatório (sumido = TRANSFERIDO)"),
+               _c("data_matricula", "DATE", "data da matrícula"),
+               _c("polo", "VARCHAR", "polo"),
+               _c("nivel", "VARCHAR", "nível"),
+               _c("ciclo", "VARCHAR", "ciclo"),
+               _c("tipo_matricula", "VARCHAR", "tipo de matrícula"),
+               _c("dono_key", "VARCHAR", "id do consultor no Kommo (ou `bw:<nome>`)"),
+               _c("dono_nome", "VARCHAR", "nome do consultor dono da venda"),
+               _c("fonte", "VARCHAR", "de onde veio o dono: manual, bwipo, kommo ou sem_dono"))),
     RefDef("ref_bwipo_negocios", "crm_leitura", False, "dono_bwipo_id",
-           "Negócios do Pipeline Principal do Bwipo (telefone só como hash)."),
+           "Negócios do Pipeline Principal do Bwipo (telefone só como hash).", (
+               _c("numero", "VARCHAR", "número do card"),
+               _c("titulo", "VARCHAR", "título (números longos e e-mails mascarados)"),
+               _c("etapa", "VARCHAR", "etapa"),
+               _c("ganho", "BOOLEAN", "true se a etapa é de ganho"),
+               _c("dono_bwipo_id", "VARCHAR", "id do dono no Bwipo"),
+               _c("dono_nome", "VARCHAR", "nome do dono"),
+               _c("rgm", "VARCHAR", "RGM do card (texto)"),
+               _c("telefone_hash", "VARCHAR", f"telefone do card como {_HASH}"),
+               _c("criado_em", "TIMESTAMP", "criação (Brasília)"),
+               _c("atualizado_em", "TIMESTAMP", "última atualização (Brasília)"))),
     RefDef("ref_bwipo_contatos", "crm_leitura", False, "responsavel_bwipo_id",
-           "Contatos do Bwipo (CPF, telefone e e-mail só como hash)."),
+           "Contatos do Bwipo (CPF, telefone e e-mail só como hash).", (
+               _c("numero", "VARCHAR", "número do contato"),
+               _c("nome", "VARCHAR", "nome (números longos e e-mails mascarados)"),
+               _c("responsavel_bwipo_id", "VARCHAR", "id do responsável no Bwipo"),
+               _c("responsavel_nome", "VARCHAR", "nome do responsável"),
+               _c("rgm", "VARCHAR", "RGM (texto)"),
+               _CPF,
+               _c("telefone_hash", "VARCHAR", f"telefone do contato como {_HASH}"),
+               _EMAIL,
+               _c("criado_em", "TIMESTAMP", "criação (Brasília)"))),
 )}
 
 # Colunas de `dono` que guardam o id do Kommo (texto) em vez do id do Bwipo.
@@ -86,7 +176,7 @@ def literal_ids(ids) -> str:
     limpos = []
     for i in ids:
         s = str(i)
-        if not _ID_OK.match(s):
+        if not _ID_OK.fullmatch(s):
             raise ErroConsulta("Há um identificador de equipe inválido no seu escopo; a consulta foi recusada.")
         limpos.append("'" + s + "'")
     return "(" + ",".join(limpos) + ")"
@@ -217,15 +307,31 @@ async def _garantir(u, nome: str) -> dict:
 
 
 # ── API ───────────────────────────────────────────────────────────────────
+def _colunas(ref: RefDef, meta: dict | None) -> tuple[list[str], list[str]]:
+    """(colunas descritas "nome TIPO — descrição", colunas a mais do arquivo baixado). Sem cópia local, as
+    declaradas no catálogo; com cópia, as do arquivo (as não declaradas têm o tipo detectado na carga)."""
+    declaradas = [f"{c.nome} {c.tipo} — {c.descricao}" for c in ref.colunas]
+    if not meta:
+        return declaradas, []
+    conhecidas = {c.nome for c in ref.colunas}
+    return declaradas, [c for c in meta.get("colunas") or [] if c not in conhecidas]
+
+
+def tipos(ref: RefDef) -> dict[str, str]:
+    return {c.nome: c.tipo for c in ref.colunas}
+
+
 async def disponiveis(u) -> list[dict]:
-    """Referências com acesso e, quando já baixadas, colunas e linhas. Não baixa nada."""
+    """Referências com acesso, colunas (do catálogo, mais as extras do arquivo já baixado) e, quando já baixadas,
+    linhas e atualização. Não baixa nada."""
     out = []
     for ref in CATALOGO.values():
         _, motivo = await _acesso(u, ref)
         meta = await asyncio.to_thread(_ler_meta, ref.nome)
+        colunas, extras = _colunas(ref, meta)
         out.append({
             "nome": ref.nome, "descricao": ref.descricao,
-            "colunas": list(meta["colunas"]) if meta else [],
+            "colunas": colunas, "colunas_extras": extras,
             "linhas": meta["linhas"] if meta else None,
             "atualizado_em": meta["atualizado_em"] if meta else None,
             "acesso": motivo is None, "motivo": motivo,
@@ -247,5 +353,6 @@ async def montar(u, nomes: set[str]) -> dict[str, TabelaFonte]:
     out: dict[str, TabelaFonte] = {}
     for ref, filtro in plano:
         meta = await _garantir(u, ref.nome)
-        out[ref.nome] = TabelaFonte(caminho=_dir() / meta["arquivo"], formato="csv_gz", filtro_sql=filtro)
+        out[ref.nome] = TabelaFonte(caminho=_dir() / meta["arquivo"], formato="csv_gz", filtro_sql=filtro,
+                                    tipos=tipos(ref))
     return out
