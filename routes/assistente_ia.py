@@ -24,7 +24,7 @@ import re
 import unicodedata
 from typing import Any
 
-from flask import Blueprint, abort, current_app, jsonify, request, session
+from flask import Blueprint, Response, abort, current_app, jsonify, request, session
 
 import assistente_ia_tokens as tokens
 from db import get_conn
@@ -512,3 +512,29 @@ def api_interno_ferramenta(nome: str):
     vazio = not any(v for v in dados.values()) if isinstance(dados, dict) else not dados
     return jsonify({"dados": dados, "fonte": fonte, "link": link, "vazio": vazio,
                     "escopos": [f"{recurso}:{esc.get('nivel')}"]})
+
+
+@assistente_ia_bp.route("/api/assistente/interno/referencias/<nome>")
+def api_interno_referencia(nome: str):
+    """CSV gzip de uma referência do painel (sem CPF/telefone/e-mail em claro; só hashes). 304 se a versão não mudou."""
+    if ligado() and not (request.headers.get("Authorization") or "").lower().startswith("bearer "):
+        abort(401)
+    claims = _servico()
+    u = _usuario(claims["_uid"])
+    if not u or not _menu(u).pode(PAGINA):
+        return jsonify({"error": "Sem permissão para o assistente."}), 403
+    from services import assistente_referencias as refs
+
+    if nome not in refs.fontes():
+        return jsonify({"error": "Referência desconhecida"}), 404
+    atual = refs.versao_atual(nome)
+    if atual is None:
+        return jsonify({"error": "Referência ainda não gerada"}), 404
+    if (request.args.get("versao") or "") == atual:
+        return Response(status=304, headers={"X-Ref-Versao": atual})
+    pronta = refs.ler(nome)
+    if pronta is None:
+        return jsonify({"error": "Referência ainda não gerada"}), 404
+    versao, linhas, conteudo = pronta
+    return Response(conteudo, status=200, mimetype="application/gzip",
+                    headers={"X-Ref-Versao": versao, "X-Ref-Linhas": str(linhas)})

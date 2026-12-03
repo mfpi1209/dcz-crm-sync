@@ -1,0 +1,239 @@
+"""Referências do assistente (03/12/2026): hash dos identificadores, geração só quando muda e rota interna.
+
+Postgres real e descartável (pgserver local, ou TEST_DATABASE_URL), com as tabelas mínimas da fonte.
+"""
+from __future__ import annotations
+
+import csv
+import gzip
+import hmac
+import io
+import json
+import os
+import re
+import sys
+import tempfile
+from pathlib import Path
+from unittest.mock import patch
+
+import flask
+import psycopg2
+import pytest
+
+RAIZ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RAIZ))
+
+import assistente_ia_tokens as tokens  # noqa: E402
+import routes.assistente_ia as ai  # noqa: E402
+from services import assistente_referencias as ref  # noqa: E402
+
+CHAVE = "chave-de-teste"
+GATEWAY = "g" * 40
+
+DDL = """
+CREATE TABLE xl_snapshots (id SERIAL PRIMARY KEY, tipo TEXT NOT NULL DEFAULT 'matriculados', filename TEXT NOT NULL,
+    row_count INTEGER NOT NULL DEFAULT 0, uploaded_at TIMESTAMPTZ DEFAULT NOW(), nivel TEXT);
+CREATE TABLE xl_rows (id SERIAL PRIMARY KEY, snapshot_id INTEGER NOT NULL REFERENCES xl_snapshots(id) ON DELETE CASCADE,
+    data JSONB NOT NULL);
+CREATE TABLE bwipo_stages (id TEXT PRIMARY KEY, is_won BOOLEAN NOT NULL DEFAULT FALSE);
+CREATE TABLE bwipo_deals (id TEXT PRIMARY KEY, number INTEGER, title TEXT, stage_id TEXT, stage_name TEXT,
+    pipeline_name TEXT, owner_id TEXT, owner_name TEXT, phone_norm TEXT, rgm_norm TEXT,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ, updated_at TIMESTAMPTZ);
+CREATE TABLE bwipo_contacts (id TEXT PRIMARY KEY, number INTEGER, name TEXT, email_norm TEXT, phone_norm TEXT,
+    assigned_to_id TEXT, assigned_to_name TEXT, cpf_norm TEXT, rgm_norm TEXT,
+    is_deleted BOOLEAN NOT NULL DEFAULT FALSE, created_at TIMESTAMPTZ, updated_at TIMESTAMPTZ);
+CREATE TABLE bwipo_painel_base (rgm TEXT PRIMARY KEY, nome TEXT, situacao TEXT, data_matricula DATE, polo TEXT,
+    nivel TEXT, ciclo TEXT, tipo_matricula TEXT, turma TEXT, sumiu BOOLEAN DEFAULT FALSE, dono_key TEXT,
+    dono_nome TEXT, fonte TEXT, built_at TIMESTAMPTZ DEFAULT NOW());
+"""
+
+
+@pytest.fixture(scope="session")
+def dsn_base():
+    url = os.environ.get("TEST_DATABASE_URL")
+    if url:
+        yield url
+        return
+    import pgserver
+
+    srv = pgserver.get_server(tempfile.mkdtemp(prefix="dcz-ref-pg-"), cleanup_mode="stop")
+    yield srv.get_uri()
+
+
+@pytest.fixture
+def banco(dsn_base, monkeypatch):
+    adm = psycopg2.connect(dsn_base)
+    adm.autocommit = True
+    with adm.cursor() as c:
+        c.execute("DROP DATABASE IF EXISTS dcz_ref_teste")
+        c.execute("CREATE DATABASE dcz_ref_teste")
+    adm.close()
+    alvo = dsn_base.rsplit("/", 1)[0] + "/dcz_ref_teste"
+    c0 = psycopg2.connect(alvo)
+    with c0.cursor() as c:
+        c.execute(DDL)
+    c0.commit()
+    c0.close()
+    monkeypatch.setattr(ref, "get_conn", lambda: psycopg2.connect(alvo))
+    monkeypatch.setattr(ai, "get_conn", lambda: psycopg2.connect(alvo))
+    monkeypatch.setenv("ASSISTENTE_IA_REF_HASH_KEY", CHAVE)
+    monkeypatch.setenv("ASSISTENTE_IA_ENABLED", "1")
+    monkeypatch.setenv("ASSISTENTE_IA_GATEWAY_SECRET", GATEWAY)
+    return alvo
+
+
+def _sql(alvo, sql, params=()):
+    c = psycopg2.connect(alvo)
+    with c.cursor() as cur:
+        cur.execute(sql, params)
+    c.commit()
+    c.close()
+
+
+def _ler_csv(blob: bytes) -> list[dict]:
+    return list(csv.DictReader(io.StringIO(gzip.decompress(blob).decode("utf-8"))))
+
+
+def _conteudo(alvo, nome):
+    c = psycopg2.connect(alvo)
+    with c.cursor() as cur:
+        cur.execute("SELECT conteudo FROM assistente_referencias WHERE nome = %s", (nome,))
+        r = cur.fetchone()
+    c.close()
+    return bytes(r[0])
+
+
+# ── hash ─────────────────────────────────────────────────────────────────
+def test_hash_pii_vetores():
+    k = b"k"
+    assert ref.hash_pii("cpf", "123.456.789-09", k) == hmac.new(k, b"12345678909", "sha256").hexdigest()
+    assert ref.hash_pii("cpf", 1234567890, k) == hmac.new(k, b"01234567890", "sha256").hexdigest()
+    assert ref.hash_pii("telefone", "+55 (11) 98888-7777", k) == hmac.new(k, b"11988887777", "sha256").hexdigest()
+    assert ref.hash_pii("telefone", "11 98888-7777", k) == hmac.new(k, b"11988887777", "sha256").hexdigest()
+    assert ref.hash_pii("email", " A@B.COM ", k) == hmac.new(k, b"a@b.com", "sha256").hexdigest()
+    assert ref.hash_pii("cpf", "", k) is None
+    assert ref.hash_pii("telefone", None, k) is None
+
+
+# ── geração ──────────────────────────────────────────────────────────────
+def _snap(alvo, tipo, nivel, linhas, nome="a.xlsx"):
+    c = psycopg2.connect(alvo)
+    with c.cursor() as cur:
+        cur.execute("INSERT INTO xl_snapshots (tipo, filename, row_count, nivel) VALUES (%s,%s,%s,%s) RETURNING id",
+                    (tipo, nome, len(linhas), nivel))
+        sid = cur.fetchone()[0]
+        for d in linhas:
+            cur.execute("INSERT INTO xl_rows (snapshot_id, data) VALUES (%s, %s::jsonb)", (sid, json.dumps(d)))
+    c.commit()
+    c.close()
+    return sid
+
+
+def test_gerar_so_quando_muda(banco):
+    s1 = _snap(banco, "matriculados", None, [
+        {"rgm": "100", "nome": "Ana", "cpf": "123.456.789-09", "cpf_digits": "12345678909", "email": "a@x.com",
+         "fone_cel": "11988887777", "polo": "P1", "curso": "ADM", "situacao": "EM CURSO", "ciclo": "2026/2",
+         "tipo_matricula": "Novo", "data_nasc": "01/01/2000"}])
+    s2 = _snap(banco, "matriculados", "POS", [{"rgm": "200", "nome": "Bia", "cpf": "98765432100", "polo": "P2"}])
+    assert ref.gerar(["ref_envio_matriculados"]) == {"ref_envio_matriculados": "gerada"}
+    linhas = _ler_csv(_conteudo(banco, "ref_envio_matriculados"))
+    assert {l["rgm"] for l in linhas} == {"100", "200"}
+    assert {l["envio_id"] for l in linhas} == {str(s1), str(s2)}
+    assert {l["nivel"] for l in linhas} == {"", "POS"}
+    ana = next(l for l in linhas if l["rgm"] == "100")
+    assert ana["cpf_hash"] == hmac.new(CHAVE.encode(), b"12345678909", "sha256").hexdigest()
+    assert ana["tipo_matricula"] == "Novo"  # chave não sensível entra
+    cab = set(linhas[0])
+    assert not ({"cpf", "cpf_digits", "email", "fone_cel", "data_nasc"} & cab)
+    assert ref.gerar(["ref_envio_matriculados"]) == {"ref_envio_matriculados": "igual"}
+    _snap(banco, "matriculados", None, [{"rgm": "300", "nome": "Cai"}])
+    assert ref.gerar(["ref_envio_matriculados"]) == {"ref_envio_matriculados": "gerada"}
+    assert {l["rgm"] for l in _ler_csv(_conteudo(banco, "ref_envio_matriculados"))} == {"300", "200"}
+
+
+def test_envios_e_fontes_vazias(banco):
+    _snap(banco, "inadimplentes", None, [{"rgm": "1", "dias_atraso": "30", "valor_titulo": "99.9"}])
+    r = ref.gerar(["ref_envios", "ref_envio_inadimplentes", "ref_envio_concluintes", "ref_vendas"])
+    assert set(r.values()) == {"gerada"}, r
+    assert _ler_csv(_conteudo(banco, "ref_envios"))[0]["tipo"] == "inadimplentes"
+    inad = _ler_csv(_conteudo(banco, "ref_envio_inadimplentes"))[0]
+    assert inad["dias_atraso"] == "30" and inad["valor_titulo"] == "99.9"
+    assert _ler_csv(_conteudo(banco, "ref_envio_concluintes")) == []
+
+
+def test_sem_chave_nao_gera(banco, monkeypatch):
+    monkeypatch.setenv("ASSISTENTE_IA_REF_HASH_KEY", "")
+    assert ref.gerar(["ref_envios"])["ref_envios"].startswith("erro")
+    ref._job()  # só avisa
+    assert ref.ler("ref_envios") is None
+
+
+def test_referencia_sem_pii(banco):
+    _sql(banco, """INSERT INTO bwipo_contacts (id, number, name, email_norm, phone_norm, cpf_norm, rgm_norm,
+                   assigned_to_id, assigned_to_name, created_at, updated_at)
+                   VALUES ('c1', 1, 'Ana', 'ana@x.com', '11988887777', '12345678909', '100', 'u1', 'Resp',
+                           NOW(), NOW())""")
+    assert ref.gerar(["ref_bwipo_contatos"]) == {"ref_bwipo_contatos": "gerada"}
+    blob = _conteudo(banco, "ref_bwipo_contatos")
+    linhas = _ler_csv(blob)
+    assert len(linhas) == 1
+    assert not ({"cpf", "telefone", "email"} & set(linhas[0]))
+    assert {"cpf_hash", "telefone_hash", "email_hash"} <= set(linhas[0])
+    for l in linhas:
+        for v in l.values():
+            assert not re.search(r"\d{11}", v) and "@" not in v
+    assert linhas[0]["telefone_hash"] == hmac.new(CHAVE.encode(), b"11988887777", "sha256").hexdigest()
+
+
+def test_negocios_so_pipeline_principal(banco):
+    _sql(banco, "INSERT INTO bwipo_stages VALUES ('s1', TRUE), ('s2', FALSE)")
+    _sql(banco, """INSERT INTO bwipo_deals (id, number, title, stage_id, stage_name, pipeline_name, owner_id,
+                   owner_name, phone_norm, rgm_norm, created_at, updated_at) VALUES
+                   ('d1', 1, 'A', 's1', 'Ganho', 'Pipeline Principal', 'u', 'Un', '11988887777', '100', NOW(), NOW()),
+                   ('d2', 2, 'B', 's2', 'Novo', 'Ativações', 'u', 'Un', NULL, NULL, NOW(), NOW())""")
+    assert ref.gerar(["ref_bwipo_negocios"]) == {"ref_bwipo_negocios": "gerada"}
+    linhas = _ler_csv(_conteudo(banco, "ref_bwipo_negocios"))
+    assert [l["numero"] for l in linhas] == ["1"] and linhas[0]["ganho"] == "true"
+
+
+# ── rota ─────────────────────────────────────────────────────────────────
+def _app():
+    app = flask.Flask(__name__)
+    app.secret_key = "t"
+    app.register_blueprint(ai.assistente_ia_bp)
+    return app
+
+
+def _gw(uid):
+    return {"Authorization": "Bearer " + tokens.assinar({"sub": str(uid)}, GATEWAY, aud=tokens.AUD_GATEWAY,
+                                                          iss="dcz-ai", vida_s=60)}
+
+
+class _Menu:
+    def __init__(self, ok):
+        self.ok = ok
+
+    def pode(self, pagina):
+        return self.ok and pagina == "assistente_ia"
+
+
+def test_rota_referencia(banco):
+    _snap(banco, "matriculados", None, [{"rgm": "100", "nome": "Ana"}])
+    ref.gerar(["ref_envio_matriculados"])
+    cli = _app().test_client()
+    url = "/api/assistente/interno/referencias/ref_envio_matriculados"
+    usuario = {"id": 10, "username": "a", "role": "viewer", "categoria": "", "kommo_user_id": None}
+    assert cli.get(url).status_code == 401
+    with patch.object(ai, "_usuario", return_value=usuario), patch.object(ai, "_menu", return_value=_Menu(False)):
+        assert cli.get(url, headers=_gw(10)).status_code == 403
+    with patch.object(ai, "_usuario", return_value=usuario), patch.object(ai, "_menu", return_value=_Menu(True)):
+        assert cli.get("/api/assistente/interno/referencias/nao_existe", headers=_gw(10)).status_code == 404
+        assert cli.get("/api/assistente/interno/referencias/ref_vendas", headers=_gw(10)).status_code == 404  # não gerada
+        r = cli.get(url, headers=_gw(10))
+        assert r.status_code == 200 and r.mimetype == "application/gzip"
+        assert r.headers["X-Ref-Linhas"] == "1"
+        versao = r.headers["X-Ref-Versao"]
+        assert _ler_csv(r.data)[0]["rgm"] == "100"
+        r2 = cli.get(url + "?versao=" + versao, headers=_gw(10))
+        assert r2.status_code == 304 and not r2.data
+        assert cli.get(url + "?versao=velha", headers=_gw(10)).status_code == 200

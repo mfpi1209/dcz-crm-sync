@@ -1,0 +1,419 @@
+"""Referências do Assistente IA (03/12/2026): tabelas do painel em CSV gzip para a análise de planilhas.
+
+O serviço do assistente cruza a planilha do usuário com dados do painel (alunos, vendas, Bwipo).
+Ele nunca recebe CPF, telefone ou e-mail em claro: as referências trazem só `cpf_hash`,
+`telefone_hash` e `email_hash` (HMAC-SHA256 em hex, chave `ASSISTENTE_IA_REF_HASH_KEY`) e o
+serviço aplica a mesma normalização e a mesma chave na planilha, para casar pelas pontas.
+
+Um job (a cada `ASSISTENTE_IA_REF_MIN`, padrão 5 min) gera cada referência só quando a fonte mudou
+(a "versão" é a impressão digital da fonte) e grava o CSV gzip em `assistente_referencias`. A rota
+interna `/api/assistente/interno/referencias/<nome>` entrega o conteúdo. O conteúdo fica no banco,
+não em disco, porque o job roda no worker e a rota, no site (processos diferentes).
+
+Geração em streaming (cursor com nome + csv sobre gzip): nada monta lista com 120 mil linhas.
+"""
+from __future__ import annotations
+
+import csv
+import gzip
+import hashlib
+import hmac
+import io
+import json
+import logging
+import os
+import re
+import unicodedata
+from datetime import date, datetime, timedelta, timezone
+from typing import Callable, Iterable
+
+import psycopg2.extras
+
+from db import get_conn, get_disparos_conn
+
+logger = logging.getLogger(__name__)
+
+TIPOS_ENVIO = ("matriculados", "inadimplentes", "acesso_ava", "sem_rematricula", "concluintes", "lista_alunos")
+ITERSIZE = 2000
+MAX_COLUNAS_EXTRAS = 60
+
+# Chaves de xl_rows.data que nunca saem em claro (só como *_hash).
+_SENSIVEL = re.compile(
+    r"(^|_)(cpf|rg|fone|telefone|celular|cel|whats|whatsapp|email|e_mail|endereco|logradouro|cep|nasc|nascimento)(_|$)"
+)
+
+
+def chave_hash() -> bytes:
+    return (os.environ.get("ASSISTENTE_IA_REF_HASH_KEY") or "").encode("utf-8")
+
+
+# ── hash dos identificadores ─────────────────────────────────────────────
+def _texto(valor) -> str:
+    if valor is None:
+        return ""
+    if isinstance(valor, bool):
+        return ""
+    if isinstance(valor, float) and valor.is_integer():
+        valor = int(valor)
+    return str(valor).strip()
+
+
+def normalizar(tipo: str, valor) -> str:
+    """Normalização combinada com o serviço (mesma regra dos dois lados). Vazio = sem valor."""
+    t = _texto(valor)
+    if tipo == "email":
+        return t.lower()
+    d = re.sub(r"\D", "", t)
+    if not d:
+        return ""
+    if tipo == "cpf":
+        return d.zfill(11)
+    if tipo == "telefone":
+        if d.startswith("55") and len(d) in (12, 13):
+            d = d[2:]
+        return d
+    raise ValueError(f"tipo de identificador desconhecido: {tipo}")
+
+
+def hash_pii(tipo: str, valor, chave: bytes) -> str | None:
+    n = normalizar(tipo, valor)
+    if not n:
+        return None
+    return hmac.new(chave, n.encode("utf-8"), "sha256").hexdigest()
+
+
+# ── tabela ────────────────────────────────────────────────────────────────
+def garantir_tabela(cur=None) -> None:
+    ddl = """
+        CREATE TABLE IF NOT EXISTS assistente_referencias (
+            nome      TEXT PRIMARY KEY,
+            versao    TEXT NOT NULL,
+            linhas    INTEGER NOT NULL,
+            colunas   JSONB NOT NULL,
+            gerado_em TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            conteudo  BYTEA NOT NULL
+        )
+    """
+    if cur is not None:
+        cur.execute(ddl)
+        return
+    conn = get_conn()
+    try:
+        with conn.cursor() as c:
+            c.execute(ddl)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+# ── fontes ────────────────────────────────────────────────────────────────
+def _iso(v):
+    if isinstance(v, (datetime, date)):
+        return v.isoformat()
+    return v
+
+
+def _slug_coluna(k: str) -> str:
+    s = unicodedata.normalize("NFKD", str(k)).encode("ascii", "ignore").decode()
+    s = re.sub(r"[^a-z0-9]+", "_", s.lower()).strip("_")
+    return s[:40] or "col"
+
+
+def _sensivel(k: str) -> bool:
+    return bool(_SENSIVEL.search(_slug_coluna(k)))
+
+
+def _stream(cur, sql: str, params=()):
+    """Cursor com nome na mesma conexão: o Postgres entrega aos poucos."""
+    nome = "ref_" + hashlib.md5(sql.encode()).hexdigest()[:10]
+    conn = getattr(cur, "connection", cur)
+    c = conn.cursor(name=nome)
+    c.itersize = ITERSIZE
+    c.execute(sql, params)
+    try:
+        for r in c:
+            yield r
+    finally:
+        c.close()
+
+
+def _fonte_envios(cur):
+    cur.execute("SELECT COALESCE(MAX(id), 0), COUNT(*) FROM xl_snapshots")
+    mx, n = cur.fetchone()
+    cols = ["envio_id", "tipo", "nivel", "arquivo", "linhas", "enviado_em"]
+    sql = "SELECT id, tipo, COALESCE(nivel, ''), filename, row_count, uploaded_at FROM xl_snapshots ORDER BY id"
+    return f"{mx}-{n}", cols, ((a, b, c, d, e, _iso(f)) for a, b, c, d, e, f in _stream(cur, sql))
+
+
+def _fonte_envio(tipo: str):
+    def fonte(cur):
+        chave = chave_hash()
+        cur.execute(
+            """SELECT DISTINCT ON (COALESCE(nivel, '')) id, COALESCE(nivel, ''), uploaded_at
+               FROM xl_snapshots WHERE tipo = %s ORDER BY COALESCE(nivel, ''), id DESC""",
+            (tipo,),
+        )
+        snaps = cur.fetchall()
+        ids = [s[0] for s in snaps]
+        versao = (",".join(str(i) for i in sorted(ids)) or "vazio") + "|" + chave_versao()
+        meta = {s[0]: (s[1], _iso(s[2])) for s in snaps}
+        extras: list[str] = []
+        if ids:
+            cur.execute("SELECT DISTINCT jsonb_object_keys(data) FROM xl_rows WHERE snapshot_id = ANY(%s)", (ids,))
+            vistos = sorted(r[0] for r in cur.fetchall())
+            base_slugs = {"envio_id", "nivel", "enviado_em", "rgm", "nome", "situacao", "polo", "curso", "ciclo",
+                          "cpf_hash", "telefone_hash", "email_hash"}
+            for k in vistos:
+                s = _slug_coluna(k)
+                if _sensivel(k) or s in base_slugs or s in extras:
+                    continue
+                extras.append(s)
+            extras = extras[:MAX_COLUNAS_EXTRAS]
+        mapa = {}  # slug -> chave original (a primeira)
+        if ids:
+            for k in vistos:
+                mapa.setdefault(_slug_coluna(k), k)
+        cols = ["envio_id", "nivel", "enviado_em", "rgm", "nome", "situacao", "polo", "curso", "ciclo",
+                "cpf_hash", "telefone_hash", "email_hash"] + extras
+
+        def linhas():
+            if not ids:
+                return
+            sql = "SELECT snapshot_id, data FROM xl_rows WHERE snapshot_id = ANY(%s) ORDER BY id"
+            for sid, d in _stream(cur, sql, (ids,)):
+                d = d or {}
+                nivel, em = meta[sid]
+                cpf = d.get("cpf_digits") or d.get("cpf")
+                tel = d.get("fone_cel") or d.get("telefone") or d.get("fone_res") or d.get("fone_com")
+                mail = d.get("email") or d.get("email_acad")
+                rgm = d.get("rgm") or d.get("rgm_digits") or ""
+                yield ([sid, nivel, em, rgm, d.get("nome", ""), d.get("situacao", ""), d.get("polo", ""),
+                        d.get("curso", ""), d.get("ciclo", ""), hash_pii("cpf", cpf, chave) or "",
+                        hash_pii("telefone", tel, chave) or "", hash_pii("email", mail, chave) or ""]
+                       + [_celula(d.get(mapa[s])) for s in extras])
+        return versao, cols, linhas()
+    return fonte
+
+
+def _celula(v):
+    if isinstance(v, (dict, list)):
+        return json.dumps(v, ensure_ascii=False)
+    return v
+
+
+def _fonte_disparador(cur):
+    chave = chave_hash()
+    dconn = get_disparos_conn()
+    try:
+        with dconn.cursor() as c:
+            c.execute("SELECT id::text, created_at FROM matriculados_snapshots ORDER BY created_at DESC LIMIT 1")
+            snap = c.fetchone()
+    except Exception:
+        dconn.close()
+        raise
+    if not snap:
+        dconn.close()
+        return "vazio", _COLS_DISP, iter(())
+    sid, criado = snap
+    versao = f"{sid}|{chave_versao()}"
+    sql = """
+        SELECT NULLIF(regexp_replace(COALESCE(r.data->>'RGM', r.data->>'rgm', ''), '[^0-9]', '', 'g'), ''),
+               COALESCE(r.data->>'Nome', r.data->>'nome', r.data->>'Aluno', ''),
+               COALESCE(r.data->>'Situação Matrícula', r.data->>'Situacao Matricula', r.data->>'situacao', ''),
+               COALESCE(r.data->>'Polo', r.data->>'polo', ''),
+               COALESCE(r.data->>'Curso', r.data->>'curso', ''),
+               COALESCE(r.data->>'CPF', r.data->>'cpf', r.data->>'cpf_digits'),
+               COALESCE(r.data->>'Fone celular', r.data->>'Celular', r.data->>'Telefone', r.data->>'fone_cel'),
+               COALESCE(r.data->>'Email', r.data->>'E-mail', r.data->>'email')
+        FROM matriculados_rows r WHERE r.snapshot_id = %s::uuid
+    """
+
+    def linhas():
+        try:
+            for rgm, nome, sit, polo, curso, cpf, tel, mail in _stream(dconn, sql, (sid,)):
+                yield [rgm or "", nome, sit, polo, curso, hash_pii("cpf", cpf, chave) or "",
+                       hash_pii("telefone", tel, chave) or "", hash_pii("email", mail, chave) or "",
+                       _iso(criado)]
+        finally:
+            dconn.close()
+    return versao, _COLS_DISP, linhas()
+
+
+_COLS_DISP = ["rgm", "nome", "situacao", "polo", "curso", "cpf_hash", "telefone_hash", "email_hash", "enviado_em"]
+
+
+def _fonte_vendas(cur):
+    cur.execute("SELECT COALESCE(MAX(built_at)::text, ''), COUNT(*) FROM bwipo_painel_base")
+    mx, n = cur.fetchone()
+    cols = ["rgm", "nome", "situacao", "data_matricula", "polo", "nivel", "ciclo", "tipo_matricula",
+            "dono_key", "dono_nome", "fonte"]
+    sql = """SELECT rgm, nome, situacao, data_matricula, polo, nivel, ciclo, tipo_matricula,
+                    dono_key, dono_nome, fonte FROM bwipo_painel_base ORDER BY rgm"""
+    return f"{mx}|{n}", cols, ([_iso(v) for v in r] for r in _stream(cur, sql))
+
+
+def _fonte_negocios(cur):
+    chave = chave_hash()
+    cur.execute("""SELECT COALESCE(MAX(updated_at)::text, ''), COUNT(*) FROM bwipo_deals
+                   WHERE NOT is_deleted AND pipeline_name = 'Pipeline Principal'""")
+    mx, n = cur.fetchone()
+    cols = ["numero", "titulo", "etapa", "ganho", "dono_bwipo_id", "dono_nome", "rgm", "telefone_hash",
+            "criado_em", "atualizado_em"]
+    sql = """SELECT d.number, d.title, d.stage_name, COALESCE(s.is_won, FALSE), d.owner_id, d.owner_name,
+                    d.rgm_norm, d.phone_norm, d.created_at, d.updated_at
+             FROM bwipo_deals d LEFT JOIN bwipo_stages s ON s.id = d.stage_id
+             WHERE NOT d.is_deleted AND d.pipeline_name = 'Pipeline Principal' ORDER BY d.number"""
+
+    def linhas():
+        for num, tit, et, ganho, oid, onome, rgm, tel, cr, up in _stream(cur, sql):
+            yield [num, tit, et, "true" if ganho else "false", oid, onome, rgm,
+                   hash_pii("telefone", tel, chave) or "", _iso(cr), _iso(up)]
+    return f"{mx}|{n}|{chave_versao()}", cols, linhas()
+
+
+def _fonte_contatos(cur):
+    chave = chave_hash()
+    cur.execute("SELECT COALESCE(MAX(updated_at)::text, ''), COUNT(*) FROM bwipo_contacts WHERE NOT is_deleted")
+    mx, n = cur.fetchone()
+    cols = ["numero", "nome", "responsavel_bwipo_id", "responsavel_nome", "rgm", "cpf_hash", "telefone_hash",
+            "email_hash", "criado_em"]
+    sql = """SELECT number, name, assigned_to_id, assigned_to_name, rgm_norm, cpf_norm, phone_norm, email_norm,
+                    created_at FROM bwipo_contacts WHERE NOT is_deleted ORDER BY number"""
+
+    def linhas():
+        for num, nome, rid, rnome, rgm, cpf, tel, mail, cr in _stream(cur, sql):
+            yield [num, nome, rid, rnome, rgm, hash_pii("cpf", cpf, chave) or "",
+                   hash_pii("telefone", tel, chave) or "", hash_pii("email", mail, chave) or "", _iso(cr)]
+    return f"{mx}|{n}|{chave_versao()}", cols, linhas()
+
+
+def chave_versao() -> str:
+    """Parte da versão que muda quando a chave troca (o conteúdo hasheado muda junto)."""
+    return hashlib.sha256(b"ref:" + chave_hash()).hexdigest()[:8]
+
+
+def fontes() -> dict[str, Callable]:
+    f: dict[str, Callable] = {"ref_envios": _fonte_envios}
+    for t in TIPOS_ENVIO:
+        f[f"ref_envio_{t}"] = _fonte_envio(t)
+    f["ref_disparador_matriculados"] = _fonte_disparador
+    f["ref_vendas"] = _fonte_vendas
+    f["ref_bwipo_negocios"] = _fonte_negocios
+    f["ref_bwipo_contatos"] = _fonte_contatos
+    return f
+
+
+# ── geração ───────────────────────────────────────────────────────────────
+def _compactar(colunas: list[str], linhas: Iterable) -> tuple[bytes, int]:
+    buf = io.BytesIO()
+    n = 0
+    with gzip.GzipFile(fileobj=buf, mode="wb", compresslevel=6) as gz:
+        txt = io.TextIOWrapper(gz, encoding="utf-8", newline="")
+        w = csv.writer(txt, lineterminator="\n")
+        w.writerow(colunas)
+        for r in linhas:
+            w.writerow(["" if v is None else v for v in r])
+            n += 1
+        txt.flush()
+        txt.detach()
+    return buf.getvalue(), n
+
+
+def gerar(nomes: list[str] | None = None) -> dict[str, str]:
+    catalogo = fontes()
+    alvo = nomes if nomes is not None else list(catalogo)
+    if not chave_hash():
+        return {n: "erro: ASSISTENTE_IA_REF_HASH_KEY vazia" for n in alvo}
+    resultado: dict[str, str] = {}
+    for nome in alvo:
+        fonte = catalogo.get(nome)
+        if fonte is None:
+            resultado[nome] = "erro: referência desconhecida"
+            continue
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                garantir_tabela(cur)
+                cur.execute("SELECT versao FROM assistente_referencias WHERE nome = %s", (nome,))
+                atual = cur.fetchone()
+                versao, colunas, linhas = fonte(cur)
+                if atual and atual[0] == versao:
+                    resultado[nome] = "igual"
+                    conn.rollback()
+                    continue
+                conteudo, n = _compactar(colunas, linhas)
+                cur.execute(
+                    """INSERT INTO assistente_referencias (nome, versao, linhas, colunas, gerado_em, conteudo)
+                       VALUES (%s, %s, %s, %s, NOW(), %s)
+                       ON CONFLICT (nome) DO UPDATE SET versao = EXCLUDED.versao, linhas = EXCLUDED.linhas,
+                         colunas = EXCLUDED.colunas, gerado_em = NOW(), conteudo = EXCLUDED.conteudo""",
+                    (nome, versao, n, json.dumps(colunas), psycopg2.Binary(conteudo)),
+                )
+            conn.commit()
+            resultado[nome] = "gerada"
+        except Exception as e:  # noqa: BLE001
+            logger.warning("assistente_referencias: %s falhou: %s", nome, e)
+            try:
+                conn.rollback()
+            except Exception:  # noqa: BLE001
+                pass
+            resultado[nome] = f"erro: {str(e)[:200]}"
+        finally:
+            conn.close()
+    return resultado
+
+
+def ler(nome: str) -> tuple[str, int, bytes] | None:
+    """(versão, linhas, conteúdo) da referência pronta, ou None. Só o conteúdo precisa ir ao banco."""
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT versao, linhas, conteudo FROM assistente_referencias WHERE nome = %s", (nome,))
+            r = cur.fetchone()
+    except Exception:  # noqa: BLE001  tabela ainda não criada
+        conn.rollback()
+        return None
+    finally:
+        conn.close()
+    return (r[0], r[1], bytes(r[2])) if r else None
+
+
+def versao_atual(nome: str) -> str | None:
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT versao FROM assistente_referencias WHERE nome = %s", (nome,))
+            r = cur.fetchone()
+    except Exception:  # noqa: BLE001
+        conn.rollback()
+        return None
+    finally:
+        conn.close()
+    return r[0] if r else None
+
+
+def _job() -> None:
+    if not chave_hash():
+        logger.warning("assistente_referencias: ASSISTENTE_IA_REF_HASH_KEY vazia; nenhuma referência gerada")
+        return
+    for nome, st in gerar().items():
+        if st.startswith("erro"):
+            logger.warning("assistente_referencias: %s -> %s", nome, st)
+
+
+def register_job(scheduler) -> None:
+    from apscheduler.triggers.interval import IntervalTrigger
+
+    try:
+        minutos = max(1, int(os.environ.get("ASSISTENTE_IA_REF_MIN", "5")))
+    except ValueError:
+        minutos = 5
+    scheduler.add_job(
+        _job,
+        IntervalTrigger(minutes=minutos),
+        id="assistente_referencias",
+        replace_existing=True,
+        max_instances=1,
+        coalesce=True,
+        next_run_time=datetime.now(timezone.utc) + timedelta(seconds=60),
+    )
