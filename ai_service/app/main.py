@@ -19,7 +19,7 @@ from . import db, runs
 from .config import get_config
 from .redis_client import fechar as fechar_redis
 from .redis_client import redis
-from .routers import admin, chat, conhecimento, integracoes
+from .routers import admin, anexos, chat, conhecimento, integracoes
 from .security.redact import instalar_filtro
 
 log = logging.getLogger("ai")
@@ -64,6 +64,8 @@ def criar_app() -> FastAPI:
     app = FastAPI(title="Assistente IA Eduit", lifespan=lifespan, docs_url=None, redoc_url=None, openapi_url=None)
     cfg = get_config()
     prefixo = os.environ.get("AI_PATH_PREFIX", "/ai").rstrip("/")
+    # Antes de `seguranca`: fica por dentro dela e já vê o caminho sem o prefixo.
+    app.add_middleware(anexos.LimiteDoEnvio)
 
     @app.middleware("http")
     async def seguranca(request: Request, call_next):
@@ -133,7 +135,7 @@ def criar_app() -> FastAPI:
         return {"ok": True}
 
     for r in (chat.router, admin.router, admin.supervisao, integracoes.router, integracoes.retorno_oauth,
-              conhecimento.router):
+              conhecimento.router, anexos.router, anexos.supervisao):
         app.include_router(r)
     return app
 

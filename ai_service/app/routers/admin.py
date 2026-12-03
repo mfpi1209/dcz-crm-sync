@@ -2,6 +2,7 @@
 Indicadores, Auditoria e Saúde. Cada rota confere o nível no backend."""
 from __future__ import annotations
 
+import contextvars
 import datetime as dt
 import time
 from decimal import Decimal
@@ -53,13 +54,61 @@ async def ler_config(u: perm.Usuario = Depends(exige_admin)):
     }, "faltando": cfg.problemas()}
 
 
+_ator_teste: contextvars.ContextVar[int] = contextvars.ContextVar("ator_teste", default=0)
+
+
+def _png_vermelho_8x8() -> bytes:
+    import io
+
+    from PIL import Image
+
+    buf = io.BytesIO()
+    Image.new("RGB", (8, 8), (255, 0, 0)).save(buf, "PNG")
+    return buf.getvalue()
+
+
+async def testar_imagem(model: str) -> str | None:
+    """Manda um PNG 8x8 vermelho ao modelo. Devolve a mensagem de erro, ou None se ele leu a imagem."""
+    import base64
+
+    from .. import budget
+
+    url = "data:image/png;base64," + base64.b64encode(_png_vermelho_8x8()).decode()
+    p = Pedido(model=model, instructions="Responda com uma palavra.", max_output_tokens=256, input=[
+        {"role": "user", "content": [{"type": "input_text", "text": "Qual a cor dominante? Uma palavra."},
+                                     {"type": "input_image", "image_url": url, "detail": "low"}]}])
+    try:
+        _texto, uso = await provedor().completar(p)
+    except ErroModelo as e:
+        return e.mensagem
+    await budget.registrar_uso(user_id=_ator_teste.get(), equipe=None, kind="teste_modelo", model=model, uso=uso)
+    return None
+
+
 @router.put("/config")
 async def gravar_config(dados: dict, request: Request, u: perm.Usuario = Depends(exige_admin)):
     antes = await settings_store.todas()
     try:
-        limpas = await settings_store.gravar(dados, u.id)
+        limpas = settings_store.validar(dados)
     except ValueError as e:
         raise HTTPException(400, {"erro": "Configuração inválida.", "campos": e.args[0]}) from e
+    ligado = limpas.get("attachments_enabled", antes.get("attachments_enabled"))
+    modelo = limpas.get("model", antes.get("model"))
+    virou_ligado = ligado and not antes.get("attachments_enabled")
+    trocou_modelo = "model" in limpas and limpas["model"] != antes.get("model")
+    if ligado and modelo and (virou_ligado or trocou_modelo):
+        _ator_teste.set(u.id)
+        motivo = await testar_imagem(modelo)
+        if motivo:
+            raise HTTPException(400, {"erro": f"O modelo {modelo} não leu a imagem de teste: {motivo}",
+                                      "campos": ["attachments_enabled"]})
+    await settings_store.gravar(limpas, u.id)
+    dias = limpas.get("attachments_retention_days")
+    if dias is not None and dias < int(antes.get("attachments_retention_days") or dias):
+        # reduzir a guarda vale para o que já está guardado (o worker apaga na próxima volta); aumentar não estende
+        async with db.pool().acquire() as conn:
+            await conn.execute("UPDATE ai_attachments SET expira_em = LEAST(expira_em, criado_em + "
+                               "make_interval(days => $1)) WHERE apagado_em IS NULL", int(dias))
     mudou = {k: {"antes": antes.get(k), "depois": v} for k, v in limpas.items() if antes.get(k) != v}
     for k in ("instructions",):
         if k in mudou:
@@ -467,6 +516,12 @@ async def saude(u: perm.Usuario = Depends(exige_admin)):
                           COUNT(*) FILTER (WHERE status='indexando') indexando,
                           COUNT(*) FILTER (WHERE status='erro') erro
                    FROM ai_knowledge_documents WHERE deleted_at IS NULL"""))
+            a = await conn.fetchrow(
+                """SELECT COUNT(*) n, COALESCE(SUM(tamanho), 0) bytes,
+                          COUNT(*) FILTER (WHERE expira_em BETWEEN NOW() AND NOW() + INTERVAL '7 days') vencendo
+                   FROM ai_attachments WHERE apagado_em IS NULL""")
+            out["anexos"] = {"quantidade": a["n"], "mb": round(float(a["bytes"]) / 1048576, 1),
+                             "vencendo_7d": a["vencendo"]}
     except Exception as e:  # noqa: BLE001
         out["banco"] = {"ok": False, "erro": type(e).__name__}
     try:
@@ -494,6 +549,15 @@ async def _alvos_supervisao(u: perm.Usuario) -> perm.Escopo:
         await audit.registrar("acesso_negado", ator_id=u.id, ator_nome=u.username, alvo_tipo="supervisao")
         raise HTTPException(403, "Sem permissão para supervisionar conversas.")
     return esc
+
+
+async def pode_supervisionar(u: perm.Usuario, dono_id: int) -> bool:
+    """Nível total, ou dono entre os membros do escopo de equipe e diferente de quem pergunta.
+    Sem permissão de supervisão devolve False (não levanta 403)."""
+    esc = await perm.escopo(u, "supervisao")
+    if esc.nivel == "total":
+        return True
+    return esc.nivel == "equipe" and dono_id in esc.app_user_ids and dono_id != u.id
 
 
 @supervisao.get("/conversas")
@@ -529,7 +593,7 @@ async def sup_abrir(conversa_id: int, request: Request, u: perm.Usuario = Depend
     esc = await _alvos_supervisao(u)
     async with db.pool().acquire() as conn:
         c = await conn.fetchrow("SELECT id, user_id, title, deleted_at FROM ai_conversations WHERE id = $1", conversa_id)
-    if not c or (esc.nivel != "total" and (c["user_id"] not in esc.app_user_ids or c["user_id"] == u.id)):
+    if not c or not await pode_supervisionar(u, c["user_id"]):
         await audit.registrar("acesso_negado", ator_id=u.id, ator_nome=u.username, alvo_tipo="conversa",
                               alvo_id=conversa_id)
         raise HTTPException(404, "Conversa não encontrada.")

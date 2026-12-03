@@ -25,6 +25,7 @@ const SAUDE: RespostaSaude = {
   ocupacao: { "gen:global": 4, sess: 10, mcp: 0, painel: 1, "painel:pesada": 0, idx: 0, fila_geracao: 0, fila_indexacao: 2 },
   openai: { ok: false, erro: "Credencial da OpenAI recusada." },
   painel: { ok: true, status: 200 },
+  anexos: { quantidade: 12, mb: 3.5, vencendo_7d: 2 },
 };
 
 describe("Saúde", () => {
@@ -45,6 +46,16 @@ describe("Saúde", () => {
     expect(screen.getByText("Fila de indexação")).toBeTruthy();
     const mcps = screen.getByRole("table", { name: "Situação das integrações" });
     expect(within(mcps).getByText("Tempo esgotado")).toBeTruthy();
+    const anexos = screen.getByRole("group", { name: "Anexos guardados" });
+    expect(within(anexos).getByText("Anexos: 12 (3,5 MB)")).toBeTruthy();
+    expect(within(anexos).getByText("2 vencem nos próximos 7 dias")).toBeTruthy();
+  });
+
+  it("sem dados de anexos (banco fora) mostra traço", async () => {
+    rotas({ "GET /api/admin/saude": { ...SAUDE, anexos: undefined } });
+    renderizar(<Saude />);
+    const anexos = await screen.findByRole("group", { name: "Anexos guardados" });
+    expect(within(anexos).getByText("—")).toBeTruthy();
   });
 
   it("mostra o erro quando o serviço recusa", async () => {

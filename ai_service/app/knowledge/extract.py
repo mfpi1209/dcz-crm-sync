@@ -23,7 +23,7 @@ MAX_TEXTO = 2_000_000
 MAX_DESCOMPACTADO = 80 * 1024 * 1024
 TIPOS_ARQUIVO = {
     ".pdf": "pdf", ".docx": "docx", ".xlsx": "planilha", ".csv": "planilha",
-    ".txt": "txt", ".md": "markdown", ".markdown": "markdown", ".json": "dados",
+    ".pptx": "apresentacao", ".txt": "txt", ".md": "markdown", ".markdown": "markdown", ".json": "dados",
 }
 
 
@@ -99,6 +99,11 @@ def extrair(tipo: str, dados: bytes) -> str:
             for linha in tabela.rows[:500]:
                 partes.append(" | ".join(c.text.strip() for c in linha.cells))
         texto = "\n".join(partes)
+    elif tipo == "apresentacao":
+        if not dados.startswith(b"PK"):
+            raise ConteudoInvalido("O arquivo não é um PPTX.")
+        _zip_seguro(dados)
+        texto = _apresentacao(dados)
     elif tipo == "planilha":
         texto = _planilha(dados)
     elif tipo == "dados":
@@ -117,6 +122,41 @@ def extrair(tipo: str, dados: bytes) -> str:
     if not texto:
         raise ConteudoInvalido("Nenhum texto encontrado no conteúdo (arquivo escaneado sem texto?).")
     return texto[:MAX_TEXTO]
+
+
+def _texto_formas(formas) -> list[str]:
+    saida: list[str] = []
+    for f in formas:
+        if getattr(f, "has_text_frame", False) and f.has_text_frame:
+            t = f.text_frame.text.strip()
+            if t:
+                saida.append(t)
+        if getattr(f, "has_table", False) and f.has_table:
+            for linha in f.table.rows:
+                saida.append(" | ".join(c.text.strip() for c in linha.cells))
+        if getattr(f, "shapes", None) is not None and f.shape_type == 6:  # grupo
+            saida.extend(_texto_formas(f.shapes))
+    return saida
+
+
+def _apresentacao(dados: bytes) -> str:
+    from pptx import Presentation
+
+    try:
+        prs = Presentation(io.BytesIO(dados))
+        partes: list[str] = []
+        for i, slide in enumerate(prs.slides, start=1):
+            if i > 300:
+                break
+            blocos = _texto_formas(slide.shapes)
+            if slide.has_notes_slide:
+                nota = slide.notes_slide.notes_text_frame.text.strip() if slide.notes_slide.notes_text_frame else ""
+                if nota:
+                    blocos.append(f"Anotações: {nota}")
+            partes.append(f"Slide {i}:\n" + "\n".join(blocos))
+    except Exception as e:  # noqa: BLE001
+        raise ConteudoInvalido("Não foi possível ler o PPTX.") from e
+    return "\n\n".join(partes)
 
 
 def _planilha(dados: bytes) -> str:

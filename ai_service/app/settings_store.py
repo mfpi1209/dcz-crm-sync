@@ -63,7 +63,7 @@ DEFINICOES: dict[str, tuple[Any, Any]] = {
     "model": ("", _texto(100)),
     "instructions": (INSTRUCOES_PADRAO, _texto(8000)),
     "max_output_tokens": (2000, _int(256, 32000)),
-    "max_input_tokens": (24000, _int(2000, 200000)),
+    "max_input_tokens": (40000, _int(2000, 200000)),
     "max_tool_calls": (8, _int(0, 30)),
     "max_tool_rounds": (5, _int(1, 10)),
     "temperature": (None, _opcional_float(0, 2)),
@@ -76,6 +76,8 @@ DEFINICOES: dict[str, tuple[Any, Any]] = {
     "action_ttl_minutes": (15, _int(1, 120)),
     "rate_per_minute": (6, _int(1, 120)),
     "knowledge_top_k": (6, _int(1, 20)),
+    "attachments_enabled": (False, _bool),
+    "attachments_retention_days": (90, _int(1, 365)),
 }
 
 _local: dict = {"versao": None, "valores": None, "lido_em": 0.0}

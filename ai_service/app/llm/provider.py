@@ -12,6 +12,7 @@ from __future__ import annotations
 
 import asyncio
 import json
+import re
 from dataclasses import dataclass, field
 from typing import Any, AsyncIterator
 
@@ -50,6 +51,41 @@ class ErroModelo(Exception):
         super().__init__(mensagem)
         self.mensagem = mensagem
         self.temporario = temporario
+
+
+MSG_SEM_IMAGEM = "O modelo configurado não lê imagens. Escolha outro em Gestão → Geral."
+MSG_IMAGEM_INVALIDA = "A imagem não pôde ser lida pelo modelo. Tente outro print."
+
+
+def _tem_imagem(entrada: list) -> bool:
+    return any(isinstance(p, dict) and p.get("type") == "input_image"
+               for i in entrada or [] if isinstance(i, dict) and isinstance(i.get("content"), list)
+               for p in i["content"])
+
+
+def _recusa_de_imagem(e: Exception, entrada: list) -> str | None:
+    """Mensagem própria para `BadRequestError` causado pela imagem do pedido, ou None (erro genérico).
+    Só vale se o pedido levou `input_image` e o erro (mensagem, parâmetro ou código) fala de imagem:
+    "não suporta imagem" vira MSG_SEM_IMAGEM; imagem inválida ou grande demais, MSG_IMAGEM_INVALIDA."""
+    if not _tem_imagem(entrada):
+        return None
+    texto = " ".join(str(x or "") for x in (getattr(e, "message", None) or str(e), getattr(e, "param", None),
+                                            getattr(e, "code", None))).lower()
+    if not re.search(r"image|input_image", texto):
+        return None
+    # só frases de falta de suporte ("maximum supported size" é imagem grande demais, não modelo sem imagem)
+    if re.search(r"does not support|not supported|unsupported|only supported by", texto):
+        return MSG_SEM_IMAGEM
+    return MSG_IMAGEM_INVALIDA
+
+
+def _sem_imagens(item: dict) -> tuple[dict, int]:
+    """O item sem as partes `input_image` e quantas eram (para contar imagem por valor fixo, não pelo base64)."""
+    c = item.get("content")
+    if not isinstance(c, list):
+        return item, 0
+    fica = [x for x in c if not (isinstance(x, dict) and x.get("type") == "input_image")]
+    return {**item, "content": fica}, len(c) - len(fica)
 
 
 def _uso_de(usage: Any) -> Uso:
@@ -128,6 +164,9 @@ class ProvedorOpenAI:
         except openai.NotFoundError as e:
             raise ErroModelo("Modelo não encontrado na conta da OpenAI. Avise o administrador.", temporario=False) from e
         except openai.BadRequestError as e:
+            motivo = _recusa_de_imagem(e, p.input)
+            if motivo:
+                raise ErroModelo(motivo, temporario=False) from e
             raise ErroModelo(f"A OpenAI recusou o pedido: {getattr(e, 'code', None) or 'parâmetro inválido'}.",
                              temporario=False) from e
         except openai.RateLimitError as e:
@@ -194,13 +233,16 @@ class ProvedorSimulado:
         for item in p.input:
             if item.get("role") == "user":
                 c = item.get("content")
-                ultimo_usuario = c if isinstance(c, str) else json.dumps(c, ensure_ascii=False)
+                ultimo_usuario = c if isinstance(c, str) else "\n".join(
+                    x.get("text", "") for x in c if isinstance(x, dict) and x.get("type") == "input_text")
             if item.get("type") == "function_call_output":
                 tem_resultado = True
         import re
 
         m = re.search(r"\[ferramenta:([\w.:-]+)\s*(\{.*?\})?\]", ultimo_usuario)
-        uso = Uso(input_tokens=sum(len(json.dumps(i, ensure_ascii=False)) for i in p.input) // 4 + 50,
+        sem = [_sem_imagens(i) for i in p.input]
+        uso = Uso(input_tokens=sum(len(json.dumps(i, ensure_ascii=False)) for i, _ in sem) // 4 + 50
+                  + sum(n for _, n in sem) * get_config().attach_image_tokens,
                   output_tokens=40)
         if m and not tem_resultado and p.tools:
             chamada = {"call_id": f"call_{self.chamadas}", "name": m.group(1), "arguments": m.group(2) or "{}"}

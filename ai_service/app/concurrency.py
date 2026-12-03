@@ -162,12 +162,14 @@ async def ocupacao() -> dict:
     return out
 
 
-async def limite_taxa(user_id: int, por_minuto: int) -> None:
-    """Rate limit por usuário (janela de 1 minuto)."""
-    k = chave("rate", user_id, int(time.time() // 60))
+async def limite_taxa(user_id: int, por_minuto: int, *, escopo: str = "",
+                      motivo: str = "Muitas perguntas em pouco tempo. Espere um minuto e tente de novo.") -> None:
+    """Rate limit por usuário (janela de 1 minuto). `escopo` separa a contagem (ex.: anexos x perguntas)."""
+    partes = ("rate", escopo, user_id) if escopo else ("rate", user_id)
+    k = chave(*partes, int(time.time() // 60))
     r = redis()
     n = await r.incr(k)
     if n == 1:
         await r.expire(k, 70)
     if n > por_minuto:
-        raise Ocupado("Muitas perguntas em pouco tempo. Espere um minuto e tente de novo.", "taxa")
+        raise Ocupado(motivo, "taxa")

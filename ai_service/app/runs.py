@@ -47,10 +47,41 @@ async def publicar(run_id: str, tipo: str, dados: dict) -> None:
         log.warning("falha ao publicar evento %s da execução %s", tipo, run_id)
 
 
-async def iniciar(u: perm.Usuario, conversa_id: int, texto: str) -> dict:
+async def _validar_anexos(u: perm.Usuario, conversa_id: int, anexos: list[str], s: dict) -> list[str]:
+    """Confere os anexos da mensagem (dono, vivos, soltos ou desta conversa, limites) e devolve os ids
+    sem repetição, na ordem. Roda antes da vaga e do orçamento: recusa não mexe em nenhum anexo."""
+    if not s.get("attachments_enabled"):
+        raise RunErro("Anexos desligados pelo administrador.", 403, "anexos_desligados")
+    cfg = get_config()
+    ids = list(dict.fromkeys(str(a) for a in anexos))
+    if len(ids) > cfg.attach_max_per_msg:
+        raise RunErro(f"Até {cfg.attach_max_per_msg} anexos por mensagem.")
+    try:
+        uuids = [uuid.UUID(a) for a in ids]
+    except ValueError as e:
+        raise RunErro("Anexo não encontrado.") from e
+    async with db.pool().acquire() as conn:
+        linhas = await conn.fetch(
+            """SELECT id, tipo FROM ai_attachments WHERE id = ANY($1::uuid[]) AND user_id = $2
+                 AND apagado_em IS NULL AND expira_em > NOW()
+                 AND (conversation_id IS NULL OR conversation_id = $3)""", uuids, u.id, conversa_id)
+    if len(linhas) != len(uuids):
+        raise RunErro("Anexo não encontrado.")
+    imagens = sum(1 for r in linhas if r["tipo"] == "imagem")
+    if imagens > cfg.attach_max_images:
+        raise RunErro(f"Até {cfg.attach_max_images} imagens por mensagem.")
+    if len(linhas) - imagens > cfg.attach_max_files:
+        raise RunErro(f"Até {cfg.attach_max_files} arquivos por mensagem.")
+    return ids
+
+
+async def iniciar(u: perm.Usuario, conversa_id: int, texto: str, anexos: list[str] | None = None) -> dict:
     texto = (texto or "").strip()
-    if not texto:
+    anexos = anexos or []
+    if not texto and not anexos:
         raise RunErro("Escreva uma pergunta.")
+    if not texto:
+        texto = "Confira o anexo."
     if len(texto) > 8000:
         raise RunErro("Pergunta longa demais (máx. 8.000 caracteres).")
     s = await settings_store.todas()
@@ -63,6 +94,7 @@ async def iniciar(u: perm.Usuario, conversa_id: int, texto: str) -> dict:
             "SELECT * FROM ai_conversations WHERE id = $1 AND user_id = $2 AND deleted_at IS NULL", conversa_id, u.id)
     if not conversa:
         raise RunErro("Conversa não encontrada.", 404)
+    ids_anexos = await _validar_anexos(u, conversa_id, anexos, s) if anexos else []
     try:
         await concurrency.limite_taxa(u.id, min(int(s["rate_per_minute"]), get_config().rate_per_minute))
     except concurrency.Ocupado as e:
@@ -72,6 +104,7 @@ async def iniciar(u: perm.Usuario, conversa_id: int, texto: str) -> dict:
         raise RunErro("Você já tem uma resposta sendo gerada. Aguarde terminar ou cancele.", 409, "usuario_ocupado")
     vaga_usuario.manter_viva()
     run_id = str(uuid.uuid4())
+    reserva = None
     try:
         ttl = int(s["run_timeout_s"]) + 120
         try:
@@ -85,6 +118,17 @@ async def iniciar(u: perm.Usuario, conversa_id: int, texto: str) -> dict:
                 msg_u = await conn.fetchval(
                     """INSERT INTO ai_messages (conversation_id, user_id, role, content) VALUES ($1,$2,'user',$3)
                        RETURNING id""", conversa_id, u.id, texto)
+                if ids_anexos:
+                    ligados = await conn.fetch(
+                        """UPDATE ai_attachments SET conversation_id = $1 WHERE id = ANY($2::uuid[]) AND user_id = $3
+                             AND apagado_em IS NULL AND expira_em > NOW()
+                             AND (conversation_id IS NULL OR conversation_id = $1) RETURNING id""",
+                        conversa_id, [uuid.UUID(a) for a in ids_anexos], u.id)
+                    if len(ligados) != len(ids_anexos):
+                        raise RunErro("Anexo não encontrado.")
+                    await conn.executemany(
+                        "INSERT INTO ai_message_attachments (message_id, attachment_id, ordem) VALUES ($1,$2::uuid,$3)",
+                        [(msg_u, a, i) for i, a in enumerate(ids_anexos)])
                 msg_a = await conn.fetchval(
                     """INSERT INTO ai_messages (conversation_id, user_id, role, status, run_id, model, heartbeat_at)
                        VALUES ($1,$2,'assistant','fila',$3,$4,NOW()) RETURNING id""",
@@ -96,6 +140,8 @@ async def iniciar(u: perm.Usuario, conversa_id: int, texto: str) -> dict:
                                    conversa_id, titulo)
     except BaseException:
         await vaga_usuario.liberar()
+        if reserva:
+            await budget.soltar(reserva)
         raise
     await publicar(run_id, "status", {"t": "Na fila"})
     tarefa = asyncio.create_task(_executar(u, conversa_id, msg_a, run_id, s, vaga_usuario, reserva, texto, msg_u))

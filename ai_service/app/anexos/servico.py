@@ -1,0 +1,142 @@
+"""Guarda e serve anexos do chat. Regra de visibilidade: o dono vê sempre; anexo já ligado a uma
+mensagem também é visto por quem supervisiona o dono (mesma regra da supervisão de conversas);
+anexo solto (ainda sem conversa) é só do dono. Quem não pode ver recebe 404."""
+from __future__ import annotations
+
+import asyncpg
+from fastapi import HTTPException
+
+from .. import audit, db, perm, settings_store
+from ..config import get_config
+from .ingestao import Preparado
+
+MSG_PENDENTES = "Muitos anexos pendentes. Envie a pergunta ou remova alguns."
+
+
+async def conferir_cota(u: perm.Usuario) -> None:
+    """Recusa (429) quem já tem muitos anexos soltos ou subiu MB demais nas últimas 24 h."""
+    cfg = get_config()
+    async with db.pool().acquire() as conn:
+        r = await conn.fetchrow(
+            # soltos: só os vivos (tirar o chip libera a vaga); volume do dia: tudo o que subiu em 24 h, mesmo
+            # se já foi apagado (senão subir e remover zeraria a cota)
+            """SELECT count(*) FILTER (WHERE conversation_id IS NULL AND apagado_em IS NULL) AS soltos,
+                      COALESCE(SUM(tamanho) FILTER (WHERE criado_em > NOW() - INTERVAL '24 hours'), 0) AS bytes_dia
+               FROM ai_attachments
+               WHERE user_id = $1 AND (apagado_em IS NULL OR criado_em > NOW() - INTERVAL '24 hours')""", u.id)
+    if r["soltos"] >= cfg.attach_max_loose:
+        raise HTTPException(429, {"erro": MSG_PENDENTES, "codigo": "anexos_pendentes"})
+    if r["bytes_dia"] >= cfg.attach_max_mb_day * 1024 * 1024:
+        raise HTTPException(429, {"erro": f"Limite diário de anexos atingido ({cfg.attach_max_mb_day} MB). "
+                                          "Tente amanhã ou fale com o administrador.", "codigo": "anexos_dia"})
+
+
+async def apagar_soltos(conn, *, criados_ha_horas: int) -> list:
+    """Apaga de vez os anexos soltos (sem conversa e sem mensagem) criados há mais de `criados_ha_horas`,
+    inclusive os que o dono já tirou da barra; os bytes saem junto (ON DELETE CASCADE)."""
+    return await conn.fetch(
+        """DELETE FROM ai_attachments a WHERE a.conversation_id IS NULL
+             AND NOT EXISTS (SELECT 1 FROM ai_message_attachments ma WHERE ma.attachment_id = a.id)
+             AND a.criado_em < NOW() - make_interval(hours => $1)
+           RETURNING a.id""", criados_ha_horas)
+
+
+async def apagar_solto_do_dono(u: perm.Usuario, anexo_id: str) -> None:
+    """O dono apaga um anexo que ainda não foi para nenhuma mensagem: bytes e texto saem na hora (`expirar`)
+    e a linha fica até a limpeza de 24 h dos soltos, para continuar contando no volume do dia. Quem não é o
+    dono recebe 404 (mesma regra do download); anexo já enviado só o administrador apaga (409). Repetir é
+    inofensivo."""
+    a = None
+    ligado = False
+    ja_apagado = False
+    try:
+        async with db.pool().acquire() as conn, conn.transaction():
+            a = await conn.fetchrow(
+                """SELECT user_id, nome, tipo, conversation_id, apagado_em,
+                          EXISTS (SELECT 1 FROM ai_message_attachments ma WHERE ma.attachment_id = a.id) AS em_mensagem
+                   FROM ai_attachments a WHERE id = $1::uuid FOR UPDATE""", anexo_id)
+            if a is not None and a["user_id"] == u.id:
+                ligado = a["conversation_id"] is not None or a["em_mensagem"]
+                ja_apagado = a["apagado_em"] is not None
+                if not ligado and not ja_apagado:
+                    await expirar(conn, anexo_id)
+    except asyncpg.DataError:
+        a = None  # id que não é UUID
+    if a is None or a["user_id"] != u.id:
+        await audit.registrar("acesso_negado", ator_id=u.id, ator_nome=u.username, alvo_tipo="anexo",
+                              alvo_id=anexo_id)
+        raise HTTPException(404, "Anexo não encontrado.")
+    if ligado:
+        raise HTTPException(409, "Anexo já enviado; só o administrador apaga.")
+    if ja_apagado:
+        return
+    await audit.registrar("anexo_apagado", ator_id=u.id, ator_nome=u.username, alvo_tipo="anexo", alvo_id=anexo_id,
+                          detalhes={"tipo": "solto pelo dono", "nome": a["nome"]})
+
+
+async def gravar(u: perm.Usuario, p: Preparado) -> dict:
+    s = await settings_store.todas()
+    dias = int(s["attachments_retention_days"])
+    async with db.pool().acquire() as conn, conn.transaction():
+        aid = await conn.fetchval(
+            """INSERT INTO ai_attachments (user_id, tipo, nome, mime, tamanho, sha256, formato, texto_extraido,
+                                           caracteres, linhas, truncado, largura, altura, expira_em)
+               VALUES ($1, $2, $3, $4, $5, $6, $7, $8, $9, $10, FALSE, $11, $12, NOW() + make_interval(days => $13))
+               RETURNING id""",
+            u.id, p.tipo, p.nome, p.mime, len(p.original), p.sha256, p.formato, p.texto,
+            len(p.texto) if p.texto is not None else None, p.linhas, p.largura, p.altura, dias)
+        await conn.execute("INSERT INTO ai_attachment_blobs (attachment_id, original, para_modelo) VALUES ($1, $2, $3)",
+                           aid, p.original, p.para_modelo)
+    await audit.registrar("anexo_enviado", ator_id=u.id, ator_nome=u.username, alvo_tipo="anexo", alvo_id=str(aid),
+                          detalhes={"nome": p.nome, "tipo": p.tipo, "tamanho": len(p.original), "sha256": p.sha256})
+    return {"id": str(aid), "tipo": p.tipo, "nome": p.nome, "tamanho": len(p.original), "linhas": p.linhas,
+            "truncado": False, "largura": p.largura, "altura": p.altura}
+
+
+async def obter_visivel(u: perm.Usuario, anexo_id: str) -> asyncpg.Record:
+    from ..routers.admin import pode_supervisionar  # import tardio: admin importa o chat, que usa este módulo
+
+    a = None
+    try:
+        async with db.pool().acquire() as conn:
+            a = await conn.fetchrow(
+                """SELECT id, user_id, conversation_id, tipo, nome, mime, tamanho, expira_em, apagado_em,
+                          expira_em < NOW() AS expirado FROM ai_attachments WHERE id = $1::uuid""", anexo_id)
+    except asyncpg.DataError:
+        a = None  # id que não é UUID
+    pode = False
+    if a is not None:
+        if a["user_id"] == u.id:
+            pode = True
+        elif a["conversation_id"] is not None:
+            pode = await pode_supervisionar(u, a["user_id"])
+    if not pode:
+        await audit.registrar("acesso_negado", ator_id=u.id, ator_nome=u.username, alvo_tipo="anexo",
+                              alvo_id=anexo_id)
+        raise HTTPException(404, "Anexo não encontrado.")
+    if a["apagado_em"] is not None or a["expirado"]:
+        raise HTTPException(410, "Anexo expirado ou apagado.")
+    return a
+
+
+async def publicos_por_mensagem(conn, msg_ids: list[int]) -> dict[int, list[dict]]:
+    if not msg_ids:
+        return {}
+    linhas = await conn.fetch(
+        """SELECT ma.message_id, a.id, a.tipo, a.nome, a.tamanho,
+                  (a.apagado_em IS NOT NULL OR a.expira_em < NOW()) AS expirado
+           FROM ai_message_attachments ma JOIN ai_attachments a ON a.id = ma.attachment_id
+           WHERE ma.message_id = ANY($1::bigint[]) ORDER BY ma.message_id, ma.ordem, a.criado_em""", msg_ids)
+    out: dict[int, list[dict]] = {}
+    for r in linhas:
+        out.setdefault(r["message_id"], []).append(
+            {"id": str(r["id"]), "tipo": r["tipo"], "nome": r["nome"], "tamanho": r["tamanho"],
+             "expirado": bool(r["expirado"])})
+    return out
+
+
+async def expirar(conn, anexo_id: str) -> None:
+    """Apaga o conteúdo e marca o anexo como apagado; a linha fica para a mensagem mostrar "expirado"."""
+    await conn.execute("DELETE FROM ai_attachment_blobs WHERE attachment_id = $1::uuid", anexo_id)
+    await conn.execute("UPDATE ai_attachments SET texto_extraido = NULL, "
+                       "apagado_em = COALESCE(apagado_em, NOW()) WHERE id = $1::uuid", anexo_id)

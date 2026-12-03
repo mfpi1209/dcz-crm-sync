@@ -76,7 +76,22 @@ function paraRascunho(c: Config): Rascunho {
   return r;
 }
 
-const CHAVES_INTEIRAS = new Set(INTEIROS.map((i) => i.chave));
+/** Prazo de guarda dos anexos (fica na seção Anexos, não em "Geração e limites"). */
+const GUARDA_ANEXOS = { chave: "attachments_retention_days", rotulo: "Dias de guarda dos anexos", min: 1, max: 365 };
+
+const CHAVES_INTEIRAS = new Set([...INTEIROS.map((i) => i.chave), GUARDA_ANEXOS.chave]);
+
+/**
+ * Erros por campo do servidor: objeto `{campo: mensagem}` (validação) ou lista de campos
+ * (ex.: o teste de imagem ao ligar os anexos), que recebe a mensagem geral.
+ */
+function errosDoServidor(e: unknown): Record<string, string> {
+  if (!(e instanceof ErroIA)) return {};
+  const campos = e.corpo?.campos;
+  if (Array.isArray(campos)) return Object.fromEntries(campos.filter((c): c is string => typeof c === "string").map((c) => [c, e.message]));
+  if (campos && typeof campos === "object") return campos as Record<string, string>;
+  return {};
+}
 
 /** Valor que vai para o servidor. Inteiro inválido segue como texto para o servidor explicar. */
 function paraServidor(chave: string, v: string | boolean): unknown {
@@ -127,9 +142,7 @@ export function Geral() {
     },
     onError: (e) => {
       setOk(null);
-      const campos = e instanceof ErroIA ? e.corpo?.campos : undefined;
-      if (campos && typeof campos === "object" && !Array.isArray(campos)) setErrosCampo(campos as Record<string, string>);
-      else setErrosCampo({});
+      setErrosCampo(errosDoServidor(e));
     },
   });
 
@@ -307,6 +320,49 @@ export function Geral() {
             ))}
           </div>
         </Secao>
+
+        {"attachments_enabled" in original && (
+          <Secao titulo="Anexos" icone="attach_file">
+            <div className="grid gap-4 px-5 pb-5 md:grid-cols-2">
+              <div className="md:col-span-2 flex flex-col gap-1">
+                <Caixa
+                  marcado={r.attachments_enabled === true}
+                  onChange={(v) => mudar("attachments_enabled", v)}
+                  descritoPor={errosCampo.attachments_enabled ? "erro-attachments_enabled" : undefined}
+                >
+                  Aceitar anexos
+                </Caixa>
+                <p className="text-xs" style={{ color: "var(--text-muted)" }}>
+                  Imagens (PNG, JPG, WEBP) e arquivos (XLSX, CSV, PDF, DOCX, PPTX, TXT, MD, JSON) na pergunta. Ao ligar (ou trocar o
+                  modelo com anexos ligados), o serviço manda uma imagem de teste ao modelo e só salva se ele conseguir ler.
+                  Desligar esconde o clipe; anexos antigos continuam na conversa, mas não vão mais ao modelo.
+                </p>
+                {errosCampo.attachments_enabled && (
+                  <p id="erro-attachments_enabled" role="alert" className="text-xs" style={{ color: "var(--negativo)" }}>
+                    {errosCampo.attachments_enabled}
+                  </p>
+                )}
+              </div>
+              {GUARDA_ANEXOS.chave in original && (
+                <Campo
+                  rotulo={GUARDA_ANEXOS.rotulo}
+                  erro={errosCampo[GUARDA_ANEXOS.chave]}
+                  ajuda={`${GUARDA_ANEXOS.min} a ${GUARDA_ANEXOS.max}. Depois disso o arquivo e o texto lido dele são apagados e a conversa mostra "expirado".`}
+                >
+                  <input
+                    className={ENTRADA}
+                    type="number"
+                    min={GUARDA_ANEXOS.min}
+                    max={GUARDA_ANEXOS.max}
+                    step={1}
+                    value={texto(GUARDA_ANEXOS.chave)}
+                    onChange={(e) => mudar(GUARDA_ANEXOS.chave, e.target.value)}
+                  />
+                </Campo>
+              )}
+            </div>
+          </Secao>
+        )}
 
         <div className="flex flex-wrap items-center gap-3">
           <button type="submit" className="controle controle-primario" disabled={salvar.isPending}>

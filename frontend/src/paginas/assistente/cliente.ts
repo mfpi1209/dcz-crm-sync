@@ -197,11 +197,80 @@ export async function acompanhar(runId: string, aoEvento: (e: Evento) => void, s
 }
 
 // ── Tipos das respostas do serviço ─────────────────────────────────────────
+/** Regras de anexo que o serviço manda em `/api/eu` (limites vêm das variáveis `AI_ATTACH_*`). */
+export interface RegrasAnexos {
+  ligado: boolean;
+  imagem_mb: number;
+  arquivo_mb: number;
+  max_imagens: number;
+  max_arquivos: number;
+  max_total: number;
+  tipos_imagem: string[];
+  tipos_arquivo: string[];
+}
+
 export interface Eu {
   usuario: { id: number; nome: string; perfil: "admin" | "coordenador" | "consultor"; equipes: string[] };
-  assistente: { nome: string; ligado: boolean; modelo_definido: boolean };
+  assistente: { nome: string; ligado: boolean; modelo_definido: boolean; anexos?: RegrasAnexos };
   pode: { configurar: boolean; supervisionar: boolean; gerir_conhecimento: boolean };
   sugestoes: string[];
+}
+
+export interface AnexoPublico {
+  id: string;
+  tipo: "imagem" | "arquivo";
+  nome: string;
+  tamanho: number;
+  expirado: boolean;
+}
+
+/** Sobe um anexo (multipart, campo `arquivo`). O id volta para ir junto da mensagem. */
+export async function enviarAnexo(
+  arquivo: File,
+  signal?: AbortSignal,
+): Promise<AnexoPublico & { linhas?: number; truncado?: boolean }> {
+  const fd = new FormData();
+  fd.append("arquivo", arquivo, arquivo.name);
+  const r = await ia<Omit<AnexoPublico, "expirado"> & { linhas?: number; truncado?: boolean }>("/api/anexos", {
+    method: "POST",
+    corpo: fd,
+    signal,
+  });
+  return { ...r, expirado: false };
+}
+
+/** Nome do print colado (Ctrl+V): `print-AAAAMMDD-HHMMSS.png`, na hora local. */
+export function nomeDoPrint(agora: Date = new Date()): string {
+  const d = (n: number) => String(n).padStart(2, "0");
+  return (
+    `print-${agora.getFullYear()}${d(agora.getMonth() + 1)}${d(agora.getDate())}` +
+    `-${d(agora.getHours())}${d(agora.getMinutes())}${d(agora.getSeconds())}.png`
+  );
+}
+
+/** Extensão em minúsculas, com o ponto ("" se não tiver). */
+export function extensao(nome: string): string {
+  const i = nome.lastIndexOf(".");
+  return i > 0 ? nome.slice(i).toLowerCase() : "";
+}
+
+/**
+ * Confere tipo, tamanho e quantidade antes de subir (o serviço confere de novo pela assinatura).
+ * `ja` = anexos válidos que já estão na pergunta. Devolve a mensagem de erro ou null.
+ */
+export function validarAnexo(arquivo: File, regras: RegrasAnexos, ja: { imagens: number; arquivos: number }): string | null {
+  const ext = extensao(arquivo.name);
+  const imagem = regras.tipos_imagem.includes(ext);
+  if (!imagem && !regras.tipos_arquivo.includes(ext)) {
+    const aceitos = [...regras.tipos_imagem, ...regras.tipos_arquivo].map((t) => t.slice(1).toUpperCase()).join(", ");
+    return `Tipo de arquivo não aceito. Aceitos: ${aceitos}.`;
+  }
+  const mb = imagem ? regras.imagem_mb : regras.arquivo_mb;
+  if (arquivo.size > mb * 1024 * 1024) return `${imagem ? "Imagem" : "Arquivo"} grande demais: até ${mb} MB.`;
+  if (ja.imagens + ja.arquivos >= regras.max_total) return `Até ${regras.max_total} anexos por mensagem.`;
+  if (imagem && ja.imagens >= regras.max_imagens) return `Até ${regras.max_imagens} imagens por mensagem.`;
+  if (!imagem && ja.arquivos >= regras.max_arquivos) return `Até ${regras.max_arquivos} arquivos por mensagem.`;
+  return null;
 }
 
 export interface Conversa {
@@ -248,6 +317,8 @@ export interface Mensagem {
   acoes: Acao[];
   sem_fundamento: boolean;
   avaliacao: number | null;
+  /** Só nas mensagens do usuário. */
+  anexos?: AnexoPublico[];
   // supervisão
   ferramentas?: { nome: string; status: string; ms: number }[];
   latencia_ms?: number | null;
