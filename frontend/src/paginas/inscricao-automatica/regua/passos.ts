@@ -81,7 +81,7 @@ export function problema(passos: PassoFollowup[]): string {
   for (const p of passos) {
     if (!Number.isFinite(p.horas) || p.horas < 0 || p.horas > 1440) return "O tempo vai de 0 a 60 dias.";
     if (p.horas > 0 && Math.round(p.horas * 60) < 1) return "O tempo mínimo é 1 minuto.";
-    if (p.quem === "aluno" && p.ligado && !p.modelo) return "Escolha o modelo antes de ligar a mensagem ao aluno.";
+    if (p.quem === "aluno" && p.ligado && !p.modelo && !p.pronta) return "Escolha a mensagem antes de ligar a mensagem ao aluno.";
   }
   return passos.length > 12 ? "São até 12 passos por tema." : "";
 }
@@ -129,7 +129,7 @@ export const naUnidade = (horas: number, u: Unidade) => Math.round((horas / EM_H
 /** Por que o teste não pode sair; "" = pode. */
 export function naoTesta(p: PassoFollowup, salvo: boolean, temNegocio: boolean): string {
   if (!temNegocio) return "Para testar, defina o negócio de teste no bloqueio da Régua.";
-  if (!p.modelo) return "Para testar, escolha o modelo e salve.";
+  if (!p.modelo && !p.pronta) return "Para testar, escolha a mensagem e salve.";
   return salvo ? "" : "Para testar, salve antes.";
 }
 
@@ -146,4 +146,11 @@ export function haQuanto(horas: number): string {
 export function modeloNaoServe(m: { status?: string; corpo?: string; cabecalho?: string }): string {
   if (m.status && m.status !== "APPROVED") return m.status === "PENDING" ? "em análise na Meta" : "não aprovado pela Meta";
   return /\{\{/.test(`${m.corpo ?? ""}${m.cabecalho ?? ""}`) ? "tem campo para preencher" : "";
+}
+
+/** Por que a mensagem pronta não serve; "" = serve. O serviço só preenche o nome do aluno. */
+export function prontaNaoServe(m: { corpo: string; temArquivo: boolean }): string {
+  if (m.temArquivo) return "tem arquivo";
+  if (m.corpo.length > 4096) return "texto longo demais";
+  return /\{\{/.test(m.corpo.replace(/\{\{\s*contato\.(nome|primeiroNome)\s*\}\}/g, "")) ? "tem campo para preencher" : "";
 }

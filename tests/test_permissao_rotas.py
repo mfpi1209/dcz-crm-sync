@@ -84,8 +84,8 @@ def test_todas_as_paginas_do_mapa_existem():
 
 
 def test_quantidade_aprovada_em_26_11():
-    assert len(MAPA) == 170
-    assert sum(1 for p in MAPA.values() if p == ()) == 14
+    assert len(MAPA) == 167  # 170 em 26/11; 03/12: -3 kommo_merge, -2 unificar em lote, +2 process/execute
+    assert sum(1 for p in MAPA.values() if p == ()) == 13
 
 
 @pytest.mark.parametrize("endpoint,paginas", [

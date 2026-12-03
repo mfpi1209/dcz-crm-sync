@@ -261,17 +261,15 @@ PAGINAS_POR_ENDPOINT: dict[str, tuple[str, ...]] = {
     # macro_email
     'config_bp.api_me_consultores': ('macro_email',),
     # match_merge
-    'kommo_merge.api_merge_job_status': ('match_merge',),
-    'kommo_merge.api_merge_preview': ('match_merge',),
     'match_merge.mm_clear_uploads': ('match_merge',),
     'match_merge.mm_data_corte': ('match_merge',),
     'match_merge.mm_exec_status': ('match_merge',),
-    'match_merge.mm_execute_unificar_lote': ('match_merge',),
+    'match_merge.mm_execute': ('match_merge',),
     'match_merge.mm_logs': ('match_merge',),
     'match_merge.mm_preview': ('match_merge',),
     'match_merge.mm_preview_export': ('match_merge',),
+    'match_merge.mm_process': ('match_merge',),
     'match_merge.mm_status': ('match_merge',),
-    'match_merge.mm_unif_status': ('match_merge',),
     'match_merge.mm_upload': ('match_merge',),
     'match_merge.mm_upload_info': ('match_merge',),
     # meta-campaigns
@@ -317,7 +315,6 @@ PAGINAS_POR_ENDPOINT: dict[str, tuple[str, ...]] = {
     'kommo_bp.api_kommo_connection_test': (),
     'kommo_bp.api_kommo_reconcile_aceites': (),
     'kommo_bp.api_sync_responsible_history': (),
-    'kommo_merge.api_merge_session_status': (),
 }
 
 

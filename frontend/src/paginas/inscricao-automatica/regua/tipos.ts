@@ -90,6 +90,8 @@ export interface PassoFollowup {
   hora: string;
   ligado: boolean;
   modelo: string;
+  /** Mensagem pronta do CRM de onde o texto (`previa`) foi copiado: "interno:<id>" ou "rapida:<id>". */
+  pronta?: string;
   previa: string;
   botaoProva: boolean;
   texto: string;
@@ -104,13 +106,23 @@ export interface ConfigFollowups {
   situacoes?: Record<string, { passos?: PassoFollowup[]; atendente?: number[]; tag?: string }>;
 }
 
+export interface MensagemEnvio {
+  ativa?: boolean;
+  modelo?: string;
+  previa?: string;
+  botao?: string;
+  /** Mensagem pronta do CRM usada no envio direto ("interno:<id>" ou "rapida:<id>") e a cópia do texto. */
+  pronta?: string;
+  prontaTexto?: string;
+}
+
 /** Config `regua` do serviço no que toca ao envio direto (em `editavel.regua`). */
 export interface ConfigEnvio {
   envio?: "crm" | "sombra" | "direto";
   canalId?: string;
   /** Ativo: envio direto e follow-ups só neste negócio. Ativo sem número: ninguém. */
   bloqueio?: { ativo: boolean; numero: string; finalTelefone: string };
-  mensagens?: Record<string, { ativa?: boolean; modelo?: string }>;
+  mensagens?: Record<string, MensagemEnvio>;
 }
 
 export interface ItemEnvio {
@@ -164,9 +176,21 @@ export interface RespostaRegua {
   regua: Regua;
 }
 
+/** Mensagem pronta do CRM (modelo interno ou resposta rápida): texto livre, vale até 24 h da última mensagem do aluno. */
+export interface MensagemPronta {
+  id: string;
+  tipo: "interno" | "rapida";
+  nome: string;
+  categoria: string;
+  corpo: string;
+  temArquivo: boolean;
+}
+
 export interface ModeloMeta {
   nome: string;
+  idioma?: string;
   status?: string;
+  categoria?: string;
   cabecalho?: string;
   corpo?: string;
   botaoTexto?: string;
