@@ -56,12 +56,16 @@ _SENSIVEL = re.compile(
     r"|phone|phones|digits)(_|$)"
 )
 _NUM_LONGO = re.compile(r"[+(]?\d[\d\s.\-()]*\d")
+_COM_ARROBA = re.compile(r"""[^\s;,/<>()\[\]"']*@[^\s;,/<>()\[\]"']*""")
 
 
 def mascarar(v):
-    """Texto livre (nomes, títulos) pode trazer telefone/CPF: sequências com 8+ dígitos viram ***."""
+    """Texto livre (nomes, títulos) pode trazer e-mail, telefone ou CPF: todo pedaço com @ vira ***@*** e
+    sequências com 8+ dígitos viram ***."""
     if not isinstance(v, str) or not v:
         return v
+    if "@" in v:
+        v = _COM_ARROBA.sub("***@***", v)
     return _NUM_LONGO.sub(lambda m: "***" if sum(c.isdigit() for c in m.group()) >= 8 else m.group(), v)
 
 

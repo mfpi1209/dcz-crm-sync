@@ -323,3 +323,20 @@ def test_datas_em_brt_sem_offset(banco):
     neg = _ler_csv(_conteudo(banco, "ref_bwipo_negocios"))[0]
     assert neg["criado_em"] == "2026-12-02T23:00:00" and neg["atualizado_em"] == "2026-12-03T10:00:00"
     assert ref.versao_atual("ref_envios").startswith(ref.FORMATO + ":")
+
+
+def test_texto_livre_sem_email(banco):
+    """Nome do contato, título do negócio e colunas extras não levam e-mail em claro."""
+    assert ref.mascarar("ana@x.com") == "***@***"
+    assert ref.mascarar("Ana (ana.b+1@x.com.br), tel 11 98888-7777") == "Ana (***@***), tel ***"
+    assert ref.mascarar("Ana; bia@y") == "Ana; ***@***"
+    _sql(banco, """INSERT INTO bwipo_contacts (id, number, name, created_at, updated_at)
+                   VALUES ('c1', 1, 'ana@x.com', NOW(), NOW())""")
+    _sql(banco, """INSERT INTO bwipo_deals (id, number, title, pipeline_name, created_at, updated_at)
+                   VALUES ('d1', 1, 'Lead bia@y.com.br', 'Pipeline Principal', NOW(), NOW())""")
+    _snap(banco, "inadimplentes", None, [{"rgm": "1", "nome": "Cai cai@z.org", "negocio": "contato: d@e.com"}])
+    ref.gerar(["ref_bwipo_contatos", "ref_bwipo_negocios", "ref_envio_inadimplentes"])
+    assert _ler_csv(_conteudo(banco, "ref_bwipo_contatos"))[0]["nome"] == "***@***"
+    assert _ler_csv(_conteudo(banco, "ref_bwipo_negocios"))[0]["titulo"] == "Lead ***@***"
+    inad = _ler_csv(_conteudo(banco, "ref_envio_inadimplentes"))[0]
+    assert inad["nome"] == "Cai ***@***" and inad["negocio"] == "contato: ***@***"
