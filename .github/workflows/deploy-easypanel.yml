@@ -136,6 +136,11 @@ jobs:
           POOL_TEST_DSN: "host=localhost port=5432 user=postgres password=descartavel dbname=pool_teste"
         run: python -m pytest tests/test_db_pool.py tests/test_fase3_agendador.py -q -rs
 
+      - name: pytest (referências do Assistente IA)
+        env:
+          REF_TEST_DSN: "postgresql://postgres:descartavel@localhost:5432/pool_teste"
+        run: python -m pytest tests/test_assistente_referencias.py -q -rs
+
   # Assistente IA (30/11): serviço próprio (ai_service/), com testes, imagem e deploy
   # independentes. Falha aqui NÃO bloqueia o deploy do painel (o build-and-deploy não depende
   # destes jobs). Postgres com pgvector descartável, só deste job; nenhum segredo.

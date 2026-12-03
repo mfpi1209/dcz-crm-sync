@@ -52,11 +52,16 @@ CREATE TABLE bwipo_painel_base (rgm TEXT PRIMARY KEY, nome TEXT, situacao TEXT, 
 
 @pytest.fixture(scope="session")
 def dsn_base():
-    url = os.environ.get("TEST_DATABASE_URL")
+    # Mesma convenção dos outros testes de banco do painel: sem Postgres descartável
+    # (REF_TEST_DSN no job "Pool no Postgres" do CI, ou pgserver na máquina), pula.
+    url = os.environ.get("REF_TEST_DSN") or os.environ.get("TEST_DATABASE_URL")
     if url:
         yield url
         return
-    import pgserver
+    try:
+        import pgserver
+    except ImportError:
+        pytest.skip("defina REF_TEST_DSN para rodar contra um Postgres descartável")
 
     srv = pgserver.get_server(tempfile.mkdtemp(prefix="dcz-ref-pg-"), cleanup_mode="stop")
     yield srv.get_uri()
