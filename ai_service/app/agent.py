@@ -185,9 +185,13 @@ def _milhar(n) -> str:
     return f"{n:,}".replace(",", ".") if isinstance(n, int) else str(n)
 
 
-def _exemplo(v) -> str:
-    """Exemplo do perfil (já mascarado no preparo); a máscara por valor roda de novo por segurança."""
-    v = nz.mascarar(v)
+def _exemplo(v, tipo: str | None = None) -> str:
+    """Exemplo do perfil (já mascarado no preparo); a máscara roda de novo por segurança: pelo TIPO da coluna
+    sensível (um CPF que perdeu zeros à esquerda, ex. 1234567, não tem 10–11 dígitos e escaparia da máscara por
+    valor). Valor que já chega mascarado (tem '*') só passa pela máscara por valor: mascarar de novo pelo tipo
+    trocaria os dígitos visíveis (***.456.789-** viraria ***.004.567-**)."""
+    ja_mascarado = isinstance(v, str) and "*" in v
+    v = nz.mascarar(v) if ja_mascarado or not tipo else nz.mascarar(v, tipo)
     return json.dumps(v if not isinstance(v, str) else v[:_MAX_EXEMPLO], ensure_ascii=False, default=str)
 
 
@@ -195,10 +199,10 @@ def cartao_planilha(a, numero: int | None, recente: bool) -> str:
     """Cartão de uma planilha em modo análise: nome da tabela, abas, colunas (tipo, sensível) e até 5 exemplos
     mascarados por coluna. Nunca o conteúdo da planilha: o modelo responde consultando com `planilha_consultar`."""
     nome = a["nome"]
-    if a["analise"] == "erro":
-        return (f"Planilha {nome}: não foi possível preparar para análise. Motivo: "
-                f"{a['analise_erro'] or 'erro desconhecido'}")
     tabela = f"p{numero}" if numero else "p?"
+    if a["analise"] == "erro":
+        return (f"Planilha {nome} (tabela {tabela}): não foi possível preparar para análise. Motivo: "
+                f"{a['analise_erro'] or 'erro desconhecido'}")
     if a["analise"] in ("pendente", "preparando"):
         return (f"Planilha para análise: {nome} → tabela {tabela} (ainda sendo preparada). A primeira consulta com "
                 "`planilha_consultar` espera a preparação terminar; não chute valores.")
@@ -224,7 +228,7 @@ def cartao_planilha(a, numero: int | None, recente: bool) -> str:
             if c["nome"].endswith("_hash") and not c.get("exemplos"):
                 ln += " — hash para cruzar com as referências"
             if c.get("exemplos"):
-                ln += "; exemplos: " + ", ".join(_exemplo(x) for x in c["exemplos"][:5])
+                ln += "; exemplos: " + ", ".join(_exemplo(x, c.get("sensivel")) for x in c["exemplos"][:5])
             bloco.append(ln)
         for j, ln in enumerate(bloco):
             if usados + len(ln) + 1 > _MAX_CARTAO:
@@ -379,8 +383,10 @@ async def montar_contexto(u: perm.Usuario, conversa, ate_msg_id: int, s: dict, r
             async with db.pool().acquire() as conn:
                 textos, imagens = await _conteudo_dos_anexos(
                     conn, ids_texto, ids_imagem, max(cfg.attach_file_text_chars, cfg.attach_history_file_chars))
+    # numeração estável (todas as planilhas em análise da conversa, em qualquer estado): a mesma do worker
     numeros = {a["id"]: n for n, a in enumerate(em_analise, start=1)}
-    recente = em_analise[-1]["id"] if em_analise else None
+    prontas = [a for a in em_analise if planilhas_fila.pronta(a)]
+    recente = prontas[-1]["id"] if prontas else None
     cartoes = {a["id"]: cartao_planilha(a, numeros.get(a["id"]), a["id"] == recente)
                for lst in anexos.values() for a in lst if a.get("analise")}
     entrada: list[dict] = []

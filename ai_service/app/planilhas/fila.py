@@ -33,7 +33,6 @@ from .consulta import ErroConsulta, TabelaFonte
 log = logging.getLogger("ai.planilhas.fila")
 
 MSG_SEM_RESPOSTA = "O processador de planilhas não respondeu. Tente de novo em instantes."
-MSG_PREPARANDO = "A planilha ainda está sendo preparada; tente de novo em instantes."
 RESPOSTA_TTL_S = 120
 _MARGEM_S = 3            # tempo para a resposta voltar à API antes de ela desistir
 _MIN_CONSULTA_S = 3      # menos que isso não vale rodar a consulta
@@ -85,14 +84,35 @@ async def pedir(tipo: str, dados: dict, espera_s: float) -> dict:
 
 # ── nomes das tabelas ───────────────────────────────────────────────────────
 async def planilhas_da_conversa(conn, conversa_id: int, user_id: int) -> list:
-    """Planilhas em análise da conversa, na ordem de envio: a posição (1, 2, …) é o número da tabela `p<n>`.
-    Ficam de fora as com erro, apagadas ou vencidas e os anexos gerados pelo assistente. Esperando o preparo,
-    todas viram `pronta`, então a numeração do cartão (no contexto) é a mesma da consulta (no worker)."""
+    """TODAS as planilhas em análise da conversa (qualquer estado, inclusive com erro, vencidas ou apagadas), na
+    ordem de envio: a posição (1, 2, …) é o número da tabela `p<n>` e nunca muda (uma planilha que falha ou vence
+    não renumera as outras, e "p2" numa resposta antiga continua sendo a mesma planilha). Só as prontas e vivas
+    são carregadas; citar as outras dá um erro claro (`tabelas_da_conversa`). Anexos gerados ficam de fora.
+    A mesma função numera o cartão (contexto do modelo) e a consulta (worker)."""
     return await conn.fetch(
-        """SELECT id, nome, analise, analise_erro, perfil FROM ai_attachments
+        """SELECT id, nome, analise, analise_erro, perfil,
+                  (apagado_em IS NOT NULL OR expira_em < NOW()) AS vencida
+           FROM ai_attachments
            WHERE conversation_id = $1 AND user_id = $2 AND origem = 'usuario' AND analise IS NOT NULL
-             AND analise <> 'erro' AND apagado_em IS NULL AND expira_em > NOW()
            ORDER BY criado_em, id""", conversa_id, user_id)
+
+
+def pronta(a) -> bool:
+    return a["analise"] == "pronta" and not a["vencida"]
+
+
+def _aguardando(a) -> bool:
+    return a["analise"] in ("pendente", "preparando") and not a["vencida"]
+
+
+def motivo_indisponivel(n: int, a) -> str:
+    """Por que a planilha `p<n>` não pode ser consultada (vencida/apagada, com erro ou ainda em preparo)."""
+    if a["vencida"]:
+        return f"A planilha p{n} ({a['nome']}) expirou ou foi apagada."
+    if a["analise"] == "erro":
+        motivo = str(a["analise_erro"] or "erro desconhecido").rstrip(". ")
+        return f"A planilha p{n} ({a['nome']}) não pôde ser preparada: {motivo}."
+    return f"A planilha p{n} ({a['nome']}) ainda está sendo preparada; tente de novo em instantes."
 
 
 def nomes_do_anexo(n: int, perfil: dict | None) -> list[tuple[str, dict]]:
@@ -111,15 +131,32 @@ def nomes_do_anexo(n: int, perfil: dict | None) -> list[tuple[str, dict]]:
     return out
 
 
-def tabelas_da_conversa(prontas: list) -> dict[str, tuple[str, dict]]:
-    """nome da tabela → (id do anexo, aba). `planilha` é atalho para a primeira aba da mais recente."""
+def tabelas_da_conversa(todas: list) -> tuple[dict[str, tuple[str, dict]], dict[str, str], int | None]:
+    """(nome → (id do anexo, aba) das prontas, nome → motivo das que não podem ser lidas, número da `planilha`).
+    `todas` vem de `planilhas_da_conversa` (a posição é o número). `planilha` é a primeira aba da mais recente
+    PRONTA; se depois dela ainda há uma planilha em preparo, citar `planilha` diz isso (não lê a antiga calada)."""
     mapa: dict[str, tuple[str, dict]] = {}
-    for n, a in enumerate(prontas, start=1):
-        for nome, aba in nomes_do_anexo(n, a["perfil"]):
-            mapa[nome] = (str(a["id"]), aba)
-    if prontas and prontas[-1]["perfil"] and prontas[-1]["perfil"].get("abas"):
-        mapa["planilha"] = (str(prontas[-1]["id"]), prontas[-1]["perfil"]["abas"][0])
-    return mapa
+    fora: dict[str, str] = {}
+    recente: int | None = None
+    for n, a in enumerate(todas, start=1):
+        nomes = nomes_do_anexo(n, a["perfil"]) or [(f"p{n}", {})]
+        if pronta(a) and a["perfil"] and a["perfil"].get("abas"):
+            for nome, aba in nomes:
+                mapa[nome] = (str(a["id"]), aba)
+            recente = n
+        else:
+            for nome, _ in nomes:
+                fora[nome] = motivo_indisponivel(n, a)
+    if recente is not None:
+        mapa["planilha"] = mapa[f"p{recente}"]
+    aguardando = [n for n, a in enumerate(todas, start=1) if _aguardando(a) and (recente is None or n > recente)]
+    if aguardando:
+        fora["planilha"] = motivo_indisponivel(aguardando[-1], todas[aguardando[-1] - 1])
+        mapa.pop("planilha", None)
+        recente = None
+    elif recente is None:
+        fora["planilha"] = "Nenhuma planilha desta conversa está pronta para análise."
+    return mapa, fora, recente
 
 
 # ── lado do worker ──────────────────────────────────────────────────────────
@@ -133,15 +170,14 @@ async def _usuario(dados: dict) -> perm.Usuario:
     return u
 
 
-async def _esperar_prontas(conversa_id: int, user_id: int, limite: float) -> list:
-    """Planilhas prontas da conversa; se alguma ainda está pendente/preparando, espera até `limite` (epoch)."""
+async def _esperar_preparo(conversa_id: int, user_id: int, limite: float) -> list:
+    """Todas as planilhas da conversa (numeradas); se alguma viva ainda está pendente/preparando, espera até
+    `limite` (epoch). Passado o limite, devolve como estiver: citar a que não ficou pronta dá o motivo."""
     while True:
         async with db.pool().acquire() as conn:
             linhas = await planilhas_da_conversa(conn, conversa_id, user_id)
-        if not any(a["analise"] in ("pendente", "preparando") for a in linhas):
-            return [a for a in linhas if a["analise"] == "pronta"]
-        if time.time() >= limite:
-            raise ErroConsulta(MSG_PREPARANDO)
+        if not any(_aguardando(a) for a in linhas) or time.time() >= limite:
+            return linhas
         await asyncio.sleep(max(0.05, min(0.5, limite - time.time())))
 
 
@@ -176,8 +212,11 @@ async def consultar(dados: dict, prazo: float, sem: asyncio.Semaphore) -> dict:
             "SELECT user_id FROM ai_conversations WHERE id = $1 AND deleted_at IS NULL", conversa_id)
     if dono != u.id:
         raise ErroConsulta("Conversa não encontrada.")
-    prontas = await _esperar_prontas(conversa_id, u.id, min(time.time() + cfg.planilhas_preparo_s, prazo))
-    mapa = tabelas_da_conversa(prontas)
+    todas = await _esperar_preparo(conversa_id, u.id, min(time.time() + cfg.planilhas_preparo_s, prazo))
+    mapa, fora, recente = tabelas_da_conversa(todas)
+    for nome in sorted(citadas):
+        if nome in fora:
+            raise ErroConsulta(fora[nome])
     refs = {c for c in citadas if c.startswith("ref_")}
     desconhecidas = sorted(citadas - set(mapa) - refs)
     if desconhecidas:
@@ -216,7 +255,8 @@ async def consultar(dados: dict, prazo: float, sem: asyncio.Semaphore) -> dict:
 
         res = await asyncio.to_thread(rodar)
 
-    saida = {"tabelas_usadas": sorted(tabelas), "colunas": res.colunas, "linhas": res.linhas, "total": res.total,
+    usadas_nomes = [f"planilha (p{recente})" if t == "planilha" else t for t in sorted(tabelas)]
+    saida = {"tabelas_usadas": usadas_nomes, "colunas": res.colunas, "linhas": res.linhas, "total": res.total,
              "truncado": res.truncado, "ms": res.ms, "anexos": ids}
     if exportar and res.xlsx is not None:
         try:

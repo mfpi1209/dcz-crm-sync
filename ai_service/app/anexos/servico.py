@@ -22,10 +22,12 @@ async def conferir_cota(u: perm.Usuario) -> None:
     cfg = get_config()
     async with db.pool().acquire() as conn:
         r = await conn.fetchrow(
-            # soltos: só os vivos (tirar o chip libera a vaga); volume do dia: tudo o que subiu em 24 h, mesmo
-            # se já foi apagado (senão subir e remover zeraria a cota)
+            # soltos: só os vivos (tirar o chip libera a vaga); volume do dia: tudo o que o usuário subiu em 24 h,
+            # mesmo se já foi apagado (senão subir e remover zeraria a cota). Resultado exportado pelo assistente
+            # (origem 'gerado') não conta: não é envio do usuário.
             """SELECT count(*) FILTER (WHERE conversation_id IS NULL AND apagado_em IS NULL) AS soltos,
-                      COALESCE(SUM(tamanho) FILTER (WHERE criado_em > NOW() - INTERVAL '24 hours'), 0) AS bytes_dia
+                      COALESCE(SUM(tamanho) FILTER (WHERE criado_em > NOW() - INTERVAL '24 hours'
+                                                      AND origem = 'usuario'), 0) AS bytes_dia
                FROM ai_attachments
                WHERE user_id = $1 AND (apagado_em IS NULL OR criado_em > NOW() - INTERVAL '24 hours')""", u.id)
     if r["soltos"] >= cfg.attach_max_loose:

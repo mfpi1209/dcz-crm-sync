@@ -118,11 +118,11 @@ async def test_ponta_a_ponta(cliente, pronto, atendente):
         "SELECT COUNT(*) AS n FROM planilha WHERE nome <> 'fulano12@exemplo.com' OR valor <> 12345678901"), [aid])
     saida = _saida(msg)
     assert saida["linhas"] == [[400]] and saida["colunas"] == ["n"] and saida["total"] == 1
-    assert saida["tabelas_usadas"] == ["planilha"] and saida["truncado"] is False and "ms" in saida
+    assert saida["tabelas_usadas"] == ["planilha (p1)"] and saida["truncado"] is False and "ms" in saida
     assert "arquivo" not in saida
     aud = await _auditoria(pronto["pool"], "planilha_consulta")
     assert len(aud) == 1
-    assert aud[0]["anexos"] == [aid] and aud[0]["tabelas"] == ["planilha"] and aud[0]["exportou"] is False
+    assert aud[0]["anexos"] == [aid] and aud[0]["tabelas"] == ["planilha (p1)"] and aud[0]["exportou"] is False
     assert aud[0]["linhas"] == 1 and isinstance(aud[0]["ms"], int)
     assert "fulano12@exemplo.com" not in aud[0]["sql"] and "12345678901" not in aud[0]["sql"]
     assert "?" in aud[0]["sql"] and "COUNT(*)" in aud[0]["sql"]
@@ -249,6 +249,20 @@ async def test_exportar_vira_anexo_da_resposta(cliente, pronto, atendente):
                        "analise": None}
     aud = await _auditoria(pronto["pool"], "planilha_consulta")
     assert aud[-1]["exportou"] is True
+    # o resultado gerado não conta na cota diária de envio do dono (só o que o usuário sobe)
+    from app.anexos import servico
+    u1 = await perm.carregar_usuario(1)
+    grande = await servico.gravar_gerado(u1, cid, msg["id"], "resultado-grande.xlsx", b"0" * (2 * 1024 * 1024))
+    pronto["cfg"].attach_max_mb_day = 1
+    await _enviar(cliente, 1, _xlsx_linhas(5), "depois.xlsx")
+    async with pronto["pool"].acquire() as c:   # controle: o mesmo volume como envio do usuário bloqueia
+        await c.execute("UPDATE ai_attachments SET origem = 'usuario' WHERE id = $1::uuid", grande["id"])
+    r = await cliente.post("/api/anexos", files={"arquivo": ("x.xlsx", _xlsx_linhas(5), "application/octet-stream")},
+                           headers=cab(1))
+    assert r.status_code == 429
+    async with pronto["pool"].acquire() as c:
+        await c.execute("UPDATE ai_attachments SET origem = 'gerado' WHERE id = $1::uuid", grande["id"])
+    pronto["cfg"].attach_max_mb_day = 100
     # o anexo gerado não liga as ferramentas sozinho nem vira tabela
     msg = await _perguntar(cliente, cid, _consultar("SELECT COUNT(*) FROM p2"))
     assert "p2" in _saida(msg)["erro"]
@@ -272,6 +286,60 @@ async def test_duas_planilhas_p1_p2(cliente, pronto, atendente):
     assert saida["linhas"] == [[630]] and saida["tabelas_usadas"] == ["p1", "p2"]
     aud = await _auditoria(pronto["pool"], "planilha_consulta")
     assert sorted(aud[-1]["anexos"]) == sorted([a1, a2])
+
+
+async def test_numeracao_estavel_com_erro(cliente, pronto, atendente):
+    a1 = await _enviar(cliente, 1, _xlsx_linhas(310), "primeira.xlsx")
+    a2 = await _enviar(cliente, 1, _xlsx_linhas(320), "segunda.xlsx")
+    assert await worker.preparar_pendentes() == 2
+    async with pronto["pool"].acquire() as c:
+        await c.execute("UPDATE ai_attachments SET analise = 'erro', analise_erro = 'Arquivo fora do padrão.' "
+                        "WHERE id = $1::uuid", a1)
+    cid = await _conversa(cliente)
+    msg = await _perguntar(cliente, cid, _consultar("SELECT COUNT(*) AS n FROM p2"), [a1, a2])
+    assert _saida(msg)["linhas"] == [[320]]
+    msg = await _perguntar(cliente, cid, _consultar("SELECT COUNT(*) AS n FROM p1"))
+    assert _saida(msg)["erro"] == "A planilha p1 (primeira.xlsx) não pôde ser preparada: Arquivo fora do padrão."
+    msg = await _perguntar(cliente, cid, _consultar("SELECT COUNT(*) AS n FROM planilha"))
+    assert _saida(msg)["linhas"] == [[320]] and _saida(msg)["tabelas_usadas"] == ["planilha (p2)"]
+
+
+async def test_numeracao_estavel_com_vencida(cliente, pronto, atendente):
+    cap = _Capturador()
+    provider.set_provedor(cap)
+    a1 = await _enviar(cliente, 1, _xlsx_linhas(310), "primeira.xlsx")
+    a2 = await _enviar(cliente, 1, _xlsx_linhas(320), "segunda.xlsx")
+    assert await worker.preparar_pendentes() == 2
+    cid = await _conversa(cliente)
+    msg = await _perguntar(cliente, cid, _consultar("SELECT COUNT(*) AS n FROM p2"), [a1, a2])
+    assert _saida(msg)["linhas"] == [[320]]
+    async with pronto["pool"].acquire() as c:
+        await c.execute("UPDATE ai_attachments SET expira_em = NOW() - interval '1 minute' WHERE id = $1::uuid", a1)
+    msg = await _perguntar(cliente, cid, _consultar("SELECT COUNT(*) AS n FROM p2"))
+    assert _saida(msg)["linhas"] == [[320]]                     # p2 continua sendo a segunda
+    assert "Planilha para análise: segunda.xlsx → tabela p2 (320 linhas)" in _textos(cap.pedidos[-1].input)
+    msg = await _perguntar(cliente, cid, _consultar("SELECT COUNT(*) AS n FROM p1"))
+    assert _saida(msg)["erro"] == "A planilha p1 (primeira.xlsx) expirou ou foi apagada."
+    async with pronto["pool"].acquire() as c:   # apagada: mesma mensagem, mesma numeração
+        await c.execute("UPDATE ai_attachments SET expira_em = NOW() + interval '1 day', apagado_em = NOW() "
+                        "WHERE id = $1::uuid", a1)
+    msg = await _perguntar(cliente, cid, _consultar("SELECT COUNT(*) AS n FROM p1"))
+    assert "expirou ou foi apagada" in _saida(msg)["erro"]
+    msg = await _perguntar(cliente, cid, _consultar("SELECT COUNT(*) AS n FROM planilha"))
+    assert _saida(msg)["linhas"] == [[320]]
+
+
+async def test_planilha_nao_le_a_antiga_se_a_nova_esta_em_preparo(cliente, pronto, atendente):
+    pronto["cfg"].planilhas_preparo_s = 1
+    a1 = await _enviar(cliente, 1, _xlsx_linhas(310), "primeira.xlsx")
+    await worker.preparar_pendentes()
+    a2 = await _enviar(cliente, 1, _xlsx_linhas(320), "segunda.xlsx")   # fica pendente
+    cid = await _conversa(cliente)
+    msg = await _perguntar(cliente, cid, _consultar("SELECT COUNT(*) AS n FROM planilha"), [a1, a2])
+    assert _saida(msg)["erro"] == ("A planilha p2 (segunda.xlsx) ainda está sendo preparada; "
+                                   "tente de novo em instantes.")
+    msg = await _perguntar(cliente, cid, _consultar("SELECT COUNT(*) AS n FROM p1"))
+    assert _saida(msg)["linhas"] == [[310]]
 
 
 async def test_varias_abas(cliente, pronto, atendente):
@@ -359,6 +427,21 @@ async def test_cartao_preparando_e_erro(cliente, pronto):
     await _perguntar(cliente, cid, "e agora?")
     texto = _textos(cap.pedidos[-1].input)
     assert "Arquivo fora do padrão." in texto and "Aluno 10" not in texto
+
+
+def test_cartao_mascara_exemplo_pelo_tipo():
+    """CPF que perdeu zeros à esquerda (7 dígitos) escapa da máscara por valor: o tipo da coluna manda."""
+    a = {"nome": "x.xlsx", "analise": "pronta", "analise_erro": None, "perfil": {"linhas": 3, "abas": [
+        {"aba": "Sheet", "slug": "sheet", "linhas": 3, "colunas": [
+            {"nome": "cpf", "original": "CPF", "tipo": "texto", "sensivel": "cpf",
+             "exemplos": ["1234567", "***.456.789-**"]},
+            {"nome": "fone", "original": "Fone", "tipo": "texto", "sensivel": "telefone",
+             "exemplos": ["(**) *****-7777", "987654"]},
+            {"nome": "curso", "original": "Curso", "tipo": "texto", "sensivel": None, "exemplos": ["Direito"]}]}]}}
+    cartao = agent.cartao_planilha(a, 1, True)
+    assert "1234567" not in cartao and "***.012.345-**" in cartao
+    assert "***.456.789-**" in cartao and "(**) *****-7777" in cartao   # já mascarado: não é remascarado
+    assert "987654" not in cartao and '"Direito"' in cartao
 
 
 def test_regra_11_verbatim():
