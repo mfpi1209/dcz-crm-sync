@@ -1,7 +1,7 @@
 import { cleanup, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { type Chamada, abrirTela, json } from "../testeTela";
-import { VOC_URL_CAMPANHAS, VOC_URL_QUIZ, urlLeitura } from "./Vocacional";
+import { urlLeitura } from "./Vocacional";
 import {
   type Dados,
   calcKpis,
@@ -172,6 +172,8 @@ describe("contas", () => {
   });
 });
 
+const VOC = "/api/vocacional/pagina?";
+
 interface Opcoes {
   quiz?: (c: Chamada) => Response | undefined;
   dados?: Partial<Dados>;
@@ -179,13 +181,13 @@ interface Opcoes {
 function tela(o: Opcoes = {}) {
   const dados = { ...BASE, ...o.dados };
   return abrirTela("vocacional", (c) => {
-    if (c.url.startsWith(VOC_URL_QUIZ) || c.url.startsWith(VOC_URL_CAMPANHAS)) {
+    if (c.url.startsWith(VOC)) {
       const r = o.quiz?.(c);
       if (r) return r;
-      if (c.url.includes("/vocacional_sessions?")) return json(dados.sessoes);
-      if (c.url.includes("/vocacional_events?")) return json(dados.eventos);
-      if (c.url.includes("/vocacional_leads?")) return json(dados.leads);
-      if (c.url.includes("/campanhas_meta?")) return json(dados.campanhas);
+      if (c.url.includes("tabela=sessoes")) return json(dados.sessoes);
+      if (c.url.includes("tabela=eventos")) return json(dados.eventos);
+      if (c.url.includes("tabela=leads")) return json(dados.leads);
+      if (c.url.includes("tabela=campanhas")) return json(dados.campanhas);
     }
     return undefined;
   });
@@ -210,19 +212,19 @@ afterEach(() => {
 });
 
 describe("Vocacional", () => {
-  it("ao abrir, lê as quatro tabelas do Supabase (mesmos endereços, filtro de data e chave) e não grava nada", async () => {
+  it("ao abrir, lê as quatro tabelas pelo servidor (quiz em fila e campanhas em paralelo, com o início do período), sem Supabase no navegador e sem gravar", async () => {
     const chamadas = tela();
     await esperarCarga();
-    const supa = chamadas.filter((c) => c.url.startsWith("https://"));
-    expect(supa).toHaveLength(4);
-    const sessoes = supa.find((c) => c.url.includes("vocacional_sessions"))!;
-    expect(sessoes.url.startsWith(`${VOC_URL_QUIZ}/rest/v1/vocacional_sessions?select=*&created_at=gte.`)).toBe(true);
-    expect(sessoes.url.endsWith("&limit=1000&offset=0&order=created_at.asc")).toBe(true);
-    expect(supa.find((c) => c.url.includes("vocacional_events"))!.url).toContain("&created_at=gte.");
-    expect(supa.find((c) => c.url.includes("vocacional_leads"))!.url).toContain("&created_at=gte.");
-    expect(supa.find((c) => c.url.includes("campanhas_meta"))!.url).toBe(urlLeitura(VOC_URL_CAMPANHAS, "campanhas_meta", "", "data_criacao.asc", 0));
+    expect(chamadas.filter((c) => /supabase|^https?:/.test(c.url))).toEqual([]);
+    const voc = chamadas.filter((c) => c.url.startsWith(VOC));
+    const tabelas = voc.map((c) => /tabela=(\w+)/.exec(c.url)![1]);
+    expect(tabelas.filter((t) => t !== "campanhas")).toEqual(["sessoes", "eventos", "leads"]);
+    expect(voc.filter((c) => !c.url.includes("tabela=campanhas")).every((c) => c.url.includes("&desde=") && c.url.includes("offset=0"))).toBe(true);
+    expect(voc.filter((c) => c.url.includes("tabela=campanhas")).map((c) => c.url)).toEqual([urlLeitura("campanhas", null, 0)]);
     expect(chamadas.filter((c) => c.metodo !== "GET")).toEqual([]);
-    expect(urlLeitura(VOC_URL_QUIZ, "t", "", "created_at.asc", 2000)).toBe(`${VOC_URL_QUIZ}/rest/v1/t?select=*&limit=1000&offset=2000&order=created_at.asc`);
+    const desde = new Date("2026-11-20T03:00:00.000Z");
+    expect(urlLeitura("leads", desde, 2000)).toBe("/api/vocacional/pagina?tabela=leads&offset=2000&desde=2026-11-20T03%3A00%3A00.000Z");
+    expect(urlLeitura("campanhas", desde, 0)).toBe("/api/vocacional/pagina?tabela=campanhas&offset=0");
   });
 
   it("visão geral: KPIs, taxas, funil e tabela por fonte/campanha batem com as contas", async () => {
@@ -383,7 +385,7 @@ describe("Vocacional", () => {
   it("período: um início mais recente só filtra; um mais antigo (ou Tudo) lê de novo, por clique em Aplicar", async () => {
     const chamadas = tela();
     await esperarCarga();
-    const supa = () => chamadas.filter((c) => c.url.startsWith("https://")).length;
+    const supa = () => chamadas.filter((c) => c.url.startsWith(VOC)).length;
     expect(supa()).toBe(4);
     // Hoje: início mais novo que o carregado, sem nova leitura; os dados de ontem saem.
     fireEvent.click(screen.getByRole("button", { name: /Últimos 15 dias, até hoje/ }));
@@ -398,8 +400,8 @@ describe("Vocacional", () => {
     fireEvent.change(screen.getByLabelText("Atalho"), { target: { value: "all" } });
     fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(supa()).toBe(8));
-    const novas = chamadas.filter((c) => c.url.startsWith("https://")).slice(4);
-    expect(novas.filter((c) => !c.url.includes("campanhas_meta")).every((c) => !c.url.includes("created_at=gte"))).toBe(true);
+    const novas = chamadas.filter((c) => c.url.startsWith(VOC)).slice(4);
+    expect(novas.filter((c) => !c.url.includes("tabela=campanhas")).every((c) => !c.url.includes("desde="))).toBe(true);
     await waitFor(() => expect(kpi("kpis-funil", "Visitantes")).toBe("4"));
   });
 
@@ -410,32 +412,32 @@ describe("Vocacional", () => {
     fireEvent.change(screen.getByLabelText("Atalho"), { target: { value: "all" } });
     fireEvent.click(screen.getByRole("button", { name: "Cancelar" }));
     expect(document.querySelector('[data-teste="periodo-rotulo"]')?.textContent).toBe("Últimos 15 dias, até hoje");
-    expect(chamadas.filter((c) => c.url.startsWith("https://"))).toHaveLength(4);
+    expect(chamadas.filter((c) => c.url.startsWith(VOC))).toHaveLength(4);
   });
 
   it("Atualizar refaz as quatro leituras", async () => {
     const chamadas = tela();
     await esperarCarga();
     fireEvent.click(await screen.findByRole("button", { name: "Atualizar" }));
-    await waitFor(() => expect(chamadas.filter((c) => c.url.startsWith("https://"))).toHaveLength(8));
+    await waitFor(() => expect(chamadas.filter((c) => c.url.startsWith(VOC))).toHaveLength(8));
   });
 
   it("mais de 1000 linhas: pede a página seguinte com offset", async () => {
     const muitas = Array.from({ length: 1000 }, (_, i) => ({ session_id: `M${i}`, created_at: em(D1) }));
     const chamadas = tela({
       quiz: (c) => {
-        if (c.url.includes("/vocacional_sessions?")) return json(c.url.includes("offset=1000") ? SESSOES : muitas);
+        if (c.url.includes("tabela=sessoes")) return json(c.url.includes("offset=1000") ? SESSOES : muitas);
         return undefined;
       },
     });
     await esperarCarga();
-    const pedidos = chamadas.filter((c) => c.url.includes("vocacional_sessions"));
+    const pedidos = chamadas.filter((c) => c.url.includes("tabela=sessoes"));
     expect(pedidos.map((c) => /offset=(\d+)/.exec(c.url)![1])).toEqual(["0", "1000"]);
     expect(kpi("kpis-funil", "Visitantes")).toBe("4");
   });
 
-  it("erro numa leitura aparece na tela, com a mensagem da antiga", async () => {
-    tela({ quiz: (c) => (c.url.includes("/vocacional_events?") ? json({ message: "x" }, 500) : undefined) });
+  it("erro numa leitura aparece na tela, com a mensagem do servidor", async () => {
+    tela({ quiz: (c) => (c.url.includes("tabela=eventos") ? json({ error: "Erro ao buscar vocacional_events: 500" }, 502) : undefined) });
     const aviso = await screen.findByRole("alert");
     expect(aviso.textContent).toContain("Erro ao carregar dados");
     expect(aviso.textContent).toContain("Erro ao buscar vocacional_events: 500");
