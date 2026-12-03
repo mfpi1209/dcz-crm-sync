@@ -80,6 +80,7 @@ ALL_PAGES = [
     "motor_ativacoes",
     # Telas aposentadas (02/12/2026): só admin; recupera telas tiradas do menu.
     "telas_aposentadas",
+    "simulador_comercial", "simulador_comercial_supervisor",
     # Inscrição - Automática: operar (master) e administrar (sub). Quem tem só a
     # sub vê a página (app._nav_load_user_data promove sub → master).
     "inscricao_automatica",

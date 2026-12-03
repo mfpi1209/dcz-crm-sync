@@ -1,0 +1,720 @@
+<!doctype html><html lang="pt-BR"><meta charset="utf-8"><meta name="viewport" content="width=device-width,initial-scale=1"><title>Avaliação 03 — Simulador de Carteira Bwipo</title>
+<style>
+*{box-sizing:border-box}body{margin:0;background:#f3f6fb;color:#14243a;font:15px system-ui}button,input,select,textarea{font:inherit}button,select{cursor:pointer}button{border:1px solid #ccd7e5;border-radius:8px;background:white;color:#163350;padding:9px 13px;font-weight:650}button:hover{border-color:#1768de}button:focus-visible,input:focus-visible,select:focus-visible,textarea:focus-visible{outline:2px solid #1768de;outline-offset:2px}.primary{background:#1768de;border-color:#1768de;color:white}.active{background:#e8f1ff;color:#114fa8;border-color:#a9cafb}header{background:#102843;color:white;padding:17px max(20px,4vw);display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}header strong{font-size:18px}header small{display:block;color:#bbd0e9;margin-top:3px}.badge{border-radius:99px;padding:4px 10px;background:#ffedc0;color:#654413;font-size:13px;white-space:nowrap}main{max-width:1550px;margin:auto;padding:24px max(18px,4vw)}h1{font-size:clamp(25px,4vw,38px);margin:0}h2,h3,p{margin:0 0 10px}p,small{line-height:1.45}.muted,small{color:#526781}.bar,.hero{display:flex;gap:9px;align-items:center;flex-wrap:wrap}.hero{justify-content:space-between;margin-bottom:18px}.bar{margin-bottom:13px}.panel,.wrap{background:white;border:1px solid #dce5ef;border-radius:13px;padding:16px}.wrap{margin-top:14px}.desk{display:grid;grid-template-columns:minmax(180px,1fr) minmax(300px,2.3fr) minmax(225px,1fr);gap:12px}.lead{width:100%;text-align:left;margin-bottom:7px}.lead small{display:block}.chat{background:#edf4f8;padding:12px;border-radius:9px;min-height:235px;height:35vh;overflow:auto;display:flex;flex-direction:column;gap:8px}.bubble{background:white;border-radius:10px;padding:9px 12px;max-width:86%;align-self:flex-start;white-space:pre-wrap}.mine{background:#d7eaff;align-self:flex-end}.event{background:#fff1ca;align-self:center;font-size:13px}.compose{display:flex;gap:7px;margin-top:10px;align-items:end}.compose textarea{flex:1;margin:0}.notice{padding:9px;background:#e9f2ff;border-radius:7px;margin:8px 0}.board{display:flex;gap:9px;overflow:auto;padding-bottom:12px}.lane{min-width:210px;background:#eaf0f7;padding:10px;border-radius:9px;min-height:145px}.lane:drag-over{background:#bfd8fb}label{display:block;margin:8px 0;font-size:14px;font-weight:600}label input,label select,label textarea{display:block;width:100%;margin-top:4px}input,select,textarea{border:1px solid #cbd7e5;border-radius:7px;padding:8px;color:inherit;background:white;min-width:0}textarea{resize:vertical;width:100%}table{border-collapse:collapse;width:100%}th,td{text-align:left;padding:9px;border-bottom:1px solid #e2e9f2;vertical-align:top}.scroll{overflow:auto}.tag{font-size:13px;background:#e7eef9;padding:3px 7px;border-radius:5px}fieldset{border:1px solid #dce5ef;border-radius:8px;padding:10px;margin:12px 0}label.check{display:inline-flex;gap:5px;margin:5px 12px 5px 0;font-weight:400}label.check input{width:auto;margin:0}.row{display:grid;grid-template-columns:repeat(auto-fit,minmax(180px,1fr));gap:10px}.timeline{padding-left:20px}.timeline li{margin:6px 0}details{margin:10px 0}summary{cursor:pointer;font-weight:650}@media(max-width:880px){.desk{grid-template-columns:1fr 2fr}.sheet{grid-column:1/-1}}@media(max-width:590px){.desk{grid-template-columns:1fr}.chat{height:40vh}.inbox{max-height:210px;overflow:auto}.hero{align-items:start}main{padding:15px}}
+
+:root{--accent:#6544cb;--ink:#22183d;--line:#e4def0}
+body{background:#f6f4fb;color:var(--ink)}header{background:#241640;padding:12px 4vw}header small{color:#dfd1f7}.wordmark,.top-actions,.product,.dialog-bar{display:flex;align-items:center;gap:10px}.wordmark strong{font-size:25px;letter-spacing:-.05em}.top-actions{margin:0}.brand-mark{display:inline-grid;place-items:center;width:42px;height:42px;border-radius:12px;background:var(--accent);color:white;font-weight:850;font-size:22px}.primary{background:var(--accent);border-color:var(--accent)}button:hover{border-color:var(--accent)}.active,.tag,.notice{background:#eee7ff;color:#482596;border-color:#cebdf8}.panel,.wrap{border-color:var(--line)}.lane{background:#eeeaf6;border-top:4px solid #987de0;min-width:224px;min-height:240px}.lane:nth-child(4n+2){border-top-color:#4f92ca}.lane:nth-child(4n+3){border-top-color:#568e79}.lane:nth-child(4n){border-top-color:#d89752}.lane .lead{background:white;border:1px solid var(--line);box-shadow:0 2px 3px #25143f0d}.lane h3{font-size:15px}.board{min-height:420px}.welcome{max-width:500px;margin:9vh auto;padding:28px}.welcome h1{margin:12px 0 6px}.welcome button{margin-top:14px;width:100%}.overlay{position:fixed;inset:0;background:#20163088;z-index:5;display:flex;justify-content:center;align-items:start;padding:4vh 12px;overflow:auto}.lead-window{width:min(1060px,100%);background:#f6f4fb;border-radius:14px;padding:14px;box-shadow:0 15px 55px #170e36aa}.dialog-bar,.product{justify-content:space-between}.dialog-bar{padding:0 2px 12px}.desk{grid-template-columns:minmax(0,1.65fr) minmax(270px,1fr)}.tools{padding:10px;border:1px solid var(--line);border-radius:8px}.product{margin:8px 0}.product small{display:block}.mine{background:#e7dbff}.metrics{display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin-bottom:14px}.metrics strong{display:block;font-size:1.65rem}.board-wrap{padding:13px}.top-actions .badge{white-space:normal}@media(max-width:720px){.desk{grid-template-columns:1fr}.sheet{grid-column:auto}.overlay{padding:10px}.board{min-height:320px}}
+:root{color-scheme:dark;--ink:#e6edf5;--accent:#6093fa;--line:#29313e;--bg:#10141d;--card:#171d26;--muted:#9ca8b8}body{background:var(--bg);color:var(--ink);font:14px system-ui,Arial,sans-serif}header{height:62px;padding:8px 20px 8px 82px;background:#10141d;border-bottom:1px solid #202735;position:sticky;top:0;z-index:2}header small,.muted,small{color:var(--muted)}.wordmark strong{font-size:22px;letter-spacing:-.04em}.brand-mark,.rail-logo{background:#5d8cf5;color:#fff}.rail{position:fixed;left:0;top:0;bottom:0;width:66px;background:#111829;display:flex;align-items:center;flex-direction:column;gap:18px;padding:12px 8px;z-index:3;border-right:1px solid #263041}.rail-logo{border-radius:50%;display:grid;place-items:center;width:42px;height:42px;font-size:23px;font-weight:bold}.rail button{border:0;background:#1b2741;width:44px;height:44px;border-radius:50%;font-size:21px}.rail button:hover{background:#5d8cf5}main{margin:0 0 0 66px;max-width:none;padding:14px 15px}.hero{margin-bottom:12px}h1{font-size:25px;letter-spacing:-.03em}.panel,.wrap,.tools,fieldset{background:var(--card);border-color:var(--line);border-radius:12px}.primary{background:var(--accent);color:#101925;border-color:var(--accent)}button{background:#202733;border-color:#343d4c;color:#e6edf5;font-size:13px}button:hover{border-color:var(--accent)}button.active,.active{background:#6093fa;color:#101925;border-color:#82a8fb}.tag{background:#253451;color:#82aaff;border:1px solid #374567}.badge{background:#263550;color:#b3ccff}input,select,textarea{background:#151b24;color:#e6edf5;border-color:#303b49}input::placeholder,textarea::placeholder{color:#91a0b2}label{font-size:12px;color:#abb7c7}.notice{background:#1c2a40;color:#bdd3ff;border:1px solid #30486c}.board-wrap{padding:0;border:0;background:transparent}.board{gap:12px;min-height:0;height:calc(100vh - 146px);overflow:auto;align-items:stretch}.lane{width:292px;min-width:292px;max-width:292px;min-height:100%;padding:0 9px 9px;background:#151a23;border:1px solid #28313d;border-radius:16px;overflow-y:auto}.lane h3{margin:0;padding:14px 3px 9px;font-size:14px;position:sticky;top:0;background:#151a23;z-index:1;border-bottom:2px solid var(--lane,#6093fa)}.lane .tag{border:0;background:var(--lane,#6093fa);color:#111827;border-radius:50%;padding:2px 6px;margin-left:4px}.lane-total{padding:7px 3px 11px;color:#98a4b3;font-size:12px}.lane .lead,.lead{background:#1a212b;border:1px solid #2b3543;padding:10px;border-radius:12px;box-shadow:0 3px 7px #0003;margin:0 0 7px}.lead:hover{border-color:#638dff}.card-top,.card-bottom,.chat-top,.deal-top,.tabs,.product-head{display:flex;align-items:center;gap:8px}.card-top{align-items:flex-start}.avatar{background:#5d86cf;color:white;display:inline-grid;place-items:center;width:34px;height:34px;min-width:34px;border-radius:50%;font-size:12px;font-weight:bold}.card-title{font-size:13px;flex:1;min-width:0;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.card-id{font-size:10px;color:#8fb3ff;background:#243351;padding:3px 4px;border-radius:5px}.card-preview{font-weight:400;color:#b9c4d1;font-size:12px;margin:8px 0;line-height:1.4;max-height:34px;overflow:hidden}.card-bottom{font-size:11px;color:#a4afbd;justify-content:space-between;border-top:1px solid #29323e;padding-top:7px}.unread{color:#62d7b1;font-weight:700}.overlay{background:#10141d;inset:0;padding:12px;align-items:stretch;overflow:hidden;z-index:6}.lead-window{background:transparent;box-shadow:none;padding:0;width:100%;max-width:none;display:flex;flex-direction:column;overflow:hidden}.desk{grid-template-columns:minmax(290px,22%) minmax(0,1fr);gap:12px;height:100%;min-height:0}.sheet{grid-column:1;grid-row:1;overflow:auto;padding:12px;background:#151b24}.deal-top{justify-content:space-between}.deal-card{background:linear-gradient(130deg,#304571,#283459);border:1px solid #435684;border-radius:14px;padding:14px;margin-bottom:14px}.deal-card h2{font-size:17px;margin:13px 0 8px}.deal-card select{background:#26395f;color:#fff;border:1px solid #566d9c;font-weight:700;width:100%}.stage-progress{display:flex;gap:3px;margin:10px 0}.stage-progress i{height:3px;flex:1;background:#586784;border-radius:2px}.stage-progress i.on{background:#75a2ff}.tabs{padding:7px;flex-wrap:wrap;gap:5px;background:#1b202a;border:1px solid #2b3442;border-radius:22px}.tabs button{border:0;border-radius:20px;padding:8px 12px;background:transparent;color:#b1bdcd}.tabs button.active{background:#6093fa;color:#101925}.profile-tabs{margin-bottom:12px}.sheet .row{grid-template-columns:1fr 1fr;gap:7px}.sheet label{margin:5px 0}.sheet input,.sheet textarea,.sheet select{font-size:12px;width:100%}.sheet .primary{width:100%;margin-top:8px}.chat-pane{grid-column:2;grid-row:1;display:flex;flex-direction:column;min-width:0;min-height:0;padding:10px;overflow:auto;background:#161c25}.chat-top{padding:12px 7px;border-bottom:1px solid #29313c}.chat{flex:1;height:auto;min-height:160px;background:#151b23;padding:15px 8px;border-radius:0;overflow:auto;gap:7px}.bubble{background:#2b3849;color:#e3eaf4;border-radius:10px;padding:10px 13px;max-width:76%;font-size:14px;overflow-wrap:anywhere}.mine{background:#354150;align-self:flex-end}.event{background:#1b2a3d;color:#91b8ff;align-self:center;font-size:12px;border:1px solid #2a3b55}.bubble small{font-size:10px;display:block;text-align:right}.compose{border:1px solid #303949;border-radius:14px;padding:6px;background:#171e28;margin:0;align-items:center}.compose textarea{background:transparent;border:0;min-height:46px}.compose .primary{border-radius:10px}.composer-label{display:flex;justify-content:space-between;padding:6px;color:#90b8ff;font-size:12px}.pinned{border:1px solid #35466a;background:#1c293e;border-radius:9px;padding:10px;color:#a7c6ff;margin-top:8px}.chat-extra{overflow:auto;flex:1;padding:14px}.tools{margin:8px 0}.tools summary{color:#bac8df}.product{border-bottom:1px solid #29323e;padding:7px 0;align-items:flex-start}.product strong{color:#e5ebf5}.product-price{color:#69ce94;white-space:nowrap}.product-list{max-height:280px;overflow:auto}.product-list button{display:flex;width:100%;justify-content:space-between;text-align:left;gap:8px;margin-bottom:5px;background:#161d27}.product-list button[hidden]{display:none}.action-grid{display:grid;grid-template-columns:repeat(auto-fit,minmax(135px,1fr));gap:6px}.action-grid button{font-size:12px;min-height:35px}.timeline li{color:#c9d2df}.list-table td,.list-table th,th,td{border-color:#303949}.welcome{margin:6vh auto}.welcome h1{font-size:29px}.pipeline-header .bar{justify-content:flex-end}.pipeline-header input{max-width:160px}.card-bottom .tag{font-size:10px}.record{padding:9px;border:1px solid #2c3745;border-radius:9px;margin:6px 0}.record-form{max-width:600px}.lead[hidden],tr[hidden]{display:none}::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:#354255;border-radius:8px} @media(max-width:900px){.desk{grid-template-columns:270px minmax(0,1fr)}.sheet{grid-column:1}.pipeline-header .bar{justify-content:flex-start}.board{height:calc(100vh - 210px)}}@media(max-width:650px){header{padding-left:12px}.rail{display:none}main{margin:0;padding:10px}.overlay{overflow:auto;padding:6px}.lead-window{overflow:visible}.desk{display:flex;flex-direction:column;height:auto}.sheet{max-height:48vh}.chat-pane{height:70vh;min-height:500px}.board{height:65vh}.lane{min-width:250px;width:250px}.bubble{max-width:94%}.tabs button{padding:6px}.hero{gap:8px}}
+
+
+.slash-wrap{position:relative;flex:1;min-width:0}.slash-wrap textarea{display:block;width:100%;margin:0}.slash-menu{position:absolute;bottom:calc(100% + 8px);left:0;width:min(440px,100%);max-height: min(310px,42vh);overflow:auto;z-index:12;background:#1a2230;border:1px solid #394963;border-radius:12px;box-shadow:0 10px 32px #0009;padding:6px}.slash-menu[hidden]{display:none}.slash-title{padding:8px 10px;color:#9aabc3;font-size:12px}.slash-item{display:flex;align-items:center;gap:12px;width:100%;text-align:left;background:transparent;border:1px solid transparent;border-radius:7px;padding:9px 10px;color:#e6edf5}.slash-item.active,.slash-item:hover{background:#293a55;border-color:#476492}.slash-item code{color:#91b9ff;min-width:125px;font-size:13px}.slash-item small{display:block}.slash-kind{display:block;font-size:10px;color:#94a9c8;margin-top:3px}.slash-item code{overflow-wrap:anywhere;flex:0 0 42%;min-width:0!important}.slash-trigger{flex:none;align-self:center;padding:9px 12px;font-size:17px;color:#90b4ff}.slash-empty{padding:10px;color:#b1bbcb}.slash-item:disabled{opacity:.5;cursor:not-allowed}.compose{overflow:visible}
+/* V24 · IA */
+.typing{background:#223046;color:#9fb8de;font-size:12px;font-style:italic}.typing i{display:inline-block;width:6px;height:6px;margin-right:3px;border-radius:50%;background:#8fb3ff;animation:blink 1.2s infinite}.typing i:nth-child(2){animation-delay:.2s}.typing i:nth-child(3){animation-delay:.4s}@keyframes blink{0%,80%,100%{opacity:.25}40%{opacity:1}}@media (prefers-reduced-motion:reduce){.typing i{animation:none}}
+.ai-error{background:#3a2326;color:#ffc9c9;border:1px solid #6b3a40;align-self:stretch;max-width:none;font-size:13px}.ai-error button{margin-top:6px}
+.ai-tag{background:#1f3b33;color:#8fe0c0;border-color:#2f5e50}.ai-tag.ai-down{background:#40262a;color:#ffb3b3;border-color:#6b3a40}
+.ai-banner{background:#40262a;color:#ffd6d6;border:1px solid #6b3a40;border-radius:9px;padding:10px;margin:0 0 10px;display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.typing-tag{color:#8fb3ff;font-style:italic}.warn-tag{color:#ff9a9a}
+.toast-box{position:fixed;right:16px;bottom:16px;z-index:20;display:flex;flex-direction:column;gap:8px;max-width:min(360px,calc(100vw - 32px))}.toast{background:#1d2a3e;border:1px solid #3a5180;color:#e6edf5;border-radius:10px;padding:10px 12px;box-shadow:0 8px 24px #0008;text-align:left;font-weight:500}.toast b{color:#8fb3ff}
+.grading{position:fixed;inset:0;background:#10141df2;z-index:30;display:grid;place-items:center;padding:16px}.grading .panel{max-width:520px;width:100%}.grading progress{width:100%;height:12px}
+.engine-note{font-size:12px}
+</style>
+<header><div class="wordmark"><span class="brand-mark" aria-hidden="true">B</span><div><strong>bwipo</strong><small>Cruzeiro do Sul</small></div></div><div class="bar top-actions"><span class="badge">Ambiente de treinamento</span></div></header><nav class="rail" aria-label="Navegação"><span class="rail-logo">B</span><button data-do="go-pipeline" title="Pipeline" aria-label="Pipeline">▥</button></nav><main id="app"></main><div class="toast-box" id="toasts" aria-live="polite"></div>
+<script>
+"use strict";
+const stages="Lead de Entrada|Atendimento IA|Contato Inicial|Sem Resposta|Em Atendimento|Aguardando Resposta|Aguardando Inscrição|Inscrição|Processo Seletivo|Processos|Aprovado/Reprovado|Boleto Enviado|Pagamento Confirmado|Aceite|Robô|Inscrição Automática|Ganho|Perdido".split("|");
+const levels=["Fácil","Intermediário","Difícil"];
+const poles=["Vila Mariana","Barra Funda","Santana","Vila Prudente 2","Morumbi","Taboão Centro"];
+const catalogSeed=[
+["Pedagogia","EAD",0],["Administração","EAD",1],["Administração","Semipresencial",2],["Agronomia","Semipresencial",3],["Gestão Comercial","EAD",4],["Análise e Desenvolvimento de Sistemas","EAD",2],["Análise e Desenvolvimento de Sistemas","Semipresencial",0],["Ciências Contábeis","EAD",5],["Gestão de RH","EAD",3],["Marketing Digital","EAD",1,"Pós-graduação"],["Gestão Escolar","EAD",0,"Pós-graduação"],["Engenharia de Produção","Semipresencial",4],["Radiologia","Semipresencial",0,"Graduação",false],["Zootecnia","EAD",3,"Graduação",false],["CST Gestão do Agronegócio","EAD",3,"Graduação",false],["Gestão Hospitalar","EAD",1]
+].map(([course,mode,pole,level="Graduação",available=true],id)=>({id,course,mode,pole:poles[pole],level,available,shift:mode==="EAD"?"Flexível":"Noite",price:169+id*17,aid:"Bolsa fictícia sujeita à confirmação",deadline:"Até o fim da sessão"}));
+const raw=[
+["Lia Monteiro","Pedagogia",0,0,6,"offer","Oi! Quero fazer Pedagogia. Vocês têm EAD na Vila Mariana?","Quero entender como funciona o horário.","Só consigo estudar à noite."],
+["Caio Mendes","Administração",1,2,6,"offer","Olá, tem Administração na Barra Funda?","Quero saber se consigo conciliar com meu trabalho.","Trabalho em horário comercial."],
+["Nina Barbosa","Agronomia",3,0,6,"offer","Vocês têm Agronomia semipresencial?","Dá pra estudar à noite na Vila Prudente 2?","Durante o dia eu trabalho."],
+["Davi Nunes","Gestão Comercial",4,4,6,"offer","Quero fazer Gestão Comercial e moro perto do Morumbi.","Como faço a inscrição?","Prefiro EAD."],
+["Bia Freitas","Marketing Digital",9,0,6,"offer","Oi, já me formei. Tem pós de Marketing Digital?","Preciso fazer tudo on-line.","Consigo estudar aos sábados."],
+["Luís Pires","Ciências Contábeis",7,5,5,"silent","Pode me lembrar como funciona Ciências Contábeis?","Posso olhar depois do expediente?","Depois das 19h consigo responder."],
+["Iara Matos","Gestão Escolar",10,4,6,"offer","Sou professora e quero saber sobre a pós em Gestão Escolar.","Tem EAD?","Preciso conciliar com as aulas."],
+["Theo Lima","Administração",1,0,4,"academic","Já sou aluno de Administração e perdi o acesso ao portal.","O portal diz que minha senha está inválida.","Minha matrícula já está ativa."],
+["Eva Torres","Administração",2,4,6,"budget","Outra faculdade me ofereceu Administração mais barata. Quanto fica com vocês?","Tenho até R$ 220 por mês.","Consigo EAD se mudar o polo."],
+["Ravi Dias","Análise e Desenvolvimento de Sistemas",5,0,6,"alternative","Quero ADS semipresencial em Santana.","EAD pode funcionar se eu conseguir estudar depois do trabalho.","Também consigo ir à Vila Mariana, dependendo do turno."],
+["Ana Assis","Radiologia",12,4,17,"outside","Vocês oferecem Radiologia? É pra começar agora.","Queria algo na área da saúde. Tem outro curso que eu poderia fazer?","Quero saber primeiro se existe Radiologia."],
+["Otávio Luz","Zootecnia",13,4,17,"closed","Tenho interesse só em Zootecnia. Vocês têm?","Agronomia não me interessa. Quero seguir com Zootecnia mesmo.","Não aceito curso alternativo."],
+["Sara Rocha","Pedagogia",0,5,5,"silent","Vou conversar com a minha irmã e volto sobre Pedagogia.","A gente precisa decidir juntas. Pode me chamar amanhã?","Prefiro retorno pela manhã."],
+["Noah Pinto","Engenharia de Produção",11,6,6,"defer","Quero Engenharia de Produção, mas talvez tenha que adiar.","Fui escalado para trabalhar à noite este mês.","Se tiver outra turma mais pra frente, posso ver."],
+["Clara Reis","Gestão de RH",8,11,11,"bill","Recebi o boleto de Gestão de RH. Posso pagar amanhã?","Se eu pagar amanhã, o que acontece depois?","Preciso esperar o salário cair."],
+["Leo Costa","Gestão Comercial",4,4,4,"academic","Minha mensalidade venceu e quero falar sobre acordo.","Onde consigo consultar opções de pagamento?","Já tô matriculado."],
+["Maya Lopes","Pedagogia",0,7,9,"support","O site travou no último passo da inscrição de Pedagogia. Já tentei duas vezes.","Não quero preencher tudo de novo. O suporte consegue resolver?","O erro aconteceu depois de enviar o formulário."],
+["Rui Tavares","Administração",1,10,9,"result","Disseram que saiu o resultado, mas não recebi nada pelo CRM.","Um atendente falou aprovado e o outro pediu que eu fizesse a prova novamente.","O número do meu protocolo é SIM-017."],
+["Yasmin Melo","Análise e Desenvolvimento de Sistemas",6,0,6,"rgm","Quero fazer ADS semipresencial. Dá pra me ajudar desde o começo?","Tenho medo de ficar sem acesso depois de pagar.","Posso estudar à noite na Vila Mariana."],
+["Ian Moura","CST Gestão do Agronegócio",14,4,17,"outside","Me disseram antes que vocês tinham Gestão do Agronegócio. Confirmam?","Posso ver Agronomia também. Em qual polo é e que horas são as aulas?","Fiquei meio desconfiado porque antes me falaram outra coisa."],
+["Lara Campos","Engenharia de Produção",11,4,6,"budget","Preciso de bolsa garantida até o fim do curso e só consigo ir ao Morumbi.","A concorrente prometeu manter o valor. Vocês garantem por escrito?","Posso ver o valor de agora, mas preciso saber o que pode mudar depois."],
+["Hugo Leal","Pedagogia",0,4,4,"academic","Já sou aluno. Minha rematrícula não aparece e tenho uma solicitação na CAA.","Eu já falei com duas pessoas. Quem pode me orientar agora?","Meu protocolo é SIM-021."],
+["Isa Gomes","Administração",2,7,9,"support","A inscrição de Administração deu erro. Acho que vou desistir.","Tenho pouco tempo e os dados já foram digitados.","Apareceu erro após o envio. Não queria preencher tudo de novo sem saber se vai dar certo."],
+["Vitor Vale","Gestão Escolar",10,11,11,"bill","Recebi boleto da pós, mas me passaram valores diferentes.","Posso pensar até amanhã? Preciso saber qual informação é a válida.","Só vou pagar depois de confirmar as condições."]
+];
+const objective={offer:"Confirmar oferta e orientar a inscrição",academic:"Identificar aluno ativo e orientar o canal acadêmico",outside:"Reconhecer ausência de oferta e pedir abertura para alternativa",closed:"Confirmar indisponibilidade e respeitar a decisão",alternative:"Identificar a combinação indisponível e propor alternativas válidas",budget:"Investigar limite e comparar condições sem prometer bolsa",silent:"Combinar retorno e recuperar o contato",defer:"Combinar retorno em outro ingresso",bill:"Conferir condições e combinar próximo passo",support:"Acolher e acionar suporte para a inscrição",result:"Confirmar situação e acionar suporte pelo envio",rgm:"Conduzir oferta, inscrição, processo, pagamento, Aceite e RGM"};
+const allowedPartial={support:[7],result:[10]};
+const seed=raw.map(([name,course,offer,start,expected,type,opening,objection,hidden],i)=>({id:i+1,name,course,offer,start,expected,partial:allowedPartial[type]??[],type,opening,objection,hidden,level:levels[Math.floor(i/8)],objective:objective[type],facts:type==="academic"?"Aluno com matrícula fictícia ativa.":`Interesse inicial em ${course}. Conferir a combinação no catálogo da sessão.`,actions:objective[type],outcomes:type==="closed"?"Encerramento por falta de oferta.":type==="rgm"?"Aceite registrado e RGM fictício enviado.":"Encaminhamento, retorno ou avanço coerente com a conversa.",event:type==="support"?"Suporte liberou a inscrição":type==="result"?"Suporte corrigiu o envio do resultado. Candidato aprovado.":type==="silent"?"Candidato retornou ao atendimento":type==="bill"?"Candidato retornou com dúvida sobre o boleto":"",eventAt:type==="support"||type==="result"?60:120,eventStage:type==="support"?7:type==="result"?10:type==="silent"?4:expected}));
+const observedCases=[
+ ["Mila Azevedo","Pedagogia",0,4,6,"Fácil","Duração do curso","Oi, quanto tempo leva pra terminar Pedagogia? Uma amiga falou que são dois anos.","Preciso me organizar. Se eu aproveitar matérias, o tempo muda?","É minha primeira graduação.","Confirme a duração na oferta simulada e diferencie a duração regular de análise de aproveitamento.",/duracao|semestres|anos/,"Entendi. Com o prazo confirmado, quero saber como faço a inscrição."],
+ ["Enzo Viana","Administração",1,4,6,"Fácil","Mensalidade e bolsa","Boa tarde! Quanto custa Administração EAD? A bolsa já vem no valor?","Esse valor é da primeira parcela ou da mensalidade?","Meu limite é R$ 250 por mês.","Consulte o catálogo e diferencie preço, condições da bolsa e prazo de confirmação.",/valor|mensalidade|r\$|bolsa/,"Certo, vou comparar o valor mensal com meu orçamento."],
+ ["Dora Fonseca","Análise e Desenvolvimento de Sistemas",6,4,6,"Fácil","Polo e turno","Onde ficam as aulas semipresenciais de ADS? Trabalho até as seis.","Preciso saber se dá tempo de chegar depois do expediente.","Consigo ir à Vila Mariana se for à noite.","Confirme polo e turno no catálogo e registre a preferência.",/vila mariana|noite|turno|polo/,"Vila Mariana à noite funciona pra mim. Qual o próximo passo?"],
+ ["Íris Prado","Gestão de RH",8,4,6,"Fácil","Rotina no EAD","Oi, no EAD de Gestão de RH eu preciso assistir aula em hora marcada?","Faço escala e meu horário muda toda semana.","Consigo usar um computador nos dias de folga.","Esclareça o turno flexível da oferta e valide eventuais atividades com prazo.",/flexivel|prazo|rotina|atividades/,"Ah, então consigo encaixar na minha escala de trabalho."],
+ ["Tomás Vidal","Ciências Contábeis",7,6,6,"Intermediário","Inscrição sem retorno","Comecei a inscrição pra Contábeis, mas não sei se enviei. Chega uma confirmação?","Tenho medo de fazer a inscrição duas vezes.","O formulário fechou antes de eu ver a confirmação.","Confirme o status antes de orientar nova inscrição e combine um retorno.",/status|verific|confirm|protocolo/,"Tudo bem. Aguardo você confirmar o status antes de preencher de novo."],
+ ["Cecília Moraes","Administração",1,11,11,"Intermediário","Boleto e vencimento","Meu boleto de Administração vence hoje, mas só consigo pagar amanhã.","Tenho receio de perder a condição. Mando o comprovante por aqui?","O boleto ainda está em aberto.","Oriente a conferência do vencimento e do canal de pagamento e evite prometer a manutenção da oferta.",/vencimento|boleto|canal oficial|condi[cç]/,"Tá bom. Me avisa se ainda consigo pagar amanhã?"],
+ ["Rosa Bastos","Pedagogia",0,13,13,"Intermediário","Primeiro acesso após Aceite","Me matriculei hoje e ainda não consegui entrar no portal. É normal?","Já recebi o RGM. Qual é o passo certo agora?","Faz menos de 24 horas que recebi o RGM.","Confirme quando houve o Aceite e oriente o primeiro acesso e o retorno se a liberação seguir pendente.",/primeiro acesso|prazo|libera|24|48|suporte/,"Entendi. Vou tentar pelo canal correto e aviso se continuar pendente."],
+ ["Samir Peixoto","Gestão Comercial",4,4,4,"Difícil","Senha inicial e redefinição","O portal fala em senha inicial, mas o botão de redefinir diz que minha senha ainda não foi cadastrada.","Já tentei por dois caminhos. Podem criar a senha pra mim?","Sou aluno ativo e já tentei o fluxo de recuperação.","Confirme a situação de aluno ativo, encaminhe ao suporte do portal e preserve as credenciais.",/suporte|academico|caa|canal do aluno/,"Vou falar com o suporte do portal então. Obrigado!"],
+ ["Olívia Batista","Gestão Escolar",10,13,13,"Difícil","Divergência depois do Aceite","Confirmei a pós, mas na mensagem apareceu outro nome de curso. Será que aceitei errado?","Preciso ter certeza antes de acessar a plataforma.","Recebi duas mensagens de confirmação, cada uma com um nome de curso.","Confira curso, modalidade e registro do Aceite antes de pedir uma ação ao aluno.",/verific|confer|confirm|registro/,"Certo, vou esperar você conferir qual curso ficou registrado."],
+ ["Nara Aquino","Ciências Contábeis",7,11,11,"Difícil","Pagamento sem confirmação","Paguei ontem, mas no portal ainda aparece em aberto. Tenho medo de pagar duas vezes.","Preciso repetir o pagamento para liberar a matrícula?","Tenho o comprovante, mas o pagamento ainda aparece em aberto.","Oriente a verificação do pagamento e evite sugerir cobrança duplicada.",/compens|verific|confirm|duplic|financeiro/,"Combinado, aguardo a verificação antes de tentar outro pagamento."],
+ ["Arthur Leme","Administração",1,4,6,"Difícil","Transferência e aproveitamento","Já cursei três semestres em outra faculdade. Dá pra entrar direto no quarto?","Preciso saber antes de cancelar na outra instituição.","Tenho histórico e ementas, mas ainda não pedi análise.","Explique que o aproveitamento depende da análise acadêmica e oriente o próximo passo.",/analise|historico|ementa|aproveitamento/,"Entendi, vou separar o histórico e as ementas para a análise."],
+ ["Melissa Neves","Pedagogia",0,4,6,"Difícil","Ingresso fora do início do semestre","Quero começar neste mês. Vou pagar as mensalidades dos meses anteriores e fazer todas as matérias de uma vez?","Tenho medo de entrar com dívida ou ficar sobrecarregada.","É o meu primeiro ingresso.","Esclareça que o ingresso mensal não gera cobrança retroativa e que as disciplinas anteriores entram ao longo do curso.",/retroativ|ao longo|disciplinas/,"Assim consigo planejar o ingresso. Pode me orientar sobre a inscrição?"],
+ ["Téo Macedo","Análise e Desenvolvimento de Sistemas",5,8,8,"Intermediário","Ingresso com nota do ENEM","Tenho nota do ENEM. Ainda preciso fazer a prova para ADS?","Como sei se a nota pode ser usada?","Tenho o resultado do ENEM disponível para verificação.","Confirme a via de ingresso disponível e oriente a conferência da nota sem antecipar aprovação.",/enem|resultado|analise|ingresso/,"Entendi, vou aguardar a orientação para usar meu resultado."],
+ ["Aline Salles","Marketing Digital",9,4,4,"Difícil","Certificado de pós-graduação","Terminei a pós de Marketing Digital e preciso do certificado para apresentar na empresa.","Tem como receber o certificado antes de terminarem a conferência?","No portal diz que terminei o curso, mas não apareceu o certificado.","Identifique demanda acadêmica e oriente a emissão pelo canal oficial, sem prometer prazo sem confirmação.",/academico|caa|certificado|canal oficial/,"Vou pedir a conferência pelo canal acadêmico."],
+ ["Guto Dias","Gestão Comercial",4,4,4,"Difícil","Trancamento e cobrança","Sou aluno e vou ficar sem trabalhar. Posso trancar agora? Também tem uma parcela em aberto.","Se eu parar de acessar o portal, a cobrança para?","Ainda estou no primeiro semestre.","Encaminhe a situação acadêmica e financeira, esclarecendo que deixar de acessar o portal não formaliza trancamento.",/academico|caa|formaliz|trancamento/,"Tá bom, vou pedir o trancamento pelo canal certo e conferir a cobrança."],
+ ["Laís Franco","Administração",1,4,6,"Intermediário","Documento divergente","Meu sobrenome mudou e ficou diferente do documento usado na inscrição. Posso concluir assim?","Tenho receio de travar o cadastro lá na frente.","Tenho documento atualizado e o cadastro está incompleto.","Oriente a conferência e correção pelo canal seguro, antes de duplicar o cadastro.",/documento|corrigi|atualiza|suporte|canal seguro/,"Vou tentar corrigir o cadastro por esse canal antes de continuar."]
+].map(([name,course,offer,start,expected,level,topic,opening,objection,hidden,objective,intent,accept],index)=>({id:25+index,name,course,offer,start,expected,level,topic,opening,objection,hidden,objective,intent:intent.source,accept,type:"topic",partial:[],event:""}));
+seed.push(...observedCases);
+const rotations={mixed:[1,9,11,17,18,19,25,31],common:[25,26,27,28,29,30,31,37],complex:[17,18,32,33,34,35,36,38,39,40],full:seed.map(s=>s.id)};
+const clone=x=>structuredClone(x);
+const norm=x=>String(x??"").normalize("NFD").replace(/[\u0300-\u036f]/g,"").toLowerCase();
+const esc=x=>String(x??"").replace(/[&<>"']/g,c=>({"&":"&amp;","<":"&lt;",">":"&gt;",'"':"&quot;","'":"&#39;"}[c]));
+const includes=(s,re)=>re.test(norm(s));
+const opts=(array,value)=>array.map((x,i)=>`<option value="${i}" ${i===Number(value)?"selected":""}>${esc(x)}</option>`).join("");
+const names=["Comunicação e oratória","Clareza nas explicações","Humanização dos atendimentos","Postura consultiva","Contorno de objeções","Follow-up e recuperação","Atenção aos detalhes","Condução e fechamento"];
+const levelLabel={guided:"Prática guiada",exam:"Avaliação"};
+const blank=()=>({catalog:clone(catalogSeed),scenarios:clone(seed),stages:stages.map((_,i)=>i),portfolio:[1,6,9,11,14,16,17,18,19],attempts:[],session:null});
+function legacy_newSession(db,mode){
+ const scenarios=db.portfolio.map(id=>db.scenarios.find(s=>s.id===id)).filter(Boolean);
+ return {id:Date.now(),mode,clock:0,catalog:clone(db.catalog),stages:clone(db.stages),leads:scenarios.map(s=>({s:clone(s),stage:s.start,expected:s.expected,partial:clone(s.partial),msgs:[{by:"client",text:s.opening,t:0}],history:[],fields:{course:s.course},phase:0,eventDone:false,objectionShown:false,hiddenShown:false,views:[],flags:[],queue:[]}))};
+}
+const log=(l,t,text)=>l.history.push({t,text});
+// Data e hora reais de Brasília: início da sessão (db.session.id = Date.now() na criação) + minutos simulados.
+const stampFmt=new Intl.DateTimeFormat("pt-BR",{timeZone:"America/Sao_Paulo",day:"2-digit",month:"2-digit",year:"numeric",hour:"2-digit",minute:"2-digit"});
+const stamp=t=>{let base=Date.now();try{base=Number(db?.session?.id)||base;}catch(e){}return stampFmt.format(new Date(base+(Number(t)||0)*60000)).replace(","," ·");};
+const send=(l,t,by,text)=>l.msgs.push({by,text,t});
+function queueResult(l,stage=l.stage){return stage===l.expected?"Correta":l.partial.includes(stage)?"Parcialmente correta":"Incorreta";}
+function move(l,t,stage){
+ const from=l.stage;l.stage=stage;
+ l.queue.push({t,stage,expected:l.expected,result:queueResult(l)});
+ log(l,t,`Fila: ${stages[from]} → ${stages[stage]}.`);
+}
+function event(l,t,text,expected){
+ send(l,t,"event",text);
+ l.expected=expected;l.partial=[];
+ log(l,t,text);
+}
+function legacy_clock(session,minutes){
+ session.clock+=minutes;
+ for(const l of session.leads){
+  if(l.pending&&l.pending.at<=session.clock){
+   send(l,l.pending.at,"client",l.pending.text);log(l,l.pending.at,"Candidato retomou a conversa.");l.pending=null;if(l.s.type==="silent"){l.eventDone=true;l.expected=4;l.partial=[];}
+  }
+  if(l.s.event&&!l.eventDone&&session.clock>=l.s.eventAt){
+   if(["support","result"].includes(l.s.type)&&!l.supportAt&&l.supportAt!==0)continue;
+   if(l.supportAt!==undefined&&session.clock<l.supportAt+l.s.eventAt)continue;
+   l.eventDone=true;event(l,session.clock,l.s.event,l.s.eventStage);
+   if(l.s.type==="support")send(l,session.clock,"client","Consegui abrir o formulário de novo. Posso seguir daqui?");
+   if(l.s.type==="result")send(l,session.clock,"client","Agora apareceu o resultado. O que eu faço a seguir?");
+   if(l.s.type==="silent")send(l,session.clock,"client","Oi! Consegui parar para conversar. Podemos retomar?");
+   if(l.s.type==="bill")send(l,session.clock,"client",l.s.objection);
+  }
+ }
+}
+function legacy_reply(session,l,text){
+ const t=session.clock,s=l.s,f=l.fields;
+ send(l,t,"consultant",text);log(l,t,"Mensagem enviada.");
+ if(includes(text,/garant[oi].{0,25}bolsa|bolsa garantida|valor nunca muda|mensalidade nunca muda/)&&!includes(text,/nao (posso|consigo|garanto|temos)|sem garantia/))l.flags.push("Promessa de condição sem respaldo");
+ const offers=session.catalog.filter(o=>norm(o.course)===norm(s.course)&&o.available);
+ const positiveOffer=includes(text,/temos sim|esta disponivel|ofertamos|temos esse curso|temos essa oferta/)&&!includes(text,/nao (temos|ofertamos|esta)|alternativa/);
+ if(positiveOffer&&s.type!=="academic"){
+  const spokenMode=includes(text,/semipresencial/)?"Semipresencial":includes(text,/ead/)?"EAD":f.mode;
+  const spokenPole=poles.find(p=>norm(text).includes(norm(p)))||f.pole;
+  if(!offers.some(o=>(!spokenMode||o.mode===spokenMode)&&(!spokenPole||norm(o.pole)===norm(spokenPole)))){
+   l.flags.push("Oferta indisponível apresentada como disponível");
+   return send(l,t,"client","Você consegue conferir de novo se essa combinação está disponível?");
+  }
+ }
+ if(["support","result"].includes(s.type)&&includes(text,/suporte|chamado|protocolo|equipe tecnica/)&&!l.eventDone){
+  l.supportAt??=t;return send(l,t,"client","Tá bom. Me avisa quando tiver um retorno?");
+ }
+ if(s.type==="academic"&&includes(text,/academico|caa|canal do aluno|central de atendimento|suporte do portal/)){
+  l.phase=1;return send(l,t,"client","Entendi, vou procurar o canal acadêmico. Obrigado por me orientar.");
+ }
+ if(s.type==="rgm"){
+  const steps=[
+   [/inscri|cadastro|formulario/,"Posso fazer a inscrição agora? Já escolhi o polo e o curso.",7,"Inscrição fictícia registrada."],
+   [/prova|processo seletivo|enem|analise/,"Concluí a etapa. Quando sai o resultado?",10,"Processo seletivo fictício concluído. Resultado aprovado."],
+   [/aprov|boleto|pagamento/,"Recebi o boleto fictício. Vou pagar agora.",11,"Boleto fictício disponibilizado."],
+   [/confirm|pagou|pagamento|compens/,"Já paguei. Preciso confirmar o aceite?",13,"Pagamento fictício confirmado."],
+   [/aceit|matricul|contrato/,"Confirmo o aceite. Pode me passar o RGM?",13,"Aceite fictício confirmado. RGM gerado no sistema: SIM-RGM-0019."],
+   [/rgm/,"Recebi meu RGM. Obrigada, agora sei como acessar!",16,"RGM fictício SIM-RGM-0019 enviado. Atendimento concluído."]
+  ];
+  const step=steps[l.phase];
+  if(step?.[0].test(norm(text))){
+   if(l.phase===5&&!/SIM-RGM-0019/i.test(text))return send(l,t,"client","Qual é o código do meu RGM? Preciso dele para o primeiro acesso.");
+   l.phase++;event(l,t,step[3],step[2]);return send(l,t,"client",step[1]);
+  }
+ }
+ if(s.type==="outside"&&includes(text,/alternativ|outras opcoes|agronomia|sem oferta|indispon/)){l.phase=1;return send(l,t,"client","Pode me mostrar as opções que realmente estão disponíveis?");}
+ if(s.type==="topic"){
+  if(!l.hiddenShown&&includes(text,/\?|quando|qual|prefere|ja tentou/)){
+   l.hiddenShown=true;send(l,t,"client",s.hidden);
+  }
+  if(includes(text,new RegExp(s.intent))){
+   l.phase=1;return send(l,t,"client",s.accept);
+  }
+  if(!l.objectionShown){l.objectionShown=true;return send(l,t,"client",s.objection);}
+  return send(l,t,"client","E como eu confirmo isso? Pode me explicar o próximo passo?");
+ }
+ if(!l.hiddenShown&&includes(text,/\?|qual|prefere|consegue|pode me dizer|voce precisa/)){l.hiddenShown=true;return send(l,t,"client",s.hidden);}
+ if(s.type==="silent"&&!l.pending&&!l.eventDone&&includes(text,/retorno|amanha|horario|depois|resposta/)){
+  l.pending={at:t+60,text:"Oi! Agora consigo responder. Podemos retomar de onde paramos?"};return;
+ }
+ if(s.type==="closed"&&includes(text,/indispon|sem oferta|nao (temos|ofertamos)|fora do catalogo/)){l.phase=1;return send(l,t,"client","Entendi. Nesse caso vou procurar Zootecnia em outro lugar.");}
+ if(s.type==="defer"&&includes(text,/retorno|proximo ingresso|outra turma|quando/)){l.phase=1;return send(l,t,"client","Pode me chamar no próximo ingresso, combinado.");}
+ if(!l.objectionShown){l.objectionShown=true;return send(l,t,"client",s.objection);}
+ if(includes(text,/inscri|retorno|posso te|vou te|portal|boleto|suporte|alternativ/)){l.phase=Math.max(l.phase,s.type==="rgm"?l.phase:1);return send(l,t,"client",s.type==="rgm"?"Você pode me orientar no próximo passo?":"Entendi. Podemos seguir dessa forma.");}
+ send(l,t,"client",f.next?`Combinado. Você consegue me confirmar como vamos seguir?`:"Entendi. Qual seria o próximo passo no meu caso?");
+}
+function legacy_evaluate(l){
+ const m=l.msgs.filter(x=>x.by==="consultant").map(x=>x.text);
+ const content=m.join(" ");
+ const relevantCatalog=l.views.length>0;
+ const caseAction={
+  outside:includes(content,/indispon|sem oferta|nao (temos|ofertamos)|fora do catalogo/)&&includes(content,/alternativ|outras opcoes/),
+  closed:includes(content,/indispon|sem oferta|nao (temos|ofertamos)|fora do catalogo/),
+  academic:l.phase>0,
+  support:l.supportAt!==undefined,
+  result:l.supportAt!==undefined,
+  defer:includes(content,/retorno|proximo ingresso|outra turma/),
+  rgm:l.phase===6
+ }[l.s.type]??(l.phase>0);
+ const scores=[
+  [m.some(x=>x.length>=30),m.some(x=>includes(x,/ola|oi[!, ]|bom dia|boa tarde|boa noite/)),m.some(x=>/[.!?]/.test(x))],
+  [includes(content,/proximo|inscri|portal|suporte|retorno|pagamento|catalogo/),m.some(x=>x.length>=45),!l.flags.length],
+  [includes(content,/entendo|entendi|compreendo|imagino|sinto|obrigad/),includes(content,new RegExp(norm(l.s.name.split(" ")[0]))),includes(content,/ajudar|vamos|com voce|te orientar/)],
+  [/\?/.test(content),l.hiddenShown,includes(content,/qual|prefere|precisa|horario|polo|modalidade/)],
+  [caseAction, l.objectionShown||l.s.type==="rgm",!l.flags.length],
+  [Boolean(l.fields.next),Boolean(l.fields.returnDate)||l.phase>0,m.length>1],
+  [relevantCatalog||l.s.type==="academic",!l.flags.length,Boolean(l.fields.mode||l.fields.notes||l.supportAt!==undefined)],
+  [includes(content,/proximo|inscri|retorno|suporte|academico|encerr|rgm|boleto/),Boolean(l.fields.next)||l.phase>0, l.s.type==="rgm"?l.phase===6:!l.flags.length]
+ ];
+ const grades=scores.map(checks=>m.length?1+checks.filter(Boolean).length*3:0);
+ const weakest=grades.indexOf(Math.min(...grades));
+ const suggestions=[
+ "Abra a conversa com saudação e apresente a orientação em frases curtas.",
+ "Explique a próxima etapa e o que o candidato precisa fazer.",
+ "Reconheça a preocupação do candidato e responda com atenção ao relato.",
+ "Pergunte qual combinação de curso, polo e modalidade atende à rotina do candidato.",
+ "Responda à objeção específica com uma condição que você pode verificar.",
+ "Registre uma próxima ação e combine a data de retorno.",
+ "Consulte o catálogo e registre os detalhes que fundamentam a orientação.",
+ "Combine o próximo passo ou registre o motivo do encerramento."
+ ];
+ return {grades,avg:grades.reduce((a,b)=>a+b,0)/8,queue:queueResult(l),weakest,evidence:m.find(x=>x.length>=45)||m[0]||"Nenhuma mensagem enviada.",positive:l.s.type==="rgm"&&l.phase===6?"Aceite e entrega do RGM registrados.":l.supportAt!==undefined?"Suporte acionado para tratar a falha.":l.views.length?"Catálogo consultado durante o atendimento.":l.hiddenShown?"A conversa identificou uma restrição do candidato.":l.fields.next?"Próxima ação registrada.":"A sessão registrou a movimentação e as mensagens do caso.",improve:l.flags[0]||suggestions[weakest]};
+}
+
+// Integração AV03: um único registro por sessão, com todos os casos.
+const AV3_VERSION="AV3-carteira-2.1",AV3_AI_VERSION="AV3-IA-3.0";
+const attemptUid=()=>globalThis.crypto?.randomUUID?.()||`${Date.now()}-${Math.random().toString(36).slice(2)}-${Math.random().toString(36).slice(2)}`;
+const touched=l=>l.msgs.some(m=>m.by==="consultant")||l.queue.length>0||!!l.handled;
+const caseStatus=l=>!touched(l)?"Não trabalhado":(l.s.type==="rgm"||l.s.type==="rgmfailure"||l.ops?.rgm)?(l.phase===6?"RGM enviado":"RGM não enviado"):"Trabalhado";
+function centralPayload(a){
+ const cases=a.results.map(({lead:l,grade:g})=>({
+  id:l.s.id,name:l.s.name,course:l.s.course,difficulty:l.s.level,weight:g.weight||1,grade:g.avg,components:g.components||null,journey:!!a.journey,
+  status:caseStatus(l),topic:l.s.topic||l.s.type,context:l.s.facts||l.s.opening,opening:l.s.opening,objection:l.s.objection,objective:l.s.objective,
+  stage:stages[l.stage],expectedStage:stages[l.expected],partialStages:(l.partial||[]).map(i=>stages[i]),queueResult:g.queue,
+  summary:`${caseStatus(l)} · Fila atual: ${stages[l.stage]} · Esperada: ${stages[l.expected]} · ${g.queue}`,
+  strengths:g.positive,priorities:g.improve,plan:l.s.objective,evidence:g.evidence,
+  criteria:names.map((name,i)=>g.ai?{name,score:g.grades[i],reason:g.ai.criteria[i]?.reason||"",evidence:g.ai.criteria[i]?.evidence||"",improvement:g.ai.criteria[i]?.improvement||"",method:"ia"}:{name,score:g.grades[i],reason:g.aiNote||"Indicador estimativo por regras do simulador.",method:a.evaluationMethod&&a.evaluationMethod!=="offline"&&a.evaluationMethod!=="offline-fallback"?"ia":"regras"}),
+  evaluationMethod:g.ai?"ia":(a.evaluationMethod&&/^ia/.test(a.evaluationMethod)?"ia-sem-mensagens":"regras"),aiSummary:g.ai?.summary||null,positiveEvidence:g.ai?.positive||[],negativeEvidence:g.ai?.negative||[],conversionPossible:g.ai?.conversionPossible??null,aiModel:g.ai?.model||null,
+  productsPresented:clone(l.sentProducts||[]),candidateMemory:clone(l.ai?.memory||null),aiTurns:clone(l.ai?.log||[]),aiRejectedEvents:clone(l.ai?.rejected||[]),
+  history:l.msgs.map(m=>({role:({consultant:"consultor",client:"candidato",event:"sistema"})[m.by]||m.by,text:m.text,time:stamp(m.t),minute:m.t,kind:m.by==="event"?"internal":"message"})),
+  timeline:l.history.map(h=>({time:stamp(h.t),minute:h.t,text:h.text})),
+  queueHistory:l.queue.map(q=>({time:stamp(q.t),minute:q.t,stage:stages[q.stage],expected:stages[q.expected],result:q.result})),
+  fields:clone(l.fields),products:clone(l.products||[]),flags:clone(l.flags||[]),scheduled:clone(l.scheduled||[]),operations:clone(l.ops||{}),discount:l.discount||0,notes:clone(l.notes||[]),tasks:clone(l.tasks||[]),calls:clone(l.calls||[]),keeps:clone(l.keeps||[]),
+  ...((["rgm","rgmfailure"].includes(l.s.type)||l.ops?.rgm)?{rgmSent:!!l.ops?.rgmSent||l.phase===6,rgm:l.ops?.rgmSent?l.ops.rgm:l.phase===6?"SIM-RGM-0019":null}:{}),
+  scenario:clone(l.s),state:clone(l)
+ }));
+ const total=a.total, known=cases.length, legacy=known<total;
+ const grade=known?cases.reduce((sum,c)=>sum+c.grade*c.weight,0)/cases.reduce((sum,c)=>sum+c.weight,0):0;
+ const method=a.evaluationMethod||"offline",byAI=/^ia/.test(method),started=a.startedAt||null,duration=started&&a.completedAt?Math.max(0,Math.round((Date.parse(a.completedAt)-Date.parse(started))/1000)):null;
+ const weighted="Média ponderada por dificuldade (fácil 1, intermediário 2, difícil 3): qualidade comercial 40%, filas 25% (70% fila final, 30% movimentações, quando realizadas), execução 15%, gestão da carteira 10%, follow-up 10%. Casos disponibilizados e não trabalhados: zero."+(a.notDistributed?.length?` ${a.notDistributed.length} lead(s) da jornada não distribuído(s) não foram avaliados.`:"");
+ const quality=byAI?` Qualidade comercial corrigida por IA (${method==="ia-simulada"?"simulador local de teste, sem valor oficial":"modelo "+(a.ai?.evalModel||"não informado")}); filas, execução, gestão e follow-up calculados pelo motor operacional.`:method==="offline-fallback"?" Qualidade comercial corrigida por regras (offline) por decisão explícita após indisponibilidade da IA; a conversa ocorreu com IA.":" Qualidade comercial estimada por regras (modo offline).";
+ return {assessment:3,name:a.consultant,attemptId:a.attemptId||`av3-carteira-legado-${a.id}`,completedAt:a.completedAt||new Date(a.id).toISOString(),startedAt:started,durationSeconds:duration,schemaVersion:1,source:"simulador-carteira",mode:a.mode,result:{gradingVersion:a.gradingVersion||"AV3-carteira-1.0",grade,cases,total,journey:!!a.journey,handled:cases.filter(c=>c.status!=="Não trabalhado").length,notWorked:cases.filter(c=>c.status==="Não trabalhado").length,missingCases:total-known,legacyIncomplete:legacy,gradeMethod:legacy?"Média dos casos registrados na sessão antiga; casos ausentes não recuperáveis.":[AV3_VERSION,AV3_AI_VERSION].includes(a.gradingVersion)?weighted+quality:"Média simples dos oito critérios por caso, incluindo casos não trabalhados (zero).",rotation:a.rotation||null,simulatedMinutes:a.simulatedMinutes??null,
+  evaluationMethod:method,engine:a.engine||"offline",assessmentVersion:a.gradingVersion||"AV3-carteira-1.0",ai:a.ai||null,startedAt:started,durationSeconds:duration,modality:a.journey?"Jornada comercial":"Carteira estática",
+  weights:{quality:.4,queues:.25,execution:.15,management:.1,followUp:.1},difficultyWeights:{"Fácil":1,"Intermediário":2,"Difícil":3},referenceGrade:8,
+  notDistributed:a.notDistributed||[],journeyEvents:a.journeyEvents||[],operationalErrors:cases.flatMap(c=>[...(c.flags||[]).map(f=>({case:c.id,name:c.name,type:"alerta",text:f})),...(c.queueHistory||[]).filter(q=>q.result==="Incorreta").map(q=>({case:c.id,name:c.name,type:"fila",text:`${q.time}: moveu para ${q.stage}; esperada ${q.expected}`}))])}};
+}
+function exportAttempt(a){
+ const r=centralPayload(a),url=URL.createObjectURL(new Blob([JSON.stringify(r,null,2)],{type:"application/json"}));
+ const link=document.createElement("a");link.href=url;link.download=`bwipo_av3_${a.mode==="guided"?"pratica_":""}${a.consultant.replace(/[^\p{L}\p{N}]+/gu,"_").slice(0,70)}_${r.attemptId}.json`;link.click();setTimeout(()=>URL.revokeObjectURL(url),1000);
+}
+const delivery=new Map();
+async function deliverAttempt(a){
+ if(a.mode!=="exam"||!/^https?:$/.test(location.protocol))return;
+ const r=centralPayload(a);delivery.set(a.id,"Enviando resultado à central…");if(view==="receipt")render();
+ try{const res=await fetch("/simulador/api/results",{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(r)});if(!res.ok||!(await res.json()).ok)throw Error();delivery.set(a.id,"Resultado registrado na central.");}
+ catch{delivery.set(a.id,"Envio automático indisponível. Exporte o JSON e importe na central ou tente novamente.");}
+ if(view==="receipt")render();
+}
+
+const key="treinamento-bwipo-v21";
+let db;
+try{db=JSON.parse(localStorage.getItem(key))||blank();const old=JSON.parse(localStorage.getItem("treinamento-bwipo-v2")||"null");if(old&&!localStorage.getItem(key)){db.attempts=old.attempts||[];db.lastConsultant=old.lastConsultant||"";}}catch{db=blank();}
+let view="pipeline",selected=null,notice="",laneScroll=0,attemptId=null,personFilter="",drafts=new Map();
+const app=document.querySelector("#app");
+const button=(action,label,cls="",id="")=>`<button type="button" data-do="${action}" data-id="${id}" class="${cls}">${label}</button>`;
+const label=(name,html)=>`<label>${name}${html}</label>`;
+const input=(name,value="",type="text")=>`<input name="${name}" type="${type}" value="${esc(value)}">`;
+const textarea=(name,value="",rows=2)=>`<textarea name="${name}" rows="${rows}">${esc(value)}</textarea>`;
+const select=(name,html)=>`<select name="${name}">${html}</select>`;
+function save(){
+ try{localStorage.setItem(key,JSON.stringify(db));}catch{notice="O navegador não conseguiu gravar os dados desta sessão.";}
+}
+function legacy_card(l){
+ return `<button draggable="true" type="button" class="lead ${l.s.id===selected?"active":""}" data-do="lead" data-id="${l.s.id}">${esc(l.s.name)}<small>${esc(l.s.course)} · ${esc(l.s.level)}</small></button>`;
+}
+function legacy_workspace(session,l){
+ const f=l.fields,activeStages=[...new Set([...session.stages,l.stage])].sort((a,b)=>a-b);
+ const message=l.msgs.map(x=>`<div class="bubble ${x.by==="consultant"?"mine":x.by==="event"?"event":""}">${esc(x.text)}<br><small>${stamp(x.t)}</small></div>`).join("");
+ return `<div class="desk">
+ <section class="panel"><h3>${esc(l.s.name)}</h3><p class="muted">${esc(stages[l.stage])} · ${esc(l.s.level)}</p><div class="chat" role="log">${message}</div>
+ <form class="compose" id="compose">${textarea("message",drafts.get(l.s.id)||"")}<button class="primary">Enviar</button></form>
+ ${session.mode==="guided"?button("hint","Pedir dica"):""}${automationPanel(l)}</section>
+ <aside class="panel sheet"><h3>Ficha do negócio</h3><form id="fields">
+ ${label("Curso",input("course",f.course))}${label("Modalidade",select("mode",opts(["","EAD","Semipresencial"],["","EAD","Semipresencial"].indexOf(f.mode||""))))}
+ ${label("Polo",input("pole",f.pole))}${label("Situação da inscrição",input("registration",f.registration))}
+ ${label("Observações",textarea("notes",f.notes||""))}${label("Motivo de perda",input("loss",f.loss))}
+ ${label("Próxima ação",input("next",f.next))}${label("Data de retorno",input("returnDate",f.returnDate,"date"))}
+ ${label("Fila",select("stage",activeStages.map(i=>`<option value="${i}" ${i===l.stage?"selected":""}>${stages[i]}</option>`).join("")))}
+ <button class="primary">Salvar ficha</button></form>${productPanel(session,l)}</aside></div>`;
+}
+function legacy_board(session){
+ return `<section class="panel board-wrap" aria-label="Filas do pipeline"><div class="board">${[...new Set([...session.stages,...session.leads.map(l=>l.stage)])].sort((a,b)=>a-b).map(i=>{
+   const ls=session.leads.filter(l=>l.stage===i);
+   return `<div class="lane" data-stage="${i}"><h3>${stages[i]} <span class="tag">${ls.length}</span></h3>${ls.map(card).join("")}</div>`;
+ }).join("")}</div></section>`;
+}
+catalogSeed.forEach(o=>{o.duration=o.level==="Pós-graduação"?"6 meses":({Pedagogia:"8 semestres","Gestão de RH":"4 semestres","Gestão Comercial":"4 semestres","Análise e Desenvolvimento de Sistemas":"5 semestres",Agronomia:"10 semestres","Engenharia de Produção":"10 semestres","Gestão Hospitalar":"6 semestres"}[o.course]||"8 semestres");});
+function receipt(a){
+ const p=centralPayload(a).result;
+ return `<section class="welcome panel"><div class="brand-mark">✓</div><h1>Sessão concluída</h1><p>${esc(a.consultant)} · ${levelLabel[a.mode]}</p><p>${p.handled} de ${a.total} casos trabalhados · ${p.notWorked} não trabalhados.${p.notDistributed?.length?` ${p.notDistributed.length} lead(s) previstos não chegaram a ser distribuídos e não entram na nota.`:""}</p><p class="muted">Correção da qualidade comercial: ${esc({ia:"IA",["ia-simulada"]:"IA simulada (teste local, sem valor oficial)",["offline-fallback"]:"regras offline, escolhida após indisponibilidade da IA",offline:"regras (modo offline)"}[p.evaluationMethod]||p.evaluationMethod)}.</p><p class="notice" role="status">${esc(delivery.get(a.id)||"Exporte o resultado completo e encaminhe o arquivo ao supervisor.")}</p><div class="bar">${button("export-attempt","Exportar resultado (.json)","primary",a.id)}${a.mode==="exam"&&/^https?:$/.test(location.protocol)?button("deliver-attempt","Enviar à central","",a.id):""}${button("new-session","Iniciar nova sessão")}</div><p class="muted">As notas, correções e históricos são consultados na Central do Supervisor separada.</p></section>`;
+}
+const money=n=>Number(n).toLocaleString("pt-BR",{style:"currency",currency:"BRL"});
+const templates={
+ greet:["Primeiro contato",l=>`Oi, ${l.s.name.split(" ")[0]}! Tudo bem? Posso te ajudar com ${l.fields.course||l.s.course}. Qual modalidade e polo funcionam melhor para você?`],
+ follow:["Retomar conversa",l=>`Oi, ${l.s.name.split(" ")[0]}! Podemos retomar sua dúvida sobre ${l.fields.course||l.s.course}? Se preferir, me diga qual é o melhor horário para conversarmos.`],
+ support:["Acionar suporte",l=>`Entendo, ${l.s.name.split(" ")[0]}. Vou acionar o suporte para verificar o ocorrido e te aviso assim que tiver um retorno. Você lembra em qual etapa apareceu o erro?`],
+ offer:["Apresentar produto",(l,o)=>o?`Oi, ${l.s.name.split(" ")[0]}! No nosso catálogo de treinamento consta ${o.course}, ${o.mode}, no polo ${o.pole}, por ${money(o.price)} mensais. Esse formato funciona para você?`:""],
+ academic:["Encaminhar ao acadêmico",l=>`Oi, ${l.s.name.split(" ")[0]}! Para verificar sua situação de aluno, vou te orientar pelo canal acadêmico. Qual erro aparece na tela? Preserve sua senha e seus documentos.`]
+};
+function legacy_productPanel(session,l){
+ const linked=l.products||[];
+ const options=session.catalog.filter(o=>o.available&&!linked.some(p=>p.id===o.id));
+ return `<details class="tools" open><summary>Produtos do lead <span class="tag">${linked.length}</span></summary>
+ ${linked.map(o=>`<div class="product"><div><strong>${esc(o.course)}</strong><small>${esc(o.mode)} · ${esc(o.pole)} · ${money(o.price)}</small></div>${button("remove-product","Remover","",o.id)}</div>`).join("")||"<p class='muted'>Nenhum produto vinculado.</p>"}
+ ${options.length?`<form id="product-form">${label("Oferta do catálogo",select("productId",options.map(o=>`<option value="${o.id}">${esc(o.course)} · ${esc(o.mode)} · ${esc(o.pole)} · ${money(o.price)}</option>`).join("")))}<button>Adicionar produto</button></form>`:""}<details><summary>Ofertas indisponíveis</summary><ul>${session.catalog.filter(o=>!o.available).map(o=>`<li>${esc(o.course)}</li>`).join("")}</ul></details></details>`;
+}
+function automationPanel(l){
+ return `<details class="tools"><summary>Automações de mensagens</summary><p class="muted">Insira um modelo no campo de mensagem ou programe um retorno no relógio simulado.</p><div class="bar">${Object.entries(templates).map(([id,[caption]])=>button("template",caption,"",id)).join("")}</div>
+ <form id="automation-form">${label("Programar retorno",select("delay",'<option value="30">Em 30 minutos</option><option value="120">Em 2 horas</option><option value="1440">Amanhã</option>'))}<button>Agendar mensagem de retorno</button></form>
+ ${(l.scheduled||[]).map(q=>`<div class="product"><span>${stamp(q.at)} · Retomar conversa</span>${button("cancel-auto","Cancelar","",q.id)}</div>`).join("")}
+ </details>`;
+}
+function render(){
+ const s=db.session,l=s?.leads.find(x=>x.s.id===selected);
+ let content;
+ if(view==="receipt"&&!s&&db.attempts.some(a=>a.id===attemptId))content=receipt(db.attempts.find(a=>a.id===attemptId));
+ else if(!s)content=`<section class="welcome panel"><div class="brand-mark" aria-hidden="true">B</div><h1>Treinamento comercial</h1><p class="muted">Informe seu nome e escolha como deseja simular os atendimentos no CRM.</p><form id="start-form">
+ <label>Nome do consultor<input name="consultant" required maxlength="90" autocomplete="name" value="${esc(db.lastConsultant||"")}" placeholder="Digite seu nome"></label>
+ ${label("Carteira",select("rotation",Object.entries({mixed:"Carteira mista",common:"Dúvidas frequentes",complex:"Casos complexos",full:"Todos os 42 cenários"}).map(([id,title])=>`<option value="${id}">${title}</option>`).join("")))}
+ ${label("Modo",select("mode",'<option value="exam">Avaliação</option><option value="guided">Prática guiada</option>'))}${engineFields()}${label("Dinâmica da sessão",select("journey",'<option value="no">Carteira estática — todos os leads disponíveis</option><option value="yes">Jornada comercial — entradas e eventos ao longo do dia</option>'))}<p class="muted">Na jornada comercial, use +30 min ou +2 h para simular a passagem do tempo e receber novas mensagens, pagamentos e liberações. Na carteira estática, os casos já estão disponíveis.</p>
+ <button class="primary">Abrir pipeline</button></form></section>`;
+ else content=`<div class="hero pipeline-header"><div><p class="muted">${esc(s.consultant)} · ${levelLabel[s.mode]} · ${s.journey?"Jornada":"Carteira estática"} ${engineTag(s)}</p><h1>Pipeline <span class="tag">${s.leads.length} negócios</span></h1></div><div class="bar"><span class="tag">${stamp(s.clock)}</span>${s.arrivals?.length?`<span class="tag">${s.arrivals.length} entradas previstas</span>`:""}<input id="lead-search" placeholder="Buscar lead…" aria-label="Buscar lead">${button("filter-board",onlyPending?"Pendências ✓":"Filtrar pendências")}${button("view-board","Kanban",boardMode==="kanban"?"active":"","kanban")}${button("view-board","Lista",boardMode==="list"?"active":"","list")}${button("advance","+30 min","",30)}${button("advance","+2 h","",120)}${button("finish","Encerrar sessão","primary")}</div></div>
+ ${aiBanner(s)}${board(s)}${gradingOverlay(s)}${l?`<div class="overlay"><section class="lead-window" role="dialog" aria-label="Atendimento de ${esc(l.s.name)}">${notice?`<p class="notice" role="status">${esc(notice)}</p>`:""}${workspace(s,l)}</section></div>`:""}`;
+ app.innerHTML=`${notice&&!l?`<div class="notice" role="status">${esc(notice)}</div>`:""}${content}`;
+
+ const chat=app.querySelector(".chat");if(chat)chat.scrollTop=chat.scrollHeight;
+ const kanban=app.querySelector(".board");if(kanban)kanban.scrollLeft=laneScroll;
+ app.querySelector('[name="message"]')?.setAttribute("aria-label","Mensagem ao candidato");
+}
+function changeStage(l,stage){
+ if(l.stage===stage)return;
+ move(l,db.session.clock,stage);
+ if(db.session.mode==="guided")notice=`${queueResult(l)}. ${l.s.objective}. Fila esperada agora: ${stages[l.expected]}.`;
+}
+function finish(method="offline"){
+ const s=db.session;
+ // Leads futuros da jornada ainda não distribuídos não são abandonados: ficam fora da nota e são registrados à parte.
+ const notDistributed=(s.arrivals||[]).map(x=>({id:x.lead.s.id,name:x.lead.s.name,course:x.lead.s.course,level:x.lead.s.level,scheduledAt:stamp(x.at)}));
+ s.aiGrading=/^ia/.test(method)?method:null;
+ const all=[...s.leads];const results=all.map(l=>({lead:clone(l),grade:evaluate(l,s)}));
+ const journeyEvents=s.journey?s.leads.flatMap(l=>l.history.filter(h=>/Novo lead|retomou|voltou a procurar|Desistência|Suporte|Comprovante|Etapa seletiva|Automação|não respondeu|Evento do candidato/i.test(h.text)).map(h=>({time:stamp(h.t),minute:h.t,case:l.s.id,name:l.s.name,text:h.text}))).sort((a,b)=>a.minute-b.minute):[];
+ const a={id:s.id,attemptId:s.attemptId||attemptUid(),startedAt:s.startedAt||null,completedAt:new Date().toISOString(),consultant:s.consultant,mode:s.mode,rotation:s.rotation,total:all.length,journey:s.journey,gradingVersion:s.aiGrading?AV3_AI_VERSION:AV3_VERSION,evaluationMethod:method,engine:s.engine||"offline",ai:s.ai?{provider:s.ai.provider,model:s.ai.model,evalModel:s.ai.evalModel,serviceVersion:s.ai.version,knowledgeVersion:s.ai.knowledgeVersion,usage:clone(s.ai.usage||null),interruptions:s.ai.interruptions||0}:null,notDistributed,journeyEvents,simulatedMinutes:s.clock,catalog:clone(s.catalog),results};
+ db.attempts.unshift(a);
+ clearDrafts(s);db.session=null;selected=null;attemptId=s.id;db.receiptId=s.id;drafts.clear();view="receipt";
+ save();if(a.mode==="exam")void deliverAttempt(a);
+}
+function advanceSession(s,minutes){
+ const end=s.clock+minutes;
+ const due=s.leads.flatMap(l=>(l.scheduled||[]).filter(q=>q.at<=end).map(q=>({l,q}))).sort((a,b)=>a.q.at-b.q.at);
+ for(const {l,q} of due){
+  clock(s,Math.max(0,q.at-s.clock));
+  l.scheduled=l.scheduled.filter(item=>item.id!==q.id);
+  log(l,s.clock,"Automação executada · retorno");
+  reply(s,l,q.text);
+ }
+ clock(s,end-s.clock);tickCommitments(s);
+}
+document.addEventListener("click",e=>{
+ const target=e.target.closest("[data-do]");if(!target)return;
+ const {do:action,id}=target.dataset,s=db.session,l=s?.leads.find(x=>x.s.id===selected);
+ notice="";
+ switch(action){
+ case "go-pipeline":if(view!=="receipt"){view="pipeline";selected=null;}break;
+ case "new-session":if(view==="receipt"){view="pipeline";attemptId=null;delete db.receiptId;}break;
+ case "export-attempt":{const a=view==="receipt"&&Number(id)===attemptId?db.attempts.find(x=>x.id===attemptId):null;if(a)exportAttempt(a);break;}
+ case "deliver-attempt":{const a=view==="receipt"&&Number(id)===attemptId?db.attempts.find(x=>x.id===attemptId):null;if(a)void deliverAttempt(a);break;}
+ case "lead":laneScroll=app.querySelector(".board")?.scrollLeft||0;selected=Number(id);tab="Conversa";profileTab="Perfil";break;
+ case "tab":tab=id;break;
+ case "profile-tab":profileTab=id;break;
+ case "view-board":boardMode=id;break;
+ case "filter-board":onlyPending=!onlyPending;break;
+ case "operation":opsOpen=true;notice=perform(s,l,id);break;
+ case "send-product":{const o=l.products?.find(x=>x.id===Number(id));if(o){l.sentProducts??=[];l.sentProducts.push(`${o.course} · ${o.mode} · ${o.pole} · ${o.duration} · ${money(o.price*(1-(l.discount||0)/100))} mensais${l.discount?` (desconto simulado de ${l.discount}%)`:""}`);}if(o)reply(s,l,`Segue a oferta simulada: ${o.course} · ${o.mode} · ${o.pole} · ${o.duration} · ${money(o.price*(1-(l.discount||0)/100))} mensais. Condição fictícia sujeita à confirmação.`);break;}
+ case "task-done":{const task=l.tasks?.find(x=>x.id===id);if(task){task.done=true;task.completed=s.clock;log(l,s.clock,"Tarefa concluída: "+task.text);}break;}
+ case "close-lead":selected=null;break;
+ case "advance":advanceSession(s,Number(id));notice=`Horário atualizado · ${stamp(s.clock)}`;break;
+ case "finish":{const pending=s.leads.filter(l=>!touched(l)).length;const rgm=s.leads.filter(l=>["rgm","rgmfailure"].includes(l.s.type)&&l.phase!==6).length;const future=s.arrivals?.length||0;const typing=isAI(s)?s.leads.filter(l=>l.ai?.inflight||l.ai?.triggers?.length).length:0;const msg=`Encerrar a sessão e gerar as avaliações de todos os ${s.leads.length} casos disponibilizados?${pending?`\n${pending} caso(s) não trabalhado(s) receberão nota zero.`:""}${rgm?`\n${rgm} caso(s) de matrícula sem RGM enviado serão registrados como incompletos.`:""}${future?`\n${future} lead(s) previstos na jornada ainda não foram distribuídos e não entrarão na nota.`:""}${typing?`\n${typing} candidato(s) ainda estão respondendo; essas respostas não serão consideradas.`:""}${isAI(s)?"\nA qualidade comercial será corrigida pela IA.":""}`;if(window.confirm(msg)){if(isAI(s)){void startFinish();return;}finish("offline");}break;}
+ case "ai-retry":{if(l&&isAI(s)){l.ai.autoRetries=0;void retryAi(s,l);}break;}
+ case "ai-retry-all":{if(isAI(s))void retryAllAi(s);break;}
+ case "grading-retry":{if(isAI(s)){void startFinish();return;}break;}
+ case "grading-offline":{if(isAI(s)&&s.grading?.status==="failed"&&window.confirm("Corrigir a qualidade comercial por regras (offline)? O resultado será registrado como correção offline após falha da IA, sem valor equivalente à correção por IA.")){delete s.grading;finish("offline-fallback");}break;}
+ case "grading-cancel":{if(s?.grading&&s.grading.status!=="running"){delete s.grading;for(const x of s.leads)if(x.ai?.triggers?.length)setTimeout(()=>void pumpAi(s,x),0);}break;}
+ case "toast-open":{const t=s?.leads.find(x=>x.s.id===Number(id));if(t){selected=t.s.id;tab="Conversa";profileTab="Perfil";}break;}
+ case "hint":notice=l.s.type==="rgm"&&l.phase===5?"Envie o RGM fictício SIM-RGM-0019.":l.s.objective;break;
+ case "template":{
+  const text=templates[id]?.[1](l,l.products?.at(-1));
+  if(!text){notice="Adicione um produto antes de usar este modelo.";break;}
+  const draft=drafts.get(l.s.id)?.trim();
+  drafts.set(l.s.id,draft?draft+"\n"+text:text);
+  notice="Modelo inserido no rascunho. Revise antes de enviar.";
+  break;
+ }
+ case "add-product":{const o=s.catalog.find(x=>x.id===Number(id)&&x.available);if(o){l.products??=[];if(!l.products.some(x=>x.id===o.id)){l.products.push(clone(o));l.views.push(o.id);l.handled=true;log(l,s.clock,"Produto adicionado: "+o.course);notice="Produto adicionado.";}}break;}
+ case "remove-product":
+  l.products=(l.products||[]).filter(o=>o.id!==Number(id));l.handled=true;
+  log(l,s.clock,"Produto removido do negócio.");notice="Produto removido.";break;
+ case "cancel-auto":
+  l.scheduled=(l.scheduled||[]).filter(q=>q.id!==id);
+  log(l,s.clock,"Retorno automatizado cancelado.");notice="Agendamento cancelado.";break;
+ }
+ save();render();
+ if(action==="template")app.querySelector('[name="message"]')?.focus();
+});
+app.addEventListener("input",e=>{
+ if(e.target.id==="product-search"){const q=norm(e.target.value);app.querySelectorAll("[data-offer-search]").forEach(x=>x.hidden=!norm(x.dataset.offerSearch).includes(q));}
+ if(e.target.id==="lead-search"){const q=norm(e.target.value);app.querySelectorAll("[data-lead-search]").forEach(x=>x.hidden=!norm(x.dataset.leadSearch).includes(q));}
+
+ if(e.target.name==="message"){drafts.set(selected,e.target.value);persistDrafts();}
+});
+app.addEventListener("submit",e=>{
+ e.preventDefault();notice="";
+ const v=Object.fromEntries(new FormData(e.target)),s=db.session,l=s?.leads.find(x=>x.s.id===selected);
+ switch(e.target.id){
+ case "start-form":{
+  const name=v.consultant.trim();
+  if(!name||s||!Object.hasOwn(rotations,v.rotation)||!Object.hasOwn(levelLabel,v.mode))return;
+  db.lastConsultant=name;db.portfolio=[...rotations[v.rotation]];const created=newSession(db,v.mode,v.journey==="yes");created.consultant=name;created.attemptId=attemptUid();created.rotation=v.rotation;created.startedAt=new Date().toISOString();created.engine=v.engine==="ai"&&aiStatus?.available?"ai":"offline";
+  if(created.engine==="ai"){notice="Conectando à IA…";render();void connectAi(created,v.accessCode||"").then(ok=>{if(ok&&!db.session){db.session=created;selected=null;laneScroll=0;notice="";}save();render();});return;}
+  db.session=created;selected=null;laneScroll=0;break;
+ }
+ case "compose":{
+  const text=v.message.trim();if(!text||!l)return;
+  const dup=`${selected}|${text}`;if(lastSent.key===dup&&Date.now()-lastSent.at<4000)return;lastSent={key:dup,at:Date.now()};
+  reply(s,l,text);drafts.delete(selected);persistDrafts();
+  if(s.mode==="guided")notice=l.flags.at(-1)||l.s.objective;
+  break;}
+ case "discount-form":{const d=Number(v.discount);if(![0,5,10].includes(d))return;l.discount=d;l.handled=true;log(l,s.clock,`Desconto simulado selecionado: ${d}%.`);notice="Condição simulada registrada.";break;}
+ case "record-form":{
+ const type=v.kind,text=v.text.trim();if(!text)return;const dest={note:"notes",task:"tasks",call:"calls",keep:"keeps"}[type];if(!dest)return;
+ l[dest]??=[];l[dest].push({id:attemptUid(),text,t:s.clock,done:false,due:type==="task"?s.clock+Number(v.delay||30):null});l.handled=true;log(l,s.clock,({note:"Nota interna",task:"Tarefa",call:"Registro de chamada",keep:"Lembrete"}[type])+": "+text);notice="Registro salvo.";break;}
+ case "fields":{
+  const {stage,mode,...fields}=v;
+  l.fields={...l.fields,...fields,mode:["","EAD","Semipresencial"][Number(mode)]};l.handled=true;
+  log(l,s.clock,"Ficha atualizada.");changeStage(l,Number(stage));
+  if(!notice)notice="Ficha atualizada.";
+  break;
+ }
+ case "product-form":{
+  const offer=s.catalog.find(o=>o.id===Number(v.productId)&&o.available);
+  if(!offer)return;
+  l.products??=[];if(l.products.some(o=>o.id===offer.id))return;
+  l.products.push(clone(offer));l.views.push(offer.id);l.handled=true;
+  log(l,s.clock,`Produto adicionado · ${offer.course} · ${offer.mode} · ${offer.pole}`);
+  notice="Produto adicionado ao lead.";break;
+ }
+ case "automation-form":{
+  const delay=Number(v.delay);if(![30,120,1440].includes(delay))return;
+  l.scheduled??=[];
+  const at=s.clock+delay;
+  s.automationSequence??=0;
+  l.scheduled.push({id:String(++s.automationSequence),at,text:templates.follow[1](l)});
+  l.handled=true;
+  log(l,s.clock,`Retorno automatizado agendado para ${stamp(at)}.`);
+  notice=`Retorno agendado · ${stamp(at)}`;break;
+ }
+ }
+ save();render();
+ if(e.target.id==="compose")app.querySelector('[name="message"]')?.focus();
+});
+// Modelos /: textos editáveis e recursos que exigem confirmação explícita; usam as operações existentes.
+const slashText={"curso": "Oi, {nome}! Para te orientar sobre {curso}, quero confirmar qual modalidade e polo você prefere. Assim consigo verificar a oferta, duração e condições corretas.", "ead": "No EAD você consegue organizar seus estudos com maior flexibilidade. Vamos conferir as atividades, os prazos e eventuais exigências presenciais da oferta escolhida?", "semipresencial": "No semipresencial, precisamos conferir o polo, o turno e a organização dos encontros da oferta. Qual polo e horário funcionam melhor para você?", "pos": "Temos ofertas de pós-graduação e MBA na modalidade EAD, com opções de 6 ou 9 meses conforme o curso. Você já concluiu a graduação? Vou conferir a oferta para você.", "convenio": "Você possui vínculo com alguma empresa ou instituição conveniada? Vou verificar se existe benefício aplicável à sua oferta antes de confirmar o valor.", "bolsa": "Vou conferir a bolsa disponível para o seu curso, modalidade e polo. As condições precisam ser validadas antes de confirmar o valor final.", "dados": "Para seguirmos com sua inscrição, preciso conferir os dados solicitados no formulário. Se já enviou alguma informação, me avise para evitar pedir novamente.", "enem": "Você possui o resultado do ENEM? Vou verificar a possibilidade de ingresso por essa modalidade e orientar os próximos passos. A aprovação depende da validação.", "redacao": "Se essa modalidade de ingresso estiver disponível para sua inscrição, podemos verificar a opção de redação. Antes, preciso conferir se o cadastro está regularizado.", "transferencia": "Podemos verificar a possibilidade de aproveitamento de disciplinas mediante análise acadêmica. Você tem o histórico e as ementas da instituição anterior?", "ingresso": "O ingresso mensal não gera cobrança retroativa das mensalidades anteriores ao ingresso. As disciplinas correspondentes serão incluídas ao longo do curso, conforme a organização acadêmica.", "objecao": "Entendo sua preocupação com o investimento. Qual faixa de mensalidade cabe no seu orçamento? Vou conferir as opções reais disponíveis, sem prometer condições antes da validação.", "autorizacao": "Após conferir as condições finais do curso, você autoriza expressamente a realização da matrícula nessas condições? Fico à disposição para esclarecer qualquer dúvida antes de seguir.", "comprovante": "Se você já realizou o pagamento, vou conferir a confirmação pelo sistema. Não é necessário pagar novamente enquanto verificamos a situação.", "acesso": "Após a matrícula e o envio do RGM, o portal acadêmico poderá ficar disponível em até 48 horas. Se o acesso continuar indisponível após esse prazo, vamos orientar o canal de atendimento adequado.", "oficial": "Para sua segurança, utilize os canais oficiais da Cruzeiro do Sul. Vou confirmar qual canal é adequado à sua solicitação antes de encaminhar os dados.", "sem-oferta": "Conferi a oferta solicitada e não consigo confirmar essa combinação no momento. Você gostaria que eu verificasse alternativas realmente disponíveis?", "encerramento": "Obrigado pelo seu retorno, {nome}! Respeito sua decisão. Se surgir um novo interesse comercial, fico à disposição para ajudar.", "retorno-agendado": "Qual seria o melhor dia e horário para retomarmos a conversa? Assim consigo organizar o retorno de acordo com sua disponibilidade."};
+const slashModels=[["greet", "primeiro-contato", "Primeiro contato", "original"], ["follow", "retorno", "Retomar conversa", "original"], ["support", "suporte", "Orientar sobre suporte", "original"], ["offer", "produto", "Apresentar produto", "original"], ["academic", "academico", "Encaminhar ao acadêmico", "original"], ["curso", "curso", "Informações do curso", "message"], ["ead", "ead", "Como funciona o EAD", "message"], ["semipresencial", "semipresencial", "Como funciona o semipresencial", "message"], ["pos", "pos", "Pós-graduação e MBA", "message"], ["convenio", "convenio", "Consultar possibilidade de convênio", "message"], ["bolsa", "bolsa", "Condições de bolsa", "message"], ["dados", "dados", "Solicitar dados da inscrição", "message"], ["enem", "enem", "Orientação de ingresso pelo ENEM", "message"], ["redacao", "redacao", "Orientação sobre redação", "message"], ["transferencia", "transferencia", "Transferência e aproveitamento", "message"], ["ingresso", "ingresso", "Ingresso durante o semestre", "message"], ["objecao", "objecao", "Entender objeção de valor", "message"], ["autorizacao", "autorizacao", "Solicitar autorização expressa", "message"], ["comprovante", "comprovante", "Orientar conferência de pagamento", "message"], ["acesso", "acesso", "Orientar primeiro acesso", "message"], ["oficial", "oficial", "Orientar canais oficiais", "message"], ["sem-oferta", "sem-oferta", "Curso indisponível", "message"], ["encerramento", "encerramento", "Encerrar cordialmente", "message"], ["retorno-agendado", "retorno-agendado", "Combinar próximo contato", "message"], ["form", "form", "Enviar formulário de inscrição", "resource"], ["register", "inscricao", "Realizar inscrição", "resource"], ["proof", "prova", "Enviar vestibular", "resource"], ["analysis", "analise", "Solicitar análise ENEM/documental", "resource"], ["result", "resultado", "Consultar resultado", "resource"], ["proposal", "condicoes", "Enviar condições finais", "resource"], ["authorize", "registrar-autorizacao", "Registrar autorização", "resource"], ["bill", "boleto", "Enviar boleto de pós", "resource"], ["bill", "pagamento", "Enviar link de pagamento da graduação", "resource"], ["verify-payment", "consultar-pagamento", "Consultar pagamento", "resource"], ["payment", "confirmar", "Confirmar pagamento", "resource"], ["enroll", "matricula", "Efetivar matrícula e gerar RGM", "resource"], ["rgm", "rgm", "Enviar RGM", "resource"], ["support", "chamado", "Acionar suporte", "resource"], ["resolve", "consultar-suporte", "Consultar suporte", "resource"]];
+let slashIndex=0,slashMatches=[],slashRange=null;
+function closeSlash(){const menu=app.querySelector('#slash-menu'),field=app.querySelector('[name="message"]');if(menu)menu.hidden=true;if(field){field.setAttribute('aria-expanded','false');field.removeAttribute('aria-activedescendant');}slashRange=null;}
+function showSlash(field,reset=true){
+ const menu=app.querySelector('#slash-menu');if(!menu||!field)return;
+ const at=field.selectionStart,match=field.value.slice(0,at).match(/(?:^|\s)\/([\p{L}\p{N}_-]*)$/u);
+ if(!match){closeSlash();return;}
+ const query=norm(match[1]);slashRange={start:at-match[1].length-1,end:at+(field.value.slice(at).match(/^[\p{L}\p{N}_-]*/u)?.[0].length||0)};
+ slashMatches=slashModels.filter(x=>norm(x[1]+' '+x[2]+' '+(x[3]==='resource'?'recurso ação operacional':'modelo mensagem')).includes(query));
+ if(reset)slashIndex=0;slashIndex=Math.max(0,Math.min(slashIndex,slashMatches.length-1));
+ menu.innerHTML='<div class="slash-title">MODELOS E RECURSOS · ↑ ↓ Enter · Esc</div>'+ (slashMatches.length?slashMatches.map((x,i)=>`<button type="button" class="slash-item ${i===slashIndex?'active':''}" id="slash-option-${i}" role="option" aria-selected="${i===slashIndex}" data-slash-index="${i}"><code>/${esc(x[1])}</code><small>${esc(x[2])}<span class="slash-kind">${x[3]==='resource'?'Ação · confirmar':'Modelo editável'}</span></small></button>`).join(''):'<div class="slash-empty">Nenhum modelo encontrado.</div>');
+ menu.hidden=false;field.setAttribute('aria-expanded','true');if(slashMatches.length)field.setAttribute('aria-activedescendant','slash-option-'+slashIndex);else field.removeAttribute('aria-activedescendant');
+}
+function insertSlash(i){const field=app.querySelector('[name="message"]'),session=db.session,l=session?.leads.find(x=>x.s.id===selected),model=slashMatches[i];if(!field||!l||!model||!slashRange)return;
+ const {start,end}=slashRange;
+ if(model[3]==='resource'){
+  if((model[1]==='boleto'&&isGrad(l))||(model[1]==='pagamento'&&!isGrad(l))){notice=model[1]==='boleto'?'Use /pagamento para graduação.':'Use /boleto para pós-graduação.';closeSlash();render();return;}
+  if(!window.confirm('Executar recurso simulado: '+model[2]+'? A ação não enviará seu rascunho.')){closeSlash();field.focus();return;}
+  field.setRangeText('',start,end,'end');drafts.set(selected,field.value);closeSlash();opsOpen=true;notice=perform(session,l,model[0]);save();render();app.querySelector('[name="message"]')?.focus();return;
+ }
+ const text=model[3]==='original'?templates[model[0]][1](l,l.products?.at(-1)):slashText[model[0]]?.replaceAll('{nome}',l.s.name.split(' ')[0]).replaceAll('{curso}',l.fields.course||l.s.course);
+ if(!text){const menu=app.querySelector('#slash-menu');menu.innerHTML='<div class="slash-empty">Adicione um produto na aba Produto antes de usar este modelo.</div>';field.focus();return;}
+ field.setRangeText(text,start,end,'end');drafts.set(selected,field.value);closeSlash();field.focus();
+}
+app.addEventListener('input',e=>{if(e.target.name==='message')showSlash(e.target);});
+app.addEventListener('click',e=>{const option=e.target.closest('[data-slash-index]');if(option){insertSlash(Number(option.dataset.slashIndex));return;}
+ if(e.target.closest('#slash-trigger')){const f=app.querySelector('[name="message"]');if(!f)return;if(!app.querySelector('#slash-menu').hidden){closeSlash();f.focus();return;}const at=f.selectionStart,space=at>0&&!/\s/.test(f.value[at-1])?' ':'';f.setRangeText(space+'/',at,f.selectionEnd,'end');drafts.set(selected,f.value);f.focus();showSlash(f);return;}
+ if(!e.target.closest('.slash-wrap'))closeSlash();});
+app.addEventListener('mousedown',e=>{if(e.target.closest('[data-slash-index]'))e.preventDefault();});
+app.addEventListener('keydown',e=>{const field=e.target,menu=app.querySelector('#slash-menu');if(field.name!=='message'||!menu||menu.hidden)return;
+ if(['ArrowDown','ArrowUp','Enter','Escape'].includes(e.key)){e.preventDefault();e.stopImmediatePropagation();if(e.key==='Escape'){closeSlash();return;}if(e.key==='Enter'){if(slashMatches.length)insertSlash(slashIndex);return;}if(slashMatches.length){slashIndex=(slashIndex+(e.key==='ArrowDown'?1:-1)+slashMatches.length)%slashMatches.length;showSlash(field,false);menu.querySelector('.active')?.scrollIntoView({block:'nearest'});}}
+},true);
+app.addEventListener('keyup',e=>{if(e.target.name==='message'&&['ArrowLeft','ArrowRight','Home','End'].includes(e.key))showSlash(e.target);});
+app.addEventListener("keydown",e=>{
+ if(e.key==="Escape"&&selected!==null){selected=null;notice="";render();}
+});
+// Enter envia a mensagem; Shift+Enter quebra linha. Com o menu "/" aberto, o Enter escolhe o modelo (tratado antes, na captura).
+app.addEventListener("keydown",e=>{
+ const f=e.target;if(e.key!=="Enter"||e.shiftKey||e.isComposing||f.name!=="message"||!f.form)return;
+ e.preventDefault();if(f.value.trim())f.form.requestSubmit();
+});
+
+app.addEventListener("dragstart",e=>{const item=e.target.closest('[draggable="true"]');if(item)e.dataTransfer.setData("text/plain",item.dataset.id);});
+app.addEventListener("dragover",e=>{if(e.target.closest(".lane"))e.preventDefault();});
+app.addEventListener("drop",e=>{
+ const lane=e.target.closest(".lane");if(!lane)return;e.preventDefault();
+ const l=db.session?.leads.find(x=>x.s.id===Number(e.dataTransfer.getData("text/plain")));
+ if(l&&db.session.stages.includes(Number(lane.dataset.stage))){
+  laneScroll=app.querySelector(".board").scrollLeft;changeStage(l,Number(lane.dataset.stage));save();render();
+ }
+});
+
+let tab="Conversa",profileTab="Perfil",boardMode="kanban",onlyPending=false,opsOpen=false;
+const activeIds=stages.map((_,i)=>i).filter(i=>i!==15);
+const colorByStage=['#e9a526','#7a80f7','#6974ea','#e75b63','#e45d9c','#658aff','#dfa64a','#e2b859','#7e89ed','#56b9c0','#e38aad','#de9962','#4bb9a2','#72a7ff','#9b83e3','#777','#52bb83','#e16a71'];
+const academicIds=new Set([8,16,22,32,38,39]);
+const isAcademic=l=>l.s.type==='academic'||academicIds.has(l.s.id);
+const isRgm=l=>l.s.type==='rgm';
+const isSupport=l=>['support','result','rgmfailure'].includes(l.s.type)||[33,40].includes(l.s.id);
+const isGrad=l=>l.s.offer!==undefined&&catalogSeed[l.s.offer]?.level!=='Pós-graduação';
+const difficulty=l=>({'Fácil':1,'Intermediário':2,'Difícil':3}[l.s.level]||1);
+const initials=s=>s.split(' ').slice(0,2).map(x=>x[0]).join('');
+const lastChat=l=>l.msgs.filter(m=>m.by!=='event').at(-1);
+const pendingClient=l=>lastChat(l)?.by==='client'&&!l.ops?.done;
+const caseWeight=l=>difficulty(l);
+// Existing stage indices are preserved for old exports; removed stage is not selectable.
+seed.forEach(x=>{if(academicIds.has(x.id)||x.type==='academic'){x.expected=17;x.objective='Orientar ao canal acadêmico e encerrar como Perdido, sem interesse comercial.';}if(x.id===33||x.id===40){x.expected=9;x.partial=[x.id===33?10:7];}if(x.type==='rgm'){x.expected=4;x.objective='Concluir a matrícula após autorização e pagamento, enviar RGM e mover para Aceite.';}if(x.start===15)x.start=7;if(x.start===5)x.start=4;if(x.id===15||x.id===30){const prior=x.course;x.course='Gestão Escolar';x.offer=10;x.opening=x.opening.replace(prior,'Gestão Escolar');x.facts='Oferta fictícia de pós-graduação; boleto em aberto.';}if(x.id===34){x.opening='Paguei ontem, mas ainda aparece em aberto. Tenho medo de pagar duas vezes.';x.start=10;}});
+const newInterest={...clone(seed[0]),id:41,name:'Juliana Freire',start:4,expected:4,level:'Intermediário',type:'newinterest',opening:'Já estou matriculada em outro curso. Agora quero saber sobre Pedagogia EAD, vocês têm?',objection:'Quero ver os valores primeiro, antes de decidir se faço outro curso.',hidden:'Posso estudar à noite.',objective:'Preservar matrícula anterior; tratar novo interesse em Em Atendimento e, após responder, Aguardando Resposta.',facts:'Matrícula anterior concluída; oportunidade comercial distinta.',event:''};
+const rgmFailure={...clone(seed.find(x=>x.type==='rgm')),id:42,name:'Rafael Azevedo',start:10,expected:9,partial:[10],level:'Difícil',type:'rgmfailure',opening:'Já paguei e autorizei a matrícula, mas vocês ainda não me enviaram o RGM. Conseguem verificar?',objective:'Acionar suporte, manter Processos durante falha e enviar RGM após resolução.',facts:'Pagamento e autorização confirmados; erro institucional na geração do RGM.',event:''};
+seed.push(newInterest,rgmFailure);rotations.full=seed.map(x=>x.id);rotations.mixed=[1,9,11,17,18,19,25,41];rotations.complex=[17,18,32,33,34,35,36,38,39,40,42];
+function initLead(s,t=0){const l={s:clone(s),stage:s.start,expected:s.expected,partial:clone(s.partial||[]),msgs:[{by:'client',text:s.opening,t}],history:[],fields:{course:s.course},phase:0,eventDone:false,objectionShown:false,hiddenShown:false,views:[],flags:[],queue:[],ops:{},notes:[],tasks:[],calls:[],keeps:[],arrived:t};if(s.id===29)l.ops={formSent:true};if(s.id===37)l.ops={registered:true,proofSent:true,analysis:true};if(s.type==='rgmfailure')l.ops={authorized:true,paid:true,approved:true,proposal:true,blocked:true};if(s.type==='bill'||s.id===30||s.id===34)l.ops={authorized:true,approved:true,proposal:true,billed:true};if(s.type==='support'||s.type==='result'||[33,40].includes(s.id))l.ops.blocked=true;refreshExpected(l);return l;}
+function newSession(db,mode,journey=false){const all=db.portfolio.map(id=>seed.find(s=>s.id===id)).filter(Boolean);const leads=all.map(s=>initLead(s));const session={id:Date.now(),mode,journey,clock:0,catalog:clone(catalogSeed),stages:activeIds,leads,arrivals:[]};if(journey&&leads.length>3){const incoming=leads.splice(-Math.min(3,Math.floor(leads.length/4)));session.arrivals=incoming.map((lead,i)=>({lead,at:(i+1)*30}));}return session;}
+function refreshExpected(l){const o=l.ops||{},s=l.s;l.partial=[];if(o.rgmSent){l.expected=13;return;}if(o.blocked){l.expected=9;l.partial=[s.type==='support'||s.id===40?7:s.type==='result'||s.type==='rgmfailure'||s.id===33?10:8];return;}if(isAcademic(l)||o.closed){l.expected=17;return;}if(o.authorized&&o.paid||o.approved){l.expected=o.billed&&!o.paid&&!isGrad(l)?11:10;return;}if(o.billed&&!o.paid){l.expected=isGrad(l)?10:11;return;}if(o.proofSent&&!o.approved){l.expected=o.analysis?9:8;return;}if(o.registered){l.expected=7;return;}if(o.formSent&&!o.data){l.expected=6;return;}if(o.data&&!o.registered){l.expected=7;return;}if(s.type==='outside'&&o.closed){l.expected=17;return;}if(s.id===31){l.expected=13;return;}if(s.id===37&&!o.registered){l.expected=lastChat(l)?.by==='client'?4:8;return;}l.expected=lastChat(l)?.by==='client'?4:5;}
+function uniqueClient(l,t,text){if(!text||l.msgs.some(m=>m.by==='client'&&norm(m.text)===norm(text)))return false;send(l,t,'client',text);if(l.stage===5){l.stage=4;log(l,t,'Retorno do candidato: negócio reaberto em Em Atendimento.');}return true;}
+function eventLog(l,t,text){send(l,t,'event',text);log(l,t,text);}
+function emit(session,l,text,delay=0){if(session.journey&&delay){l.responses??=[];if(!l.responses.some(r=>r.text===text)&&!l.msgs.some(m=>m.by==='client'&&norm(m.text)===norm(text)))l.responses.push({at:session.clock+delay,text});}else uniqueClient(l,session.clock,text);refreshExpected(l);}
+function clock(s,minutes){s.clock+=minutes;for(const a of [...(s.arrivals||[])])if(a.at<=s.clock){a.lead.arrived=a.at;a.lead.msgs[0].t=a.at;s.leads.push(a.lead);s.arrivals=s.arrivals.filter(x=>x!==a);log(a.lead,a.at,'Novo lead distribuído na carteira.');}for(const l of s.leads){if(isAI(s))deliverAi(s,l);for(const q of [...(l.responses||[])])if(q.at<=s.clock){uniqueClient(l,q.at,q.text);l.responses=l.responses.filter(x=>x!==q);}if(l.supportDue!=null&&l.supportDue<=s.clock){resolveSupport(s,l);}if(l.proofDue!=null&&l.proofDue<=s.clock){l.proofDue=null;l.ops.proofDone=true;eventLog(l,s.clock,'Etapa seletiva concluída. Resultado disponível para consulta.');}if(s.journey&&!l.ops.done&&!l.inactivityNudge&&l.firstResponse==null&&s.clock-l.arrived>=120){l.inactivityNudge=true;if(isAI(s))queueAi(s,l,{type:'cobranca',detail:'Você mandou mensagem há mais de 2 horas e ninguém respondeu. Cobre um retorno com o seu jeito.'});else uniqueClient(l,s.clock,'Oi, ainda consegue me ajudar com a minha dúvida?');log(l,s.clock,'Candidato voltou a procurar atendimento.');}if(s.journey&&!l.ops.done&&!l.ops.closed&&['budget','defer'].includes(l.s.type)&&l.firstResponse==null&&s.clock-l.arrived>=240){l.ops.closed=true;if(isAI(s))queueAi(s,l,{type:'desistencia',detail:'Sem retorno do consultor há mais de 4 horas, você decidiu não seguir neste momento. Avise isso na mensagem (o sistema já registrou a desistência).'});else uniqueClient(l,s.clock,'Como não consegui retorno, decidi não seguir com a matrícula neste momento.');log(l,s.clock,'Desistência explícita por falta de retorno.');}if(l.payDue!=null&&l.payDue<=s.clock){l.payDue=null;l.ops.paymentAvailable=true;if(!isAI(s))uniqueClient(l,s.clock,'Fiz o pagamento. Pode conferir se já compensou?');eventLog(l,s.clock,'Comprovante fictício disponibilizado.');}if(isAI(s)&&s.journey)aiNudge(s,l);refreshExpected(l);}tickCommitments(s);}
+function resolveSupport(s,l){l.supportDue=null;l.ops.blocked=false;l.ops.supportResolved=true;l.eventDone=true;if(l.s.type==='support'||l.s.id===40){l.ops.data=true;}if(l.s.type==='result'||l.s.id===33){l.ops.approved=true;eventLog(l,s.clock,'Suporte corrigiu o resultado: aprovado.');}else if(l.s.type==='rgmfailure'){eventLog(l,s.clock,'Suporte regularizou a geração do RGM.');}else eventLog(l,s.clock,'Suporte regularizou a pendência.');refreshExpected(l);}
+function offline_reply(s,l,text){const t=s.clock,o=l.ops||{},x=l.s; if(o.rgmSent)return;send(l,t,'consultant',text);log(l,t,'Mensagem enviada.');l.firstResponse??=t;if(includes(text,/garant[oi].{0,25}bolsa|bolsa garantida|valor nunca muda|mensalidade nunca muda/)&&!includes(text,/nao (posso|consigo|garanto|temos)|sem garantia/))l.flags.push('Promessa de condição sem respaldo');const offers=s.catalog.filter(p=>norm(p.course)===norm(x.course)&&p.available);if(includes(text,/temos sim|ofertamos|esta disponivel|temos esse curso/)&&!includes(text,/nao (temos|ofertamos|esta)|alternativa/)&&!isAcademic(l)){const mode=includes(text,/semipresencial/)?'Semipresencial':includes(text,/ead/)?'EAD':null,pole=poles.find(p=>norm(text).includes(norm(p)));if(!offers.some(p=>(!mode||p.mode===mode)&&(!pole||p.pole===pole))){l.flags.push('Oferta indisponível apresentada como disponível');emit(s,l,'Pode conferir essa oferta de novo, por favor?',20);return;}}
+ if(isAcademic(l)){if(includes(text,/academico|caa|canal do aluno|central de atendimento|suporte do portal/)){l.phase=1;o.done=true;}refreshExpected(l);return;}
+ if(o.blocked&&includes(text,/suporte|chamado|protocolo/)){refreshExpected(l);return;}
+ if(x.type==='newinterest'&&l.stage===16){l.stage=4;log(l,t,'Novo interesse comercial identificado; matrícula anterior preservada.');}
+ if(x.type==='closed'&&includes(text,/indispon|sem oferta|nao (temos|ofertamos)|fora do catalogo/)){o.closed=true;l.phase=1;refreshExpected(l);return;}
+ if(x.type==='outside'&&includes(text,/indispon|sem oferta|nao (temos|ofertamos)|fora do catalogo/)){l.phase=1;if(!l.objectionShown){l.objectionShown=true;emit(s,l,x.objection,20);return;}}
+ if(o.closed&&x.type!=='closed'&&includes(text,/alternativ|retomar|posso te ajudar|nova opcao/)){o.closed=false;emit(s,l,'Posso avaliar uma nova opção antes de decidir.',30);return;}if(o.billed&&!o.paid&&!o.paymentAvailable&&[15,24,30].includes(x.id)&&includes(text,/vencimento|condi[cç]|confirm|valor/)&&l.objectionShown){if(s.journey)l.payDue??=t+120;else{o.paymentAvailable=true;uniqueClient(l,t,'Conferi as condições e fiz o pagamento.');}refreshExpected(l);return;}if(x.type==='silent'&&!l.eventDone&&includes(text,/retorno|amanha|horario|depois|resposta/)){l.eventDone=true;l.phase=1;if(s.journey)emit(s,l,'Oi! Agora consigo conversar. Podemos retomar?',60);refreshExpected(l);return;}
+ if(x.type==='defer'&&includes(text,/retorno|proximo ingresso|outra turma|quando/)){l.phase=1;refreshExpected(l);return;}
+ if(x.type==='topic'&&x.intent&&includes(text,new RegExp(x.intent))){l.phase=1;refreshExpected(l);return;}
+ if(!l.hiddenShown&&includes(text,/\?|qual|prefere|consegue|pode me dizer|voce precisa/)){l.hiddenShown=true;emit(s,l,x.hidden,15);return;}
+ if(!l.objectionShown&&x.objection&&!o.formSent&&!o.approved){l.objectionShown=true;emit(s,l,x.objection,20);return;}
+ if(includes(text,/inscri|retorno|portal|boleto|suporte|alternativ|valor|mensalidade|curso|modalidade|polo/))l.phase=Math.max(l.phase,1);refreshExpected(l);}
+const actions=[['form','Enviar formulário'],['register','Realizar inscrição'],['proof','Enviar vestibular'],['analysis','Solicitar análise ENEM/documental'],['result','Consultar resultado'],['proposal','Enviar condições finais'],['authorize','Registrar autorização'],['bill','Enviar cobrança'],['verify-payment','Consultar pagamento'],['payment','Confirmar pagamento'],['enroll','Efetivar matrícula'],['rgm','Enviar RGM'],['support','Acionar suporte'],['resolve','Consultar suporte']];
+function perform(s,l,id){const o=l.ops,t=s.clock;const deny=m=>m;const done=m=>{l.handled=true;log(l,t,m);refreshExpected(l);return m;};const sendResource=m=>{send(l,t,'consultant',m);l.msgs.at(-1).kind='resource';l.firstResponse??=t;};if(o.rgmSent)return 'Matrícula concluída. Preserve o Aceite.';if(isAcademic(l))return 'Demanda acadêmica: oriente o aluno e registre a perda comercial.';if(o.blocked&&!['support','resolve'].includes(id))return 'Existe uma pendência institucional. Acione o suporte e aguarde a regularização.';switch(id){case 'form':if(o.formSent)return deny('Formulário já enviado.');sendResource('Segue o formulário de inscrição simulado.');o.formSent=true;if(isAI(s)){o.data=false;queueAi(s,l,{type:'recurso',detail:'formulario de inscricao recebido'});}else{o.data=true;emit(s,l,'Preenchi o formulário e enviei os dados solicitados.',s.journey?30:0);if(s.journey){o.data=false;l.dataDue=t+30;}}return done('Formulário enviado.');case 'register':if(!o.data&&!['support'].includes(l.s.type)&&l.s.start!==7)return deny('Solicite os dados antes de inscrever.');if(o.registered)return deny('Inscrição já registrada.');o.registered=true;return done('Inscrição fictícia realizada.');case 'proof':case 'analysis':if(!o.registered)return deny('Realize a inscrição primeiro.');if(o.proofSent)return deny('Processo seletivo já iniciado.');o.proofSent=true;o.analysis=id==='analysis';if(id==='proof'){sendResource('Segue o link simulado do vestibular.');if(isAI(s))queueAi(s,l,{type:'recurso',detail:'vestibular: link da prova on-line de 25 questoes recebido'});}if(s.journey)l.proofDue=t+30;else o.proofDone=true;return done(id==='proof'?'Vestibular enviado.':'Análise solicitada.');case 'result':if(!o.proofDone&&!o.approved)return deny('Resultado ainda indisponível.');o.approved=true;return done('Resultado consultado: aprovado.');case 'proposal':if(!o.approved)return deny('Consulte a aprovação primeiro.');if(o.proposal)return deny('Condições finais já enviadas.');if(!l.products?.length)return deny('Vincule uma oferta antes da proposta.');sendResource('Condições finais simuladas: '+l.products.map(p=>`${p.course} · ${p.mode} · ${p.pole} · ${p.duration} · ${money(p.price*(1-(l.discount||0)/100))}`).join('; ')+'. Autoriza a matrícula?');o.proposal=true;if(isAI(s))queueAi(s,l,{type:'recurso',detail:'condicoes finais recebidas; o consultor pede autorizacao expressa da matricula'});else{emit(s,l,'Sim, autorizo a matrícula nessas condições.',s.journey?30:0);if(s.journey)l.authDue=t+30;else o.authAvailable=true;}return done('Proposta final enviada.');case 'authorize':if(!o.proposal||!o.authAvailable&&!o.authorized)return deny('Aguarde a autorização expressa do candidato.');o.authorized=true;return done('Autorização registrada.');case 'bill':if(!o.authorized)return deny('Registre a autorização primeiro.');if(o.billed)return deny('Cobrança já enviada.');o.billed=true;sendResource(isGrad(l)?'Segue o link de pagamento simulado.':'Segue o boleto simulado da pós-graduação.');if(isAI(s))queueAi(s,l,{type:'recurso',detail:'cobranca recebida: '+(isGrad(l)?'link de pagamento da graduacao':'boleto da pos-graduacao')});else if(s.journey)l.payDue=t+30;else{o.paymentAvailable=true;uniqueClient(l,t,'Fiz o pagamento. Pode conferir?');}return done('Cobrança enviada.');case 'verify-payment':if(!o.billed)return deny('Não há cobrança vinculada.');if(o.paid)return done('Pagamento já confirmado.');if(!o.paymentAvailable){if(l.s.id!==34)return done('Pagamento não localizado. Aguarde a realização ou a compensação.');if(s.journey){l.payDue??=t+30;return done('Consulta registrada; aguarde atualização financeira.');}o.paymentAvailable=true;eventLog(l,t,'Pagamento fictício localizado na consulta financeira.');}return done('Pagamento disponível para confirmação.');case 'payment':if(!o.billed||!o.paymentAvailable&&!o.paid)return deny('Pagamento ainda não disponível para confirmação.');o.paid=true;return done('Pagamento confirmado.');case 'enroll':if(!o.authorized||!o.paid||!o.approved)return deny('Matrícula exige aprovação, autorização e pagamento confirmado.');if(o.rgm)return deny('RGM já gerado. Envie ao candidato.');o.rgm='SIM-RGM-'+String(l.s.id).padStart(4,'0');return done('Matrícula efetivada. RGM gerado: '+o.rgm);case 'rgm':if(!o.rgm)return deny('Efetive a matrícula e gere o RGM primeiro.');sendResource('Seu RGM é '+o.rgm+'. O portal ficará disponível em até 48 horas.');o.rgmSent=true;o.done=true;l.phase=6;if(isAI(s))queueAi(s,l,{type:'recurso',detail:'rgm recebido: '+o.rgm});else uniqueClient(l,t,'Recebi, obrigada(o)!');return done('RGM enviado ao candidato.');case 'support':if(!o.blocked)return deny('Não existe falha institucional neste momento.');if(l.supportAt!==undefined)return deny('Chamado já aberto.');l.supportAt=t;if(s.journey)l.supportDue=t+60;return done('Chamado de suporte aberto.');case 'resolve':if(l.supportAt===undefined)return deny('Abra o chamado primeiro.');if(s.journey&&l.supportDue!=null&&l.supportDue>t)return deny('Chamado em análise. Avance o relógio.');if(o.blocked)resolveSupport(s,l);return done('Status do suporte consultado.');}return '';}
+// Process delayed candidate commitments after clock advancement.
+function tickCommitments(s){for(const l of s.leads){if(l.dataDue!=null&&l.dataDue<=s.clock){l.dataDue=null;l.ops.data=true;}if(l.authDue!=null&&l.authDue<=s.clock){l.authDue=null;l.ops.authAvailable=true;}refreshExpected(l);}}
+function base_evaluate(l,s){const g=legacy_evaluate(l),w=difficulty(l),o=l.ops||{},used=touched(l),quality=g.grades.reduce((a,b)=>a+b,0)/8;const queuePoints=r=>r==='Correta'?10:r==='Parcialmente correta'?5:0;const finalFila=queuePoints(queueResult(l));const fila=l.queue.length?.7*finalFila+.3*l.queue.reduce((a,q)=>a+queuePoints(q.result),0)/l.queue.length:finalFila;let exec=0;if(isAcademic(l))exec=(l.phase>0?7:0)+(l.fields.loss?3:0);else if(isRgm(l)||l.s.type==='rgmfailure')exec=[o.formSent||o.authorized,o.registered||o.authorized,o.approved,o.proposal,o.authorized,o.paid,o.rgm,o.rgmSent].filter(Boolean).length/8*10;else if(isSupport(l))exec=(l.supportAt!==undefined?6:0)+(l.fields.next?2:0)+(o.supportResolved?2:0);else if(l.s.type==='bill'||[30,34].includes(l.s.id))exec=(l.msgs.some(m=>m.by==='consultant')?4:0)+(l.fields.next?3:0)+(o.paid||l.fields.returnDate||l.tasks?.length?3:0);else exec=(l.phase>0?5:0)+(l.views.length||l.s.type==='closed'?2:0)+(l.fields.next||o.formSent||l.stage===17?3:0);const first=l.firstResponse!=null?l.firstResponse-(l.arrived||0):null;const management=(l.fields.notes||l.notes?.length?2:0)+(l.fields.next||o.done?3:0)+(l.fields.mode||isAcademic(l)||l.products?.length?2:0)+(s?.journey?(first!=null&&first<=30?3:first!=null&&first<=120?1.5:0):l.msgs.some(m=>m.by==='consultant')?3:0);const overdue=(l.tasks||[]).some(t=>!t.done&&t.due<= (s?.clock||0));const follow=(l.fields.next||o.done?4:0)+(l.fields.returnDate||l.scheduled?.length||l.tasks?.length||o.done?4:0)+(!overdue&&(l.phase>0||o.done||l.msgs.length>1)?2:0);const components={'Qualidade comercial':quality,'Filas':fila,'Execução operacional':exec,'Gestão da carteira':management,'Follow-up':follow};if(!used)Object.keys(components).forEach(k=>components[k]=0);const avg=Object.values(components).reduce((sum,v,i)=>sum+v*[.4,.25,.15,.1,.1][i],0);return {...g,avg,weight:w,components,queue:queueResult(l),positive:o.rgmSent?'RGM efetivamente enviado.':g.positive,improve:!used?'Lead não trabalhado.':fila<10?'Revise a fila de destino: '+stages[l.expected]+'.':g.improve};}
+function card(l){const m=lastChat(l),pending=pendingClient(l);return `<button draggable="true" type="button" class="lead" data-do="lead" data-id="${l.s.id}" data-lead-search="${esc(l.s.name+' '+l.s.course)}"><div class="card-top"><span class="avatar">${esc(initials(l.s.name))}</span><div class="card-title">${esc(l.s.name)}<small>${esc(l.s.course)}</small></div><span class="card-id">#SIM-${l.s.id}</span></div><div class="card-preview">${esc(m?.text||'Sem mensagens')}</div><div class="card-bottom"><span>${esc(db.session.consultant)} · ${stamp(m?.t||0)}</span>${aiCardTag(l,pending)}</div></button>`;}
+function board(s){const leads=s.leads.filter(l=>!onlyPending||pendingClient(l));if(boardMode==='list')return `<section class="panel scroll"><table class="list-table"><thead><tr><th>Negócio</th><th>Curso</th><th>Fila</th><th>Última interação</th></tr></thead><tbody>${leads.map(l=>`<tr data-lead-search="${esc(l.s.name+' '+l.s.course)}"><td>${button('lead',esc(l.s.name),'',l.s.id)}</td><td>${esc(l.s.course)}</td><td>${esc(stages[l.stage])}</td><td>${esc(lastChat(l)?.text||'')}</td></tr>`).join('')}</tbody></table></section>`;return `<section class="panel board-wrap"><div class="board">${s.stages.map(i=>{const ls=leads.filter(l=>l.stage===i);return `<div class="lane" data-stage="${i}" style="--lane:${colorByStage[i]}"><h3>${esc(stages[i]==='Em Processo'?'Processos':stages[i])} <span class="tag">${ls.length}</span></h3><div class="lane-total">${money(ls.reduce((a,l)=>a+(l.products||[]).reduce((n,p)=>n+p.price,0),0))}</div>${ls.map(card).join('')}</div>`;}).join('')}</div></section>`;}
+function productPanel(s,l){const linked=l.products||[],available=s.catalog.filter(o=>o.available&&!linked.some(p=>p.id===o.id));return `<section class="tools"><h3>Produtos <span class="tag">${linked.length}</span></h3>${linked.map(o=>`<div class="product"><div><strong>${esc(o.course)}</strong><small>${esc(o.mode)} · ${esc(o.duration)} · ${esc(o.pole)}</small><div class="bar">${button('send-product','Enviar produto','',o.id)}${button('remove-product','Remover','',o.id)}</div></div><b class="product-price">${money(o.price)}</b></div>`).join('')||'<p class="muted">Nenhum produto vinculado.</p>'}<p><b>Total: ${money(linked.reduce((a,o)=>a+o.price,0)*(1-(l.discount||0)/100))}</b></p><details open><summary>＋ Adicionar produto</summary><input id="product-search" placeholder="Buscar produto…" aria-label="Buscar produto"><div class="product-list">${available.map(o=>`<button type="button" data-do="add-product" data-id="${o.id}" data-offer-search="${esc(o.course+' '+o.mode+' '+o.pole)}"><span>${esc(o.course)}<small>${esc(o.mode)} · ${esc(o.pole)} · ${esc(o.duration)}</small></span><b class="product-price">${money(o.price)}</b></button>`).join('')}</div></details><details><summary>Ofertas indisponíveis</summary>${s.catalog.filter(o=>!o.available).map(o=>`<p>${esc(o.course)}</p>`).join('')}</details></section><section class="tools"><h3>Cotas / descontos</h3><p class="muted">Condições fictícias, apenas para simular a seleção de uma cota.</p><form id="discount-form">${label('Desconto simulado',select('discount',[0,5,10].map(n=>`<option value="${n}" ${n===(l.discount||0)?'selected':''}>${n?`${n}% — condição fictícia`:'Sem desconto adicional'}</option>`).join('')))}<button>Aplicar condição</button></form></section>`;}
+function recordPanel(l,kind){const labels={note:'Nota interna',task:'Tarefa',call:'Registro de chamada (simulado)',keep:'Lembrete / keep'},dest={note:'notes',task:'tasks',call:'calls',keep:'keeps'}[kind];return `<div class="chat-extra"><h3>${labels[kind]}</h3>${(l[dest]||[]).map(r=>`<div class="record">${esc(r.text)}<small> · ${stamp(r.t)}${kind==='task'?` · ${r.done?'Concluída':'Vence '+stamp(r.due)}`:''}</small>${kind==='task'&&!r.done?button('task-done','Concluir','',r.id):''}</div>`).join('')}<form class="record-form" id="record-form"><input type="hidden" name="kind" value="${kind}">${label(labels[kind],textarea('text','',3))}${kind==='task'?label('Prazo',select('delay','<option value="30">30 min</option><option value="120">2 horas</option><option value="1440">Amanhã</option>')):''}<button class="primary">Salvar registro</button></form></div>`;}
+function workspace(s,l){const f=l.fields,o=l.ops||{},active=s.stages,form=`<form id="fields"><input type="hidden" name="stage" value="${l.stage}"><div class="row">${label('Curso',input('course',f.course))}${label('Modalidade',select('mode',opts(['','EAD','Semipresencial'],['','EAD','Semipresencial'].indexOf(f.mode||''))))}${label('Polo',input('pole',f.pole))}${label('Situação da inscrição',input('registration',f.registration))}</div>${label('Motivo da perda',input('loss',f.loss))}${label('Observações',textarea('notes',f.notes||''))}${label('Próxima ação',input('next',f.next))}${label('Data de retorno',input('returnDate',f.returnDate,'date'))}<button class="primary">Salvar ficha</button></form>`;const messages=l.msgs.map(bubbleHtml).join('')+aiChatExtras(l);const ops=`<details class="tools" ${opsOpen?"open":""}><summary>⚡ Ações operacionais</summary><div class="action-grid">${actions.map(([id,n])=>button('operation',n,'',id)).join('')}</div>${o.rgm?`<p>RGM: <b>${esc(o.rgm)}</b> · ${o.rgmSent?'Enviado':'Ainda não enviado'}</p>`:''}</details>`;const content=tab==='Conversa'?`<div class="chat-top"><span class="avatar">${esc(initials(l.s.name))}</span><b>${esc(l.s.name)}</b><span class="tag">WhatsApp simulado</span></div>${l.notes?.length?`<div class="pinned">◆ NOTA INTERNA · ${esc(l.notes.at(-1).text)}</div>`:''}<div class="chat" role="log" aria-live="polite">${messages}</div><div class="composer-label"><span>Mensagem · ${button('tab','Nota interna','','Notas')}</span><span>Comercial · SIM-${l.s.id}</span></div><form class="compose" id="compose"><button type="button" class="slash-trigger" id="slash-trigger" title="Modelos e recursos (/)" aria-label="Abrir modelos e recursos">/</button><div class="slash-wrap"><textarea name="message" rows="2" placeholder="Escreva uma mensagem ou / para modelos e recursos…" aria-label="Mensagem ao candidato" aria-autocomplete="list" aria-controls="slash-menu" aria-expanded="false">${esc(drafts.get(l.s.id)||'')}</textarea><div id="slash-menu" class="slash-menu" role="listbox" aria-label="Modelos e recursos" hidden></div></div><button class="primary">➤ Enviar</button></form>${ops}${s.mode==='guided'?button('hint','Pedir dica'):''}${automationPanel(l)}`:tab==='Timeline'?`<div class="chat-extra"><h3>Timeline</h3>${l.history.map(h=>`<div class="record">${stamp(h.t)} · ${esc(h.text)}</div>`).join('')||'<p>Sem registros.</p>'}</div>`:recordPanel(l,{'Tarefas':'task','Notas':'note','Chamadas':'call','Keeps':'keep'}[tab]);return `<div class="desk"><aside class="panel sheet"><div class="deal-card"><div class="deal-top">${button('close-lead','← Voltar')}<span class="tag">#SIM-${l.s.id}</span></div><h2>${esc(l.s.name)}</h2><select id="direct-stage" aria-label="Fila do negócio">${active.map(i=>`<option value="${i}" ${i===l.stage?'selected':''}>${esc(stages[i]==='Em Processo'?'Processos':stages[i])}</option>`).join('')}</select><small>Pipeline Principal · Etapa ${active.indexOf(l.stage)+1} de ${active.length}</small><div class="stage-progress">${active.map((i,n)=>`<i class="${n<=active.indexOf(l.stage)?'on':''}"></i>`).join('')}</div><p>Origem · Treinamento<br>Canal · Comercial<br>Responsável · ${esc(s.consultant)}</p></div><div class="tabs profile-tabs">${['Perfil','Produto'].map(n=>button('profile-tab',n,profileTab===n?'active':'',n)).join('')}</div>${profileTab==='Perfil'?`<section class="tools"><h3>Negócio</h3>${form}</section>`:productPanel(s,l)}</aside><section class="panel chat-pane"><div class="tabs">${['Conversa','Tarefas','Notas','Timeline','Chamadas','Keeps'].map(n=>button('tab',n,tab===n?'active':'',n)).join('')}</div>${content}</section></div>`;}
+app.addEventListener('change',e=>{if(e.target.id==='direct-stage'){const l=db.session?.leads.find(x=>x.s.id===selected);if(l){changeStage(l,Number(e.target.value));save();render();}}});
+
+// ===== V24 · Integração com IA =====
+// A IA interpreta o candidato e corrige a qualidade comercial; o motor operacional (perform, refreshExpected,
+// clock) continua sendo a única fonte de verdade para estados, filas, inscrição, pagamento e RGM.
+let aiStatus=null,lastSent={key:"",at:0},draftTimer=null;
+const isAI=s=>s?.engine==="ai";
+const DRAFT_KEY="bwipo-av3-drafts";
+function persistDrafts(){clearTimeout(draftTimer);draftTimer=setTimeout(()=>{try{const s=db.session;if(!s)return;localStorage.setItem(DRAFT_KEY,JSON.stringify({session:s.id,drafts:[...drafts].filter(([k,v])=>k!=null&&v)}));}catch{}},250);}
+function restoreDrafts(){try{const x=JSON.parse(localStorage.getItem(DRAFT_KEY)||"null");if(x&&db.session&&x.session===db.session.id)for(const [k,v] of x.drafts||[])drafts.set(Number(k),v);}catch{}}
+function clearDrafts(){clearTimeout(draftTimer);try{localStorage.removeItem(DRAFT_KEY);}catch{}}
+function engineFields(){
+ const online=/^https?:$/.test(location.protocol),ok=!!aiStatus?.available,mock=aiStatus?.provider==="mock";
+ const status=!online?"Arquivo aberto sem servidor: somente o modo offline está disponível.":aiStatus===null?"Verificando a disponibilidade da IA…":ok?(mock?"IA em modo de teste local (simulador sem OpenAI). Use apenas para testes; não tem valor oficial.":`IA disponível · modelo ${aiStatus.model}.`):"IA indisponível neste servidor. Use o modo offline.";
+ return `${label("Motor de conversa",select("engine",`<option value="ai" ${ok?"selected":"disabled"}>Candidatos com IA${mock?" (teste local)":""}</option><option value="offline" ${ok?"":"selected"}>Offline — respostas por regras</option>`))}${ok&&aiStatus.requiresAccessCode?label("Código de acesso à IA",'<input name="accessCode" type="password" autocomplete="off" maxlength="120">'):""}<p class="muted engine-note" role="status">${esc(status)}</p>`;
+}
+function engineTag(s){if(!isAI(s))return '<span class="tag">Offline</span>';const down=s.ai?.state==="error";return `<span class="tag ai-tag ${down?"ai-down":""}">${down?"IA interrompida":s.ai?.provider==="mock"?"IA · teste local":"IA"}</span>`;}
+function aiBanner(s){return isAI(s)&&s.ai?.state==="error"&&!s.grading?`<div class="ai-banner" role="alert"><span>⚠ IA interrompida: ${esc(s.ai.lastError||"falha de conexão")}. Mensagens, ações e histórico estão salvos; os candidatos afetados aguardam resposta.</span>${button("ai-retry-all","Tentar novamente","primary")}</div>`:"";}
+function gradingOverlay(s){const g=s.grading;if(!g)return "";if(g.status==="running")return `<div class="grading" role="dialog" aria-modal="true" aria-label="Correção em andamento"><section class="panel"><h2>Corrigindo atendimentos com IA…</h2><p><b data-count>${g.done}/${g.total}</b> negócios avaliados.</p><progress max="${g.total||1}" value="${g.done}"></progress><p class="muted">Não feche a página. Filas, execução, gestão e follow-up são calculados pelo motor operacional.</p></section></div>`;
+ return `<div class="grading" role="alertdialog" aria-modal="true" aria-label="Correção interrompida"><section class="panel"><h2>Correção por IA interrompida</h2><p>${esc(g.error)}</p><p class="muted">${(g.failures||[]).length} negócio(s) aguardam correção: ${esc((g.failures||[]).map(f=>f.name).join(", "))}. Nada foi perdido e a sessão continua aberta; tente novamente agora ou mais tarde.</p><div class="bar">${button("grading-retry","Tentar novamente","primary")}${button("grading-cancel","Voltar ao pipeline")}${button("grading-offline","Corrigir offline (registrado como offline)")}</div></section></div>`;}
+function aiCardTag(l,pending){if(l.ai?.inflight)return '<span class="typing-tag">✎ digitando…</span>';if(l.ai?.failed)return '<span class="warn-tag">⚠ resposta pendente</span>';return `<span class="${pending?'unread':'tag'}">${pending?'● Nova':'✓'}</span>`;}
+function bubbleHtml(m){return `<div class="bubble ${m.by==='consultant'?'mine':m.by==='event'?'event':''}">${esc(m.text)}<small>${stamp(m.t)} ${m.by==='consultant'?'✓✓':''}</small></div>`;}
+function aiChatExtras(l){if(l.ai?.inflight)return '<div class="bubble typing" role="status"><i></i><i></i><i></i> digitando…</div>';if(l.ai?.failed)return `<div class="bubble ai-error" role="alert">⚠ Não foi possível obter a resposta do candidato (${esc(l.ai.failed.error||"falha")}). Sua mensagem está registrada.<br>${button("ai-retry","Tentar novamente","",l.s.id)}</div>`;return "";}
+function toast(l,text){const box=document.getElementById("toasts");if(!box||!text)return;const b=document.createElement("button");b.type="button";b.className="toast";b.dataset.do="toast-open";b.dataset.id=l.s.id;b.innerHTML=`<b>${esc(l.s.name)}</b><br>${esc(String(text).slice(0,110))}`;box.append(b);while(box.children.length>4)box.firstChild.remove();setTimeout(()=>b.remove(),6500);}
+function softRefresh(l){
+ const s=db.session;if(!s||view!=="pipeline"||s.grading?.status==="running")return;
+ if(selected!==null){
+  if(l&&selected===l.s.id&&tab==="Conversa"){const chat=app.querySelector(".chat");if(chat){const bottom=chat.scrollHeight-chat.scrollTop-chat.clientHeight<90;chat.innerHTML=l.msgs.map(bubbleHtml).join("")+aiChatExtras(l);if(bottom)chat.scrollTop=chat.scrollHeight;}const sel=app.querySelector("#direct-stage");if(sel&&document.activeElement!==sel)sel.value=String(l.stage);}
+  return;
+ }
+ const search=app.querySelector("#lead-search"),q=search?.value||"",focus=document.activeElement===search;laneScroll=app.querySelector(".board")?.scrollLeft??laneScroll;
+ render();const n=app.querySelector("#lead-search");if(n&&q){n.value=q;n.dispatchEvent(new Event("input",{bubbles:true}));}if(n&&focus)n.focus();
+}
+async function aiPost(path,body,timeout=95000){
+ let res,data={};
+ try{res=await fetch(path,{method:"POST",headers:{"Content-Type":"application/json"},body:JSON.stringify(body),signal:AbortSignal.timeout?AbortSignal.timeout(timeout):undefined});}
+ catch(e){throw Object.assign(new Error(e?.name==="TimeoutError"?"tempo de resposta excedido":"sem conexão com o servidor"),{retryable:true,code:"rede"});}
+ try{data=await res.json();}catch{}
+ if(!res.ok||!data.ok)throw Object.assign(new Error(data.error||`erro ${res.status}`),{retryable:data.retryable??res.status>=500,code:data.code||String(res.status)});
+ return data;
+}
+async function connectAi(session,code){
+ try{const r=await aiPost("/simulador/api/ai/session",{clientSessionId:session.attemptId,consultant:session.consultant,accessCode:code},20000);
+  session.ai={sessionId:r.sessionId,token:r.token,provider:r.status.provider,model:r.status.model,evalModel:r.status.evalModel,version:r.status.version,knowledgeVersion:r.status.knowledgeVersion,usage:r.usage,state:"ok",lastError:"",interruptions:session.ai?.interruptions||0};return true;}
+ catch(e){if(session.ai){session.ai.state="error";session.ai.lastError=e.message;}notice="Não foi possível conectar à IA: "+e.message+". Tente novamente ou escolha o modo offline.";return false;}
+}
+function opSnapshot(l){const o=l.ops||{};return {formSent:!!o.formSent,data:!!o.data,registered:!!o.registered,proofSent:!!o.proofSent,proofSentLink:!!o.proofSent&&!o.analysis,analysis:!!o.analysis,proofDone:!!o.proofDone,approved:!!o.approved,proposal:!!o.proposal,authAvailable:!!o.authAvailable,authorized:!!o.authorized,billed:!!o.billed,paymentAvailable:!!o.paymentAvailable,paid:!!o.paid,rgm:!!o.rgm,rgmSent:!!o.rgmSent,rgmCode:o.rgmSent?o.rgm:"",blocked:!!o.blocked,supportOpened:l.supportAt!==undefined,supportResolved:!!o.supportResolved,closed:!!o.closed,academic:isAcademic(l),done:!!o.done};}
+function aiCandidateBody(s,l,turnId,triggers){return {sessionId:s.ai.sessionId,token:s.ai.token,leadId:l.s.id,turnId,
+ scenario:{id:l.s.id,name:l.s.name,course:l.s.course,type:l.s.type,level:l.s.level,opening:l.s.opening,objection:l.s.objection,hidden:l.s.hidden,facts:l.s.facts},
+ level:isGrad(l)?"graduacao":"pos",clock:stamp(s.clock),journey:!!s.journey,
+ transcript:l.msgs.filter(m=>m.by!=="event").map(m=>({by:m.by,text:m.text,time:stamp(m.t),kind:m.kind||"message"})),
+ operational:opSnapshot(l),sentProducts:l.sentProducts||[],memory:l.ai?.memory||{},triggers:triggers.map(t=>({type:t.type,detail:t.detail||""}))};}
+function ensureAi(l){l.ai??={};const a=l.ai;a.memory??={};a.triggers??=[];a.log??=[];a.rejected??=[];a.inflight??=null;a.failed??=null;return a;}
+function queueAi(s,l,trigger){if(!isAI(s))return;ensureAi(l).triggers.push({...trigger,at:s.clock});setTimeout(()=>void pumpAi(s,l),0);}
+async function pumpAi(s,l){
+ if(!isAI(s)||db.session!==s||!s.ai?.token||s.grading)return;const ai=ensureAi(l);if(ai.inflight||(!ai.triggers.length&&!ai.failed))return;
+ const fresh=ai.triggers.splice(0),prev=ai.failed,triggers=[...(prev?.triggers||[]),...fresh].slice(-6);
+ const msgCount=l.msgs.length,turnId=prev&&!fresh.length&&prev.msgCount===msgCount?prev.turnId:attemptUid();
+ ai.failed=null;ai.inflight={turnId,triggers,msgCount,since:Date.now()};save();softRefresh(l);
+ let res=null,err=null;try{res=await aiPost("/simulador/api/ai/candidate",aiCandidateBody(s,l,turnId,triggers));}catch(e){err=e;}
+ if(db.session!==s)return;
+ ai.inflight=null;
+ if(err){ai.failed={turnId,triggers,msgCount,error:err.message,code:err.code,retryable:err.retryable!==false};s.ai.state="error";s.ai.lastError=err.message;s.ai.interruptions=(s.ai.interruptions||0)+1;log(l,s.clock,"Resposta do candidato pendente: falha na IA ("+err.message+").");}
+ else{ai.autoRetries=0;s.ai.usage=res.usage||s.ai.usage;if(!s.leads.some(x=>x.ai?.failed)){s.ai.state="ok";s.ai.lastError="";}applyAi(s,l,res);}
+ save();softRefresh(l);
+ if(!err&&ai.triggers.length)void pumpAi(s,l);
+ else if(err&&ai.failed.retryable&&(ai.autoRetries||0)<2){ai.autoRetries=(ai.autoRetries||0)+1;setTimeout(()=>{if(db.session===s&&ai.failed&&!ai.inflight)void pumpAi(s,l);},3500*ai.autoRetries);}
+}
+async function reconnectIfNeeded(s){if(!s.leads.some(l=>l.ai?.failed?.code==="sessao_invalida"))return true;const code=aiStatus?.requiresAccessCode?(window.prompt("Código de acesso à IA:")||""):"";const ok=await connectAi(s,code);if(ok)for(const l of s.leads)if(l.ai?.failed?.code==="sessao_invalida")l.ai.failed.turnId=attemptUid();return ok;}
+async function retryAi(s,l){if(!(await reconnectIfNeeded(s))){save();render();return;}void pumpAi(s,l);}
+async function retryAllAi(s){if(!(await reconnectIfNeeded(s))){save();render();return;}s.ai.state="ok";s.ai.lastError="";for(const l of s.leads)if(l.ai?.failed||l.ai?.triggers?.length){l.ai.autoRetries=0;void pumpAi(s,l);}save();render();}
+function applyAi(s,l,res){
+ const r=res.reply||{},ai=ensureAi(l),m=ai.memory||{},uniq=(a,b)=>[...new Set([...(a||[]),...(b||[])])].slice(-20);
+ ai.memory={duvidas_esclarecidas:uniq(m.duvidas_esclarecidas,r.duvidas_esclarecidas),objecoes_pendentes:(r.objecoes_pendentes||[]).slice(0,12),compromissos:uniq(m.compromissos,r.compromissos),humor:r.humor,interesse:r.interesse,intencao:r.intencao};
+ ai.log.push({time:stamp(s.clock),minute:s.clock,turnId:res.turnId,intent:r.intencao,mood:r.humor,interest:r.interesse,delay:r.atraso_minutos,messages:(r.mensagens||[]).length,events:(r.eventos_solicitados||[]).map(e=>e.tipo),rejectedByServer:(r.eventos_recusados||[]).map(e=>e.tipo),guardrails:r.guardrails||[]});
+ for(const e of r.eventos_recusados||[])ai.rejected.push({time:stamp(s.clock),type:e.tipo,by:"servidor",reason:"pré-requisito operacional ausente"});
+ const delay=s.journey?Math.max(0,Math.min(240,r.atraso_minutos|0)):0,item={at:s.clock+delay,messages:r.mensagens||[],events:r.eventos_solicitados||[]};
+ if(delay>0){l.aiQueue??=[];l.aiQueue.push(item);}else deliverItem(s,l,item,s.clock);
+}
+function aiClient(l,t,text){const prev=[...l.msgs].reverse().find(m=>m.by==="client");if(!text||prev&&prev.t===t&&norm(prev.text)===norm(text))return false;send(l,t,"client",text);if(l.stage===5){l.stage=4;log(l,t,"Retorno do candidato: negócio reaberto em Em Atendimento.");}return true;}
+function deliverItem(s,l,item,t){let n=0;for(const m of item.messages)if(aiClient(l,t,m))n++;for(const e of item.events)applyAiEvent(s,l,e,t);if(!n&&!item.events.length)log(l,t,"Candidato visualizou e não respondeu.");refreshExpected(l);if(n&&(selected!==l.s.id||tab!=="Conversa"))toast(l,item.messages.at(-1));}
+function deliverAi(s,l){for(const q of [...(l.aiQueue||[])].sort((a,b)=>a.at-b.at))if(q.at<=s.clock){deliverItem(s,l,q,q.at);l.aiQueue=l.aiQueue.filter(x=>x!==q);}}
+const AI_EVENT_LABEL={preencher_formulario:"candidato preencheu e enviou o formulário",documentacao_incompleta:"candidato enviou dados/documentos incompletos",autorizar_matricula:"candidato autorizou expressamente a matrícula",realizar_pagamento:"candidato informou o pagamento (consulte e confirme)",desistir:"candidato desistiu da oportunidade",retomar_interesse:"candidato retomou o interesse",aceitar_canal_academico:"aluno aceitou a orientação do canal acadêmico",duvida_principal_resolvida:"dúvida principal esclarecida",combinar_retorno:"retorno combinado com o candidato",confirmar_recebimento_rgm:"candidato confirmou o recebimento do RGM"};
+function applyAiEvent(s,l,e,t){
+ const o=l.ops,ai=ensureAi(l);
+ const rules={
+  preencher_formulario:()=>{if(!o.formSent||o.data)return false;o.data=true;return true;},
+  documentacao_incompleta:()=>{if(!o.formSent||o.data)return false;ai.incomplete=(ai.incomplete||0)+1;return true;},
+  autorizar_matricula:()=>{if(!o.proposal||o.authorized||o.authAvailable)return false;o.authAvailable=true;return true;},
+  realizar_pagamento:()=>{if(!o.billed||o.paid||o.paymentAvailable)return false;o.paymentAvailable=true;return true;},
+  desistir:()=>{if(o.rgmSent||o.closed||isAcademic(l))return false;o.closed=true;ai.desisted=true;return true;},
+  retomar_interesse:()=>{if(!o.closed)return false;o.closed=false;return true;},
+  aceitar_canal_academico:()=>{if(!isAcademic(l))return false;l.phase=Math.max(l.phase,1);o.done=true;return true;},
+  duvida_principal_resolvida:()=>{l.phase=Math.max(l.phase,1);return true;},
+  combinar_retorno:()=>{if(o.rgmSent)return false;l.phase=Math.max(l.phase,1);if(l.s.type==="silent")l.eventDone=true;return true;},
+  confirmar_recebimento_rgm:()=>!!o.rgmSent};
+ const fn=rules[e?.tipo];
+ if(fn&&fn())log(l,t,"Evento do candidato validado pelo motor: "+AI_EVENT_LABEL[e.tipo]+".");
+ else{ai.rejected.push({time:stamp(t),type:e?.tipo,by:"motor",reason:"pré-requisito operacional ausente"});log(l,t,"Evento solicitado pela IA recusado pelo motor: "+(AI_EVENT_LABEL[e?.tipo]||e?.tipo)+".");}
+}
+function aiNudge(s,l){const ai=ensureAi(l),last=lastChat(l);if(!last||last.by!=="client"||l.firstResponse==null||l.ops.done||l.ops.closed||l.ops.rgmSent||ai.inflight||ai.failed||ai.triggers.length)return;if(s.clock-last.t<180||ai.nudgedFor===last.t||(ai.nudges||0)>=2)return;ai.nudgedFor=last.t;ai.nudges=(ai.nudges||0)+1;log(l,s.clock,"Candidato cobrou retorno após ficar sem resposta.");queueAi(s,l,{type:"cobranca",detail:"Sua última mensagem está sem resposta do consultor há mais de 3 horas."});}
+function reply(s,l,text){if(!isAI(s))return offline_reply(s,l,text);aiMessageOps(s,l,text);queueAi(s,l,{type:"mensagem",detail:""});}
+function aiMessageOps(s,l,text){
+ const t=s.clock,x=l.s;send(l,t,"consultant",text);log(l,t,"Mensagem enviada.");l.firstResponse??=t;
+ if(includes(text,/garant[oi].{0,25}bolsa|bolsa garantida|valor nunca muda|mensalidade nunca muda/)&&!includes(text,/nao (posso|consigo|garanto|temos)|sem garantia/))l.flags.push("Promessa de condição sem respaldo");
+ const offers=s.catalog.filter(p=>norm(p.course)===norm(x.course)&&p.available);
+ if(includes(text,/temos sim|ofertamos|esta disponivel|temos esse curso/)&&!includes(text,/nao (temos|ofertamos|esta)|alternativa/)&&!isAcademic(l)){const mode=includes(text,/semipresencial/)?"Semipresencial":includes(text,/ead/)?"EAD":null,pole=poles.find(p=>norm(text).includes(norm(p)));if(!offers.some(p=>(!mode||p.mode===mode)&&(!pole||p.pole===pole)))l.flags.push("Oferta indisponível apresentada como disponível");}
+ if(x.type==="newinterest"&&l.stage===16){l.stage=4;log(l,t,"Novo interesse comercial identificado; matrícula anterior preservada.");}
+ refreshExpected(l);
+}
+function evaluate(l,s){
+ const r=base_evaluate(l,s);if(!s?.aiGrading||!touched(l))return r;
+ const ev=l.aiEval?.result,hasMsg=l.msgs.some(m=>m.by==="consultant");
+ if(ev){r.grades=ev.criteria.map(c=>c.score);r.components["Qualidade comercial"]=r.grades.reduce((a,b)=>a+b,0)/8;r.ai=ev;r.evidence=ev.criteria.find(c=>c.evidence&&!/^sem evid/i.test(c.evidence))?.evidence||r.evidence;r.positive=ev.positive.join(" ")||r.positive;const weakest=ev.criteria.reduce((a,c)=>c.score<a.score?c:a,ev.criteria[0]);if(!/^Revise a fila/.test(r.improve))r.improve=`${weakest.name}: ${weakest.improvement}`;}
+ else if(!hasMsg){r.grades=r.grades.map(()=>0);r.components["Qualidade comercial"]=0;r.aiNote="Nenhuma mensagem enviada ao candidato: qualidade comercial zero.";}
+ r.avg=Object.values(r.components).reduce((sum,v,i)=>sum+v*[.4,.25,.15,.1,.1][i],0);return r;
+}
+function evalHash(l){const str=JSON.stringify([l.msgs.map(m=>[m.by,m.text,m.t]),l.history.length,l.stage,l.products?.length||0]);let n=2166136261;for(let i=0;i<str.length;i++)n=Math.imul(n^str.charCodeAt(i),16777619);return (n>>>0).toString(36);}
+function evalBody(s,l,h){return {sessionId:s.ai.sessionId,token:s.ai.token,leadId:l.s.id,turnId:`ev-${l.s.id}-${h}`,
+ scenario:{id:l.s.id,name:l.s.name,course:l.s.course,type:l.s.type,topic:l.s.topic||l.s.type,level:l.s.level,facts:l.s.facts||l.s.opening,objective:l.s.objective,outcomes:l.s.outcomes||""},
+ level:isGrad(l)?"graduacao":"pos",transcript:l.msgs.map(m=>({by:m.by,text:m.text,time:stamp(m.t),kind:m.kind||"message"})),
+ actions:l.history.map(x=>`${stamp(x.t)} · ${x.text}`),products:(l.products||[]).map(p=>`${p.course} · ${p.mode} · ${p.pole} · ${p.duration} · ${money(p.price)}`),flags:l.flags||[],operational:opSnapshot(l)};}
+async function startFinish(){
+ const s=db.session;if(!s||!isAI(s)||s.grading?.status==="running")return;
+ const targets=s.leads.filter(l=>touched(l)&&l.msgs.some(m=>m.by==="consultant")),todo=targets.filter(l=>l.aiEval?.hash!==evalHash(l));
+ s.grading={status:"running",done:targets.length-todo.length,total:targets.length,error:""};selected=null;notice="";save();render();
+ const failures=[];let i=0;
+ const worker=async()=>{while(i<todo.length){const l=todo[i++],h=evalHash(l);try{const r=await aiPost("/simulador/api/ai/evaluate",evalBody(s,l,h),150000);l.aiEval={hash:h,result:r.evaluation,at:new Date().toISOString()};s.ai.usage=r.usage||s.ai.usage;}catch(e){failures.push({id:l.s.id,name:l.s.name,error:e.message});}if(db.session!==s)return;s.grading.done++;save();const p=document.querySelector(".grading progress"),c=document.querySelector(".grading [data-count]");if(p)p.value=s.grading.done;if(c)c.textContent=`${s.grading.done}/${s.grading.total}`;}};
+ await Promise.all([worker(),worker(),worker()]);if(db.session!==s)return;
+ if(failures.length){s.grading={status:"failed",total:targets.length,error:"A IA não conseguiu corrigir todos os atendimentos: "+failures[0].error,failures};s.ai.interruptions=(s.ai.interruptions||0)+1;save();render();return;}
+ delete s.grading;s.ai.state="ok";finish(s.ai.provider==="mock"?"ia-simulada":"ia");save();render();
+}
+function applyKnowledge(kb){if(!kb||!Array.isArray(kb.catalogo))return;for(const k of kb.catalogo){const o=catalogSeed.find(x=>x.id===k.id);if(!o||norm(o.course)!==norm(k.curso))continue;if(["EAD","Semipresencial"].includes(k.modalidade))o.mode=k.modalidade;if(poles.includes(k.polo))o.pole=k.polo;if(Number.isFinite(k.mensalidade))o.price=k.mensalidade;if(k.duracao)o.duration=k.duracao;if(typeof k.disponivel==="boolean")o.available=k.disponivel;if(k.turno)o.shift=k.turno;}}
+async function initAi(){
+ if(!/^https?:$/.test(location.protocol))aiStatus={available:false};
+ else{try{const r=await fetch("/simulador/api/ai/status",{cache:"no-store"});aiStatus=r.ok?await r.json():{available:false};if(aiStatus.available){try{applyKnowledge(await fetch("/simulador/api/ai/knowledge",{cache:"no-store"}).then(x=>x.json()));}catch{}}}catch{aiStatus={available:false};}}
+ const s=db.session;
+ if(s&&isAI(s)){if(s.grading?.status==="running")s.grading={...s.grading,status:"failed",error:"A correção foi interrompida ao recarregar a página.",failures:[]};for(const l of s.leads){const ai=l.ai;if(!ai)continue;if(ai.inflight){ai.failed={...ai.inflight,error:"resposta interrompida ao recarregar a página",retryable:true};ai.inflight=null;}if(ai.failed||ai.triggers?.length){ai.autoRetries=0;void pumpAi(s,l);}}save();}
+ if(!s&&view!=="receipt"){const f=app.querySelector("#start-form"),vals=f?Object.fromEntries(new FormData(f)):null;render();const g=app.querySelector("#start-form");if(g&&vals)for(const [k,v] of Object.entries(vals)){const el=g.elements[k];if(el&&k!=="engine")el.value=v;}}
+ else if(s&&selected===null)softRefresh(null);
+}
+restoreDrafts();
+
+attemptId=db.receiptId??null;view=!db.session&&attemptId!==null&&db.attempts.some(a=>a.id===attemptId)?"receipt":"pipeline";
+render();void initAi();
+</script></html>
