@@ -222,6 +222,16 @@ export interface AnexoPublico {
   nome: string;
   tamanho: number;
   expirado: boolean;
+  /** "gerado" = arquivo que o assistente produziu (ex.: resultado de uma análise de planilha). */
+  origem?: "usuario" | "gerado";
+  analise?: EstadoAnalise;
+}
+
+export type EstadoAnalise = "pendente" | "preparando" | "pronta" | "erro" | null;
+
+/** Estado da preparação de uma planilha grande (Parquet no worker). */
+export async function estadoAnexo(id: string): Promise<{ analise: EstadoAnalise; linhas: number | null; erro: string | null }> {
+  return ia(`/api/anexos/${encodeURIComponent(id)}/estado`);
 }
 
 /** Sobe um anexo (multipart, campo `arquivo`). O id volta para ir junto da mensagem. */

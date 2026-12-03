@@ -45,6 +45,7 @@ RECURSOS: dict[str, dict] = {
     "crm_escrita":   {"rotulo": "CRM: propor alterações (com confirmação)", "tipo": "pessoal"},
     "supervisao":    {"rotulo": "Supervisionar conversas", "tipo": "pessoal"},
     "conhecimento_gestao": {"rotulo": "Cadastrar e publicar conhecimento", "tipo": "pessoal"},
+    "planilhas":     {"rotulo": "Analisar planilhas grandes", "tipo": "pessoal"},
     "configuracao":  {"rotulo": "Configurar o assistente", "tipo": "sistema"},
 }
 
@@ -55,14 +56,14 @@ PADRAO: dict[str, dict[str, str]] = {
         "financeiro": "bloqueado", "academico": "bloqueado", "inscricoes": "bloqueado",
         "operacional": "proprio", "precos": "total", "polos_cursos": "total", "conhecimento": "total",
         "crm_leitura": "equipe", "crm_escrita": "equipe", "supervisao": "equipe",
-        "conhecimento_gestao": "equipe", "configuracao": "bloqueado",
+        "conhecimento_gestao": "equipe", "planilhas": "equipe", "configuracao": "bloqueado",
     },
     "consultor": {
         "vendas": "proprio", "performance": "proprio", "metas": "proprio", "premiacoes": "proprio",
         "financeiro": "proprio", "academico": "bloqueado", "inscricoes": "bloqueado",
         "operacional": "proprio", "precos": "total", "polos_cursos": "total", "conhecimento": "total",
         "crm_leitura": "proprio", "crm_escrita": "proprio", "supervisao": "bloqueado",
-        "conhecimento_gestao": "bloqueado", "configuracao": "bloqueado",
+        "conhecimento_gestao": "bloqueado", "planilhas": "bloqueado", "configuracao": "bloqueado",
     },
 }
 TETO = {"admin": "total", "coordenador": "equipe", "consultor": "proprio"}

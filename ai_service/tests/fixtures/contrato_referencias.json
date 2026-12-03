@@ -1,0 +1,22 @@
+{
+ "ref_envios": {
+  "versao": "f2:1-1",
+  "csv": "envio_id,tipo,nivel,arquivo,linhas,enviado_em\n1,matriculados,,mat.xlsx,3,2026-12-03T10:00:00\n"
+ },
+ "ref_envio_matriculados": {
+  "versao": "f2:1|25179aaa",
+  "csv": "envio_id,nivel,enviado_em,rgm,nome,situacao,polo,curso,ciclo,cpf_hash,telefone_hash,email_hash\n1,,2026-12-03T10:00:00,50574191,Ana ***@***,EM CURSO,P1,ADM,2026/2,4489d5e98374afb7dad036b98abed46e217d3fe93927baf7bd7d53b556c68099,4e4299e6b4e7b69280e181872dc3c667165c9cd1c50b85566c543ad4fedebc65,980b858cd37c8c7fd357ed9574f69c372af14f5e0abc427e00ad7bb83c1ba165\n1,,2026-12-03T10:00:00,50574663,Bia ***,EM CURSO,P2,DIR,2026/2,0b288ad7b7a149077e9c1ea59c4417f82c9489d8d0c8f2cf1f199ede4dd8966f,,\n1,,2026-12-03T10:00:00,00012345,Cai,TRANCADO,P1,ADM,,,,\n"
+ },
+ "ref_vendas": {
+  "versao": "f2:2026-12-03 13:00:00+00|1",
+  "csv": "rgm,nome,situacao,data_matricula,polo,nivel,ciclo,tipo_matricula,dono_key,dono_nome,fonte\n50574191,Ana,EM CURSO,2026-10-05,P1,GRAD,2026/2,Novo,123,Hugo,bwipo\n"
+ },
+ "ref_bwipo_negocios": {
+  "versao": "f2:2026-12-03 13:00:00+00|1|25179aaa",
+  "csv": "numero,titulo,etapa,ganho,dono_bwipo_id,dono_nome,rgm,telefone_hash,criado_em,atualizado_em\n10,Lead ***@***,Ganho,true,b10,Hugo,50574191,4e4299e6b4e7b69280e181872dc3c667165c9cd1c50b85566c543ad4fedebc65,2026-11-30T23:30:00,2026-12-03T10:00:00\n"
+ },
+ "ref_bwipo_contatos": {
+  "versao": "f2:2026-12-03 13:00:00+00|1|25179aaa",
+  "csv": "numero,nome,responsavel_bwipo_id,responsavel_nome,rgm,cpf_hash,telefone_hash,email_hash,criado_em\n20,***@***,b10,Hugo,50574191,4489d5e98374afb7dad036b98abed46e217d3fe93927baf7bd7d53b556c68099,4e4299e6b4e7b69280e181872dc3c667165c9cd1c50b85566c543ad4fedebc65,980b858cd37c8c7fd357ed9574f69c372af14f5e0abc427e00ad7bb83c1ba165,2026-11-30T23:30:00\n"
+ }
+}

@@ -154,7 +154,7 @@ async def mensagens_para_tela(u_visor: perm.Usuario, conversa_id: int, *, superv
             """SELECT id, role, content, status, error, run_id, sources, scopes, tools_used, actions, ungrounded,
                       created_at, completed_at, latency_ms, input_tokens, output_tokens, model
                FROM ai_messages WHERE conversation_id = $1 ORDER BY id""", conversa_id)
-        anexos = await anexos_servico.publicos_por_mensagem(conn, [r["id"] for r in linhas if r["role"] == "user"])
+        anexos = await anexos_servico.publicos_por_mensagem(conn, [r["id"] for r in linhas])
         ids_acoes = [a for r in linhas for a in (r["actions"] or [])]
         acoes = {}
         if ids_acoes:
@@ -177,8 +177,8 @@ async def mensagens_para_tela(u_visor: perm.Usuario, conversa_id: int, *, superv
             "acoes": [acoes[a] for a in (r["actions"] or []) if a in acoes] if visivel else [],
             "sem_fundamento": r["ungrounded"], "avaliacao": notas.get(r["id"]),
         }
-        if r["role"] == "user":
-            item["anexos"] = anexos.get(r["id"], [])
+        # anexos do usuário e os gerados pelo assistente (resultado exportado); resposta oculta não mostra os dela
+        item["anexos"] = anexos.get(r["id"], []) if visivel else []
         if supervisao:
             item.update(ferramentas=r["tools_used"], latencia_ms=r["latency_ms"], tokens_entrada=r["input_tokens"],
                         tokens_saida=r["output_tokens"], modelo=r["model"])

@@ -246,7 +246,7 @@ function MensagemSupervisao({ m, aoApagarAnexo }: { m: Mensagem; aoApagarAnexo?:
         </div>
       )}
 
-      {usuario && m.anexos && m.anexos.length > 0 && <AnexosMensagem anexos={m.anexos} aoApagar={aoApagarAnexo} />}
+      {m.anexos && m.anexos.length > 0 && <AnexosMensagem anexos={m.anexos} aoApagar={aoApagarAnexo} />}
 
       {m.erro && <p style={{ color: "var(--negativo)" }}>Erro: {m.erro}</p>}
 

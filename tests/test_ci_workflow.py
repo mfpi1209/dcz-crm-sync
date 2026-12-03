@@ -49,6 +49,9 @@ def test_job_do_pool_usa_so_postgres_descartavel():
     assert "image: postgres:" in job
     assert "host=localhost" in job
     assert "python -m pytest tests/test_db_pool.py" in job
+    # referências do Assistente IA: só rodam com Postgres; no job "testes" pulam
+    assert "python -m pytest tests/test_assistente_referencias.py" in job
+    assert "REF_TEST_DSN" in job
 
 
 def test_build_e_deploy_dependem_dos_testes_e_nao_rodam_em_pr():
