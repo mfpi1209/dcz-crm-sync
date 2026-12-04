@@ -115,6 +115,27 @@ describe("IA da Pós (documents_precos)", () => {
     expect(screen.queryByRole("region", { name: "Verificação da IA da Pós" })).toBeNull();
   });
 
+  it("trocar a planilha depois de verificar tira a verificação e trava na hora", async () => {
+    const ch = abrir({ "/api/listar_canais_pos": () => json(CANAIS), "/api/preview_pos_canal": () => json(PREVIEW) });
+    await escolher("Planilha da IA da Pós");
+    fireEvent.change(await screen.findByLabelText("Canal da IA da Pós"), { target: { value: "APROVADOS" } });
+    fireEvent.click(screen.getByRole("button", { name: "Verificar IA" }));
+    await screen.findByRole("region", { name: "Verificação da IA da Pós" });
+
+    const original = planilha();
+    fireEvent.change(screen.getByLabelText("Planilha da IA da Pós"), { target: { files: [original] } });
+    // Síncrono, antes da cópia terminar: sem tabela, sem canal, Atualizar travado.
+    expect(screen.queryByRole("region", { name: "Verificação da IA da Pós" })).toBeNull();
+    expect(screen.queryByLabelText("Canal da IA da Pós")).toBeNull();
+    expect((screen.getByRole("button", { name: "Atualizar IA" }) as HTMLButtonElement).disabled).toBe(true);
+
+    await waitFor(() => expect(chamadasDe(ch, "/api/listar_canais_pos")).toHaveLength(2));
+    const enviado = chamadasDe(ch, "/api/listar_canais_pos")[1].formulario!.get("file") as File;
+    expect(enviado.name).toBe("curso pós.xlsx");
+    // A cópia em si (File.arrayBuffer) não existe no jsdom; conferida no navegador.
+    expect(original.name).toBe(enviado.name);
+  });
+
   it("erro do servidor na verificação aparece na tela", async () => {
     abrir({
       "/api/listar_canais_pos": () => json(CANAIS),

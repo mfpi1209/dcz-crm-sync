@@ -230,6 +230,7 @@ function useFluxo<P>(rotas: { canais: string; verificar: string; atualizar: stri
   const [preview, setPreview] = useState<P | null>(null);
   const [resultado, setResultado] = useState<Resultado | null>(null);
   const [erro, setErro] = useState<string | null>(null);
+  const [copiando, setCopiando] = useState(false);
 
   const canais = useMutation({
     mutationFn: async (f: File) => {
@@ -267,6 +268,14 @@ function useFluxo<P>(rotas: { canais: string; verificar: string; atualizar: stri
   });
 
   async function escolher(original: File) {
+    // Primeiro limpa tudo (antes de qualquer await): a verificação e os canais da planilha
+    // anterior não podem ficar usáveis enquanto a nova é copiada.
+    setArquivo(null);
+    setPreview(null);
+    setResultado(null);
+    setErro(null);
+    canais.reset();
+    setCopiando(true);
     // Cópia em memória, como o materializeFile da antiga: Verificar e Atualizar mandam os mesmos
     // bytes, mesmo que a planilha seja salva de novo no Excel depois de escolhida.
     let f = original;
@@ -274,12 +283,10 @@ function useFluxo<P>(rotas: { canais: string; verificar: string; atualizar: stri
       f = new File([await original.arrayBuffer()], original.name, { type: original.type, lastModified: original.lastModified });
     } catch {
       /* sem cópia, segue com o arquivo original (como a antiga) */
+    } finally {
+      setCopiando(false);
     }
     setArquivo(f);
-    setPreview(null);
-    setResultado(null);
-    setErro(null);
-    canais.reset();
     canais.mutate(f);
   }
   /** Mudou o canal ou o mapeamento: a verificação anterior deixa de valer (Atualizar volta a travar). */
@@ -288,7 +295,7 @@ function useFluxo<P>(rotas: { canais: string; verificar: string; atualizar: stri
     setResultado(null);
   }
 
-  const ocupado = canais.isPending || verificar.isPending || atualizar.isPending;
+  const ocupado = copiando || canais.isPending || verificar.isPending || atualizar.isPending;
   const erroCanais = canais.isError ? (mensagem(canais.error) ?? "Não deu para ler os canais da planilha.") : null;
   return { arquivo, escolher, canais: canais.data ?? null, erroCanais, verificar, atualizar, preview, resultado, erro, invalidar, ocupado };
 }
