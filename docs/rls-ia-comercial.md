@@ -2,7 +2,13 @@
 
 > **Feito em 04/12/2026.** O diagnóstico mostrou o RLS **desligado** e nenhuma política (a chave pública lia e podia gravar e apagar). Rodado `ALTER TABLE public.mensagens_ia ENABLE ROW LEVEL SECURITY;`, sem criar política: a chave pública devolve `[]` (conferido), e a chave secreta segue lendo. Última mensagem: 30/07/2026 00:24 UTC.
 >
-> **Achado:** o mesmo projeto tem mais 28 tabelas com RLS desligado (ex.: `Avaliação_IA_Rec`, `aceite`, `avaliacao_ia_rec_pos`, `chat_messages_sum`, `consultores`, `contador_leads`). Do navegador, o painel só lê `cursos_salesbot_nome` e `cursos_salesbot_pos_nome` (Captação); as outras são de sistemas fora do painel (agentes do n8n, salesbot) e precisam de levantamento de quem usa cada uma antes de fechar.
+> **Resto do projeto, também em 04/12:** havia mais 28 tabelas com RLS desligado e 36 views sem `security_invoker` (liam por cima do RLS). Levantamento: logs da API de 7 dias por tipo de chave (só a Captação lia com a chave pública: `cursos_salesbot_nome` e `cursos_salesbot_pos_nome`; o agente e o painel usam chave secreta, `SUPABASE_KEY` do painel = `sb_secret_`).
+> - **26 tabelas:** RLS ligado sem política; lista em `public._rls_fechado_20261204`. As duas de cursos ganharam a política `"leitura publica (Captacao)"` (SELECT para `anon`).
+> - **36 views:** `security_invoker = true` (materializadas: `REVOKE SELECT` de `anon`/`authenticated`); lista em `public._views_fechadas_20261204`.
+> - **Conferido com a chave pública:** `recadastro_cruzeiro`, `dados_cliente`, `contador_leads`, `consultores` e as views devolvem 0 linhas; os cursos seguem com 150 e 412.
+> - **Ficaram abertas:** `kommo_event_sync_runs`, `kommo_consultor_eventos` e `ia_aceites_eventos`, usadas por um processo fora do painel (02h e 08h) com chave de formato novo sem tipo no log; falta saber se é a pública.
+> - **Desfazer:** laço sobre as duas tabelas de registro com `DISABLE ROW LEVEL SECURITY` / `security_invoker = false` (e `GRANT SELECT` nas materializadas).
+> - **Não explicado:** em 03/12 às 16:03 (BRT) alguém, com a chave pública, pediu a lista de tabelas e tentou 9 nomes de tabela de polos em 3 segundos. Não foi sessão do Claude.
 
 A tela IA Comercial foi aposentada em 04/12/2026: a tabela não recebe mensagens desde 30/07. Ela lia a `mensagens_ia` direto do navegador, com a chave anônima pública (está no código, em `frontend/src/paginas/ia-comercial/calculo.ts`). Com essa chave, qualquer pessoa lê as conversas do agente, sem login. Este roteiro fecha só essa leitura.
 
