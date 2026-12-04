@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-04 — IA Comercial aposentada e leitura pública da `mensagens_ia` fechada
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** aposentar a IA Comercial e fechar o RLS (escolhido no lugar de levar a leitura para o servidor). A `mensagens_ia` (Supabase `fcwuhwedretyomtrbgzb`) não recebe mensagens desde 30/07/2026, e a tela lia do navegador com a chave anônima: qualquer um com a chave lia as conversas do agente.
+- **Aposentar = o de 02/12** (sai dos menus; código, rota `/app/ia_comercial` e permissão ficam; volta pela página Telas aposentadas): `ia_comercial` entrou em `PADRAO_APOSENTADAS`/`TITULOS` (`telas_aposentadas.py`) e na semente do `schema.sql`. O boot semeia com `ON CONFLICT DO NOTHING`.
+- **Sidebar antiga:** os links de `ia_comercial` e de `kommo_dispatcher` não checavam `nav_aposentada` (o de `kommo_dispatcher` ficou assim desde 03/12); agora checam. A semente do `schema.sql` também ganhou `kommo_dispatcher`, que faltava.
+- **RLS (feito em 04/12):** estava **desligado**, sem política; ligado com `ENABLE ROW LEVEL SECURITY` e nenhuma política (a chave pública devolve `[]`). No mesmo dia, o resto do projeto: 26 tabelas com RLS ligado e 36 views com `security_invoker` (listas em `_rls_fechado_20261204` e `_views_fechadas_20261204`); só os cursos da Captação seguem legíveis pela chave pública (política só de SELECT). Ficaram abertas 3 tabelas de um processo fora do painel (`kommo_event_sync_runs`, `kommo_consultor_eventos`, `ia_aceites_eventos`). Detalhes e desfazer no roteiro. Roteiro em `docs/rls-ia-comercial.md` (diagnóstico, fechar só o SELECT público da `mensagens_ia`, conferir, desfazer), rodado pelo usuário no SQL Editor. Captação e Cadastro de Leads usam outras tabelas do mesmo projeto e **não mudam**.
+- **Tela:** o erro de leitura agora diz que a leitura pública foi fechada em 04/12 e que, para voltar a usar, o caminho é ler pelo servidor (como `routes/vocacional.py`), **não** reabrir o RLS.
+- **Testes:** `tests/test_telas_aposentadas.py` (padrão e sidebar antiga: os dois links somem quando aposentados) e `IaComercial.test.tsx` (texto do erro).
+
 ### 2026-12-04 — Varredura das telas novas: resposta em branco do n8n, total Kommo e nome do ciclo
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** varrer as 63 telas do front novo (painel da master local, sem jobs) e corrigir o que aparecesse. Nenhuma quebrou; os problemas eram de dados e integrações, e acontecem também na tela antiga.

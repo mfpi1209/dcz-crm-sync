@@ -21,13 +21,15 @@ logger = logging.getLogger(__name__)
 # Padrão semeado no boot (ON CONFLICT DO NOTHING: tela restaurada não volta a ser aposentada)
 # e usado quando o banco não responde.
 # 03/12: Kommo Dispatcher (o Kommo foi desligado; o comercial grava no Bwipo).
-PADRAO_APOSENTADAS: tuple[str, ...] = ("auditoria_comercial", "macro_email", "comercial_rgm", "kommo_dispatcher")
+# 04/12: IA Comercial (`mensagens_ia` sem dados desde 30/07; leitura pública fechada no Supabase).
+PADRAO_APOSENTADAS: tuple[str, ...] = ("auditoria_comercial", "macro_email", "comercial_rgm", "kommo_dispatcher", "ia_comercial")
 
 TITULOS: dict[str, str] = {
     "auditoria_comercial": "Feedback Comercial",
     "macro_email": "Macro Email",
     "comercial_rgm": "Dashboard Comercial",
     "kommo_dispatcher": "Kommo Dispatcher",
+    "ia_comercial": "IA Comercial",
 }
 
 # A própria página de recuperação nunca pode sair do menu.

@@ -40,7 +40,7 @@ const PRESETS = [
 
 async function lerMensagens(ini: string, fim: string, signal?: AbortSignal): Promise<Execucao[]> {
   const r = await fetch(urlMensagens(ini, fim), { signal, headers: { apikey: SUPABASE_KEY, Authorization: `Bearer ${SUPABASE_KEY}` } });
-  if (!r.ok) throw new Error(`Não consegui acessar a tabela mensagens_ia (HTTP ${r.status}). Verifique se RLS permite SELECT pro role anon.`);
+  if (!r.ok) throw new Error(`Não consegui acessar a tabela mensagens_ia (HTTP ${r.status}). A leitura pública foi fechada em 04/12 (tela aposentada); para voltar a usar, leve a leitura para o servidor.`);
   const linhas = (await r.json()) as Linha[];
   return (Array.isArray(linhas) ? linhas : []).map(paraExecucao);
 }
