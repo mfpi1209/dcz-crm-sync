@@ -199,7 +199,7 @@ export function MenuLateral({
   return (
     <div className="flex flex-col h-full">
       <div className="px-4 pt-5 pb-4">
-        <a href="/" className="marca" title="Painel atual">
+        <a href="/app/" className="marca" title="Início">
           <span className="marca-selo" aria-hidden>
             e
           </span>

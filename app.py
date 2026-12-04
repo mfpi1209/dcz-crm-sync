@@ -149,6 +149,7 @@ def inject_nav_perms():
         "nav_initial_page": menu.pagina_inicial,
         "nav_allowed_pages": menu.paginas_permitidas(),
         "nav_secoes": menu.secoes(),
+        "nav_telas_front_novo": sorted(_navegacao.TELAS_FRONT_NOVO),
     }
 
 

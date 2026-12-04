@@ -4,6 +4,17 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-04 — Troca do painel: o painel abre no front novo (`/app/`)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** passo 3 do plano (seção 4 de `docs/superpowers/plans/2026-12-02-fases-finais-front-novo.md`): o painel inteiro passa a abrir no front novo; as telas antigas ficam no código para voltar se precisar.
+- **Como funciona:** `navegacao.TELAS_FRONT_NOVO` (espelho de `TELAS_NOVAS` do `telas.tsx`; teste confere) vai para o template como `nav_telas_front_novo`. Um script no começo do `<head>` do `index.html` (antes de carregar o resto) manda `/` e `/#<tela>` para `/app/<tela>` quando a tela está no front novo; sem hash ou sem permissão, vai para a página inicial da pessoa. `navigate()` e `navigateVoc()` (`static/js/utils.js`) fazem o mesmo nos cliques dentro do painel antigo (`minha_performance` leva `?uid=`). Apelidos de sempre: `comercial_rgm` → `bwipo_comercial`, `inscricao` → `inscricao_automatica`.
+- **Ficam no painel antigo:** Atualizar Preço (`atualizar_preco`, decisão de 02/12: só as seções da IA da Pós e da Educação Corporativa vão para Preços dos cursos, **ainda não feitas**) e Simulador comercial (`simulador_comercial`, iframe do serviço Treinamento). O menu novo já leva as duas para `/#<tela>`.
+- **Emergência:** `/?antigo=1` faz a aba inteira usar as telas antigas (guarda `painel_antigo` no `sessionStorage`); `/?antigo=0` desliga. O erro de carregamento do front novo agora aponta para `/?antigo=1` ("Abrir o painel antigo"), porque `/` voltaria ao `/app/`.
+- **Front novo:** `/app/` (Início) vai direto para a página inicial da pessoa quando ela está no front novo; se não, mostra o atalho para ela e "Suas telas". A marca do menu leva a `/app/` ("Início") em vez de `/` ("Painel atual").
+- **Escolha de implementação:** o plano dizia "todos os links do menu passam a abrir `/app/<tela>`". Em vez de reescrever os ~60 links do `_sidebar.html`, o redirecionamento fica no `navigate()`: o menu antigo continua intacto e a emergência `?antigo=1` funciona inteira (com links reescritos, ela levaria de volta ao `/app/` a cada clique).
+- **Não muda:** rotas, permissões, login, telas antigas (código e endpoints), `telas_aposentadas`.
+- **Testes:** `tests/test_front_novo.py` perdeu os 54 `test_<tela>_migrado_mas_menu_antigo_ainda_na_tela_antiga` (guardavam o estado antes da troca) e ganhou 13: lista igual ao `telas.tsx`, só Atualizar Preço e Simulador fora, e o script do `<head>` rodado no Node (`skip` sem Node) com hash, sem hash, sem permissão, apelido, inicial no painel antigo, `antigo=1`/`antigo=0` e `?uid=`. Front: `menu.test.tsx` (início vai para a inicial; inicial no painel antigo mostra o atalho; link de emergência); `casca.test.tsx` e `BuscaTelas.test.tsx` usam inicial no painel antigo para `/` não abrir tela.
+
 ### 2026-12-04 — IA Comercial aposentada e leitura pública da `mensagens_ia` fechada
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** aposentar a IA Comercial e fechar o RLS (escolhido no lugar de levar a leitura para o servidor). A `mensagens_ia` (Supabase `fcwuhwedretyomtrbgzb`) não recebe mensagens desde 30/07/2026, e a tela lia do navegador com a chave anônima: qualquer um com a chave lia as conversas do agente.

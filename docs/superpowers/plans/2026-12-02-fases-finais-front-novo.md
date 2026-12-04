@@ -58,6 +58,8 @@ Acessos = últimos 30 dias até 28/11 (`/api/page-views/stats`). Tamanho = linha
 
 ## 4. Fase final: trocar o painel inteiro
 
+> **04/12/2026:** PR da troca aberto (ver `AGENTS.md`, "Troca do painel"). Ficam no painel antigo Atualizar Preço (faltam as seções da IA da Pós e da Educação Corporativa em Preços dos cursos) e Simulador comercial. O item 1 (conferir em produção, tela por tela) vem antes do merge.
+
 Só quando **todas** as telas acima estiverem na master (ou aposentadas por decisão do usuário):
 1. O usuário confere em produção, tela por tela, antiga × nova (de preferência com o "Entrar como" de um consultor e de um supervisor).
 2. Num PR só: todos os links do menu passam a abrir `/app/<tela>`; a tela inicial vira `/app/`; `TELAS_APROVADAS` passa a conter todas.
