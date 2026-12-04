@@ -192,7 +192,7 @@ describe("IA Comercial", () => {
 
   it("falha do Supabase aparece na tela e zera os números", async () => {
     abrir((c) => (c.url.startsWith(SUPABASE_URL) ? json({ message: "RLS" }, 401) : undefined));
-    expect((await screen.findByRole("alert")).textContent).toBe("Não consegui acessar a tabela mensagens_ia (HTTP 401). Verifique se RLS permite SELECT pro role anon.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Não consegui acessar a tabela mensagens_ia (HTTP 401). A leitura pública foi fechada em 04/12 (tela aposentada); para voltar a usar, leve a leitura para o servidor.");
     expect(valor("Mensagens")).toBe("0");
     expect(screen.getByText("Nenhum erro na janela selecionada.")).toBeTruthy();
     expect(screen.getByText("Sem tools chamadas no período.")).toBeTruthy();

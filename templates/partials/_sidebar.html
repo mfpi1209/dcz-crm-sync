@@ -439,7 +439,7 @@
                     <span class="material-symbols-outlined text-sm sidebar-group-chevron">expand_more</span>
                 </button>
                 <div class="sidebar-group-items">
-                    {% if nav_can('ia_comercial') %}
+                    {% if nav_can('ia_comercial') and not nav_aposentada('ia_comercial') %}
                     <a href="#ia_comercial" onclick="navigate('ia_comercial')" class="sidebar-link sidebar-sub" data-page="ia_comercial">
                         <span class="material-symbols-outlined text-base">smart_toy</span>
                         IA Comercial
@@ -575,7 +575,7 @@
                         Agendamento
                     </a>
                     {% endif %}
-                    {% if nav_can('kommo_dispatcher') %}
+                    {% if nav_can('kommo_dispatcher') and not nav_aposentada('kommo_dispatcher') %}
                     <a href="#kommo_dispatcher" onclick="navigate('kommo_dispatcher')" class="sidebar-link sidebar-sub" data-page="kommo_dispatcher">
                         <span class="material-symbols-outlined text-base">send</span>
                         Monitor de Conversas
