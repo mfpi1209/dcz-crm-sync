@@ -40,7 +40,7 @@ CONHECIDAS = sorted(set(ALL_PAGES) | set(SEMPRE) | {"dashboard"})
 
 # 04/12/2026: telas que já existem no front novo (/app/<tela>). Espelho de TELAS_NOVAS em
 # frontend/src/telas.tsx (tests/test_front_novo.py confere). Com a troca do painel, o painel antigo
-# manda essas telas para o /app/; as demais (Atualizar Preço, Simulador) seguem em /#<tela>.
+# manda essas telas para o /app/; a que falta (Atualizar Preço) segue em /#atualizar_preco.
 TELAS_FRONT_NOVO = frozenset({
     "academico_interacoes", "ajustes_matricula", "aprovacao_premiacoes", "assistente_ia",
     "ativacoes", "avisos", "bwipo_comercial", "bwipo_sync", "cadastro_leads", "captacao",
@@ -52,7 +52,7 @@ TELAS_FRONT_NOVO = frozenset({
     "materias_alunos", "meta-campaigns", "meus_atendimentos", "meus_chamados_ti",
     "minha_performance", "motor_ativacoes", "page_views", "pipeline", "precos_bwipo",
     "premiacao_admin", "premiacoes_internas", "profile", "recadastros", "recomendacao_cursos",
-    "rematricula", "repasse", "schedule", "search", "siaa_consulta", "siaa_sessao",
+    "rematricula", "repasse", "schedule", "search", "siaa_consulta", "siaa_sessao", "simulador_comercial",
     "solicitacoes_ti", "subir_blog", "sync", "telas_aposentadas", "tracker_tarefas", "update",
     "vocacional",
 })

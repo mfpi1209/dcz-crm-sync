@@ -225,14 +225,14 @@ def test_lista_do_servidor_igual_a_do_front():
     assert navegacao.TELAS_FRONT_NOVO == _telas_novas()
 
 
-def test_no_painel_antigo_ficam_so_atualizar_preco_e_simulador():
+def test_no_painel_antigo_fica_so_atualizar_preco():
     """Fora do /app/: aposentadas, permissões sem tela e abas do Disparador; telas, só estas duas."""
     from helpers import ALL_PAGES
     aposentadas = {"auditoria_comercial", "macro_email", "comercial_rgm"}
     so_permissao = {"chamados_marketing", "inscricao_automatica_admin"}
     abas_disparador = {p for p in ALL_PAGES if p.startswith("disparador_whatsapp_")}
     resto = set(ALL_PAGES) - navegacao.TELAS_FRONT_NOVO - aposentadas - so_permissao - abas_disparador
-    assert resto == {"atualizar_preco", "simulador_comercial"}
+    assert resto == {"atualizar_preco"}  # 04/12: Simulador ganhou tela nova (iframe)
 
 
 def _script_da_troca() -> str:
