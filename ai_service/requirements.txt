@@ -1,5 +1,7 @@
 # Serviço do Assistente IA (processo separado do painel). Versões fixas: atualizar = trocar o número num PR.
 fastapi==0.165.0
+# Dependência da telemetria do FastAPI. A 1.46.0 (04/12) quebra o fastapi 0.165 (get_logger com outra assinatura).
+opentelemetry-api==1.45.3
 starlette==1.10.0
 pydantic==2.14.4
 uvicorn==0.55.0
