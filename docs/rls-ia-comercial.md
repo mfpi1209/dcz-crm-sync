@@ -1,5 +1,9 @@
 # Fechar a leitura pública da `mensagens_ia` (Supabase `fcwuhwedretyomtrbgzb`)
 
+> **Feito em 04/12/2026.** O diagnóstico mostrou o RLS **desligado** e nenhuma política (a chave pública lia e podia gravar e apagar). Rodado `ALTER TABLE public.mensagens_ia ENABLE ROW LEVEL SECURITY;`, sem criar política: a chave pública devolve `[]` (conferido), e a chave secreta segue lendo. Última mensagem: 30/07/2026 00:24 UTC.
+>
+> **Achado:** o mesmo projeto tem mais 28 tabelas com RLS desligado (ex.: `Avaliação_IA_Rec`, `aceite`, `avaliacao_ia_rec_pos`, `chat_messages_sum`, `consultores`, `contador_leads`). Do navegador, o painel só lê `cursos_salesbot_nome` e `cursos_salesbot_pos_nome` (Captação); as outras são de sistemas fora do painel (agentes do n8n, salesbot) e precisam de levantamento de quem usa cada uma antes de fechar.
+
 A tela IA Comercial foi aposentada em 04/12/2026: a tabela não recebe mensagens desde 30/07. Ela lia a `mensagens_ia` direto do navegador, com a chave anônima pública (está no código, em `frontend/src/paginas/ia-comercial/calculo.ts`). Com essa chave, qualquer pessoa lê as conversas do agente, sem login. Este roteiro fecha só essa leitura.
 
 **Não mexe em outras tabelas.** O mesmo projeto atende a Captação e o Cadastro de Leads (outras tabelas); elas continuam como estão.
