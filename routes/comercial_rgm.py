@@ -6816,13 +6816,13 @@ def dist_consultor_total_kommo():
         kcur.execute(
             """
             WITH dist AS (
-                SELECT DISTINCT id_lead AS id
+                SELECT DISTINCT id_lead::text AS id  -- 04/12: id_lead virou texto (ids do Bwipo); compara como texto
                 FROM distribuicao_por_consultor
                 WHERE (timestamp AT TIME ZONE 'America/Sao_Paulo')::date
                       BETWEEN %s::date AND %s::date
             ),
             kommo AS (
-                SELECT id, name, pipeline_id, status_id, created_at
+                SELECT id::text AS id, name, pipeline_id, status_id, created_at
                 FROM leads
                 WHERE (to_timestamp(created_at) AT TIME ZONE 'America/Sao_Paulo')::date
                       BETWEEN %s::date AND %s::date

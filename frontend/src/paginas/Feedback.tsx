@@ -1,4 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
+import { jsonDoN8n } from "../n8n";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import { hojeIso, somarDias } from "../datas";
 import { type BrutoConsultor, classeNota, consultoresValidos, fmtDec, fmtNum, fmtTempo, iniciais } from "./feedback/calculo";
@@ -63,7 +64,7 @@ const mensagemDe = (e: unknown) => (e instanceof Error && e.message ? e.message 
 async function pedir<T>(url: string, signal?: AbortSignal): Promise<T> {
   const r = await fetch(url, { method: "GET", mode: "cors", signal });
   if (!r.ok) throw new Error(`HTTP ${r.status}`);
-  return (await r.json()) as T;
+  return jsonDoN8n(r, {} as T); // sem resultado no período: o n8n responde em branco
 }
 
 const COR_NOTA = { alta: "var(--positivo)", media: "var(--aviso)", baixa: "var(--negativo)" } as const;

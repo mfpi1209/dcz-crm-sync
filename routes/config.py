@@ -342,6 +342,10 @@ def api_ciclos_seed():
 def api_distribuicao_get():
     try:
         r = _requests.get(N8N_DIST_GET, timeout=15)
+        if not (r.text or "").strip():
+            # 04/12: o fluxo do n8n respondeu em branco. Não devolver {} (a tela mostraria a configuração
+            # vazia e um "Salvar" apagaria a de verdade): erro com a causa.
+            return jsonify({"error": "O n8n não devolveu a configuração da distribuição (resposta vazia). Verifique se o fluxo está ativo no n8n."}), 502
         payload = r.json()
         if isinstance(payload, list):
             payload = payload[0] if payload else {}

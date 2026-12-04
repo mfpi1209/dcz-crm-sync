@@ -1,5 +1,6 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
+import { jsonDoN8n } from "../n8n";
 
 /**
  * Leads · Promotores (página `leads_promotores`). Como na tela antiga
@@ -54,15 +55,8 @@ async function consultar(p: Periodo): Promise<Linha[]> {
     headers: { "Content-Type": "application/json" },
     body: JSON.stringify({ start_date: p.inicio, end_date: p.fim }),
   });
-  const texto = await resp.text();
-  if (!resp.ok) throw new Error(`Erro HTTP ${resp.status}\n\nResposta:\n${texto}`);
-  let dados: unknown;
-  try {
-    dados = JSON.parse(texto);
-  } catch {
-    throw new Error(`O webhook respondeu, mas não retornou JSON válido.\n\nResposta recebida:\n${texto}`);
-  }
-  return normalizar(dados);
+  if (!resp.ok) throw new Error(`Erro HTTP ${resp.status}\n\nResposta:\n${await resp.text()}`);
+  return normalizar(await jsonDoN8n<unknown>(resp, [])); // em branco = sem dados no período
 }
 
 const BADGE: Record<string, string> = {

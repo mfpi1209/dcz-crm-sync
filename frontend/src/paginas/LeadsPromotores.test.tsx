@@ -95,6 +95,13 @@ describe("Leads · Promotores", () => {
     expect(document.querySelector("[data-badge]")?.textContent).toBe("Erro");
   });
 
+  it("resposta em branco (o n8n sem resultado no período) não é erro: totais zerados", async () => {
+    abrir((c) => (c.url === URL_WEBHOOK ? new Response("", { status: 200 }) : undefined));
+    await waitFor(() => expect(document.querySelector("[data-badge]")?.textContent).not.toMatch(/Carregando|Buscando/));
+    expect(screen.queryByRole("alert")).toBeNull();
+    expect(document.querySelector("[data-badge]")?.textContent).not.toBe("Erro");
+  });
+
   it("resposta que não é JSON vira erro na tela", async () => {
     abrir((c) => (c.url === URL_WEBHOOK ? new Response("<html>", { status: 200 }) : undefined));
     expect((await screen.findByRole("alert")).textContent).toContain("não retornou JSON válido");
