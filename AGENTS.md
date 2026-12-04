@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-04 — Varredura das telas novas: resposta em branco do n8n, total Kommo e nome do ciclo
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** varrer as 63 telas do front novo (painel da master local, sem jobs) e corrigir o que aparecesse. Nenhuma quebrou; os problemas eram de dados e integrações, e acontecem também na tela antiga.
+- **n8n sem resultado = corpo em branco** (200, sem `[]`). As telas tratavam como erro. `frontend/src/n8n.ts` (`jsonDoN8n(r, vazio)`): em branco devolve o valor vazio; texto que não é JSON continua erro. Usado em Feedback, Dashboard Atendimentos e Leads · Promotores; Distribuição Consultor trata o branco como `[]`. **Telas antigas não mudaram** (vão sair com o painel antigo).
+- **`GET /api/distribuicao`:** n8n em branco agora responde 502 com a causa ("resposta vazia, verifique se o fluxo está ativo"). **Não devolver `{}`**: a tela mostraria a configuração vazia e um "Salvar" apagaria a de verdade. Em 04/12 os webhooks da Distribuição (`/webhook/api/distribuicao`) e do Feedback responderam em branco mesmo em períodos longos: conferir no n8n se os fluxos estão ativos.
+- **`/api/dist-consultor/total-kommo`:** dava 500 (`text = integer`): `distribuicao_por_consultor.id_lead` virou texto (ids do Bwipo). Agora compara como texto. O Kommo não recebe leads desde 01/10/2026, então o "total Kommo" de períodos novos é 0.
+- **Dado corrigido no banco (`ciclos_comercial`, id 7):** a descrição estava gravada com acentuação corrompida ("1Âº Semestre 2027"); virou "1º Semestre 2027". `UPDATE` de uma linha, com o valor antigo no `WHERE`.
+- **Achados sem correção aqui:** "Atualizar Preço" e "Simulador comercial" ainda abrem o painel antigo (migrar ou aposentar antes de tirá-lo); Feedback, Atendimentos, Promotores, Distribuição Consultor e Distribuição chamam o n8n direto do navegador (para separar back e front, passar pelo servidor).
+
 ### 2026-12-03 — Vocacional lê o Supabase do quiz pelo servidor (fim da chave no navegador)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** etapa 1 da separação de back e front: levar as leituras do Vocacional para o servidor, para depois fechar no RLS a leitura pública dos leads do quiz (nome, telefone, e-mail).

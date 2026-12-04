@@ -221,7 +221,7 @@ export function DistConsultor() {
       const texto = await r.text();
       let payload: unknown;
       try {
-        payload = JSON.parse(texto);
+        payload = texto.trim() ? JSON.parse(texto) : []; // em branco = sem dados no período (o n8n não manda [])
       } catch {
         payload = texto;
       }

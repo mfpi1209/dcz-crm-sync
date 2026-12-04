@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { jsonDoN8n } from "../n8n";
 
 /**
  * Dashboard de Atendimentos, IA vs Salesbot (página `comercial_dashboard`). Mesma lógica da tela antiga
@@ -131,7 +132,7 @@ export function ComercialDashboard() {
         signal: ctrl.signal,
       });
       if (!r.ok) throw new Error(`Erro HTTP: ${r.status}`);
-      setDados(processar(await r.json(), ini, fim));
+      setDados(processar(await jsonDoN8n<unknown>(r, []), ini, fim)); // em branco = sem dados no período
     } catch {
       if (ctrl.signal.aborted) return;
       setErro("Erro ao carregar dados. Por favor, tente novamente.");

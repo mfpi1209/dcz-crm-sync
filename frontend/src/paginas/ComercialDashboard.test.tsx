@@ -58,6 +58,13 @@ describe("Dashboard de Atendimentos", () => {
     expect(within(screen.getByRole("region", { name: "Total Geral" })).getByText("350")).toBeTruthy();
   });
 
+  it("resposta em branco (o n8n sem resultado no período) mostra zeros, sem erro", async () => {
+    abrirTela("comercial_dashboard", webhook(() => new Response("", { status: 200 })));
+    await screen.findByRole("region", { name: "Inteligência Artificial" }, { timeout: 5000 });
+    await waitFor(() => expect(screen.queryByText(/Carregando/)).toBeNull());
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("erro do servidor aparece na tela", async () => {
     abrirTela("comercial_dashboard", webhook(() => json({}, 500)));
     expect((await screen.findByRole("alert", {}, { timeout: 5000 })).textContent).toBe("Erro ao carregar dados. Por favor, tente novamente.");

@@ -85,6 +85,14 @@ describe("Feedback acadêmico", () => {
     expect(fmtTempo(null)).toBe("--:--");
   });
 
+  it("resposta em branco (o n8n sem resultado no período) não é erro", async () => {
+    const ch = abrir((c) => (c.url === URL_TODOS ? new Response("", { status: 200 }) : undefined));
+    await waitFor(() => expect(webhook(ch).length).toBe(1));
+    await waitFor(() => expect(screen.queryByText(/Carregando/)).toBeNull());
+    expect(screen.queryByText(/Unexpected end of JSON/)).toBeNull();
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
   it("abre: uma consulta no webhook (últimos 16 dias), KPIs, ranking e gráfico", async () => {
     const ch = abrir();
     await screen.findByText("Ana Lima", { selector: "span" });
