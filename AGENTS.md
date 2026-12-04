@@ -4,6 +4,17 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-03 — Vocacional lê o Supabase do quiz pelo servidor (fim da chave no navegador)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** etapa 1 da separação de back e front: levar as leituras do Vocacional para o servidor, para depois fechar no RLS a leitura pública dos leads do quiz (nome, telefone, e-mail).
+- **Rota:** `GET /api/vocacional/pagina?tabela=sessoes|eventos|leads|campanhas&desde=<ISO com fuso>&offset=<N>` (`routes/vocacional.py`), com `@exige_pagina("vocacional")`. Devolve **uma página de 1000 linhas**; a tela pede a próxima enquanto vier cheia. O servidor monta o endereço: a tela não escolhe tabela, colunas nem filtro livre (tabela fora da lista, offset inválido ou data sem fuso = 400, sem chamar o Supabase). Erro do Supabase = 502 `Erro ao buscar <tabela>: <status>`, sem a chave.
+- **Chaves:** quiz = `SUPABASE_VOCACIONAL_URL` / `SUPABASE_VOCACIONAL_KEY` (chave **secreta**, só no `.env` e no EasyPanel). Campanhas = `campanhas_meta` no projeto de campanhas, com a chave que o servidor já usava (`routes.dashboard.SUPABASE_GOOGLE_*`), **só as colunas `telefone,data_criacao,novo_ganho_perdido`** (as únicas que as duas telas usam).
+- **Por que página a página e não tudo num pedido:** 15 dias = ~20 mil eventos, "Tudo" = ~780 mil. Um pedido por página leva ~0,5 s (campanhas ~0,7 s) e não prende as 4 threads do gunicorn. As telas leem o quiz numa fila (sessões → eventos → leads) e as campanhas noutra, em paralelo: no máximo 2 pedidos por vez por usuário. Sem cache no servidor: cada abertura relê, como antes.
+- **Limite de 2 vagas (pedido do usuário em 03/12):** somando todos os usuários, a rota atende no máximo 2 pedidos ao mesmo tempo (`threading.BoundedSemaphore(2)`, sem bloquear). Ocupado = **429** na hora, com `Retry-After: 1`; as duas telas esperam 1 s e pedem a mesma página de novo (até 120 vezes). Assim sobram sempre 2 das 4 threads para o login e o resto do painel. Teste de carga local (servidor de 4 threads, 3 pessoas abrindo juntas): sem o limite, o `/login` chegou a 1,4 s. O uso é baixo (7 acessos de 2 pessoas em 30 dias), mas o limite fica. Semáforo por processo: com mais de 1 worker, o limite vale por worker.
+- **As duas telas mudaram:** a nova (`frontend/src/paginas/Vocacional.tsx`) e a antiga (`templates/partials/_vocacional.html`, que ainda é a do menu). Nenhuma das duas tem mais URL nem chave do Supabase. As contas não mudaram.
+- **Depois do deploy:** fechar no Supabase do quiz a leitura (`SELECT`) pública de `vocacional_sessions`, `vocacional_events` e `vocacional_leads`, mantendo a gravação do site do quiz. Antes de fechar, confirmar se o quiz lê de volta o que grava (`insert ... select`/`return=representation`).
+- **Fora deste passo:** IA Comercial, Captação e Cadastro de Leads ainda leem o Supabase direto do navegador (mesmo modelo de correção, depois).
+
 ### 2026-12-03 — Assistente IA: análise de planilhas grandes
 - **Modelo usado:** Claude Sonnet 5.5.
 - **Pedido:** analisar planilhas XLSX/CSV com dezenas de milhares de linhas (e cruzá-las com dados do painel) sem mandar o arquivo ao modelo, e devolver o resultado em tela e em XLSX.

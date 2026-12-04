@@ -1,35 +1,58 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { ErroApi, apiResposta } from "../api";
 import { type Dados, type Campanha, type Evento, type Lead, type Sessao, precisaRecarregar } from "./vocacional/calculo";
 import { type Filtros, PaginaCanal, PaginaCursos, PaginaFunil, PaginaLeads, PaginaQuiz, PaginaStatus, PaginaTrafego } from "./vocacional/Paginas";
 import { type PeriodoEscolhido, SeletorPeriodo, periodoInicial } from "./vocacional/Periodo";
 
 /**
- * Vocacional (página `vocacional`). Mesmo fluxo da tela antiga (templates/partials/_vocacional.html): não passa pelo Flask,
- * lê direto de dois projetos do Supabase com a chave pública (publishable, a mesma que ia no HTML da tela antiga; só lê):
- * - ao abrir, quatro leituras em paralelo, em páginas de 1000 linhas (`select=*&limit=1000&offset=N&order=...`):
- *   `vocacional_sessions`, `vocacional_events` e `vocacional_leads` (projeto do quiz; `created_at >= início do período`
- *   quando o período tem início) e `campanhas_meta` (projeto de campanhas; todas as linhas, ordem `data_criacao`);
+ * Vocacional (página `vocacional`). Desde 03/12/2026 lê pelo servidor (`routes/vocacional.py`): o navegador não tem
+ * mais chave do Supabase, e a chave do quiz (secreta) fica só no .env.
+ * - ao abrir, lê `sessoes`, `eventos`, `leads` (quiz; `created_at >= início do período` quando o período tem início)
+ *   e `campanhas` (`campanhas_meta`, todas as linhas), em páginas de 1000 linhas por `GET /api/vocacional/pagina`;
+ * - as três do quiz numa fila e as campanhas noutra, em paralelo: no máximo 2 threads do servidor por vez (são só 4);
+ * - o servidor dá no máximo 2 vagas ao Vocacional (somando todos os usuários); ocupado = 429, e a tela espera
+ *   `ESPERA_OCUPADO_MS` e pede a mesma página de novo (até `TENTATIVAS_OCUPADO` vezes);
  * - trocar de aba ou de filtro não busca de novo; trocar o período só busca de novo se o início ficar mais antigo
  *   do que o já carregado (ou virar "Tudo");
- * - "Atualizar" refaz as quatro leituras (na antiga, entrar de novo na tela). Não grava nada. Sem atualização periódica.
+ * - "Atualizar" refaz as leituras. Não grava nada. Sem atualização periódica.
  */
-export const VOC_URL_QUIZ = "https://rpasqowtwtwnxsbaexsb.supabase.co";
-// Chave pública (publishable, equivalente à anon: só leitura). Sem `service_role`.
-const VOC_CHAVE_QUIZ = "sb_publishable_v6thTQCJOfhSVT84xrvMtA_sK-Ob9sm";
-export const VOC_URL_CAMPANHAS = "https://vtlbndvcgajcoajhcnnx.supabase.co";
-const VOC_CHAVE_CAMPANHAS = "sb_publishable_sW0h7aqgrjiwqGqKpawm4g_FuMi5xU_";
-const TAMANHO_PAGINA = 1000;
+export const TAMANHO_PAGINA = 1000;
+export const ESPERA_OCUPADO_MS = 1000;
+export const TENTATIVAS_OCUPADO = 120;
 
-/** Endereço de uma página de leitura, igual ao da antiga. */
-export const urlLeitura = (base: string, tabela: string, filtro: string, ordem: string, offset: number) =>
-  `${base}/rest/v1/${tabela}?select=${encodeURIComponent("*")}${filtro}&limit=${TAMANHO_PAGINA}&offset=${offset}&order=${ordem}`;
+function esperar(ms: number, sinal: AbortSignal): Promise<void> {
+  return new Promise((ok, falha) => {
+    if (sinal.aborted) return falha(new DOMException("cancelado", "AbortError"));
+    const t = setTimeout(ok, ms);
+    sinal.addEventListener("abort", () => { clearTimeout(t); falha(new DOMException("cancelado", "AbortError")); }, { once: true });
+  });
+}
 
-async function lerTabela<T>(base: string, chave: string, tabela: string, filtro: string, ordem: string, sinal: AbortSignal): Promise<T[]> {
+/** Uma página; se o servidor estiver com as vagas do Vocacional ocupadas (429), espera e pede de novo. */
+async function lerPagina(url: string, sinal: AbortSignal): Promise<Response> {
+  for (let tentativa = 1; ; tentativa++) {
+    try {
+      return await apiResposta(url, { signal: sinal });
+    } catch (e) {
+      if (!(e instanceof ErroApi) || e.status !== 429 || tentativa >= TENTATIVAS_OCUPADO) throw e;
+      await esperar(ESPERA_OCUPADO_MS, sinal);
+    }
+  }
+}
+export type TabelaVocacional = "sessoes" | "eventos" | "leads" | "campanhas";
+
+/** Endereço de uma página de leitura no servidor. */
+export const urlLeitura = (tabela: TabelaVocacional, desde: Date | null, offset: number) => {
+  const q = new URLSearchParams({ tabela, offset: String(offset) });
+  if (desde && tabela !== "campanhas") q.set("desde", desde.toISOString());
+  return `/api/vocacional/pagina?${q.toString()}`;
+};
+
+async function lerTabela<T>(tabela: TabelaVocacional, desde: Date | null, sinal: AbortSignal): Promise<T[]> {
   const todas: T[] = [];
   let offset = 0;
   for (;;) {
-    const r = await fetch(urlLeitura(base, tabela, filtro, ordem, offset), { headers: { apikey: chave, Authorization: `Bearer ${chave}` }, signal: sinal });
-    if (!r.ok) throw new Error(`Erro ao buscar ${tabela}: ${r.status}`);
+    const r = await lerPagina(urlLeitura(tabela, desde, offset), sinal);
     const pagina: unknown = await r.json();
     if (!Array.isArray(pagina)) throw new Error(`Erro ao buscar ${tabela}: resposta inesperada`);
     todas.push(...(pagina as T[]));
@@ -40,14 +63,14 @@ async function lerTabela<T>(base: string, chave: string, tabela: string, filtro:
 }
 
 async function carregarDados(inicio: Date | null, sinal: AbortSignal): Promise<Dados> {
-  const filtro = inicio ? `&created_at=gte.${encodeURIComponent(inicio.toISOString())}` : "";
-  const [sessoes, eventos, leads, campanhas] = await Promise.all([
-    lerTabela<Sessao>(VOC_URL_QUIZ, VOC_CHAVE_QUIZ, "vocacional_sessions", filtro, "created_at.asc", sinal),
-    lerTabela<Evento>(VOC_URL_QUIZ, VOC_CHAVE_QUIZ, "vocacional_events", filtro, "created_at.asc", sinal),
-    lerTabela<Lead>(VOC_URL_QUIZ, VOC_CHAVE_QUIZ, "vocacional_leads", filtro, "created_at.asc", sinal),
-    lerTabela<Campanha>(VOC_URL_CAMPANHAS, VOC_CHAVE_CAMPANHAS, "campanhas_meta", "", "data_criacao.asc", sinal),
-  ]);
-  return { sessoes, eventos, leads, campanhas };
+  const quiz = async () => {
+    const sessoes = await lerTabela<Sessao>("sessoes", inicio, sinal);
+    const eventos = await lerTabela<Evento>("eventos", inicio, sinal);
+    const leads = await lerTabela<Lead>("leads", inicio, sinal);
+    return { sessoes, eventos, leads };
+  };
+  const [q, campanhas] = await Promise.all([quiz(), lerTabela<Campanha>("campanhas", null, sinal)]);
+  return { ...q, campanhas };
 }
 
 const ABAS = [
