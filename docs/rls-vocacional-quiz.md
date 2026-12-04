@@ -1,5 +1,7 @@
 # Fechar a leitura pública dos dados do quiz (Supabase `rpasqowtwtwnxsbaexsb`)
 
+> **Feito em 04/12/2026.** Saíram as políticas de SELECT do `anon` nas três tabelas e a de UPDATE em `vocacional_leads`; ficaram só as de INSERT. O quiz continua gravando (conferido). Detalhes no `AGENTS.md`, entrada de 03/12 do Vocacional. Este arquivo fica como registro e para desfazer, se um dia for preciso.
+
 **Só depois** do deploy do PR "Vocacional lê o Supabase do quiz pelo servidor" e de conferir que o Vocacional (menu e `/app/vocacional`) abre com os mesmos números. Antes disso, fechar a leitura quebra as telas.
 
 Onde rodar: Supabase do quiz → SQL Editor.
