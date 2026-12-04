@@ -85,6 +85,8 @@ export function EscolherArquivo({
         onChange={(e) => {
           const f = e.target.files?.[0];
           if (f) onEscolher(f);
+          // Escolher o mesmo arquivo de novo (salvo no Excel) volta a disparar a leitura.
+          e.target.value = "";
         }}
       />
       <span className="material-symbols-outlined text-[18px]" aria-hidden>
