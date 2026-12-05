@@ -91,6 +91,9 @@ function navigate(page, params) {
             page = fallback;
         }
     }
+    // 04/12/2026: tela que já está no front novo abre lá (script no <head> do index.html).
+    const urlNova = typeof window.dczUrlFrontNovo === 'function' ? window.dczUrlFrontNovo(page, params) : null;
+    if (urlNova) { location.assign(urlNova); return; }
     PAGES.forEach(p => {
         const el = document.getElementById('page-' + p);
         if (!el) return;
@@ -207,6 +210,8 @@ window.addEventListener('hashchange', () => {
 });
 
 function navigateVoc(tab) {
+    const urlNova = typeof window.dczUrlFrontNovo === 'function' ? window.dczUrlFrontNovo('vocacional') : null;
+    if (urlNova) { location.assign(urlNova); return; }
     _dismissBootSplash();
     PAGES.forEach(p => {
         const el = document.getElementById('page-' + p);

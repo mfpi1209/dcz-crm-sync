@@ -219,8 +219,22 @@ describe("App", () => {
     }),
   };
 
-  it("monta o menu com o /api/me e leva as telas ao painel atual", async () => {
+  it("início vai direto para a página inicial quando ela está no front novo (troca de 04/12)", async () => {
     abrir(ME);
+    const menu = within(await screen.findByRole("navigation", { name: "Menu principal" }));
+    await vi.waitFor(() => expect(menu.getByRole("link", { name: "Minha Performance" }).getAttribute("aria-current")).toBe("page"));
+    expect(screen.queryByText("Olá, Fulano")).toBeNull();
+  });
+
+  it("início com a página inicial no painel antigo mostra o atalho para ela", async () => {
+    abrir({ ...ME, nav: { ...ME.nav, pagina_inicial: "atualizar_preco" } });
+    expect(await screen.findByText("Olá, Fulano")).toBeTruthy();
+    expect(screen.getByRole("link", { name: "Ir para Atualizar Preço" }).getAttribute("href")).toBe("/#atualizar_preco");
+    expect(screen.getByRole("heading", { name: "Suas telas" })).toBeTruthy();
+  });
+
+  it("monta o menu com o /api/me e leva as telas ao painel atual", async () => {
+    abrir({ ...ME, nav: { ...ME.nav, pagina_inicial: "atualizar_preco" } });
     expect(await screen.findByText("Olá, Fulano")).toBeTruthy();
     const menu = within(screen.getByRole("navigation", { name: "Menu principal" }));
     // Feedback Comercial (ainda no painel atual) aparece em Mais usadas e no grupo Comercial (que começa fechado).
@@ -248,6 +262,6 @@ describe("App", () => {
       </QueryClientProvider>,
     );
     expect(await screen.findByRole("alert")).toBeTruthy();
-    expect(screen.getByRole("link", { name: "Voltar ao painel" }).getAttribute("href")).toBe("/");
+    expect(screen.getByRole("link", { name: "Abrir o painel antigo" }).getAttribute("href")).toBe("/?antigo=1");
   });
 });

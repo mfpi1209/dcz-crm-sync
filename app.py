@@ -149,6 +149,7 @@ def inject_nav_perms():
         "nav_initial_page": menu.pagina_inicial,
         "nav_allowed_pages": menu.paginas_permitidas(),
         "nav_secoes": menu.secoes(),
+        "nav_telas_front_novo": sorted(_navegacao.TELAS_FRONT_NOVO),
     }
 
 
@@ -234,6 +235,8 @@ app.register_blueprint(meus_atendimentos_bp)
 app.register_blueprint(premiacoes_internas_bp)
 app.register_blueprint(inadimplencia_bp)
 app.register_blueprint(disparador_whatsapp_bp)
+from routes.simulador import simulador_bp
+app.register_blueprint(simulador_bp)
 app.register_blueprint(page_views_bp)
 app.register_blueprint(assistente_ia_bp)
 app.register_blueprint(telas_aposentadas_bp)

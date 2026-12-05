@@ -73,7 +73,8 @@ export function Estrutura() {
     return (
       <div className="p-8">
         <p role="alert">{msg}</p>
-        <a className="underline" href="/">Voltar ao painel</a>
+        {/* 04/12: "/" agora volta ao /app/; se o front novo não carrega, o caminho é o painel antigo. */}
+        <a className="underline" href="/?antigo=1">Abrir o painel antigo</a>
       </div>
     );
   }

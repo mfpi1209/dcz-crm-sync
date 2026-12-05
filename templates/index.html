@@ -1,6 +1,33 @@
 <!DOCTYPE html>
 <html lang="pt-BR" class="h-full">
 <head>
+    <script>
+    /* 04/12/2026, troca do painel: tela que já está no front novo abre em /app/<tela> (fica aqui só a Atualizar Preço).
+       Emergência (usar as telas antigas nesta aba): /?antigo=1 . Para voltar ao normal: /?antigo=0 */
+    (function () {
+      var NOVAS = {{ nav_telas_front_novo|tojson }};
+      var PERMITIDAS = {{ nav_allowed_pages|tojson }};
+      var INICIAL = {{ nav_initial_page|tojson }};
+      var APELIDOS = { comercial_rgm: "bwipo_comercial", inscricao: "inscricao_automatica" };
+      try {
+        var q = location.search;
+        if (/[?&]antigo=1(&|$)/.test(q)) sessionStorage.setItem("painel_antigo", "1");
+        if (/[?&]antigo=0(&|$)/.test(q)) sessionStorage.removeItem("painel_antigo");
+        if (sessionStorage.getItem("painel_antigo") === "1") window.DCZ_PAINEL_ANTIGO = true;
+      } catch (e) { /* sem sessionStorage: segue a troca */ }
+      window.dczUrlFrontNovo = function (pagina, params) {
+        if (window.DCZ_PAINEL_ANTIGO) return null;
+        pagina = APELIDOS[pagina] || pagina;
+        if (NOVAS.indexOf(pagina) < 0) return null;
+        var uid = params && params.uid;
+        return "/app/" + pagina + (uid ? "?uid=" + encodeURIComponent(uid) : "");
+      };
+      var pagina = location.hash.replace("#", "") || INICIAL;
+      if (PERMITIDAS.indexOf(pagina) < 0) pagina = INICIAL;
+      var url = window.dczUrlFrontNovo(pagina);
+      if (url) location.replace(url);
+    })();
+    </script>
     {% include 'partials/_head.html' %}
 </head>
 <body class="h-full bg-[var(--bg-main)] text-[var(--text-primary)] font-sans antialiased initial-bootstrap"

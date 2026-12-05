@@ -22,7 +22,7 @@ function me(): Me {
       is_admin: true,
       is_comercial: false,
       is_suporte_comercial: false,
-      pagina_inicial: "dashboard",
+      pagina_inicial: "atualizar_preco", // fica no painel antigo: "/" mostra o início simples, sem abrir tela
       paginas: ["dashboard", "avisos", "auditoria_comercial", "page_views"],
       secoes: { comercial: true, ti: true },
       grupos: { comercial: ["auditoria_comercial"], ti: ["page_views"] },

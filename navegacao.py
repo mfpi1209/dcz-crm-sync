@@ -38,6 +38,25 @@ SO_ADMIN = frozenset({"siaa_consulta", "siaa_sessao", "match_inadimplentes", "ma
 # Conjunto completo conhecido pelo front (PAGES no utils.js + páginas pessoais)
 CONHECIDAS = sorted(set(ALL_PAGES) | set(SEMPRE) | {"dashboard"})
 
+# 04/12/2026: telas que já existem no front novo (/app/<tela>). Espelho de TELAS_NOVAS em
+# frontend/src/telas.tsx (tests/test_front_novo.py confere). Com a troca do painel, o painel antigo
+# manda essas telas para o /app/; a que falta (Atualizar Preço) segue em /#atualizar_preco.
+TELAS_FRONT_NOVO = frozenset({
+    "academico_interacoes", "ajustes_matricula", "aprovacao_premiacoes", "assistente_ia",
+    "ativacoes", "avisos", "bwipo_comercial", "bwipo_sync", "cadastro_leads", "captacao",
+    "chamados_ti", "clicks", "comercial_dashboard", "comparar_cursos", "conexao_siaa", "config",
+    "dashboard", "disparador_whatsapp", "dist_comercial", "dist_consultor", "distribuicao",
+    "feedback", "ia_comercial", "inadimplencia", "info_cursos", "inscricao", "inscricao_automatica",
+    "intelligence", "kommo_dispatcher", "kommo_sync", "leads_inscricao", "leads_parados",
+    "leads_promotores", "localizacao_polos", "logs", "match_inadimplentes", "match_merge",
+    "materias_alunos", "meta-campaigns", "meus_atendimentos", "meus_chamados_ti",
+    "minha_performance", "motor_ativacoes", "page_views", "pipeline", "precos_bwipo",
+    "premiacao_admin", "premiacoes_internas", "profile", "recadastros", "recomendacao_cursos",
+    "rematricula", "repasse", "schedule", "search", "siaa_consulta", "siaa_sessao", "simulador_comercial",
+    "solicitacoes_ti", "subir_blog", "sync", "telas_aposentadas", "tracker_tarefas", "update",
+    "vocacional",
+})
+
 # Grupos do menu lateral: o grupo aparece se o usuário vê pelo menos uma tela dele.
 # Eram `{% set _show_... %}` no _sidebar.html; os casos especiais estão em `secoes()`.
 GRUPOS: dict[str, tuple[str, ...]] = {
