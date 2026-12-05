@@ -5,6 +5,7 @@ import { Indicador } from "./precos-bwipo/comum";
 import { CartaoDuplicatas } from "./precos-bwipo/Duplicatas";
 import { CartaoGraduacao, CursosPlanilha, ResumoPlanilha, useGraduacao } from "./precos-bwipo/Graduacao";
 import { Historico } from "./precos-bwipo/Historico";
+import { CartaoCorporativa, CartaoIaPos } from "./precos-bwipo/IaPos";
 import { Log, useLog } from "./precos-bwipo/Log";
 import { CartaoPos } from "./precos-bwipo/Pos";
 import { ehBase, num, opcoesHistorico } from "./precos-bwipo/regras";
@@ -51,6 +52,7 @@ export function PrecosBwipo() {
     <div className="flex flex-col gap-5 max-w-6xl">
       <p className="text-sm max-w-2xl -mb-1" style={{ color: "var(--text-muted)" }}>
         Graduação atualiza o CRM, os sites, a IA e o histórico. Pós-Graduação atualiza o CRM e os sites Wix.
+        A IA da Pós (base e Salesbot) e a Educação Corporativa têm o próprio cartão, como na antiga Atualizar Preço.
       </p>
 
       <div className="grid grid-cols-3 gap-3">
@@ -61,6 +63,8 @@ export function PrecosBwipo() {
 
       <CartaoGraduacao g={g} />
       <CartaoPos logar={logar} />
+      <CartaoIaPos logar={logar} />
+      <CartaoCorporativa logar={logar} />
       <Log linhas={linhasLog} />
       <ResumoPlanilha g={g} canalHistorico={canalVisto} historico={painel?.linhas ?? []} />
       <CursosPlanilha g={g} />
