@@ -275,7 +275,7 @@
                         Feedback Comercial
                     </a>
                     {% endif %}
-                    {% if nav_can('atualizar_preco') %}
+                    {% if nav_can('atualizar_preco') and not nav_aposentada('atualizar_preco') %}
                     <a href="#atualizar_preco" onclick="navigate('atualizar_preco')" class="sidebar-link sidebar-sub" data-page="atualizar_preco">
                         <span class="material-symbols-outlined text-base">price_change</span>
                         Atualizar Preço

@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-04 — IA da Pós e Educação Corporativa em Preços dos cursos; Atualizar Preço aposentada
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** "migrar tudo", isto é, tirar a última tela que ainda dependia do painel antigo. Pela decisão de 02/12, a Atualizar Preço **não vira tela nova**: só as seções que não existiam em Preços dos cursos vieram para `/app/precos_bwipo`. Kommo e os sites sem canal (`atualizar_wix`, `wix2`, `wix3`, `wix3_pos`) **não vieram**.
+- **O que veio** (`frontend/src/paginas/precos-bwipo/IaPos.tsx`): cartão **IA da Pós** (abas IA `documents_precos` e Salesbot `cursos_salesbot_pos_nome`) e cartão **Educação Corporativa** (`documents_corporativa`, mapeamento campo ↔ canal). Mesmas rotas de `routes/atualizar_preco_app.py` (`listar_canais_pos`, `preview_pos_canal`, `atualizar_pos_canal`, `preview_salesbot_pos_canal`, `atualizar_salesbot_pos_canal`, `listar_campos_corporativa`, `listar_canais_corporativa`, `preview_corporativa_canais`, `atualizar_corporativa_canais`), mesmos campos do formulário, mesmas confirmações e mensagens. Servidor não mudou; as rotas já aceitavam `atualizar_preco` **ou** `precos_bwipo` (`_so_precos` no `app.py`).
+- **Regras do fluxo (não afrouxar):** Atualizar só depois de um Verificar bem-sucedido; trocar canal, mapeamento ou planilha trava o Atualizar de novo; depois de gravar, trava até verificar outra vez; tudo desligado enquanto há pedido em andamento. A planilha é copiada em memória ao ser escolhida (o `materializeFile` da antiga), para Verificar e Atualizar mandarem os mesmos bytes. A antiga tinha furos aqui (o botão Atualizar voltava a ligar depois de gravar).
+- **Diferenças de propósito:** erro ao ler canais/campos aparece na tela (a antiga só escrevia no console); `ultimo_erro` entra na mensagem; sem arrastar-e-soltar (o seletor de arquivo do front novo é só clique).
+- **Atualizar Preço aposentada** (o de 02/12: sai dos menus, endereço e permissão ficam, volta pela página Telas aposentadas): `PADRAO_APOSENTADAS`/`TITULOS`, semente do `schema.sql` e guard `nav_aposentada` na sidebar antiga. Ninguém perde acesso: o boot já dá `precos_bwipo` a quem tem `atualizar_preco` (`db._ensure_precos_bwipo_page`).
+- **Testes:** `IaPos.test.tsx` (fluxo, campos enviados, confirmações, travas, erros, mapeamento) e `tests/test_telas_aposentadas.py`. **Gravação real não foi testada:** grava no Supabase de produção; testar junto com o usuário.
+
 ### 2026-12-04 — IA Comercial aposentada e leitura pública da `mensagens_ia` fechada
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** aposentar a IA Comercial e fechar o RLS (escolhido no lugar de levar a leitura para o servidor). A `mensagens_ia` (Supabase `fcwuhwedretyomtrbgzb`) não recebe mensagens desde 30/07/2026, e a tela lia do navegador com a chave anônima: qualquer um com a chave lia as conversas do agente.

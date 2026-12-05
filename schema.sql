@@ -106,5 +106,5 @@ CREATE TABLE IF NOT EXISTS telas_aposentadas (
     alterado_em  TIMESTAMPTZ NOT NULL DEFAULT NOW(),
     alterado_por TEXT NOT NULL DEFAULT ''
 );
-INSERT INTO telas_aposentadas (pagina) VALUES ('auditoria_comercial'), ('macro_email'), ('comercial_rgm'), ('kommo_dispatcher'), ('ia_comercial')
+INSERT INTO telas_aposentadas (pagina) VALUES ('auditoria_comercial'), ('macro_email'), ('comercial_rgm'), ('kommo_dispatcher'), ('ia_comercial'), ('atualizar_preco')
 ON CONFLICT (pagina) DO NOTHING;

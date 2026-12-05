@@ -20,7 +20,7 @@ import telas_aposentadas as ta  # noqa: E402
 from helpers import ALL_PAGES  # noqa: E402
 from routes.telas_aposentadas import telas_aposentadas_bp  # noqa: E402
 
-PADRAO = {"auditoria_comercial", "macro_email", "comercial_rgm", "kommo_dispatcher", "ia_comercial"}  # 03/12: + Kommo Dispatcher; 04/12: + IA Comercial
+PADRAO = {"auditoria_comercial", "macro_email", "comercial_rgm", "kommo_dispatcher", "ia_comercial", "atualizar_preco"}  # 03/12: + Kommo Dispatcher; 04/12: + IA Comercial e Atualizar Preço
 
 
 class BancoFalso:
@@ -209,7 +209,8 @@ def _links(html):
 def test_sidebar_antiga_esconde_as_aposentadas_e_mostra_o_link_do_admin():
     adm = navegacao.Menu("admin", set(ALL_PAGES), "", "adm")
     html = _sidebar(adm, PADRAO)
-    assert not ({"macro_email", "auditoria_comercial", "kommo_dispatcher", "ia_comercial"} & _links(html))
+    assert not ({"macro_email", "auditoria_comercial", "kommo_dispatcher", "ia_comercial", "atualizar_preco"} & _links(html))
+    assert "precos_bwipo" in _links(html)  # Atualizar Preço sai; Preços dos cursos fica
     assert 'href="/app/telas_aposentadas"' in html
     assert "telas_aposentadas" in _links(html)
     assert "feedback" in _links(html)  # o resto do menu segue
@@ -226,7 +227,7 @@ def test_sidebar_antiga_nao_mostra_o_link_para_quem_nao_e_admin():
     user = navegacao.Menu("viewer", set(ALL_PAGES), "", "f@x")
     html = _sidebar(user, set())
     assert "telas_aposentadas" not in _links(html)
-    assert {"macro_email", "auditoria_comercial", "kommo_dispatcher"} <= _links(html)  # IA Comercial fica no grupo TI
+    assert {"macro_email", "auditoria_comercial", "kommo_dispatcher", "atualizar_preco"} <= _links(html)  # IA Comercial fica no grupo TI
 
 
 def test_app_injeta_nav_aposentada_no_template():

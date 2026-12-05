@@ -22,7 +22,9 @@ logger = logging.getLogger(__name__)
 # e usado quando o banco não responde.
 # 03/12: Kommo Dispatcher (o Kommo foi desligado; o comercial grava no Bwipo).
 # 04/12: IA Comercial (`mensagens_ia` sem dados desde 30/07; leitura pública fechada no Supabase).
-PADRAO_APOSENTADAS: tuple[str, ...] = ("auditoria_comercial", "macro_email", "comercial_rgm", "kommo_dispatcher", "ia_comercial")
+# 04/12: Atualizar Preço (IA da Pós e Educação Corporativa foram para Preços dos cursos; quem
+#        tinha a página já tem `precos_bwipo`, ver db._ensure_precos_bwipo_page).
+PADRAO_APOSENTADAS: tuple[str, ...] = ("auditoria_comercial", "macro_email", "comercial_rgm", "kommo_dispatcher", "ia_comercial", "atualizar_preco")
 
 TITULOS: dict[str, str] = {
     "auditoria_comercial": "Feedback Comercial",
@@ -30,6 +32,7 @@ TITULOS: dict[str, str] = {
     "comercial_rgm": "Dashboard Comercial",
     "kommo_dispatcher": "Kommo Dispatcher",
     "ia_comercial": "IA Comercial",
+    "atualizar_preco": "Atualizar Preço",
 }
 
 # A própria página de recuperação nunca pode sair do menu.
