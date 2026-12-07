@@ -183,18 +183,20 @@ describe("Campanhas Meta: tela", () => {
     fireEvent.click(screen.getByRole("button", { name: "7 dias" }));
     await waitFor(() => expect(chamadasApi(ch).length).toBe(3));
     expect(chamadasApi(ch)[0].url).toBe(`/api/meta/campaigns?from=${somarDias(HOJE, -6)}&to=${HOJE}`);
-    ch.length = 0;
-    fireEvent.click(screen.getByRole("button", { name: "Mês" }));
-    await waitFor(() => expect(chamadasApi(ch).length).toBe(3));
-    expect(chamadasApi(ch)[0].url).toBe(`/api/meta/campaigns?from=${HOJE.slice(0, 8)}01&to=${HOJE}`);
+    // "De" antes de "Mês": no dia 7 de cada mês, "7 dias" e "Mês" dão o mesmo período e a
+    // tela (com razão) não consulta de novo. 01/11/2026 já passou, então nunca coincide com eles.
     ch.length = 0;
     fireEvent.change(screen.getByLabelText("De"), { target: { value: "2026-11-01" } });
     await waitFor(() => expect(chamadasApi(ch).length).toBe(3));
     expect(chamadasApi(ch)[0].url).toBe(`/api/meta/campaigns?from=2026-11-01&to=${HOJE}`);
     ch.length = 0;
+    fireEvent.click(screen.getByRole("button", { name: "Mês" }));
+    await waitFor(() => expect(chamadasApi(ch).length).toBe(3));
+    expect(chamadasApi(ch)[0].url).toBe(`/api/meta/campaigns?from=${HOJE.slice(0, 8)}01&to=${HOJE}`);
+    ch.length = 0;
     fireEvent.click(screen.getByRole("button", { name: "Atualizar" }));
     await waitFor(() => expect(chamadasApi(ch).length).toBe(3));
-    expect(chamadasApi(ch)[0].url).toBe(`/api/meta/campaigns?from=2026-11-01&to=${HOJE}`);
+    expect(chamadasApi(ch)[0].url).toBe(`/api/meta/campaigns?from=${HOJE.slice(0, 8)}01&to=${HOJE}`);
   });
 
   it("filtros de formato, campanha e busca atuam na tela sem chamar a API", async () => {
