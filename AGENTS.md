@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-07 — Dashboard Comercial Bwipo: "Mais ferramentas" retrátil (Upload e as ferramentas da tela antiga)
+- **Modelo usado:** Claude Opus 5.5.
+- **Problema:** depois da troca do painel (04/12), o link "Mais na tela atual" (`/#bwipo_comercial`) voltava para o `/app/`, então Upload, Metas, Editar consultores, Sync Kommo, Histórico, Congelar, Novo ciclo, Nova turma, Ver turmas e Solicitações ficaram sem acesso. O relatório de Matriculados parou de entrar (o último foi o de 03/12).
+- **Pedido:** deixar essas ferramentas escondidas e retráteis, para expandir quando precisar.
+- **Regra:** o botão "Mais ferramentas" (`bwipo-comercial/MaisFerramentas.tsx`) começa fechado e lembra a escolha (`localStorage` `bwipo_mais_ferramentas`). Aberto, mostra o **Upload** já no front novo (mesma rota `POST /api/comercial-rgm/upload`, .csv/.xlsx/.xlsm; depois busca o painel e o `snapshot-info` de novo) e links para as demais, que abrem **numa aba nova** em `/?antigo=1&ferramenta=<id>#bwipo_comercial`. A tela antiga (`bwcAbrirFerramentaDaUrl` em `static/js/bwipo_comercial.js`) abre a ferramenta uma vez e tira o `ferramenta` da URL. O `?antigo=1` vale só para aquela aba. "Editar consultores" só aparece para admin, como na antiga.
+- **O que não muda:** as ferramentas continuam no código antigo; portar cada uma para o front novo é outro passo. Upload Acadêmico → Matriculados continua sendo outro caminho para o mesmo relatório.
+
 ### 2026-12-07 — Avaliação Comercial (antes Simulador comercial): só a Avaliação 03 e Resultados sem senha
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** a aba passa a se chamar **Avaliação Comercial**; mostra só o simulador de atendimento (Avaliação 03), sem as avaliações 01, 02 e 04 e sem o botão Início; Resultados abre sem pedir usuário e senha para quem está logado no painel.
