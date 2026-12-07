@@ -21,7 +21,8 @@ export function GraficoDias({
   const max = evolucao.reduce((m, e) => Math.max(m, e.total), 1);
   return (
     <div className="overflow-x-auto">
-      <div className="flex items-end gap-1 h-56 min-w-full pt-5" style={{ minWidth: `${evolucao.length * 1.6}rem` }}>
+      {/* Cada dia ocupa no máximo 4,5rem: com poucos dias no período as colunas não viram blocos de meia tela. */}
+      <div className="flex items-end gap-1 h-56 pt-5" style={{ minWidth: `${evolucao.length * 1.6}rem` }}>
         {evolucao.map((e) => {
           const d = String(e.dia).slice(0, 10);
           const ativo = d === dia;
@@ -34,11 +35,11 @@ export function GraficoDias({
               aria-pressed={ativo}
               title={`${rotulo}: ${num(e.total)} matrículas`}
               onClick={() => onDia(d)}
-              className="group flex-1 min-w-[1.2rem] h-full flex flex-col justify-end items-center gap-1"
+              className="group flex-1 min-w-[1.2rem] max-w-[4.5rem] h-full flex flex-col justify-end items-center gap-1"
             >
               <span className="text-[10px] tabular-nums" style={{ color: "var(--text-muted)" }}>{num(e.total)}</span>
               <span
-                className="w-full rounded-t-md transition-opacity group-hover:opacity-80"
+                className="w-full max-w-[2.5rem] rounded-t-md transition-opacity group-hover:opacity-80"
                 style={{
                   height: `${Math.max(3, Math.round((100 * e.total) / max))}%`,
                   background: ativo ? "var(--primary)" : "rgb(var(--primary-rgb) / 0.45)",
