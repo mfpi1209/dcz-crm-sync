@@ -781,3 +781,63 @@ describe("sem novas tentativas (regra de produção do QueryClient)", () => {
     expect(urls("/api/comercial-rgm/turmas")).toHaveLength(1);
   });
 });
+
+describe("Dashboard Comercial Bwipo: Mais ferramentas", () => {
+  beforeEach(() => localStorage.removeItem("bwipo_mais_ferramentas"));
+
+  it("começa fechado; abrir mostra o Upload e os links da tela antiga numa aba nova, e lembra", async () => {
+    abrir();
+    await esperarPainel();
+    const botao = screen.getByRole("button", { name: "Mais ferramentas" });
+    expect(botao.getAttribute("aria-expanded")).toBe("false");
+    expect(screen.queryByLabelText("Upload do relatório de matriculados")).toBeNull();
+    expect(screen.queryByRole("link", { name: /Metas/ })).toBeNull();
+
+    fireEvent.click(botao);
+    expect(botao.getAttribute("aria-expanded")).toBe("true");
+    expect(screen.getByLabelText("Upload do relatório de matriculados")).toBeTruthy();
+    const metas = screen.getByRole("link", { name: /Metas/ });
+    expect(metas.getAttribute("href")).toBe("/?antigo=1&ferramenta=metas#bwipo_comercial");
+    expect(metas.getAttribute("target")).toBe("_blank");
+    for (const nome of ["Editar consultores", "Sync Kommo", "Histórico", "Congelar", "Novo ciclo", "Nova turma", "Ver turmas", "Solicitações"])
+      expect(screen.getByRole("link", { name: new RegExp(nome) })).toBeTruthy();
+    expect(localStorage.getItem("bwipo_mais_ferramentas")).toBe("1");
+
+    fireEvent.click(botao);
+    expect(screen.queryByRole("link", { name: /Metas/ })).toBeNull();
+    expect(localStorage.getItem("bwipo_mais_ferramentas")).toBe("0");
+  });
+
+  it("usuário comum não vê Editar consultores", async () => {
+    localStorage.setItem("bwipo_mais_ferramentas", "1");
+    abrir({ admin: false });
+    await esperarPainel();
+    expect(screen.getByRole("link", { name: /Metas/ })).toBeTruthy();
+    expect(screen.queryByRole("link", { name: /Editar consultores/ })).toBeNull();
+  });
+
+  it("Upload manda o arquivo, avisa e busca o painel e o resumo de novo", async () => {
+    localStorage.setItem("bwipo_mais_ferramentas", "1");
+    abrir({
+      rotas: { "POST /api/comercial-rgm/upload": () => json({ ok: true, filename: "m.xlsx", snapshot_rows: 32871, comercial_added: 0 }) },
+    });
+    await esperarPainel();
+    await waitFor(() => expect(urls("/api/comercial-rgm/snapshot-info")).toHaveLength(1));
+    const arquivo = new File(["x"], "Matriculados_unificados_07-12-2026.xlsx");
+    fireEvent.change(screen.getByLabelText("Upload do relatório de matriculados"), { target: { files: [arquivo] } });
+    expect(await screen.findByText(/32\.871 matriculados processados/)).toBeTruthy();
+    const envio = chamadas.find((c) => c.metodo === "POST" && c.url === "/api/comercial-rgm/upload");
+    expect((envio?.corpo as unknown as FormData).get("file")).toBeInstanceOf(File);
+    await waitFor(() => expect(urls("/api/bwipo/painel?")).toHaveLength(2));
+    await waitFor(() => expect(urls("/api/comercial-rgm/snapshot-info")).toHaveLength(2));
+  });
+
+  it("Upload com erro do servidor mostra a mensagem", async () => {
+    localStorage.setItem("bwipo_mais_ferramentas", "1");
+    abrir({ rotas: { "POST /api/comercial-rgm/upload": () => json({ error: "Aceitos: .csv ou .xlsx" }, 400) } });
+    await esperarPainel();
+    fireEvent.change(screen.getByLabelText("Upload do relatório de matriculados"), { target: { files: [new File(["x"], "a.txt")] } });
+    expect(await screen.findByText("Aceitos: .csv ou .xlsx")).toBeTruthy();
+    expect(urls("/api/bwipo/painel?")).toHaveLength(1);
+  });
+});

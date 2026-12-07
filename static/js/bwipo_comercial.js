@@ -5,7 +5,34 @@ let _bwcDia = null;
 
 function loadBwipoComercial() {
     if (_bwcIsAdmin()) document.querySelectorAll("[data-bwc-admin]").forEach((el) => el.classList.remove("hidden"));
-    bwcPreparar().then(() => bwcAtualizar());
+    bwcPreparar().then(() => { bwcAbrirFerramentaDaUrl(); return bwcAtualizar(); });
+}
+
+// 07/12: o app novo (/app/bwipo_comercial, "Mais ferramentas") abre esta tela numa aba nova
+// com ?antigo=1&ferramenta=<id>. Abre a ferramenta pedida uma vez e tira o parâmetro da URL.
+const _BWC_FERRAMENTAS = {
+    metas: () => bwcAbrirMetas(),
+    consultores: () => bwcAbrirConsultores(),
+    sync_kommo: () => bwcAbrirPainel('crgm-sync-kommo-panel', 'crgmToggleSyncKommo'),
+    historico: () => bwcAbrirPainel('crgm-historico-metas-panel', 'crgmToggleHistoricoMetas'),
+    congelar: () => bwcAbrirPainel('crgm-congelar-panel', 'crgmToggleCongelar'),
+    novo_ciclo: () => bwcAbrirPainel('crgm-novo-ciclo', 'crgmToggleNovoCiclo'),
+    nova_turma: () => bwcAbrirPainel('crgm-nova-turma', 'crgmToggleNovaTurma'),
+    ver_turmas: () => bwcAbrirPainel('crgm-ver-turmas', 'crgmToggleVerTurmas'),
+    solicitacoes: () => crgmToggleSolicitacoes(),
+};
+
+function bwcAbrirFerramentaDaUrl() {
+    let params;
+    try { params = new URLSearchParams(location.search); } catch (_) { return; }
+    const id = params.get('ferramenta');
+    if (!id) return;
+    params.delete('ferramenta');
+    const qs = params.toString();
+    history.replaceState(null, '', location.pathname + (qs ? '?' + qs : '') + location.hash);
+    const abrir = _BWC_FERRAMENTAS[id];
+    if (!abrir) return;
+    try { abrir(); } catch (e) { console.error('ferramenta ' + id, e); }
 }
 
 async function bwcPreparar() {

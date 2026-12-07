@@ -27,6 +27,7 @@ import {
 } from "./bwipo-comercial/formato";
 import { GraficoAgentes, GraficoDias } from "./bwipo-comercial/Graficos";
 import { ListaAlunos } from "./bwipo-comercial/ListaAlunos";
+import { MaisFerramentas } from "./bwipo-comercial/MaisFerramentas";
 import type {
   Ciclo,
   Conflitos,
@@ -390,7 +391,7 @@ export function BwipoComercial() {
         </div>
       </section>
 
-      {/* Ferramentas da tela; as que dependem dos painéis do comercial antigo abrem lá. */}
+      {/* Ferramentas da tela; "Mais ferramentas" (fechado por padrão) tem o Upload e abre as da tela antiga numa aba nova. */}
       <section className="flex flex-wrap gap-2 items-center -mt-3" aria-label="Ferramentas">
         <p className="text-xs flex-1 min-w-[12rem]" style={{ color: "var(--text-muted)" }}>
           {infoSnapshot || "Performance comercial e ranking de agentes"}
@@ -413,10 +414,14 @@ export function BwipoComercial() {
             {sincronizando ? "Sincronizando…" : "Sync agentes"}
           </button>
         )}
-        <a className="controle" href="/#bwipo_comercial" title="Metas, consultores, ciclos, turmas, upload, Sync Kommo, histórico, congelar e solicitações">
-          <span className="material-symbols-outlined text-[18px]" aria-hidden>open_in_new</span>
-          Mais na tela atual
-        </a>
+        <MaisFerramentas
+          admin={admin}
+          onAviso={avisar}
+          onEnviou={() => {
+            void snapshotQ.refetch();
+            atualizar();
+          }}
+        />
       </section>
 
       {abertos.lead && <AtualizarLead onFechar={() => alternar("lead")} onAviso={avisar} onFixou={() => atualizar()} />}
