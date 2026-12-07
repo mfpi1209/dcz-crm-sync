@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-07 — Avaliação Comercial (antes Simulador comercial): só a Avaliação 03 e Resultados sem senha
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** a aba passa a se chamar **Avaliação Comercial**; mostra só o simulador de atendimento (Avaliação 03), sem as avaliações 01, 02 e 04 e sem o botão Início; Resultados abre sem pedir usuário e senha para quem está logado no painel.
+- **Regra:** a página continua `simulador_comercial` (só muda o nome exibido). O iframe e o "Abrir em nova aba" apontam para `<SIMULADOR_URL>/03_simulacoes_completas.html` (`GET /api/simulador/url` devolve `avaliacao`). Resultados abre `/simulador/resultados` (`routes/simulador.py`): o painel busca a `supervisor.html` do serviço e repassa as chamadas dela (`/api/supervisor/results`, `/release`, `/import`) com a senha do supervisor, que fica só no servidor (**`SIMULADOR_SUPERVISOR_PASSWORD`**, igual à `SUPERVISOR_PASSWORD` do serviço treinmento). Quem vê: permissão sem tela `simulador_comercial_supervisor` ("Avaliação Comercial · Resultados"); admin sempre. Sem a variável, a central responde 503 com aviso, nunca pede login.
+- **O que não muda:** o simulador segue no serviço treinmento (repo Treinamento); o painel não guarda resultados. O texto "primeira mensalidade" no lugar de "taxa de matrícula/inscrição" é mudança do repo Treinamento, não do painel.
+
 ### 2026-12-04 — Troca do painel: o painel abre no front novo (`/app/`)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** passo 3 do plano (seção 4 de `docs/superpowers/plans/2026-12-02-fases-finais-front-novo.md`): o painel inteiro passa a abrir no front novo; as telas antigas ficam no código para voltar se precisar.

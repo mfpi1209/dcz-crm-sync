@@ -1,42 +1,40 @@
-{# Simulador comercial (Treinamento Bwipo) — roda no próprio serviço do EasyPanel ("treinmento",
-   repo github.com/luanvillasboas14/Treinamento). A aba só mostra esse serviço num iframe, que carrega ao
-   abrir a aba (navigate → utils.js). Endereço: app.config["SIMULADOR_URL"] (variável SIMULADOR_URL).
-   Para aparecer dentro do painel, o serviço precisa de ALLOW_FRAME_FROM com o endereço do painel;
-   sem isso o navegador bloqueia o quadro e vale o botão "Abrir em nova aba".
-   A central de resultados é a do próprio serviço (/supervisor.html, com a senha do supervisor). #}
+{# Avaliação Comercial (página simulador_comercial; até 07/12 "Simulador comercial") — roda no próprio
+   serviço do EasyPanel ("treinmento", repo github.com/luanvillasboas14/Treinamento). A aba mostra só a
+   Avaliação 03 (simulador de atendimento) num iframe, que carrega ao abrir a aba (navigate → utils.js).
+   Endereço: app.config["SIMULADOR_URL"] (variável SIMULADOR_URL). Para aparecer dentro do painel, o
+   serviço precisa de ALLOW_FRAME_FROM com o endereço do painel.
+   Resultados: /simulador/resultados (routes/simulador.py), sem senha para quem tem a permissão
+   simulador_comercial_supervisor. #}
 {% set _sim_url = config.get('SIMULADOR_URL', '') %}
+{% set _sim_av = _sim_url ~ '/03_simulacoes_completas.html?painel=1' %}
 <div id="page-simulador_comercial" class="hidden">
     <div class="px-4 md:px-6 pt-2 pb-1 flex items-center justify-between gap-3">
         <p class="text-[10px] font-bold uppercase tracking-[0.2em] text-[var(--primary)] flex items-center gap-1.5">
             <span class="material-symbols-outlined text-[12px]">school</span>
-            Comercial · Simulador comercial
+            Comercial · Avaliação Comercial
         </p>
         <div class="flex items-center gap-1 shrink-0">
-            <a href="{{ _sim_url }}/supervisor.html" target="_blank" rel="noopener"
+            {% if nav_is_admin or 'simulador_comercial_supervisor' in nav_pages %}
+            <a href="/simulador/resultados" target="_blank" rel="noopener"
                class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors px-2 py-1 rounded-md text-xs flex items-center gap-1"
-               title="Central de resultados (pede a senha do supervisor)">
+               title="Central de resultados das avaliações">
                 <span class="material-symbols-outlined text-[16px]">leaderboard</span>
                 Resultados
             </a>
-            <a href="{{ _sim_url }}/" target="_blank" rel="noopener"
+            {% endif %}
+            <a href="{{ _sim_av }}" target="_blank" rel="noopener"
                class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors px-2 py-1 rounded-md text-xs flex items-center gap-1"
-               title="Abrir o simulador numa aba própria">
+               title="Abrir a avaliação numa aba própria">
                 <span class="material-symbols-outlined text-[16px]">open_in_new</span>
                 Abrir em nova aba
             </a>
-            <button type="button" onclick="document.getElementById('sim-iframe').src=document.getElementById('sim-iframe').dataset.src"
-                    class="text-[var(--text-muted)] hover:text-[var(--text-primary)] transition-colors px-2 py-1 rounded-md text-xs flex items-center gap-1"
-                    title="Voltar ao início das avaliações">
-                <span class="material-symbols-outlined text-[16px]">home</span>
-                Início
-            </button>
         </div>
     </div>
 
     <div style="height: calc(100vh - 60px); min-height: 600px;">
         <iframe id="sim-iframe"
-                title="Simulador comercial"
-                data-src="{{ _sim_url }}/"
+                title="Avaliação Comercial"
+                data-src="{{ _sim_av }}"
                 src="about:blank"
                 style="width: 100%; height: 100%; border: 0; display: block; background: #eff4f6;"></iframe>
     </div>

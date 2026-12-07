@@ -69,6 +69,7 @@ export const PAGE_LABELS: Record<string, string> = {
   chamados_marketing: "Fila de chamados · Marketing",
   tracker_tarefas: "Tracker de Tarefas - TI",
   conexao_siaa: "Conexão SIAA",
+  simulador_comercial_supervisor: "Avaliação Comercial · Resultados",
 };
 
 export const CATEGORIAS = [
@@ -149,7 +150,7 @@ export const PAGE_GROUPS_CONFIG: GrupoPaginas[] = [
       "inscricao_automatica", "inscricao_automatica_admin",
       "recadastros", "comercial_dashboard", "auditoria_comercial",
       "atualizar_preco", "precos_bwipo", "leads_parados", "minha_performance", "repasse",
-      "captacao", "clicks", "leads_promotores",
+      "captacao", "clicks", "leads_promotores", "simulador_comercial", "simulador_comercial_supervisor",
     ],
   },
   {

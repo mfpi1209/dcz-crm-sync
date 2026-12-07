@@ -1,4 +1,9 @@
-"""04/12: endereço do Simulador comercial para a tela nova (GET /api/simulador/url)."""
+"""Avaliação Comercial (antes Simulador comercial): endereço para a tela nova e Resultados sem senha.
+
+04/12: GET /api/simulador/url. 07/12: a aba abre direto na Avaliação 03 e a central do supervisor
+abre pelo painel (/simulador/resultados) para quem tem `simulador_comercial_supervisor`.
+"""
+import base64
 from pathlib import Path
 
 from flask import Flask
@@ -7,21 +12,100 @@ import permissoes
 from routes import simulador
 
 
-def _cliente(monkeypatch, paginas_da_pessoa):
+class _Resp:
+    def __init__(self, status=200, content=b"", ctype="application/json; charset=utf-8"):
+        self.status_code = status
+        self.content = content
+        self.headers = {"Content-Type": ctype}
+
+
+def _cliente(monkeypatch, paginas_da_pessoa, senha="segredo"):
     monkeypatch.setattr(permissoes, "tem_alguma_pagina", lambda *p: bool(set(p) & set(paginas_da_pessoa)))
+    monkeypatch.setattr(simulador, "tem_alguma_pagina", lambda *p: bool(set(p) & set(paginas_da_pessoa)))
+    if senha is None:
+        monkeypatch.delenv("SIMULADOR_SUPERVISOR_PASSWORD", raising=False)
+    else:
+        monkeypatch.setenv("SIMULADOR_SUPERVISOR_PASSWORD", senha)
     app = Flask("t")
     app.config["SIMULADOR_URL"] = "https://treino.example/"
     app.register_blueprint(simulador.simulador_bp)
     return app.test_client()
 
 
-def test_quem_tem_a_pagina_recebe_o_endereco_do_simulador(monkeypatch):
+def _basic(senha="segredo"):
+    return "Basic " + base64.b64encode(f"supervisor:{senha}".encode()).decode()
+
+
+def test_quem_tem_a_pagina_recebe_o_endereco_da_avaliacao_03(monkeypatch):
     r = _cliente(monkeypatch, {"simulador_comercial"}).get("/api/simulador/url")
-    assert r.status_code == 200 and r.get_json() == {"url": "https://treino.example"}
+    assert r.status_code == 200
+    assert r.get_json() == {
+        "url": "https://treino.example",
+        "avaliacao": "https://treino.example/03_simulacoes_completas.html?painel=1",
+        "resultados": False,
+    }
+
+
+def test_supervisor_ve_o_atalho_de_resultados(monkeypatch):
+    r = _cliente(monkeypatch, {"simulador_comercial", "simulador_comercial_supervisor"}).get("/api/simulador/url")
+    assert r.get_json()["resultados"] is True
 
 
 def test_sem_a_pagina_e_403(monkeypatch):
     assert _cliente(monkeypatch, {"repasse"}).get("/api/simulador/url").status_code == 403
+
+
+def test_resultados_sem_permissao_e_403(monkeypatch):
+    c = _cliente(monkeypatch, {"simulador_comercial"})
+    assert c.get("/simulador/resultados").status_code == 403
+    assert c.get("/simulador/api/supervisor/results").status_code == 403
+    assert c.post("/simulador/api/supervisor/release", data=b"{}").status_code == 403
+
+
+def test_resultados_abre_a_central_com_a_senha_do_servidor(monkeypatch):
+    chamadas = []
+
+    def get(url, headers=None, timeout=None):
+        chamadas.append((url, headers))
+        html = ("<a href=\"index.html\">Voltar à central</a><script>fetch('/api/supervisor/results');"
+                "fetch('/api/supervisor/release',{method:'POST'})</script>").encode()
+        return _Resp(200, html, "text/html; charset=utf-8")
+
+    monkeypatch.setattr(simulador.requests, "get", get)
+    r = _cliente(monkeypatch, {"simulador_comercial_supervisor"}).get("/simulador/resultados")
+    assert r.status_code == 200
+    corpo = r.get_data(as_text=True)
+    assert "'/simulador/api/supervisor/results'" in corpo and "'/simulador/api/supervisor/release'" in corpo
+    assert "'/api/supervisor/" not in corpo and "Voltar à central" not in corpo
+    assert chamadas == [("https://treino.example/supervisor.html", {"Authorization": _basic()})]
+
+
+def test_repasse_das_chamadas_da_central(monkeypatch):
+    feitas = []
+    monkeypatch.setattr(simulador.requests, "get",
+                        lambda url, headers=None, timeout=None: feitas.append(("GET", url, headers)) or _Resp(200, b"[]"))
+    monkeypatch.setattr(simulador.requests, "post",
+                        lambda url, data=None, headers=None, timeout=None:
+                        feitas.append(("POST", url, headers["Authorization"], data)) or _Resp(200, b'{"ok":true}'))
+    c = _cliente(monkeypatch, {"simulador_comercial_supervisor"})
+    assert c.get("/simulador/api/supervisor/results").get_json() == []
+    assert c.post("/simulador/api/supervisor/release", data=b'{"attemptId":"a"}').get_json() == {"ok": True}
+    assert c.post("/simulador/api/supervisor/import", data=b'{"x":1}').status_code == 200
+    assert c.post("/simulador/api/supervisor/outra", data=b"{}").status_code == 404
+    assert feitas == [
+        ("GET", "https://treino.example/api/supervisor/results", {"Authorization": _basic()}),
+        ("POST", "https://treino.example/api/supervisor/release", _basic(), b'{"attemptId":"a"}'),
+        ("POST", "https://treino.example/api/supervisor/import", _basic(), b'{"x":1}'),
+    ]
+
+
+def test_senha_errada_ou_ausente_avisa_sem_pedir_login(monkeypatch):
+    monkeypatch.setattr(simulador.requests, "get", lambda *a, **k: _Resp(401))
+    r = _cliente(monkeypatch, {"simulador_comercial_supervisor"}).get("/simulador/api/supervisor/results")
+    assert r.status_code == 502 and "não confere" in r.get_json()["error"]
+    assert "WWW-Authenticate" not in r.headers
+    r = _cliente(monkeypatch, {"simulador_comercial_supervisor"}, senha=None).get("/simulador/resultados")
+    assert r.status_code == 503 and "SIMULADOR_SUPERVISOR_PASSWORD" in r.get_data(as_text=True)
 
 
 def test_app_registra_o_blueprint():
