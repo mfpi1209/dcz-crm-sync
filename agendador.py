@@ -46,6 +46,7 @@ JOBS_DO_WORKER = frozenset({
     "bwipo_painel_base",             # tabela bwipo_painel_base (o site vê pelo painel_cache_vigia)
     "assistente_referencias",         # tabela assistente_referencias (CSV gzip para a análise de planilhas)
     "bwipo_contact_ads",             # origem dos contatos (Meta/Google) → bwipo_contact_ads
+    "leads_midia",                   # tabela leads_midia no banco google_ads (painel Campanhas)
     "kommo_leads_dia",               # tabela kommo_leads_dia
     "mv_leads_rgm",                  # cria/refaz a cópia indexada (o site confere com mv_leads_rgm_site)
     "dist_comercial_schedule_check", # aplica turnos agendados (n8n)

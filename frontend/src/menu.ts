@@ -40,7 +40,7 @@ export const GRUPOS_DO_MENU: { nome: string; titulo: string; icone: string }[] =
   { nome: "premiacoes_internas", titulo: "Premiações", icone: "emoji_events" },
   { nome: "ferramentas", titulo: "Ferramentas", icone: "construction" },
   { nome: "vocacional", titulo: "Vocacional", icone: "explore" },
-  { nome: "meta", titulo: "Campanhas Meta", icone: "campaign" },
+  { nome: "meta", titulo: "Campanhas", icone: "campaign" },
   { nome: "chamados", titulo: "Chamados", icone: "support_agent" },
   { nome: "ti", titulo: "TI", icone: "memory" },
   { nome: "sistema", titulo: "Sistema", icone: "settings" },

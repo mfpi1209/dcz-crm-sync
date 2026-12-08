@@ -43,6 +43,7 @@ export const PAGE_LABELS: Record<string, string> = {
   comercial_dashboard: "Dashboard Atendimentos",
   auditoria_comercial: "Feedback Comercial",
   "meta-campaigns": "Campaign Performance",
+  campanhas_midia: "Campanhas",
   dist_comercial: "Distribuição Comercial",
   atualizar_preco: "Atualizar Preço",
   precos_bwipo: "Preços dos cursos (Bwipo)",
@@ -168,7 +169,7 @@ export const PAGE_GROUPS_CONFIG: GrupoPaginas[] = [
       { icon: "phone_in_talk", label: "Status Comercial" },
     ],
   },
-  { label: "Meta · Campanhas", section: "Operação", icon: "pie_chart", pages: ["meta-campaigns"] },
+  { label: "Campanhas", section: "Operação", icon: "pie_chart", pages: ["meta-campaigns", "campanhas_midia"] },
   {
     label: "Chamados", section: "Operação", icon: "support_agent",
     pages: ["solicitacoes_ti", "meus_chamados_ti", "chamados_ti", "chamados_marketing"],
