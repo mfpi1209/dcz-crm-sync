@@ -72,7 +72,8 @@ _JANELA_S = 900
 
 
 def _chave_tentativa(login: str) -> str:
-    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[0].strip()
+    # O último item do X-Forwarded-For é o que o proxy do EasyPanel acrescentou; o primeiro, o cliente escolhe.
+    ip = (request.headers.get("X-Forwarded-For") or request.remote_addr or "").split(",")[-1].strip()
     return hashlib.sha256(f"{ip}|{(login or '').strip().lower()}".encode()).hexdigest()
 
 
@@ -260,12 +261,16 @@ def api_mcp_identidade():
         with conn.cursor() as cur:
             bwipo = aia._bwipo_ids(cur, [u["kommo_user_id"]] if u["kommo_user_id"] else [])
             equipes = aia._equipes_do_membro(cur, u["kommo_user_id"])
+            cur.execute("SELECT pw_hash FROM app_users WHERE id = %s", (u["id"],))
+            pw = (cur.fetchone() or [None])[0] or ""
     finally:
         conn.close()
     from helpers import display_name_from_login
 
     return jsonify({
         "user_id": u["id"], "username": u["username"],
+        # Impressão (não o hash) da senha: o MCP derruba as conexões quando a senha muda no painel.
+        "credencial_fp": hashlib.sha256(f"mcp-fp:{pw}".encode()).hexdigest()[:16] if pw else "",
         "nome": display_name_from_login(u["username"]) if u["username"] else "",
         "role": u["role"], "categoria": u["categoria"], "kommo_user_id": u["kommo_user_id"],
         "bwipo_user_ids": bwipo, "equipes_membro": equipes,
@@ -354,6 +359,15 @@ def _chamar(u, caminho, metodo="GET", query=None, corpo=None, nome_tela=""):
 
 
 # ── ferramentas novas (as do Assistente IA são reaproveitadas abaixo) ────
+def t_repasse(u, a, esc):
+    """Repasse do Assistente, sem a taxa para quem não é admin (com taxa e repasse por aluno, daria para
+    calcular o valor recebido, que é só de admin)."""
+    dados = dict(aia.t_repasse(u, a, esc))
+    if u["role"] != "admin":
+        dados.pop("taxa_pct", None)
+    return dados
+
+
 def t_evasao(u, a, esc):
     return aia.t_vendas_matriculas(u, dict(a, situacao="TRANSFERIDO"), esc)
 
@@ -480,7 +494,7 @@ FERRAMENTAS: dict[str, tuple] = {
     "polos_niveis_ciclos": (aia.t_polos_filtros, "polos_cursos", "Filtros do comercial", None, "leitura"),
     "academico_resumo": (aia.t_academico, "academico", "Dashboard Acadêmico", "/app/dashboard", "leitura"),
     "inadimplencia_resumo": (aia.t_inadimplencia, "inadimplencia", "Inadimplência", "/app/inadimplencia", "leitura"),
-    "repasse_consultor": (aia.t_repasse, "financeiro", "Repasse", "/app/repasse", "leitura"),
+    "repasse_consultor": (t_repasse, "financeiro", "Repasse", "/app/repasse", "leitura"),
     "inscricoes_resumo": (aia.t_inscricoes, "inscricoes", "Inscrições", "/app/inscricao", "leitura"),
     "chamados_meus": (aia.t_chamados, "chamados", "Meus chamados", "/app/meus_chamados_ti", "leitura"),
     "chamados_fila": (t_chamados_fila, "chamados", "Fila de chamados", "/app/chamados_ti", "leitura"),

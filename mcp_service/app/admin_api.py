@@ -40,7 +40,8 @@ async def _ator(request: Request) -> perm.Usuario:
     except (tokens.TokenInvalido, KeyError, TypeError, ValueError):
         raise HTTPException(401, "Sessão do painel inválida ou vencida.") from None
     try:
-        return await perm.carregar_usuario(uid, exigir_acesso=False)
+        # fresca: rebaixar o papel no painel vale na hora para a gestão (sem esperar o cache de 60 s)
+        return await perm.carregar_usuario(uid, exigir_acesso=False, fresca=True)
     except perm.SemAcesso as e:
         raise HTTPException(403, e.msg) from None
     except painel.PainelErro as e:
@@ -101,7 +102,9 @@ async def minhas_permissoes(u: perm.Usuario = Depends(_ator)):
 
 @router.get("/minhas/acoes")
 async def minhas_acoes(u: perm.Usuario = Depends(_ator)):
-    return {"acoes": [a for a in await actions.listar(user_id=u.id, limite=50) if not a["so_admin_confirma"]]}
+    # Pedidos de privilégio aparecem para quem pediu (só acompanhar; quem confirma é outro ADMIN na gestão).
+    return {"acoes": [a | {"confirma_aqui": not a["so_admin_confirma"]}
+                      for a in await actions.listar(user_id=u.id, limite=50, codigo_para="solicitante")]}
 
 
 class Codigo(_M):
@@ -301,8 +304,9 @@ async def mudar_perfil(corpo: NivelPerfil, u: perm.Usuario = Depends(_admin)):
     if corpo.recurso not in perm.RECURSOS:
         raise HTTPException(400, "Recurso desconhecido.")
     c = await perm.carregar(forcar=True)
-    atual = c["perfil"].get((corpo.perfil, corpo.recurso, corpo.acao)) or perm.PADRAO[(corpo.perfil, corpo.acao)].get(corpo.recurso)
-    if _amplia(corpo.nivel, atual):
+    padrao = perm.PADRAO[(corpo.perfil, corpo.acao)].get(corpo.recurso)
+    atual = c["perfil"].get((corpo.perfil, corpo.recurso, corpo.acao)) or padrao
+    if _amplia(corpo.nivel if corpo.nivel is not None else padrao, atual):  # voltar ao padrão também pode ampliar
         _confirmado(corpo.confirmacao)
     async with db.pool().acquire() as conn:
         if corpo.nivel is None:
@@ -372,7 +376,9 @@ class FerramentaUsuario(_M):
 async def mudar_ferramenta_usuario(corpo: FerramentaUsuario, u: perm.Usuario = Depends(_admin)):
     if corpo.tool not in CATALOGO:
         raise HTTPException(400, "Ferramenta desconhecida.")
-    if corpo.allowed is not False:
+    if corpo.allowed is True:
+        raise HTTPException(400, "A personalização só restringe: para liberar, ligue a ferramenta no catálogo.")
+    if corpo.allowed is None:
         _confirmado(corpo.confirmacao)
     async with db.pool().acquire() as conn:
         if corpo.allowed is None:
@@ -432,7 +438,7 @@ async def ajustar_ferramenta(nome: str, corpo: AjusteFerramenta, u: perm.Usuario
 # ── 6. ações e confirmações ──────────────────────────────────────────────
 @router.get("/acoes")
 async def acoes(status: str | None = None, u: perm.Usuario = Depends(_admin)):
-    return {"acoes": await actions.listar(status=status, limite=200)}
+    return {"acoes": await actions.listar(status=status, limite=200, codigo_para="admin")}
 
 
 @router.post("/acoes/{aid}/confirmar")
@@ -473,10 +479,14 @@ class StatusCliente(_M):
 
 @router.patch("/clientes/{client_id:path}")
 async def mudar_cliente(client_id: str, corpo: StatusCliente, u: perm.Usuario = Depends(_admin)):
-    if corpo.status == "ativo":
-        _confirmado(corpo.confirmacao)
     if corpo.plataforma is not None and corpo.plataforma not in clientes.PLATAFORMAS:
         raise HTTPException(400, "Plataforma desconhecida.")
+    async with db.pool().acquire() as conn:
+        antes = await conn.fetchval("SELECT status FROM mcp_clients WHERE client_id = $1", client_id)
+    if antes is None:
+        raise HTTPException(404, "Cliente não encontrado.")
+    if (corpo.status == "ativo" and antes != "ativo") or corpo.plataforma is not None:
+        _confirmado(corpo.confirmacao)  # desbloquear ou trocar a plataforma muda quais regras valem
     async with db.pool().acquire() as conn:
         r = await conn.execute("UPDATE mcp_clients SET status = $2, plataforma = COALESCE($3, plataforma) WHERE client_id = $1",
                                client_id, corpo.status, corpo.plataforma)
@@ -516,7 +526,8 @@ async def regra_cliente(corpo: RegraCliente, u: perm.Usuario = Depends(_admin)):
 
 
 @router.delete("/clientes-regras/{rid}")
-async def apagar_regra_cliente(rid: int, u: perm.Usuario = Depends(_admin)):
+async def apagar_regra_cliente(rid: int, confirmacao: str | None = None, u: perm.Usuario = Depends(_admin)):
+    _confirmado(confirmacao)  # apagar uma regra que bloqueava amplia o acesso
     async with db.pool().acquire() as conn:
         await conn.execute("DELETE FROM mcp_client_rules WHERE id = $1", rid)
     await perm.invalidar()
@@ -589,7 +600,8 @@ async def criar_credencial(corpo: NovaCredencial, u: perm.Usuario = Depends(_adm
         except ValueError:
             raise HTTPException(400, f"IP/faixa inválida: {ip}") from None
     r = await sessoes.criar_credencial_automacao(owner=u.id, criado_por=u.id, nome=corpo.nome,
-                                                 ferramentas=sorted(set(corpo.ferramentas)), ips=corpo.ips, dias=corpo.dias)
+                                                 ferramentas=sorted(set(corpo.ferramentas)), ips=corpo.ips, dias=corpo.dias,
+                                                 credencial_fp=u.credencial_fp)
     await audit.registrar("credencial", "criada", user_id=u.id, ator_id=u.id, session_id=r["session_id"],
                           parametros={"nome": corpo.nome, "ferramentas": corpo.ferramentas, "ips": corpo.ips, "dias": corpo.dias})
     return {"id": r["id"], "credencial": r["credencial"], "expira_em": r["expira_em"],
@@ -714,8 +726,8 @@ async def auditoria(evento: str | None = None, user_id: int | None = None, ferra
         rows = await conn.fetch(
             """SELECT * FROM mcp_audit WHERE ($1::text IS NULL OR evento = $1) AND ($2::bigint IS NULL OR user_id = $2)
                  AND ($3::text IS NULL OR ferramenta = $3) AND ($4::text IS NULL OR status = $4)
-               ORDER BY ts DESC LIMIT 100 OFFSET $5""", evento, user_id, ferramenta, status, (pagina - 1) * 100)
-    return {"registros": [_linha(r) for r in rows], "pagina": pagina}
+               ORDER BY ts DESC LIMIT 101 OFFSET $5""", evento, user_id, ferramenta, status, (pagina - 1) * 100)
+    return {"registros": [_linha(r) for r in rows[:100]], "pagina": pagina, "tem_mais": len(rows) > 100}
 
 
 # ── 12. saúde e desligamento emergencial ─────────────────────────────────

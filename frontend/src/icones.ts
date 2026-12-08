@@ -33,6 +33,8 @@ const ICONES: Record<string, string> = {
   localizacao_polos: "location_on",
   cadastro_leads: "person_add",
   subir_blog: "edit_note",
+  mcp_gestao: "hub",
+  mcp_conexoes: "link",
 };
 
 export const ICONE_PADRAO = "article";

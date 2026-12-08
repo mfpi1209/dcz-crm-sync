@@ -41,7 +41,7 @@ def _hash(obj: Any) -> str:
     return hashlib.sha256(json.dumps(obj, sort_keys=True, ensure_ascii=False, default=str).encode()).hexdigest()
 
 
-def _publico(row) -> dict:
+def _publico(row, *, com_codigo: bool = False) -> dict:
     d = dict(row)
     out = {k: d.get(k) for k in ("tool", "risco", "status", "previa", "resultado", "erro", "plataforma",
                                  "client_id", "user_id", "confirmado_por", "so_admin_confirma", "exige_outro_admin")}
@@ -51,6 +51,8 @@ def _publico(row) -> dict:
     out["args"] = privacy.aplicar(d.get("args") or {}, privacy.RESTRITA)
     if d.get("risco") in ("destrutiva", "privilegio"):
         out["precisa_codigo"] = True
+        if com_codigo and d.get("status") == "pendente":
+            out["codigo"] = d["codigo"]  # só na tela do painel; nunca vai para o cliente MCP
     return out
 
 
@@ -127,16 +129,22 @@ async def status_para(aid: str, uid: int) -> dict:
 
 
 async def listar(*, user_id: int | None = None, status: str | None = None, so_privilegio: bool = False,
-                 limite: int = 100) -> list[dict]:
+                 limite: int = 100, codigo_para: str | None = None) -> list[dict]:
+    """codigo_para: "solicitante" (mostra o código das destrutivas) ou "admin" (dos pedidos de privilégio)."""
     async with db.pool().acquire() as conn:
         await conn.execute("UPDATE mcp_pending_actions SET status = 'expirada', finalizado_em = NOW() "
                            "WHERE status = 'pendente' AND expira_em < NOW()")
+        # processo que caiu no meio da execução: não fica "executando" para sempre (conferir no painel)
+        await conn.execute("UPDATE mcp_pending_actions SET status = 'falhou', finalizado_em = NOW(), "
+                           "erro = 'Execução interrompida; confira no painel se a mudança aconteceu antes de pedir de novo.' "
+                           "WHERE status = 'executando' AND confirmado_em < NOW() - INTERVAL '10 minutes'")
         rows = await conn.fetch(
             """SELECT * FROM mcp_pending_actions
                WHERE ($1::bigint IS NULL OR user_id = $1) AND ($2::text IS NULL OR status = $2)
                  AND (NOT $3 OR so_admin_confirma) ORDER BY criado_em DESC LIMIT $4""",
             user_id, status, so_privilegio, max(1, min(limite, 500)))
-    return [_publico(r) for r in rows]
+    return [_publico(r, com_codigo=(codigo_para == "solicitante" and not r["so_admin_confirma"])
+                     or (codigo_para == "admin" and r["so_admin_confirma"])) for r in rows]
 
 
 async def _finalizar(aid, status: str, resultado: Any, erro: str | None) -> None:
@@ -170,7 +178,8 @@ async def _identidade_da_sessao(row) -> Identidade | None:
         return None
     return Identidade(session_id=str(s["id"]), user_id=int(s["user_id"]), client_id=s["client_id"],
                       plataforma=s["plataforma"], tipo=s["tipo"], escopos=list(s["escopos"]),
-                      ferramentas=list(s["ferramentas"]) if s["ferramentas"] is not None else None)
+                      ferramentas=list(s["ferramentas"]) if s["ferramentas"] is not None else None,
+                      credencial_fp=s["credencial_fp"])
 
 
 async def confirmar(aid: str, ator: perm.Usuario, codigo: str | None) -> dict:
@@ -190,6 +199,8 @@ async def confirmar(aid: str, ator: perm.Usuario, codigo: str | None) -> dict:
         raise AcaoErro("Ação não encontrada.", 404)
     if row["risco"] in ("destrutiva", "privilegio") and (codigo or "").strip().upper() != row["codigo"]:
         raise AcaoErro("Código de confirmação incorreto.", 400)
+    if not await perm.servico_ativo():
+        raise AcaoErro("O acesso externo está desligado (emergência): nenhuma ação pedida pelo MCP é executada.", 503)
     async with db.pool().acquire() as conn:
         trocou = await conn.fetchrow(
             """UPDATE mcp_pending_actions SET status = 'executando', confirmado_por = $2, confirmado_em = NOW()
@@ -208,6 +219,10 @@ async def confirmar(aid: str, ator: perm.Usuario, codigo: str | None) -> dict:
         if ident is None or f is None:
             raise executor.Negado("A conexão que pediu a ação foi revogada ou venceu.")
         solicitante = await perm.carregar_usuario(row["user_id"], fresca=True)
+        from .oauth.sessoes import senha_conferida
+
+        if not await senha_conferida(ident, solicitante):
+            raise executor.Negado("A senha do painel mudou depois do pedido: a conexão foi revogada.")
         c = await perm.carregar(forcar=True)
         esc = await executor.autorizar(solicitante, ident, f, c)
         pol = executor.politica_para(c, ident, f)

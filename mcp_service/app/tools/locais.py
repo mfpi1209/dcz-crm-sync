@@ -20,15 +20,18 @@ async def efetivas(u: perm.Usuario, ident: sessoes.Identidade | None, c: dict) -
         recursos[r] = {"rotulo": meta["rotulo"], "leitura": await perm.nivel(u, r, "leitura"),
                        "escrita": await perm.nivel(u, r, "escrita")}
     ferramentas = []
+    # Sem conexão (tela do painel): confere catálogo, personalização, perfil e níveis; as regras por
+    # cliente e o escopo OAuth dependem de cada conexão e aparecem só pela ferramenta mcp_minhas_permissoes.
+    alvo = ident or sessoes.Identidade(session_id="", user_id=u.id, client_id="-", plataforma="-", tipo="oauth",
+                                       escopos=list(perm.ESCOPOS))
     for f in CATALOGO.values():
         motivo = None
-        if ident is not None:
-            try:
-                await executor.autorizar(u, ident, f, c)
-            except executor.Negado as e:
-                motivo = e.msg
-            except (painel.PainelErro, perm.SemAcesso):
-                motivo = "Não foi possível conferir agora."
+        try:
+            await executor.autorizar(u, alvo, f, c)
+        except executor.Negado as e:
+            motivo = e.msg
+        except (painel.PainelErro, perm.SemAcesso):
+            motivo = "Não foi possível conferir agora."
         ferramentas.append({"nome": f.nome, "titulo": f.titulo, "acao": f.acao, "risco": f.risco,
                             "liberada": motivo is None, "motivo": motivo})
     return {"usuario": {"id": u.id, "nome": u.nome, "perfil": u.perfil, "equipes_que_gerencia": u.equipes},

@@ -25,11 +25,13 @@ PLATAFORMAS = {
     "chatgpt": "ChatGPT", "claude": "Claude", "gemini": "Gemini", "cursor": "Cursor",
     "local": "Aplicativo local (Claude Code, Cursor, Gemini CLI...)", "n8n": "n8n", "outro": "Outro cliente",
 }
-_HOSTS = [
-    ("chatgpt", re.compile(r"(^|\.)(chatgpt\.com|openai\.com)$")),
-    ("claude", re.compile(r"(^|\.)(claude\.ai|claude\.com|anthropic\.com)$")),
-    ("gemini", re.compile(r"(^|\.)(gemini\.google\.com|google\.com|googleusercontent\.com)$")),
-    ("cursor", re.compile(r"(^|\.)(cursor\.com|cursor\.sh)$")),
+# Plataforma só por endereço de retorno OFICIAL e exato (revisão de 08/12: qualquer um hospeda conteúdo em
+# subdomínios de google.com ou em caminhos de chatgpt.com; deduzir pelo domínio deixava falsificar a plataforma).
+# Todo o resto é "outro" (padrão: só leitura). O admin pode reclassificar um cliente na tela, com confirmação.
+_OFICIAIS = [
+    ("chatgpt", re.compile(r"^https://chatgpt\.com/(connector_platform_oauth_redirect|connector/oauth/[A-Za-z0-9_-]{1,80})$")),
+    ("claude", re.compile(r"^https://(claude\.ai|claude\.com)/api/mcp/auth_callback$")),
+    ("cursor", re.compile(r"^https://(www\.)?cursor\.com/agents/mcp/oauth/callback$")),
 ]
 _LOOPBACK = ("localhost", "127.0.0.1", "[::1]", "::1")
 
@@ -72,10 +74,11 @@ def classificar(redirect_uris: list[str], nome: str = "", client_id: str = "") -
     n8n = [h.lower() for h in cfg.n8n_hosts]
     if "n8n" in (nome or "").lower() or any(h in n8n or any(h.endswith("." + x) for x in n8n) for h in hosts):
         return "n8n"
-    for plat, rx in _HOSTS:
-        if hosts and all(rx.search(h) for h in hosts):
+    uris = [u for u in redirect_uris or [] if isinstance(u, str)]
+    for plat, rx in _OFICIAIS:
+        if uris and all(rx.match(u) for u in uris):
             return plat
-    if hosts and all(eh_loopback(h) for h in hosts):
+    if uris and all(eh_loopback(urlparse(u).hostname or "") for u in uris):
         return "local"
     return "outro"
 
@@ -116,15 +119,20 @@ async def obter(client_id: str) -> dict | None:
     return dict(row) if row else None
 
 
-async def _ip_publico(host: str) -> bool:
-    if get_config().dev_inseguro:
-        return True
+async def _ip_publico(host: str) -> str | None:
+    """IP público já validado (a conexão vai NESTE IP: sem segunda resolução de DNS). None = recusado."""
     try:
         infos = await asyncio.get_running_loop().getaddrinfo(host, 443)
     except OSError:
-        return False
-    ips = {i[4][0] for i in infos}
-    return bool(ips) and all(ipaddress.ip_address(ip.split("%")[0]).is_global for ip in ips)
+        return None
+    ips = sorted({i[4][0].split("%")[0] for i in infos})
+    if not ips:
+        return None
+    if get_config().dev_inseguro:
+        return ips[0]
+    if not all(ipaddress.ip_address(ip).is_global for ip in ips):
+        return None
+    return ips[0]
 
 
 async def buscar_cimd(url: str) -> dict:
@@ -132,11 +140,20 @@ async def buscar_cimd(url: str) -> dict:
     p = urlparse(url)
     if p.scheme != "https" or not p.hostname or not p.path or p.path == "/" or p.username or p.port not in (None, 443):
         raise ClienteInvalido("client_id precisa ser uma URL https com caminho.")
-    if not await _ip_publico(p.hostname):
+    ip = await _ip_publico(p.hostname)
+    if not ip:
         raise ClienteInvalido("Endereço do cliente não é público.")
-    try:
-        async with httpx.AsyncClient(timeout=5, follow_redirects=False) as cli:
-            async with cli.stream("GET", url, headers={"Accept": "application/json"}) as r:
+    from .. import limits
+
+    if not await limits.taxa("cimd_dia", "global", 500, 86400):
+        raise ClienteInvalido("Muitos clientes novos hoje. Tente amanhã.")
+    alvo = url.replace(p.netloc, f"[{ip}]" if ":" in ip else ip, 1)
+
+    async def ler() -> bytes:
+        # Conecta no IP validado (contra troca de DNS), com SNI e Host do nome; sem proxy do ambiente.
+        async with httpx.AsyncClient(timeout=5, follow_redirects=False, trust_env=False) as cli:
+            async with cli.stream("GET", alvo, headers={"Accept": "application/json", "Host": p.hostname},
+                                  extensions={"sni_hostname": p.hostname}) as r:
                 if r.status_code != 200:
                     raise ClienteInvalido(f"Documento do cliente respondeu {r.status_code}.")
                 corpo = b""
@@ -144,7 +161,11 @@ async def buscar_cimd(url: str) -> dict:
                     corpo += pedaco
                     if len(corpo) > 65536:
                         raise ClienteInvalido("Documento do cliente grande demais.")
-    except httpx.HTTPError as e:
+                return corpo
+
+    try:
+        corpo = await asyncio.wait_for(ler(), timeout=8)  # tempo total, não por leitura
+    except (httpx.HTTPError, asyncio.TimeoutError) as e:
         raise ClienteInvalido("Não consegui ler o documento do cliente.") from e
     try:
         meta = json.loads(corpo)

@@ -53,6 +53,9 @@ const PrecosBwipo = lazy(() => import("./paginas/PrecosBwipo").then((m) => ({ de
 // Só admin, uso raro: também sob demanda.
 const TelasAposentadas = lazy(() => import("./paginas/TelasAposentadas").then((m) => ({ default: m.TelasAposentadas })));
 const AssistenteIA = lazy(() => import("./paginas/AssistenteIA").then((m) => ({ default: m.AssistenteIA })));
+// MCP externo (08/12/2026): telas novas, só com MCP_ENABLED=1 (o menu esconde sem a flag).
+const McpGestao = lazy(() => import("./paginas/McpGestao").then((m) => ({ default: m.McpGestao })));
+const McpConexoes = lazy(() => import("./paginas/McpConexoes").then((m) => ({ default: m.McpConexoes })));
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
 // Tela grande (renovação, agenda, históricos): também sob demanda.
 const ConexaoSiaa = lazy(() => import("./paginas/ConexaoSiaa").then((m) => ({ default: m.ConexaoSiaa })));
@@ -160,6 +163,8 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   "meta-campaigns": CampanhasMeta, // 01/12: aguarda aprovação
   premiacoes_internas: PremiacoesInternas, // 01/12: aguarda aprovação
   assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
+  mcp_gestao: McpGestao, // 08/12: tela nova, só admin (Gerenciamento MCP)
+  mcp_conexoes: McpConexoes, // 08/12: tela nova, todo usuário logado (Minhas conexões MCP)
   inscricao_automatica: InscricaoAutomatica, // as 7 abas já estão aqui (desenvolvida no /app/ desde 30/11); aguarda aprovação
   telas_aposentadas: TelasAposentadas, // 02/12: tela nova (não é migração)
   simulador_comercial: Simulador, // 04/12: iframe do app do Treinamento, como na antiga

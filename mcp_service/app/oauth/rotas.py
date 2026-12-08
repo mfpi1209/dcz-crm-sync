@@ -147,16 +147,16 @@ async def authorize(request: Request):
         redirect_uri = cli["redirect_uris"][0]
     if redirect_uri not in cli["redirect_uris"] or not clientes.redirect_valido(redirect_uri):
         return _pagina_erro("Endereço de retorno não cadastrado para este cliente.")
-    # A partir daqui os erros voltam para o cliente (redirect_uri conferido).
+    # Erro antes do login vira página, não redirecionamento: qualquer um registra um cliente com o endereço que
+    # quiser, e devolver o erro para lá faria deste domínio um redirecionador aberto (RFC 9700, 4.11.2).
     state = q.get("state")
-    base = {"state": state, "iss": cfg.issuer}
     if q.get("response_type") != "code":
-        return _volta(redirect_uri, base | {"error": "unsupported_response_type"})
+        return _pagina_erro("Pedido inválido: response_type precisa ser code.")
     if q.get("code_challenge_method") != "S256" or not _CHALLENGE.match(q.get("code_challenge") or ""):
-        return _volta(redirect_uri, base | {"error": "invalid_request", "error_description": "PKCE S256 obrigatório."})
+        return _pagina_erro("Pedido inválido: PKCE S256 obrigatório.")
     recurso = (q.get("resource") or "").rstrip("/")
     if recurso and recurso != cfg.resource_url.rstrip("/"):
-        return _volta(redirect_uri, base | {"error": "invalid_target", "error_description": "resource desconhecido."})
+        return _pagina_erro("Pedido inválido: este servidor não é o recurso pedido.")
     pedidos = [s for s in (q.get("scope") or "").split() if s]
     if any(s not in perm.ESCOPOS for s in pedidos):
         # escopo desconhecido (ex.: offline_access) é ignorado, não é erro
@@ -255,35 +255,45 @@ async def token(request: Request):
         if not bruto:
             return _erro_token("invalid_grant", "Código inválido, vencido ou já usado.")
         d = json.loads(bruto)
-        if d["client_id"] != client_id or d["redirect_uri"] != str(form.get("redirect_uri") or d["redirect_uri"]):
+        if d["client_id"] != client_id or d["redirect_uri"] != str(form.get("redirect_uri") or ""):
             return _erro_token("invalid_grant", "Código não pertence a este cliente.")
+        cli = await clientes.obter(client_id)
+        if not cli or cli["status"] != "ativo":
+            return _erro_token("invalid_client", "Cliente bloqueado pelo administrador.", 401)
         if not _pkce_ok(str(form.get("code_verifier") or ""), d["challenge"]):
             return _erro_token("invalid_grant", "PKCE inválido.")
         try:
-            await perm.carregar_usuario(int(d["user_id"]), fresca=True)
+            u = await perm.carregar_usuario(int(d["user_id"]), fresca=True)
         except perm.SemAcesso as e:
             return _erro_token("invalid_grant", e.msg)
         resp = await sessoes.nova_conexao_oauth(user_id=int(d["user_id"]), client_id=client_id,
-                                                plataforma=d["plataforma"], escopos=d["escopos"])
+                                                plataforma=d["plataforma"], escopos=d["escopos"],
+                                                credencial_fp=u.credencial_fp)
         await audit.registrar("token", "emitido", user_id=int(d["user_id"]), client_id=client_id,
                               plataforma=d["plataforma"], session_id=resp["session_id"], ip=ip)
         resp.pop("session_id")
         return _sem_cache(JSONResponse(resp))
     if grant == "refresh_token":
+        cli = await clientes.obter(client_id)
+        if not cli or cli["status"] != "ativo":
+            return _erro_token("invalid_client", "Cliente bloqueado pelo administrador.", 401)
         try:
             resp = await sessoes.renovar(str(form.get("refresh_token") or ""), client_id)
         except sessoes.RenovacaoInvalida as e:
             await audit.registrar("token", "renovacao_recusada", client_id=client_id, motivo=str(e), ip=ip)
             return _erro_token("invalid_grant", str(e))
         try:
-            await perm.carregar_usuario(int(resp["user_id"]), fresca=True)
+            u = await perm.carregar_usuario(int(resp["user_id"]), fresca=True)
         except perm.SemAcesso as e:
             await sessoes.revogar(resp["session_id"], por=None, motivo="acesso removido")
             return _erro_token("invalid_grant", e.msg)
+        if resp.get("credencial_fp") and u.credencial_fp and resp["credencial_fp"] != u.credencial_fp:
+            await sessoes.revogar(resp["session_id"], por=None, motivo="senha trocada no painel")
+            return _erro_token("invalid_grant", "Sua senha do painel mudou: conecte de novo.")
         await audit.registrar("token", "renovado", user_id=resp["user_id"], client_id=client_id,
                               plataforma=resp["plataforma"], session_id=resp["session_id"], ip=ip)
-        for k in ("session_id", "user_id", "plataforma"):
-            resp.pop(k)
+        for k in ("session_id", "user_id", "plataforma", "credencial_fp"):
+            resp.pop(k, None)
         return _sem_cache(JSONResponse(resp))
     return _erro_token("unsupported_grant_type", "Use authorization_code ou refresh_token.")
 

@@ -48,7 +48,10 @@ return 0
 
 
 @contextlib.asynccontextmanager
-async def vaga(nome: str, limite: int, *, ttl_s: int = 60, espera_s: float = 0.0):
+async def vaga(nome: str, limite: int, *, ttl_s: int = 60, espera_s: float = 0.0,
+               manter_em: tuple[type[BaseException], ...] = ()):
+    """`manter_em`: exceções que NÃO devolvem a vaga (ela vence sozinha em `ttl_s`). Ex.: timeout do painel,
+    que continua processando o pedido mesmo depois que desistimos de esperar."""
     r = redis()
     k = chave("vaga", nome)
     meu = secrets.token_hex(8)
@@ -61,6 +64,12 @@ async def vaga(nome: str, limite: int, *, ttl_s: int = 60, espera_s: float = 0.0
         await asyncio.sleep(0.2)
     try:
         yield
-    finally:
+    except manter_em:
+        raise
+    except BaseException:
+        with contextlib.suppress(Exception):
+            await r.zrem(k, meu)
+        raise
+    else:
         with contextlib.suppress(Exception):
             await r.zrem(k, meu)

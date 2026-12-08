@@ -99,7 +99,8 @@ class PainelFalso:
     def usuario(self, uid: int, *, role="viewer", categoria="Comercial", kommo=None, bwipo=None, pode=True, nome=None):
         self.usuarios[uid] = {"user_id": uid, "username": f"user{uid}", "nome": nome or f"Usuário {uid}", "role": role,
                               "categoria": categoria, "kommo_user_id": kommo, "bwipo_user_ids": bwipo or [],
-                              "paginas": [], "pode_mcp": pode, "precisa_trocar_senha": not pode}
+                              "paginas": [], "pode_mcp": pode, "precisa_trocar_senha": not pode,
+                              "credencial_fp": f"fp{uid}"}
 
     def _no_escopo(self, esc: dict, kommo_uid) -> bool:
         return esc.get("nivel") == "total" or kommo_uid in set(esc.get("kommo_uids") or [])

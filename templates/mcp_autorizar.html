@@ -9,7 +9,9 @@
                  style="background: rgba(59,130,246,0.10); border: 1px solid rgba(59,130,246,0.35); color: #bfdbfe;">
                 <strong>{{ cliente }}</strong> quer acessar o painel em seu nome.
                 <div class="mt-2 text-xs" style="color:#cbd5e1">
-                    Plataforma: {{ plataforma }} · Volta para: {{ destino or "—" }}<br>
+                    Plataforma: {% if plataforma == "outro" %}<strong style="color:#fcd34d">não verificada</strong>{% else %}{{ plataforma }}{% endif %}
+                    · Volta para: <strong>{{ destino or "—" }}</strong><br>
+                    {% if plataforma == "outro" %}<span style="color:#fcd34d">Só continue se você mesmo começou esta conexão agora, no aplicativo que conhece.</span><br>{% endif %}
                     Acesso pedido: {% for e in escopos %}{{ "leitura" if e == "painel.leitura" else ("ações (com as regras do administrador)" if e == "painel.escrita" else e) }}{% if not loop.last %}, {% endif %}{% else %}leitura{% endfor %}.
                     Você só verá o que já pode ver no painel, dentro do que o administrador liberou para o MCP.
                 </div>

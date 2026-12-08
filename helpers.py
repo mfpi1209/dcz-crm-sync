@@ -87,6 +87,9 @@ ALL_PAGES = [
     "inscricao_automatica_admin",
     # Assistente IA (30/11/2026): tela só no front novo; some do menu sem ASSISTENTE_IA_ENABLED=1.
     "assistente_ia",
+    # MCP externo (08/12/2026): telas só no front novo; somem do menu sem MCP_ENABLED=1.
+    # Gerenciamento MCP é só admin; Minhas conexões, todo usuário logado (não dependem de permissão marcada).
+    "mcp_gestao", "mcp_conexoes",
     # Sub-permissoes do Disparador WhatsApp (uma por aba do iframe do
     # tool_whatsapp_alunos). Quem tem 'disparador_whatsapp' mas nenhuma
     # sub abaixo => ve TUDO (compat). Quem tem 1+ sub => ve so as marcadas.

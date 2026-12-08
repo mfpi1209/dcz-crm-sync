@@ -50,7 +50,8 @@ _CHAVES: list[tuple[str, re.Pattern]] = [
                             r"orientação|biometr|genetic|genétic|sindica|filiacao_politica|laudo|gestante|hiv)", re.I)),
     ("bancario", re.compile(r"(^banco$|banco_|agencia|agência|conta_corrente|conta_bancaria|numero_conta|^pix$|_pix$|"
                             r"cartao|cartão|card_number|iban|chave_pix)", re.I)),
-    ("documento", re.compile(r"(\bcpf|^rg$|^rg_|_rg$|rg_doc|documento|passaporte|\bcnh\b|titulo_eleitor|\bnis\b|\bpis\b)", re.I)),
+    ("documento", re.compile(r"((^|_)cpf|^rg$|^rg_|_rg$|rg_doc|documento|passaporte|(^|_)cnh(_|$)|titulo_eleitor|"
+                             r"(^|_)nis(_|$)|(^|_)pis(_|$))", re.I)),
     ("telefone", re.compile(r"(telefone|fone|phone|celular|whats)", re.I)),
     ("email", re.compile(r"(e-?mail)", re.I)),
     ("rgm", re.compile(r"^rgm(s)?$|_rgm$|^rgm_", re.I)),
@@ -71,6 +72,8 @@ _RX_SEGREDO_TXT = [
     re.compile(r"(?i)((?:api[_-]?key|token|secret|senha|password|authorization)[\"']?\s*[:=]\s*[\"']?)[^\s\"',}]{4,}"),
 ]
 _RX_CPF = re.compile(r"(?<![\d*])(\d{3})\.?(\d{3})\.?(\d{3})-?(\d{2})(?![\d*])")
+_RX_CPF_FORMATADO = re.compile(r"(?<![\d*])(\d{3})\.(\d{3})\.(\d{3})-(\d{2})(?![\d*])")
+_RX_DOC_MASCARADO = re.compile(r"^\*\*\*\.\d{3}\.\d{3}-\*\*$")
 _RX_EMAIL = re.compile(r"\b([A-Za-z0-9._%+-])[A-Za-z0-9._%+-]*@([A-Za-z0-9-])[A-Za-z0-9.-]*\.([A-Za-z]{2,})\b")
 _RX_FONE = re.compile(r"(?<![\d*])(?:\+?55[\s.-]?)?\(?\d{2}\)?[\s.-]?9?\d{4}[\s.-]?(\d{4})(?![\d*])")
 _RX_CARTAO = re.compile(r"(?<!\d)(?:\d[ -]?){12,18}(\d{4})(?!\d)")
@@ -129,7 +132,7 @@ def mascarar(categoria: str, valor: Any) -> Any:
         return "[oculto]"
     s = str(valor)
     if categoria == "documento":
-        if "*" in s:
+        if _RX_DOC_MASCARADO.match(s):
             return s
         d = re.sub(r"\D", "", s)
         return mascarar_cpf_txt(d) if len(d) == 11 else ("*" * max(0, len(s) - 2) + s[-2:] if len(s) > 2 else "**")
@@ -150,20 +153,34 @@ def mascarar(categoria: str, valor: Any) -> Any:
     return "***"
 
 
-def limpar_texto(texto: str, pol: Politica) -> str:
-    """Varredura de texto livre: segredos sempre saem; CPF, e-mail, telefone e cartão conforme a política."""
-    s = texto
+def _sem_segredos(s: str) -> str:
     for rx in _RX_SEGREDO_TXT:
         s = rx.sub(lambda m: (m.group(1) if m.lastindex else "") + "[REMOVIDO]", s)
+    return s
+
+
+def limpar_texto(texto: str, pol: Politica, *, pular: str | None = None, tecnico: bool = False) -> str:
+    """Varredura de texto livre: segredos sempre saem; CPF, e-mail, telefone e cartão conforme a política.
+
+    `pular`: a categoria do próprio campo, já liberada (um telefone liberado não é mascarado como "CPF").
+    `tecnico`: campo de identificador (id, número, protocolo): só segredos, e-mail e CPF formatado, para
+    não confundir um número de negócio com telefone.
+    """
+    s = _sem_segredos(texto)
     m_doc = pol.modo("documento")
-    s = _RX_CPF.sub(lambda m: "[oculto]" if m_doc == "bloqueado" else f"***.{m.group(2)}.{m.group(3)}-**", s)
+    if pular != "documento":
+        rx_cpf = _RX_CPF_FORMATADO if tecnico or pular == "telefone" else _RX_CPF
+        s = rx_cpf.sub(lambda m: "[oculto]" if m_doc == "bloqueado" else f"***.{m.group(2)}.{m.group(3)}-**", s)
     m_mail = pol.modo("email")
-    if m_mail != "completo":
+    if m_mail != "completo" and pular != "email":
         s = _RX_EMAIL.sub(lambda m: "[oculto]" if m_mail == "bloqueado" else f"{m.group(1)}***@{m.group(2)}***.{m.group(3)}", s)
+    if tecnico:
+        return s
     m_ban = pol.modo("bancario")
-    s = _RX_CARTAO.sub(lambda m: "[oculto]" if m_ban == "bloqueado" else "****" + m.group(1), s)
+    if pular != "bancario":
+        s = _RX_CARTAO.sub(lambda m: "[oculto]" if m_ban == "bloqueado" else "****" + m.group(1), s)
     m_tel = pol.modo("telefone")
-    if m_tel != "completo":
+    if m_tel != "completo" and pular != "telefone":
         s = _RX_FONE.sub(lambda m: "[oculto]" if m_tel == "bloqueado" else f"(**) *****-{m.group(1)}", s)
     return s
 
@@ -190,11 +207,8 @@ def aplicar(obj: Any, pol: Politica, *, _chave: str = "", _prof: int = 0) -> Any
                         out[ks] = mascarar(cat, v)
                     continue
                 if isinstance(v, str):
-                    # campo de categoria conhecida e liberada: só segredos saem (um telefone não é "CPF")
-                    s = v
-                    for rx in _RX_SEGREDO_TXT:
-                        s = rx.sub("[REMOVIDO]", s)
-                    out[ks] = s
+                    # categoria liberada: a varredura das OUTRAS categorias continua (um "nome" pode trazer CPF)
+                    out[ks] = limpar_texto(v, pol, pular=cat, tecnico=bool(_ID.search(ks)))
                     continue
             out[ks] = aplicar(v, pol, _chave=ks, _prof=_prof + 1)
         return out
@@ -204,12 +218,7 @@ def aplicar(obj: Any, pol: Politica, *, _chave: str = "", _prof: int = 0) -> Any
             return [mascarar(cat, v) if not isinstance(v, (dict, list)) else aplicar(v, pol, _prof=_prof + 1) for v in obj]
         return [aplicar(v, pol, _chave=_chave, _prof=_prof + 1) for v in obj]
     if isinstance(obj, str):
-        if _ID.search(_chave or ""):
-            s = obj
-            for rx in _RX_SEGREDO_TXT:
-                s = rx.sub("[REMOVIDO]", s)
-            return s
-        return limpar_texto(obj, pol)
+        return limpar_texto(obj, pol, tecnico=bool(_ID.search(_chave or "")))
     return obj
 
 

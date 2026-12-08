@@ -22,7 +22,7 @@ from pydantic import ValidationError
 
 from .. import actions, audit, kb, limits, painel, perm, privacy
 from ..config import get_config
-from ..oauth.sessoes import Identidade, tocar
+from ..oauth.sessoes import Identidade, senha_conferida, tocar
 from ..redis_client import chave, redis
 from . import locais
 from .catalogo import CATALOGO, Ferramenta
@@ -70,7 +70,8 @@ async def autorizar(u: perm.Usuario, ident: Identidade, f: Ferramenta, c: dict) 
     if f.acao == "escrita" and perm.ESCOPO_ESCRITA not in ident.escopos:
         raise Negado("Esta conexão foi autorizada só para leitura. Conecte de novo pedindo ações.", "escopo")
     individual = perm.ferramenta_do_usuario(c, u.id, f.nome)
-    ligada = individual if individual is not None else perm.ferramenta_ligada(c, f.nome, f.padrao_ligada)
+    # A personalização individual só restringe: desligada no catálogo = desligada para todos.
+    ligada = perm.ferramenta_ligada(c, f.nome, f.padrao_ligada) and individual is not False
     if not ligada:
         raise Negado("Ferramenta desligada pelo administrador.", "desligada")
     if f.recurso is None:
@@ -148,7 +149,9 @@ async def executar(ident: Identidade, nome: str, args: Any) -> Resultado:
             return await fim(Resultado(False, erro="Muitos pedidos por minuto. Espere um pouco.", codigo="limite"),
                              "limitado", f"limite {nome_lim}")
     try:
-        u = await perm.carregar_usuario(ident.user_id)
+        u = await perm.carregar_usuario(ident.user_id, fresca=f.so_admin)  # admin rebaixado vale na hora
+        if not await senha_conferida(ident, u):
+            raise perm.SemAcesso("Sua senha do painel mudou: conecte o aplicativo de novo.", "senha")
         c = await perm.carregar()
         esc = await autorizar(u, ident, f, c)
     except perm.SemAcesso as e:
@@ -251,6 +254,8 @@ async def visiveis(ident: Identidade) -> list[Ferramenta]:
     """Ferramentas que este usuário pode chamar por esta conexão (a lista é recalculada a cada pedido)."""
     try:
         u = await perm.carregar_usuario(ident.user_id)
+        if not await senha_conferida(ident, u):
+            return []
         c = await perm.carregar()
     except Exception:  # noqa: BLE001
         return []

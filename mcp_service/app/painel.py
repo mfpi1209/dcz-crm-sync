@@ -56,8 +56,9 @@ def _token(uid: int, extra: dict | None = None) -> str:
 async def _pedir(metodo: str, caminho: str, uid: int, *, extra: dict | None = None, corpo: dict | None = None) -> Any:
     cfg = get_config()
     try:
-        async with limits.vaga("painel", cfg.max_painel_calls, ttl_s=cfg.painel_timeout_s + 5,
-                               espera_s=cfg.painel_espera_s):
+        # Em timeout a vaga fica presa até vencer: o gunicorn continua o pedido e a thread segue ocupada.
+        async with limits.vaga("painel", cfg.max_painel_calls, ttl_s=cfg.painel_timeout_s + 60,
+                               espera_s=cfg.painel_espera_s, manter_em=(httpx.TimeoutException,)):
             r = await cliente().request(metodo, caminho, json=corpo,
                                         headers={"Authorization": f"Bearer {_token(uid, extra)}"})
     except limits.Ocupado as e:

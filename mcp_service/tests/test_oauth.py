@@ -72,9 +72,11 @@ async def test_authorize_valida_cliente_redirect_pkce_resource(cliente, ambiente
     r = await cliente.get("/oauth/authorize", params=base | {"redirect_uri": "https://evil.com/cb"})
     assert r.status_code == 400  # nunca redireciona para endereço não cadastrado
     r = await cliente.get("/oauth/authorize", params=base | {"code_challenge_method": "plain"})
-    assert r.status_code == 302 and "error=invalid_request" in r.headers["location"]
+    assert r.status_code == 400 and "location" not in r.headers  # sem redirecionamento aberto
     r = await cliente.get("/oauth/authorize", params=base | {"resource": "https://outro.servidor/mcp"})
-    assert "error=invalid_target" in r.headers["location"]
+    assert r.status_code == 400 and "location" not in r.headers
+    r = await cliente.get("/oauth/authorize", params=base | {"response_type": "token"})
+    assert r.status_code == 400 and "location" not in r.headers
 
 
 async def _codigo(cliente, uid, cid, challenge, redirect="https://claude.ai/api/mcp/auth_callback"):
@@ -167,7 +169,7 @@ async def test_renovacao_de_outro_cliente_recusada(cliente, ambiente):
     tok = await conectar(cliente, 10)
     r = await cliente.post("/oauth/token", data={"grant_type": "refresh_token", "refresh_token": tok["refresh_token"],
                                                  "client_id": "dcr_outro"})
-    assert r.status_code == 400
+    assert r.status_code == 401 and r.json()["error"] == "invalid_client"
 
 
 async def test_revogacao_rfc7009_vale_na_hora(cliente, ambiente):
@@ -210,3 +212,21 @@ async def test_plataformas(ambiente):
     assert classificar(["https://n8n.empresa.teste/cb"]) == "n8n"
     assert classificar(["https://x.com/cb"], nome="Meu n8n") == "n8n"
     assert classificar(["https://evil-chatgpt.com.attacker.io/cb"]) == "outro"
+    # revisão de 08/12: domínio "oficial" com conteúdo de terceiros não vale como plataforma
+    assert classificar(["https://script.google.com/macros/s/ATACANTE/exec"]) == "outro"
+    assert classificar(["https://chatgpt.com/aip/g-atacante/oauth/callback"]) == "outro"
+    assert classificar(["https://chatgpt.com/connector/oauth/abc123"]) == "chatgpt"
+    assert classificar(["https://claude.ai/api/mcp/auth_callback", "https://evil.com/cb"]) == "outro"
+
+
+async def test_trocar_a_senha_no_painel_derruba_a_conexao(cliente, ambiente):
+    await _usuario(ambiente)
+    tok = await conectar(cliente, 10)
+    assert await ferramentas(cliente, tok["access_token"])
+    ambiente["painel"].usuarios[10]["credencial_fp"] = "senha-nova"
+    await ambiente["redis"].delete("dczmcp:ident:10")  # cache de 60 s da identidade
+    assert await ferramentas(cliente, tok["access_token"]) == []
+    assert (await rpc(cliente, tok["access_token"], "tools/list")).status_code == 401  # já revogada
+    r = await cliente.post("/oauth/token", data={"grant_type": "refresh_token", "refresh_token": tok["refresh_token"],
+                                                 "client_id": tok["client_id"]})
+    assert r.status_code == 400

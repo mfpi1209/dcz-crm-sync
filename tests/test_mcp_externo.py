@@ -319,3 +319,24 @@ def test_rotas_do_gateway_passam_no_guarda_de_permissao():
     """O teste de rotas exige checagem própria: o gateway confere o token com abort(403)."""
     texto = (RAIZ / "routes" / "mcp_externo.py").read_text(encoding="utf-8")
     assert "abort(403)" in texto and "abort(404)" in texto
+
+def test_repasse_sem_taxa_para_quem_nao_e_admin(env):
+    cli = _app().test_client()
+    dados = {"taxa_pct": 10, "alunos": [{"rgm": "1", "repasse": 50.0}], "repasse_total": 50.0}
+    esc = {"recurso": "financeiro", "nivel": "proprio", "kommo_uids": [110]}
+    with patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)), \
+            patch.object(aia, "t_repasse", side_effect=lambda *_: dict(dados)):
+        r = cli.post("/api/mcp/interno/ferramentas/repasse_consultor", headers=_gw(10, "repasse_consultor", esc),
+                     json={"args": {}}).get_json()
+        assert "taxa_pct" not in r["dados"] and r["dados"]["repasse_total"] == 50.0
+        r = cli.post("/api/mcp/interno/ferramentas/repasse_consultor", headers=_gw(1, "repasse_consultor",
+                     {"recurso": "financeiro", "nivel": "total"}), json={"args": {}}).get_json()
+        assert r["dados"]["taxa_pct"] == 10
+
+
+def test_limite_de_tentativas_usa_o_ip_do_proxy(env):
+    with _app().test_request_context("/mcp/autorizar", headers={"X-Forwarded-For": "1.2.3.4, 10.0.0.9"}):
+        a = mcp._chave_tentativa("ana")
+    with _app().test_request_context("/mcp/autorizar", headers={"X-Forwarded-For": "9.9.9.9, 10.0.0.9"}):
+        b = mcp._chave_tentativa("ana")
+    assert a == b  # o primeiro item é do cliente (forjável); vale o último, que o proxy acrescentou

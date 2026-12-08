@@ -99,6 +99,7 @@ class Usuario:
     automacao: bool
     equipes: list[str] = field(default_factory=list)
     equipes_membro: list[str] = field(default_factory=list)
+    credencial_fp: str = ""
 
     @property
     def is_admin(self) -> bool:
@@ -219,6 +220,7 @@ async def carregar_usuario(uid: int, *, fresca: bool = False, exigir_acesso: boo
         bwipo_user_ids=[str(b) for b in ident.get("bwipo_user_ids") or []], paginas=set(ident.get("paginas") or []),
         perfil=perfil, acesso=bool(acc.get("enabled")), automacao=bool(acc.get("automacao")),
         equipes=list(c["equipes"].get(uid, [])), equipes_membro=[str(e) for e in ident.get("equipes_membro") or []],
+        credencial_fp=str(ident.get("credencial_fp") or ""),
     )
     if exigir_acesso and not u.acesso:
         raise SemAcesso("Seu usuário não está liberado para o MCP. Peça ao administrador.", "sem_liberacao")
@@ -227,10 +229,13 @@ async def carregar_usuario(uid: int, *, fresca: bool = False, exigir_acesso: boo
 
 def pode_automacao(u: Usuario) -> bool:
     """Credencial de automação (n8n): só ADMIN do painel, perfil admin no MCP, equipe de TI e liberado."""
-    cats = [c.lower() for c in get_config().automacao_categorias]
+    import re
+
     cat = (u.categoria or "").lower()
-    return (u.role == "admin" and u.perfil == "admin" and u.acesso and u.automacao
-            and any(c and c in cat for c in cats))
+    # palavra inteira: "TI" não casa com "Marketing", "Ativações" nem "Estatística" (revisão de 08/12)
+    eh_ti = any(c and re.search(rf"(^|[^\wà-ú]){re.escape(c.lower())}([^\wà-ú]|$)", cat)
+                for c in get_config().automacao_categorias)
+    return u.role == "admin" and u.perfil == "admin" and u.acesso and u.automacao and eh_ti
 
 
 async def nivel(u: Usuario, recurso: str, acao: str = "leitura") -> str:

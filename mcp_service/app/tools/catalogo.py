@@ -16,9 +16,11 @@ Toda ferramenta de escrita nasce desligada (`padrao_ligada=False`) até o ADMIN 
 from __future__ import annotations
 
 from dataclasses import dataclass, field
-from typing import Literal
+from typing import Annotated, Literal
 
-from pydantic import BaseModel, ConfigDict, Field
+import datetime as _dt
+
+from pydantic import BaseModel, ConfigDict, Field, model_validator
 
 DATA = r"^\d{4}-\d{2}-\d{2}$"
 RGM = r"^\d{8}$"
@@ -32,11 +34,35 @@ class Vazio(_Base):
     pass
 
 
+MAX_DIAS = 400  # período longo demais vira consulta pesada no painel (1 worker, 4 threads)
+
+
+def _datas(ini: str | None, fim: str | None) -> None:
+    try:
+        d1 = _dt.date.fromisoformat(ini) if ini else None
+        d2 = _dt.date.fromisoformat(fim) if fim else None
+    except ValueError as e:
+        raise ValueError("data inválida") from e
+    if d1 and d2:
+        if d1 > d2:
+            raise ValueError("data inicial depois da final")
+        if (d2 - d1).days > MAX_DIAS:
+            raise ValueError(f"período maior que {MAX_DIAS} dias")
+    for d in (d1, d2):
+        if d and not (_dt.date(2015, 1, 1) <= d <= _dt.date.today() + _dt.timedelta(days=366)):
+            raise ValueError("data fora do intervalo aceito")
+
+
 class Periodo(_Base):
     dt_ini: str = Field(pattern=DATA, description="Data inicial (AAAA-MM-DD), data da matrícula.")
     dt_fim: str = Field(pattern=DATA, description="Data final (AAAA-MM-DD).")
     polo: str | None = Field(default=None, max_length=120, description="Filtrar por polo (nome exato do filtro).")
     nivel: str | None = Field(default=None, max_length=40, description="GRADUAÇÃO, PÓS etc.")
+
+    @model_validator(mode="after")
+    def _periodo(self):
+        _datas(self.dt_ini, self.dt_fim)
+        return self
 
 
 class Matriculas(Periodo):
@@ -55,7 +81,8 @@ class ConsultaRgm(_Base):
 
 
 class Contatos(Periodo):
-    rgms: list[str] = Field(min_length=1, max_length=50, description="RGMs (8 dígitos) de matrículas do período.")
+    rgms: list[Annotated[str, Field(pattern=RGM)]] = Field(min_length=1, max_length=50,
+                                                         description="RGMs (8 dígitos) de matrículas do período.")
 
 
 class Performance(_Base):
@@ -66,6 +93,11 @@ class Performance(_Base):
 class MetasArgs(_Base):
     dt_ini: str | None = Field(default=None, pattern=DATA)
     dt_fim: str | None = Field(default=None, pattern=DATA)
+
+    @model_validator(mode="after")
+    def _periodo(self):
+        _datas(self.dt_ini, self.dt_fim)
+        return self
 
 
 class Precos(_Base):
@@ -88,6 +120,11 @@ class Repasse(_Base):
 class Inscricoes(_Base):
     de: str | None = Field(default=None, pattern=DATA)
     ate: str | None = Field(default=None, pattern=DATA)
+
+    @model_validator(mode="after")
+    def _periodo(self):
+        _datas(self.de, self.ate)
+        return self
 
 
 class ChamadosMeus(_Base):
@@ -115,6 +152,16 @@ class AcaoId(_Base):
     acao_id: str = Field(pattern=r"^[0-9a-fA-F-]{36}$")
 
 
+class Briefing(_Base):
+    """Campos fechados do briefing de Marketing (nada de chaves livres: elas iriam para a auditoria)."""
+    bandeira: str | None = Field(default=None, max_length=120)
+    publico_alvo: str | None = Field(default=None, max_length=300)
+    objetivo: str | None = Field(default=None, max_length=1000)
+    formato: str | None = Field(default=None, max_length=200)
+    referencias: str | None = Field(default=None, max_length=1000)
+    canais: str | None = Field(default=None, max_length=300)
+
+
 class AbrirChamado(_Base):
     departamento: Literal["TI", "Marketing"] = "TI"
     setor: str = Field(min_length=2, max_length=80, description="Setor (lista da tela Abrir chamado).")
@@ -124,7 +171,7 @@ class AbrirChamado(_Base):
     urgencia: Literal["Baixa", "Média", "Alta", "Urgente"] = "Média"
     observacoes: str | None = Field(default=None, max_length=1000)
     prazo_desejado: str | None = Field(default=None, pattern=DATA)
-    briefing: dict[str, str] | None = Field(default=None, description="Marketing: bandeira, publico_alvo etc.")
+    briefing: Briefing | None = Field(default=None, description="Só Marketing.")
 
 
 class AtualizarLead(_Base):

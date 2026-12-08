@@ -50,7 +50,9 @@ Independentes do Assistente IA (botão "Importar do Assistente IA" traz as atuai
 - **Níveis:** bloqueado, próprio, equipe, total. **Teto:** consultor ≤ próprio e gestão ≤ equipe em dado pessoal; recursos de sistema (automações, administração do MCP) só ADMIN; escrita nunca passa do nível de leitura.
 - **Equipe:** gestor → equipes em `mcp_manager_teams`; membros vêm da Premiação (`premiacao_grupo`), como no Assistente. Gestor sem equipe cadastrada cai para "próprio".
 - **Por usuário:** liberação individual (sem liberação, ninguém entra), personalização de nível por recurso e ação, ferramenta ligada/desligada por pessoa.
-- **Por cliente externo:** regras por plataforma (`chatgpt`, `claude`, `gemini`, `cursor`, `local`, `n8n`, `outro`) ou por cliente, por recurso, leitura e escrita separadas. Padrão: cliente desconhecido (`outro`) só lê.
+- **Por cliente externo:** regras por plataforma (`chatgpt`, `claude`, `gemini`, `cursor`, `local`, `n8n`, `outro`) ou por cliente, por recurso, leitura e escrita separadas. A plataforma só é reconhecida pelo endereço de retorno **oficial e exato** (ChatGPT, Claude, Cursor) ou por ser só loopback (`local`); todo o resto é `outro` — inclusive Gemini, até o admin reclassificar o cliente (com confirmação). Padrão: `outro` só lê. Para bloquear de vez clientes desconhecidos: regra `plataforma:outro` / `*` sem leitura.
+- **Personalização de ferramenta só restringe:** desligada no catálogo = desligada para todos.
+- **Trocar ou redefinir a senha no painel** derruba as conexões MCP da pessoa (impressão da senha conferida a cada chamada; até 60 s).
 - **Ferramentas de escrita nascem desligadas.** Riscos: consulta e operacional executam direto; sensível pede confirmação do próprio operador no painel; destrutiva pede o código; privilégio (mudar permissões/sessões pelo MCP) só um ADMIN confirma em Gerenciamento MCP, e outro ADMIN se a mudança é para o próprio solicitante. Nenhuma ferramenta MCP confirma ações.
 - **Confirmação:** ação pendente com solicitante, conexão, prévia antes/depois, hash do estado original, código e validade (15 min); troca atômica `pendente → executando`, permissões conferidas de novo, estado comparado (mudou = não executa), resultado real gravado. Pedido repetido não duplica; confirmar duas vezes não executa duas vezes.
 - **Mudanças de privilégio, credenciais e políticas na tela** exigem digitar `CONFIRMAR` (o servidor confere). Tirar acesso não precisa.
@@ -77,10 +79,11 @@ Camada central (`mcp_service/app/privacy.py`) aplicada a resultados (inclusive o
 1. **Banco:** no Postgres existente, `CREATE DATABASE dcz_mcp;` e um usuário só com acesso a ele. As migrations rodam no boot do serviço e só criam tabelas `mcp_*` nesse banco. (Opcional: um usuário só leitura no `dcz_ai` para `MCP_AI_DATABASE_URL`.)
 2. **Redis:** o existente, com o prefixo `dczmcp:` (sem `FLUSH`).
 3. **Segredos:** gerar três (`python -c "import secrets;print(secrets.token_urlsafe(48))"`): `MCP_GATEWAY_SECRET`, `MCP_PANEL_TOKEN_SECRET`, `MCP_KB_SECRET`. Guardar fora do Git.
-4. **Serviço `mcp-externo`:** imagem `ghcr.io/mfpi1209/dcz-crm-sync-mcp:latest`; variáveis do `.env.example`; porta 8095; **domínio próprio com HTTPS e certificado público** (ex.: `mcp.<domínio>`; exigido por Claude, ChatGPT e Gemini); CPU 0,5, memória 512 MB; healthcheck `/health`. Com mais de 1 processo (`MCP_WEB_WORKERS`) não precisa de sessão fixa (o serviço é sem estado).
-5. **Painel:** adicionar `MCP_GATEWAY_SECRET`, `MCP_PANEL_TOKEN_SECRET`, `MCP_PUBLIC_URL`; **deixar `MCP_ENABLED` vazio** no primeiro deploy. Assistente IA: `AI_MCP_KB_SECRET`.
-6. **Webhook:** copiar o webhook de deploy do serviço para `MCP_SERVICE_DEPLOY_HOOK`.
-7. **Piloto:** `MCP_ENABLED=1` no painel e `MCP_SERVICE_ENABLED=1` no serviço → Gerenciamento MCP → Saúde (tudo "ok") → liberar 1 ou 2 pessoas em Usuários e acessos → conectar pelo Claude ou ChatGPT → conferir Auditoria e a latência do painel. Escritas continuam desligadas até o ADMIN ligar uma por uma.
+4. **Proxy confiável:** em `MCP_FORWARDED_IPS`, o IP ou a rede do proxy do EasyPanel (Traefik), nunca `*` (senão o cliente escolhe o próprio IP pelo `X-Forwarded-For`). Sem a variável, vale `127.0.0.1` e todo mundo aparece com o IP do proxy.
+5. **Serviço `mcp-externo`:** imagem `ghcr.io/mfpi1209/dcz-crm-sync-mcp:latest`; variáveis do `.env.example`; porta 8095; **domínio próprio com HTTPS e certificado público** (ex.: `mcp.<domínio>`; exigido por Claude, ChatGPT e Gemini); CPU 0,5, memória 512 MB; healthcheck `/health`. Com mais de 1 processo (`MCP_WEB_WORKERS`) não precisa de sessão fixa (o serviço é sem estado).
+6. **Painel:** adicionar `MCP_GATEWAY_SECRET`, `MCP_PANEL_TOKEN_SECRET`, `MCP_PUBLIC_URL`; **deixar `MCP_ENABLED` vazio** no primeiro deploy. Assistente IA: `AI_MCP_KB_SECRET`.
+7. **Webhook:** copiar o webhook de deploy do serviço para `MCP_SERVICE_DEPLOY_HOOK`.
+8. **Piloto:** `MCP_ENABLED=1` no painel e `MCP_SERVICE_ENABLED=1` no serviço → Gerenciamento MCP → Saúde (tudo "ok") → liberar 1 ou 2 pessoas em Usuários e acessos → conectar pelo Claude ou ChatGPT → conferir Auditoria e a latência do painel. Escritas continuam desligadas até o ADMIN ligar uma por uma.
 
 ## 7. Conexão por plataforma
 

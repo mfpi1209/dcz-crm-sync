@@ -36,6 +36,7 @@ class Identidade:
     ferramentas: list[str] | None = None   # só na automação
     ips: list[str] = field(default_factory=list)
     expira_em: int = 0
+    credencial_fp: str | None = None
 
     def para_json(self) -> dict:
         return self.__dict__.copy()
@@ -46,11 +47,12 @@ def _agora() -> dt.datetime:
 
 
 async def criar_sessao(conn, *, user_id: int, client_id: str, plataforma: str, tipo: str, escopos: list[str],
-                       expira_em: dt.datetime) -> uuid.UUID:
+                       expira_em: dt.datetime, credencial_fp: str | None = None) -> uuid.UUID:
     sid = uuid.uuid4()
     await conn.execute(
-        """INSERT INTO mcp_sessions (id, user_id, client_id, plataforma, tipo, escopos, expira_em)
-           VALUES ($1,$2,$3,$4,$5,$6,$7)""", sid, user_id, client_id, plataforma, tipo, escopos, expira_em)
+        """INSERT INTO mcp_sessions (id, user_id, client_id, plataforma, tipo, escopos, expira_em, credencial_fp)
+           VALUES ($1,$2,$3,$4,$5,$6,$7,$8)""", sid, user_id, client_id, plataforma, tipo, escopos, expira_em,
+        credencial_fp or None)
     return sid
 
 
@@ -67,12 +69,13 @@ async def emitir_par(conn, sid: uuid.UUID, sessao_expira: dt.datetime) -> tuple[
     return acesso, renov, max(1, int((exp_a - _agora()).total_seconds()))
 
 
-async def nova_conexao_oauth(*, user_id: int, client_id: str, plataforma: str, escopos: list[str]) -> dict:
+async def nova_conexao_oauth(*, user_id: int, client_id: str, plataforma: str, escopos: list[str],
+                             credencial_fp: str | None = None) -> dict:
     expira = _agora() + dt.timedelta(days=90)  # teto absoluto da conexão; depois, novo login
     async with db.pool().acquire() as conn:
         async with conn.transaction():
             sid = await criar_sessao(conn, user_id=user_id, client_id=client_id, plataforma=plataforma,
-                                     tipo="oauth", escopos=escopos, expira_em=expira)
+                                     tipo="oauth", escopos=escopos, expira_em=expira, credencial_fp=credencial_fp)
             acesso, renov, vida = await emitir_par(conn, sid, expira)
             await conn.execute("UPDATE mcp_clients SET last_used_at = NOW() WHERE client_id = $1", client_id)
     return {"session_id": str(sid), "access_token": acesso, "refresh_token": renov, "expires_in": vida,
@@ -90,7 +93,7 @@ async def renovar(refresh: str, client_id: str) -> dict:
         async with conn.transaction():
             row = await conn.fetchrow(
                 """SELECT t.hash, t.usado_em, t.expira_em, s.id AS sid, s.user_id, s.client_id, s.plataforma, s.escopos,
-                          s.revogada_em, s.expira_em AS sessao_expira
+                          s.revogada_em, s.expira_em AS sessao_expira, s.credencial_fp
                    FROM mcp_tokens t JOIN mcp_sessions s ON s.id = t.session_id
                    WHERE t.hash = $1 AND t.tipo = 'renovacao' FOR UPDATE OF t""", h)
             if not row or row["client_id"] != client_id:
@@ -110,7 +113,7 @@ async def renovar(refresh: str, client_id: str) -> dict:
         raise RenovacaoInvalida("Renovação já usada: a conexão foi revogada por segurança.")
     return {"session_id": str(row["sid"]), "user_id": row["user_id"], "access_token": acesso, "refresh_token": renov,
             "expires_in": vida, "scope": " ".join(row["escopos"]), "token_type": "Bearer",
-            "plataforma": row["plataforma"]}
+            "plataforma": row["plataforma"], "credencial_fp": row["credencial_fp"]}
 
 
 async def _marcar_revogada(sid: str) -> None:
@@ -207,7 +210,7 @@ async def verificar(token: str) -> Identidade | None:
         async with db.pool().acquire() as conn:
             row = await conn.fetchrow(
                 """SELECT s.id, s.user_id, s.client_id, s.plataforma, s.tipo, s.escopos, t.expira_em,
-                          c.ferramentas, c.ips
+                          c.ferramentas, c.ips, s.credencial_fp
                    FROM mcp_tokens t JOIN mcp_sessions s ON s.id = t.session_id
                    LEFT JOIN mcp_automation_credentials c ON c.session_id = s.id
                    WHERE t.hash = $1 AND t.tipo IN ('acesso', 'automacao') AND t.expira_em > NOW()
@@ -219,7 +222,8 @@ async def verificar(token: str) -> Identidade | None:
         ident = Identidade(session_id=str(row["id"]), user_id=int(row["user_id"]), client_id=row["client_id"],
                            plataforma=row["plataforma"], tipo=row["tipo"], escopos=list(row["escopos"]),
                            ferramentas=list(row["ferramentas"]) if row["ferramentas"] is not None else None,
-                           ips=list(row["ips"] or []), expira_em=int(row["expira_em"].timestamp()))
+                           ips=list(row["ips"] or []), expira_em=int(row["expira_em"].timestamp()),
+                           credencial_fp=row["credencial_fp"])
         try:
             vida = max(1, min(60, ident.expira_em - int(_agora().timestamp())))
             await r.set(chave("tok", h), json.dumps(ident.para_json()), ex=vida)
@@ -243,6 +247,14 @@ async def verificar(token: str) -> Identidade | None:
     return ident
 
 
+async def senha_conferida(ident: Identidade, u) -> bool:
+    """False (e a conexão revogada) se a senha do painel mudou depois que a conexão foi criada."""
+    if ident.credencial_fp and u.credencial_fp and ident.credencial_fp != u.credencial_fp:
+        await revogar(ident.session_id, por=None, motivo="senha trocada no painel")
+        return False
+    return True
+
+
 async def tocar(ident: Identidade) -> None:
     """Último uso (no máximo uma escrita por minuto por conexão)."""
     try:
@@ -256,14 +268,14 @@ async def tocar(ident: Identidade) -> None:
 
 
 async def criar_credencial_automacao(*, owner: int, criado_por: int, nome: str, ferramentas: list[str],
-                                     ips: list[str], dias: int) -> dict:
+                                     ips: list[str], dias: int, credencial_fp: str | None = None) -> dict:
     expira = _agora() + dt.timedelta(days=dias)
     segredo = tokens.novo_segredo("mcpn8n", 36)
     async with db.pool().acquire() as conn:
         async with conn.transaction():
             sid = await criar_sessao(conn, user_id=owner, client_id="automacao:n8n", plataforma="n8n",
                                      tipo="automacao", escopos=[perm.ESCOPO_LEITURA, perm.ESCOPO_ESCRITA],
-                                     expira_em=expira)
+                                     expira_em=expira, credencial_fp=credencial_fp)
             await conn.execute("INSERT INTO mcp_tokens (hash, session_id, tipo, expira_em) VALUES ($1,$2,'automacao',$3)",
                                tokens.hash_token(segredo), sid, expira)
             cid = uuid.uuid4()

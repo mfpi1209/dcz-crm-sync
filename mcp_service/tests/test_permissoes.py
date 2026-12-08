@@ -205,3 +205,35 @@ async def test_cors_so_para_o_painel(cliente, ambiente):
     assert r.headers.get("access-control-allow-origin") == PAINEL_PUB
     r = await cliente.options("/admin/api/eu", headers={"Origin": "https://evil.com", "Access-Control-Request-Method": "GET"})
     assert r.headers.get("access-control-allow-origin") is None
+
+
+async def test_individual_nao_liga_escrita_desligada(cliente, ambiente):
+    await _todos(ambiente)
+    r = await cliente.put("/admin/api/ferramentas/usuario", json={"user_id": 10, "tool": "chamado_abrir", "allowed": True,
+                                                                  "confirmacao": "CONFIRMAR"}, headers=token_admin(1))
+    assert r.status_code == 400  # a personalização só restringe
+    async with ambiente["pool"].acquire() as conn:  # nem gravado direto no banco liga
+        await conn.execute("INSERT INTO mcp_user_tool_permissions (user_id, tool, allowed) VALUES (10, 'chamado_abrir', TRUE)")
+    await perm.invalidar()
+    ta = (await conectar(cliente, 10))["access_token"]
+    assert "chamado_abrir" not in await ferramentas(cliente, ta)
+    ef = (await cliente.get("/admin/api/minhas/permissoes", headers=token_admin(10))).json()
+    assert next(f for f in ef["ferramentas"] if f["nome"] == "chamado_abrir")["liberada"] is False
+    assert next(f for f in ef["ferramentas"] if f["nome"] == "vendas_matriculas")["liberada"] is True
+
+
+async def test_voltar_ao_padrao_e_apagar_regra_exigem_confirmacao(cliente, ambiente):
+    await _todos(ambiente)
+    h = token_admin(1)
+    corpo = {"perfil": "consultor", "recurso": "precos", "acao": "leitura"}
+    assert (await cliente.put("/admin/api/permissoes/perfil", json=corpo | {"nivel": "bloqueado"}, headers=h)).status_code == 200
+    r = await cliente.put("/admin/api/permissoes/perfil", json=corpo | {"nivel": None}, headers=h)
+    assert r.status_code == 400  # o padrão (total) amplia o bloqueio gravado
+    await cliente.put("/admin/api/clientes-regras", json={"alvo": "plataforma:claude", "recurso": "vendas",
+                                                          "leitura": False, "escrita": False}, headers=h)
+    rid = (await cliente.get("/admin/api/clientes", headers=h)).json()["regras"]
+    rid = next(x["id"] for x in rid if x["alvo"] == "plataforma:claude")
+    assert (await cliente.delete(f"/admin/api/clientes-regras/{rid}", headers=h)).status_code == 400
+    assert (await cliente.delete(f"/admin/api/clientes-regras/{rid}?confirmacao=CONFIRMAR", headers=h)).status_code == 200
+    r = await cliente.get("/admin/api/rota-que-nao-existe", headers=h)
+    assert r.status_code == 404

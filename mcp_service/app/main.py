@@ -40,6 +40,9 @@ class FiltroLog(logging.Filter):
         try:
             record.msg = limpar_texto(record.getMessage(), RESTRITA)[:8000]
             record.args = ()
+            if record.exc_info:  # traceback também passa pela proteção (pode trazer valores de variáveis)
+                record.exc_text = limpar_texto(logging.Formatter().formatException(record.exc_info), RESTRITA)[:20000]
+                record.exc_info = None
         except Exception:  # noqa: BLE001
             pass
         return True
@@ -47,7 +50,11 @@ class FiltroLog(logging.Filter):
 
 def _instalar_filtro() -> None:
     raiz = logging.getLogger()
-    for alvo in [raiz, *raiz.handlers]:
+    alvos = [raiz, *raiz.handlers]
+    for nome in ("uvicorn", "uvicorn.error", "uvicorn.access", "mcp"):
+        lg = logging.getLogger(nome)
+        alvos += [lg, *lg.handlers]
+    for alvo in alvos:
         if not any(isinstance(f, FiltroLog) for f in alvo.filters):
             alvo.addFilter(FiltroLog())
 
@@ -137,8 +144,10 @@ def criar_app() -> FastAPI:
                            allow_methods=["GET", "POST", "PUT", "PATCH", "DELETE"],
                            allow_headers=["Authorization", "Content-Type"])
 
-    @app.exception_handler(HTTPException)
-    async def http_erro(request: Request, exc: HTTPException):
+    from starlette.exceptions import HTTPException as StarletteHTTPException
+
+    @app.exception_handler(StarletteHTTPException)
+    async def http_erro(request: Request, exc: StarletteHTTPException):
         corpo = exc.detail if isinstance(exc.detail, dict) else {"erro": exc.detail}
         return JSONResponse(corpo, status_code=exc.status_code)
 
