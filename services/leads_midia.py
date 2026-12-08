@@ -112,3 +112,235 @@ def merge_toque(existente: dict, novo: dict) -> dict:
     if any(k.endswith("_2") for k in out):
         out["segundo_toque_em"] = True
     return out
+
+
+# ---------------------------------------------------------------------------
+# Sincronização (job): espelhos do dcz_sync -> google_ads.leads_midia
+# ---------------------------------------------------------------------------
+
+import logging
+import os
+from datetime import datetime, timedelta, timezone
+
+from psycopg2.extras import execute_values
+
+from db import get_conn, get_google_ads_conn
+
+logger = logging.getLogger(__name__)
+
+CORTE = datetime(2026, 10, 1, 3, tzinfo=timezone.utc)  # 01/10/2026 00:00 BRT
+FOLGA = timedelta(minutes=15)
+
+# coluna de leads_midia <- coluna do bwipo_contact_ads
+_DE_ADS = {
+    "meta_ad_id": "ad_source_id",
+    "ad_campanha_nome": "ad_campaign_name",
+    "ad_conjunto_nome": "ad_adset_name",
+    "ad_nome": "ad_name",
+}
+_EXTRAS = ("gbraid", "wbraid", "fbc", "ref")
+
+_SEL_ADS = ", ".join(f"a.{c} AS {c}" for c in bc._COLS)
+
+
+def ultimo_sync(cur):
+    cur.execute("SELECT max(sincronizado_em) FROM leads_midia")
+    r = cur.fetchone()
+    return r[0] if r else None
+
+
+def ler_fonte(cur, desde):
+    """Negócios do Principal desde 01/10/2026 com origem de anúncio e matrícula do painel."""
+    params: list = [CORTE]
+    filtro = ""
+    if desde is not None:
+        filtro = "AND d.synced_at >= %s"
+        params.append(desde)
+    cur.execute(
+        f"""
+        SELECT d.number, d.id, d.contact_id, d.phone_norm, d.curso, d.polo, d.origem,
+               upper(COALESCE(d.status, '')) AS status, d.pipeline_name, d.stage_name,
+               d.owner_id, d.owner_name, d.lost_reason, d.rgm_norm, d.created_at, d.closed_at,
+               d.is_deleted, b.data_matricula AS matricula_data, b.situacao AS matricula_situacao,
+               (a.contact_id IS NOT NULL) AS coletado, {_SEL_ADS}
+        FROM bwipo_deals d
+        LEFT JOIN bwipo_contact_ads a ON a.contact_id = d.contact_id
+        LEFT JOIN bwipo_painel_base b ON b.rgm = d.rgm_norm
+        WHERE {bc._PRINCIPAL} AND d.number IS NOT NULL AND d.created_at >= %s {filtro}
+        ORDER BY d.created_at
+        """,
+        params,
+    )
+    cols = [c[0] for c in cur.description]
+    return [dict(zip(cols, r)) for r in cur.fetchall()]
+
+
+def ler_existentes(cur, numeros):
+    if not numeros:
+        return {}
+    cols = ["numero_negocio", "origem_lead", "cancelado", "cancelado_motivo", "cancelado_em",
+            "modalidade", *_EXTRAS, *CHAVES_MIDIA, *(f"{c}_2" for c in CHAVES_SEGUNDO_TOQUE),
+            "segundo_toque_em"]
+    cur.execute(f"SELECT {', '.join(cols)} FROM leads_midia WHERE numero_negocio = ANY(%s)", (list(numeros),))
+    return {r[0]: dict(zip(cols, r)) for r in cur.fetchall()}
+
+
+def enriquecer_google_ads(cur, rgms):
+    """gbraid, wbraid, fbc, ref e nivel de matriculas_google (matricula_id = RGM)."""
+    rgms = [r for r in set(rgms) if r]
+    if not rgms:
+        return {}
+    cur.execute(
+        """
+        SELECT DISTINCT ON (matricula_id) matricula_id, gbraid, wbraid, fbc, ref, nivel
+        FROM matriculas_google WHERE matricula_id = ANY(%s)
+        ORDER BY matricula_id, created_at DESC
+        """,
+        (rgms,),
+    )
+    return {r[0]: {"gbraid": r[1], "wbraid": r[2], "fbc": r[3], "ref": r[4], "nivel": r[5]} for r in cur.fetchall()}
+
+
+def montar_linha(fonte, existente, extra):
+    """Linha final de leads_midia para um negócio (já com a regra de nunca sobrescrever a origem)."""
+    existente = existente or {}
+    extra = extra or {}
+    agora = datetime.now(timezone.utc)
+    status = (fonte.get("status") or "").upper()
+    novo = {k: fonte.get(k) for k in CHAVES_MIDIA}
+    for col, ads in _DE_ADS.items():
+        novo[col] = fonte.get(ads)
+    mesclado = merge_toque(existente, novo)
+    linha = {
+        "numero_negocio": fonte["number"], "deal_id": fonte.get("id"), "contact_id": fonte.get("contact_id"),
+        "telefone_norm": fonte.get("phone_norm"), "curso": fonte.get("curso"), "polo": fonte.get("polo"),
+        "modalidade": extra.get("nivel") or existente.get("modalidade"),
+        "status": status, "funil": fonte.get("pipeline_name"), "etapa": fonte.get("stage_name"),
+        "atendente_id": fonte.get("owner_id"), "atendente_nome": fonte.get("owner_name"),
+        "origem_bruta": fonte.get("origem"), "criado_em": fonte.get("created_at"),
+        "ganho_em": fonte.get("closed_at") if status == "WON" else None,
+        "perdido_em": fonte.get("closed_at") if status == "LOST" else None,
+        "motivo_perda": fonte.get("lost_reason") if status == "LOST" else None,
+        "rgm": fonte.get("rgm_norm"), "matricula_em": fonte.get("matricula_data"),
+        "matricula_situacao": fonte.get("matricula_situacao"),
+    }
+    for k in _EXTRAS:
+        linha[k] = existente.get(k) or extra.get(k)
+    for k in CHAVES_MIDIA:
+        linha[k] = existente.get(k) or mesclado.get(k)
+    for k in CHAVES_SEGUNDO_TOQUE:
+        linha[f"{k}_2"] = mesclado.get(f"{k}_2") or existente.get(f"{k}_2")
+    linha["segundo_toque_em"] = (agora if mesclado.get("segundo_toque_em") else None) or existente.get("segundo_toque_em")
+
+    # origem do lead: só é (re)calculada enquanto não houver origem definida (pendente = contato ainda não coletado)
+    anterior = existente.get("origem_lead")
+    if anterior and anterior != "pendente":
+        linha["origem_lead"] = anterior
+    elif not fonte.get("coletado"):
+        linha["origem_lead"] = "pendente"
+    else:
+        linha["origem_lead"] = classificar_origem({k: linha.get(k) for k in CHAVES_MIDIA} | {
+            c: fonte.get(c) for c in bc._COLS}, fonte.get("origem"))
+
+    # cancelado: nada é apagado; o cancelamento é pegajoso
+    if fonte.get("is_deleted") and not existente.get("cancelado"):
+        linha.update(cancelado=True, cancelado_motivo="negocio_excluido_no_bwipo", cancelado_em=agora)
+    else:
+        linha.update(cancelado=bool(existente.get("cancelado")),
+                     cancelado_motivo=existente.get("cancelado_motivo"),
+                     cancelado_em=existente.get("cancelado_em"))
+    return linha
+
+
+_COLS_GRAVAR = [
+    "numero_negocio", "deal_id", "contact_id", "telefone_norm", "curso", "polo", "modalidade", "status",
+    "funil", "etapa", "atendente_id", "atendente_nome", "origem_lead", "origem_bruta", "criado_em",
+    "ganho_em", "perdido_em", "motivo_perda", "rgm", "matricula_em", "matricula_situacao",
+    *_EXTRAS, *CHAVES_MIDIA, *(f"{c}_2" for c in CHAVES_SEGUNDO_TOQUE), "segundo_toque_em",
+    "cancelado", "cancelado_motivo", "cancelado_em",
+]
+# colunas de origem: o que já está gravado nunca é trocado
+_PRESERVAR = {*_EXTRAS, *CHAVES_MIDIA, "segundo_toque_em"}
+
+
+def gravar(cur, linhas):
+    if not linhas:
+        return
+    sets = []
+    for c in _COLS_GRAVAR[1:]:
+        if c in _PRESERVAR:
+            sets.append(f"{c} = COALESCE(leads_midia.{c}, EXCLUDED.{c})")
+        elif c == "cancelado":
+            sets.append("cancelado = leads_midia.cancelado OR EXCLUDED.cancelado")
+        elif c in ("cancelado_motivo", "cancelado_em"):
+            sets.append(f"{c} = COALESCE(leads_midia.{c}, EXCLUDED.{c})")
+        elif c == "origem_lead":
+            sets.append("origem_lead = CASE WHEN leads_midia.origem_lead IS NULL OR leads_midia.origem_lead = 'pendente'"
+                        " THEN EXCLUDED.origem_lead ELSE leads_midia.origem_lead END")
+        else:
+            sets.append(f"{c} = EXCLUDED.{c}")
+    sets += ["atualizado_em = NOW()", "sincronizado_em = NOW()"]
+    execute_values(
+        cur,
+        f"INSERT INTO leads_midia ({', '.join(_COLS_GRAVAR)}) VALUES %s "
+        f"ON CONFLICT (numero_negocio) DO UPDATE SET {', '.join(sets)}",
+        [tuple(l.get(c) for c in _COLS_GRAVAR) for l in linhas],
+        page_size=500,
+    )
+
+
+def sincronizar(desde=None):
+    """Copia os negócios novos/alterados para leads_midia. Retorna {"lidos", "gravados", "cancelados"}."""
+    src = get_conn()
+    dst = get_google_ads_conn()
+    try:
+        ensure_schema(dst)
+        with dst.cursor() as cur_ads:
+            if desde is None:
+                ult = ultimo_sync(cur_ads)
+                desde = (ult - FOLGA) if ult else None
+            with src.cursor() as cur_src:
+                fontes = ler_fonte(cur_src, desde)
+            numeros = [f["number"] for f in fontes]
+            existentes = {}
+            for i in range(0, len(numeros), 5000):
+                existentes.update(ler_existentes(cur_ads, numeros[i:i + 5000]))
+            extras = enriquecer_google_ads(cur_ads, [f.get("rgm_norm") for f in fontes])
+            linhas = [montar_linha(f, existentes.get(f["number"]), extras.get(f.get("rgm_norm"))) for f in fontes]
+            gravar(cur_ads, linhas)
+        dst.commit()
+        return {"lidos": len(fontes), "gravados": len(linhas), "cancelados": sum(1 for l in linhas if l["cancelado"])}
+    except Exception:
+        dst.rollback()
+        raise
+    finally:
+        src.close()
+        dst.close()
+
+
+def register_leads_midia_job(sched) -> None:
+    """A cada 10 min. LEADS_MIDIA_JOB=0 desliga (ex.: rodando local)."""
+    if os.getenv("LEADS_MIDIA_JOB", "1").strip() == "0":
+        logger.info("leads_midia desligado por LEADS_MIDIA_JOB=0")
+        return
+    try:
+        from apscheduler.triggers.interval import IntervalTrigger
+
+        def _run():
+            try:
+                logger.info("leads_midia %s", sincronizar())
+            except Exception:
+                logger.exception("leads_midia")
+
+        sched.add_job(
+            _run,
+            IntervalTrigger(minutes=10),
+            id="leads_midia",
+            replace_existing=True,
+            max_instances=1,
+            coalesce=True,
+            next_run_time=datetime.now(timezone.utc) + timedelta(seconds=90),
+        )
+        logger.info("leads_midia a cada 10 min")
+    except Exception:
+        logger.exception("leads_midia não agendou")
