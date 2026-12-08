@@ -27,6 +27,18 @@ def assistente_ia_ligado() -> bool:
 
     return (os.environ.get("ASSISTENTE_IA_ENABLED") or "").strip() == "1"
 
+
+def mcp_externo_ligado() -> bool:
+    """Feature flag global do MCP externo (MCP_ENABLED=1), a mesma de routes/mcp_externo.ligado()."""
+    import os
+
+    return (os.environ.get("MCP_ENABLED") or "").strip() == "1"
+
+
+# MCP externo (08/12/2026): telas novas, escondidas sem a flag. "Minhas conexões" vale para todo usuário
+# logado (o serviço decide o resto); "Gerenciamento MCP" é só admin (SO_ADMIN).
+TELAS_MCP = frozenset({"mcp_gestao", "mcp_conexoes"})
+
 # Páginas pessoais — sempre visíveis (exceto regras específicas, ex: comercial sem dashboard)
 # Chamados NÃO entram aqui: `solicitacoes_ti` depende da categoria
 # (CHAMADOS_ABRIR_CATEGORIAS), `meus_chamados_ti` da categoria ou de já ter
@@ -34,7 +46,7 @@ def assistente_ia_ligado() -> bool:
 # _ensure_chamados_ti_page.
 SEMPRE = ("avisos", "profile")
 # Páginas restritas a admin — nunca visíveis para outros perfis, mesmo com permissão explícita.
-SO_ADMIN = frozenset({"siaa_consulta", "siaa_sessao", "match_inadimplentes", "materias_alunos", "tracker_tarefas", "conexao_siaa", "telas_aposentadas", "config"})  # 03/12: Configurações só admin
+SO_ADMIN = frozenset({"siaa_consulta", "siaa_sessao", "match_inadimplentes", "materias_alunos", "tracker_tarefas", "conexao_siaa", "telas_aposentadas", "config", "mcp_gestao"})  # 03/12: Configurações só admin; 08/12: Gerenciamento MCP
 # Conjunto completo conhecido pelo front (PAGES no utils.js + páginas pessoais)
 CONHECIDAS = sorted(set(ALL_PAGES) | set(SEMPRE) | {"dashboard"})
 
@@ -49,7 +61,7 @@ TELAS_FRONT_NOVO = frozenset({
     "feedback", "ia_comercial", "inadimplencia", "info_cursos", "inscricao", "inscricao_automatica",
     "intelligence", "kommo_dispatcher", "kommo_sync", "leads_inscricao", "leads_parados",
     "leads_promotores", "localizacao_polos", "logs", "match_inadimplentes", "match_merge",
-    "materias_alunos", "meta-campaigns", "meus_atendimentos", "meus_chamados_ti",
+    "materias_alunos", "mcp_conexoes", "mcp_gestao", "meta-campaigns", "meus_atendimentos", "meus_chamados_ti",
     "minha_performance", "motor_ativacoes", "page_views", "pipeline", "precos_bwipo",
     "premiacao_admin", "premiacoes_internas", "profile", "recadastros", "recomendacao_cursos",
     "rematricula", "repasse", "schedule", "search", "siaa_consulta", "siaa_sessao", "simulador_comercial",
@@ -68,6 +80,7 @@ GRUPOS: dict[str, tuple[str, ...]] = {
     "ferramentas": (
         "comparar_cursos", "recomendacao_cursos", "localizacao_polos", "info_cursos",
         "leads_inscricao", "cadastro_leads", "subir_blog", "assistente_ia",
+        "mcp_conexoes", "mcp_gestao",
     ),
     "comercial": (
         "dist_consultor", "comercial_rgm", "bwipo_comercial", "dist_comercial",
@@ -168,6 +181,10 @@ class Menu:
             return can_access_subir_blog(self.role, self.username, self.pages)
         if page == "assistente_ia" and not assistente_ia_ligado():
             return False  # feature flag: desligado, ninguém vê (nem admin)
+        if page in TELAS_MCP and not mcp_externo_ligado():
+            return False  # feature flag do MCP externo: desligado, ninguém vê (nem admin)
+        if page == "mcp_conexoes":
+            return True  # todo usuário logado; liberar o acesso é no Gerenciamento MCP
         if self.is_admin:
             return True
         if page in SO_ADMIN:

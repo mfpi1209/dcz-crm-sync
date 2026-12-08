@@ -27,6 +27,8 @@ export const PAGE_LABELS: Record<string, string> = {
   cadastro_leads: "Cadastro de Leads",
   subir_blog: "Subir Blog",
   assistente_ia: "Assistente IA",
+  mcp_gestao: "Gerenciamento MCP (só admin)",
+  mcp_conexoes: "Minhas conexões MCP (todos, com o MCP ligado)",
   avisos: "Avisos",
   kommo_dispatcher: "Monitor de Conversas",
   minha_performance: "Minha Performance",
@@ -141,7 +143,7 @@ export const PAGE_GROUPS_CONFIG: GrupoPaginas[] = [
   },
   {
     label: "Ferramentas", section: "Operação", icon: "lightbulb",
-    pages: ["assistente_ia", "subir_blog", "comparar_cursos", "recomendacao_cursos", "localizacao_polos", "info_cursos", "leads_inscricao", "cadastro_leads"],
+    pages: ["assistente_ia", "mcp_conexoes", "mcp_gestao", "subir_blog", "comparar_cursos", "recomendacao_cursos", "localizacao_polos", "info_cursos", "leads_inscricao", "cadastro_leads"],
   },
   {
     label: "Comercial", section: "Operação", icon: "trending_up",

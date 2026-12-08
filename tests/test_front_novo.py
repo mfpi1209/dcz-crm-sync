@@ -201,7 +201,8 @@ def test_ha_tela_migrada():
 # aprovadas, listadas aqui à mão (uma tela recém-migrada, como o Repasse, fica
 # de fora até a aprovação). Ao aprovar, acrescente a tela aqui no mesmo PR que
 # troca o link do menu antigo.
-TELAS_APROVADAS = {"page_views", "assistente_ia"}  # assistente_ia: tela nova, não há versão antiga
+# assistente_ia, mcp_gestao e mcp_conexoes: telas novas, não há versão antiga.
+TELAS_APROVADAS = {"page_views", "assistente_ia", "mcp_gestao", "mcp_conexoes"}
 
 
 def test_telas_aprovadas_estao_no_front_novo():

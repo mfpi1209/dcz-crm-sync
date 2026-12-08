@@ -252,6 +252,111 @@ jobs:
             case "$code" in 2*) ;; *) echo "::error::Falha no deploy do assistente ($nome)."; exit 1 ;; esac
           done
 
+  # MCP externo (08/12): serviço próprio (mcp_service/), com testes, imagem e deploy independentes.
+  # Falha aqui NÃO bloqueia o deploy do painel. Postgres descartável só deste job; nenhum segredo.
+  mcp-servico-testes:
+    name: MCP externo (pytest + imagem)
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: descartavel
+          POSTGRES_DB: mcp_teste
+        ports: ["5432:5432"]
+        options: >-
+          --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    defaults:
+      run:
+        working-directory: mcp_service
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Python 3.12 (mesma versão do mcp_service/Dockerfile)
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: mcp_service/requirements*.txt
+
+      - name: Dependências
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements-dev.txt
+
+      - name: pytest
+        env:
+          MCP_TEST_DATABASE_URL: "postgresql://postgres:descartavel@localhost:5432/mcp_teste"
+        run: python -m pytest -q -rs
+
+      - name: docker build (só local)
+        run: docker build -t dcz-mcp:teste .
+
+  mcp-servico-deploy:
+    name: MCP externo (push GHCR e deploy)
+    needs: [mcp-servico-testes]
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    concurrency:
+      group: deploy-mcp-externo
+      cancel-in-progress: false
+    permissions:
+      contents: read
+      packages: write
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Log in to GHCR
+        uses: docker/login-action@v3
+        with:
+          registry: ${{ env.REGISTRY }}
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Docker metadata
+        id: meta
+        uses: docker/metadata-action@v5
+        with:
+          images: ${{ env.REGISTRY }}/${{ env.IMAGE_NAME }}-mcp
+          tags: |
+            type=raw,value=latest
+            type=sha,prefix=,format=short
+
+      - name: Set up Docker Buildx
+        uses: docker/setup-buildx-action@v3
+
+      - name: Build and push
+        uses: docker/build-push-action@v6
+        with:
+          context: mcp_service
+          push: true
+          tags: ${{ steps.meta.outputs.tags }}
+          labels: ${{ steps.meta.outputs.labels }}
+          cache-from: type=gha,scope=mcp-externo
+          cache-to: type=gha,mode=max,scope=mcp-externo
+
+      # O serviço do MCP no EasyPanel só existe depois de criado à mão. Sem o segredo, só avisa.
+      - name: Deploy no EasyPanel (MCP externo)
+        env:
+          HOOK: ${{ secrets.MCP_SERVICE_DEPLOY_HOOK }}
+        run: |
+          set -euo pipefail
+          if [ -z "${HOOK:-}" ]; then
+            echo "::warning::Segredo MCP_SERVICE_DEPLOY_HOOK não configurado: imagem publicada, serviço não atualizado."
+            exit 0
+          fi
+          code="$(curl -sS -o /dev/null -w '%{http_code}' -X POST --max-time 60 "$HOOK")"
+          echo "MCP: HTTP $code"
+          case "$code" in 2*) ;; *) echo "::error::Falha no deploy do MCP externo."; exit 1 ;; esac
+
   build-and-deploy:
     name: Build, push GHCR e deploy EasyPanel
     needs: [testes, testes-pg, front]

@@ -1,0 +1,68 @@
+{% extends "login.html" %}
+{# Conectar um cliente externo (ChatGPT, Claude, Gemini...) ao painel pelo MCP (08/12/2026).
+   Mesmo visual do login; rota em routes/mcp_externo.py. A senha nunca sai do painel. #}
+
+{% block titulo %}Conectar cliente externo — eduit.{% endblock %}
+
+{% block conteudo %}
+            <div class="mb-5 fade-in-up delay-100 text-sm leading-relaxed rounded-xl px-4 py-3"
+                 style="background: rgba(59,130,246,0.10); border: 1px solid rgba(59,130,246,0.35); color: #bfdbfe;">
+                <strong>{{ cliente }}</strong> quer acessar o painel em seu nome.
+                <div class="mt-2 text-xs" style="color:#cbd5e1">
+                    Plataforma: {% if plataforma == "outro" %}<strong style="color:#fcd34d">não verificada</strong>{% else %}{{ plataforma }}{% endif %}
+                    · Volta para: <strong>{{ destino or "—" }}</strong><br>
+                    {% if plataforma == "outro" %}<span style="color:#fcd34d">Só continue se você mesmo começou esta conexão agora, no aplicativo que conhece.</span><br>{% endif %}
+                    Acesso pedido: {% for e in escopos %}{{ "leitura" if e == "painel.leitura" else ("ações (com as regras do administrador)" if e == "painel.escrita" else e) }}{% if not loop.last %}, {% endif %}{% else %}leitura{% endfor %}.
+                    Você só verá o que já pode ver no painel, dentro do que o administrador liberou para o MCP.
+                </div>
+            </div>
+
+            {% if aviso %}
+            <div class="mb-5 fade-in-up delay-100 text-sm leading-relaxed rounded-xl px-4 py-3"
+                 style="background: rgba(245,158,11,0.10); border: 1px solid rgba(245,158,11,0.35); color: #fcd34d;">
+                {{ aviso }}
+            </div>
+            {% endif %}
+
+            {% if error %}
+            <div class="error-message mb-5 fade-in-up delay-100">
+                <svg class="w-5 h-5 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                    <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 8v4m0 4h.01M21 12a9 9 0 11-18 0 9 9 0 0118 0z"/>
+                </svg>
+                <span>{{ error }}</span>
+            </div>
+            {% endif %}
+
+            <form method="POST" action="/mcp/autorizar" class="space-y-5" autocomplete="off">
+                <input type="hidden" name="pedido" value="{{ pedido }}">
+                <input type="hidden" name="nonce" value="{{ nonce }}">
+                {% if logado %}
+                <p class="text-sm text-slate-300 fade-in-up delay-200">Entrando como <strong>{{ usuario }}</strong>. Confirme com a sua senha.</p>
+                {% else %}
+                <div class="fade-in-up delay-200">
+                    <label class="form-label" for="username">Usuário ou e-mail</label>
+                    <input id="username" type="text" name="username" required autofocus class="input-glass" autocomplete="username">
+                </div>
+                {% endif %}
+                <div class="fade-in-up delay-200">
+                    <label class="form-label" for="password">Senha do painel</label>
+                    <input id="password" type="password" name="password" required {% if logado %}autofocus{% endif %}
+                           class="input-glass" autocomplete="current-password">
+                </div>
+                <div class="pt-2 fade-in-up delay-300 flex gap-3">
+                    <button type="submit" name="acao" value="permitir" class="btn-primary flex items-center justify-center gap-2">
+                        Permitir acesso
+                    </button>
+                </div>
+            </form>
+            <form method="POST" action="/mcp/autorizar" class="mt-3">
+                <input type="hidden" name="pedido" value="{{ pedido }}">
+                <input type="hidden" name="nonce" value="{{ nonce }}">
+                <button type="submit" name="acao" value="negar" class="w-full text-center text-xs text-slate-400 underline hover:text-white">
+                    Não permitir
+                </button>
+            </form>
+            <p class="mt-5 text-center text-xs text-slate-400">
+                Você pode ver e revogar as conexões em <a href="/app/mcp_conexoes" class="underline hover:text-white">Minhas conexões MCP</a>.
+            </p>
+{% endblock %}

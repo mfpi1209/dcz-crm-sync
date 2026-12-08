@@ -71,5 +71,7 @@ export const TITULOS: Record<string, string> = {
   "motor_ativacoes": "Motor de Ativações",
   "simulador_comercial": "Avaliação Comercial",
   "assistente_ia": "Assistente IA",
+  "mcp_gestao": "Gerenciamento MCP",
+  "mcp_conexoes": "Minhas conexões MCP",
   "telas_aposentadas": "Telas aposentadas",
 };

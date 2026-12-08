@@ -63,8 +63,10 @@ def test_build_e_deploy_dependem_dos_testes_e_nao_rodam_em_pr():
     assert "secrets.PAINEL_EDUIT_TOKEN" in job
     # 30/11: o Assistente IA tem imagem própria (job ai-servico-deploy). São 2 build-push no
     # arquivo, cada um só no job que depende dos testes do próprio serviço.
-    assert TEXTO.count("docker/build-push-action") == 2
+    # 08/12: o MCP externo também (job mcp-servico-deploy): 3 build-push no arquivo.
+    assert TEXTO.count("docker/build-push-action") == 3
     assert "docker/build-push-action" in _job("ai-servico-deploy")
+    assert "docker/build-push-action" in _job("mcp-servico-deploy")
     assert TEXTO.count("secrets.PAINEL_EDUIT_TOKEN") == 1
 
 
@@ -108,3 +110,14 @@ def test_imagem_montada_no_pr_sem_publicar():
     assert "if: github.event_name == 'pull_request'" in job
     assert "docker build" in job
     assert "push" not in job and "secrets." not in job
+
+def test_mcp_externo_tem_ci_proprio_e_nao_trava_o_painel():
+    testes = _job("mcp-servico-testes")
+    deploy = _job("mcp-servico-deploy")
+    assert "image: postgres:" in testes and "secrets." not in testes
+    assert "MCP_TEST_DATABASE_URL" in testes
+    assert re.search(r"^    needs: \[mcp-servico-testes\]$", deploy, re.M)
+    assert "if: github.event_name != 'pull_request'" in deploy
+    assert "context: mcp_service" in deploy and "group: deploy-mcp-externo" in deploy
+    assert "secrets.MCP_SERVICE_DEPLOY_HOOK" in deploy
+    assert "mcp-servico" not in _job("build-and-deploy")
