@@ -173,9 +173,20 @@ async def buscar_cimd(url: str) -> dict:
         raise ClienteInvalido("Documento do cliente não é JSON.") from e
     if not isinstance(meta, dict) or meta.get("client_id") != url:
         raise ClienteInvalido("client_id do documento não confere.")
-    if meta.get("token_endpoint_auth_method") not in (None, "none"):
+    if not aceita_publico(meta):
         raise ClienteInvalido("Só clientes públicos (PKCE) são aceitos.")
     return meta
+
+
+def aceita_publico(meta: dict) -> bool:
+    """O cliente funciona como público (PKCE, sem segredo)? O documento do ChatGPT (08/12/2026) declara
+    `token_endpoint_auth_method: private_key_jwt`, mas lista `none` em `token_endpoint_auth_methods_supported`:
+    como o nosso servidor só anuncia `none`, ele usa `none`. Recusar só quem não aceita `none` de jeito nenhum."""
+    metodo = meta.get("token_endpoint_auth_method")
+    suportados = meta.get("token_endpoint_auth_methods_supported")
+    if metodo in (None, "none"):
+        return True
+    return isinstance(suportados, list) and "none" in suportados
 
 
 async def registrar(meta: dict, ip: str) -> dict:
