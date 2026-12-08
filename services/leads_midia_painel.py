@@ -1,0 +1,124 @@
+"""
+Leitura das telas Campanhas (Hoje, Funil, Mídia) sobre `leads_midia` (banco google_ads).
+
+Só SQL sobre a tabela pronta: nada de Bwipo nem de dcz_sync. Toda contagem exclui `cancelado`;
+todo agrupamento por dia/hora usa America/Sao_Paulo. Métrica que depende de `primeiro_contato_em`
+(o Bwipo não entrega) responde `{"disponivel": False}` enquanto a coluna estiver vazia.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+
+BRT = timezone(timedelta(hours=-3))  # sem horário de verão desde 2019
+TZ_SQL = "America/Sao_Paulo"
+_LOCAL = f"(criado_em AT TIME ZONE '{TZ_SQL}')"
+MOTIVO_SEM_CONTATO = "primeiro contato não é entregue pelo Bwipo"
+
+
+def acumular_por_hora(contagens: dict, ate_hora: int = 23) -> list[int]:
+    """Contagem por hora (0-23) -> acumulado de 0 até `ate_hora`."""
+    out, total = [], 0
+    for h in range(ate_hora + 1):
+        total += int(contagens.get(h, 0))
+        out.append(total)
+    return out
+
+
+def mediana(valores) -> float | None:
+    v = sorted(x for x in valores if x is not None)
+    if not v:
+        return None
+    m = len(v) // 2
+    return float(v[m]) if len(v) % 2 else (v[m - 1] + v[m]) / 2
+
+
+def _series(linhas, dias: dict, ate_hora: int, chave_idx) -> dict:
+    """linhas (dia, hora, origem, curso, n) -> {chave: {serie: acumulado}} para as 3 séries."""
+    por = defaultdict(lambda: {s: defaultdict(int) for s in dias})
+    for dia, hora, origem, curso, n in linhas:
+        serie = next((s for s, d in dias.items() if d == dia), None)
+        if serie is None:
+            continue
+        chave = chave_idx(origem, curso)
+        por[chave][serie][int(hora)] += int(n)
+    return {c: {s: acumular_por_hora(h, ate_hora) for s, h in series.items()} for c, series in por.items()}
+
+
+def hoje(cur, agora: datetime) -> dict:
+    agora = agora.astimezone(BRT)
+    dia_hoje, hora = agora.date(), agora.hour
+    dias = {"hoje": dia_hoje, "semana_-1": dia_hoje - timedelta(days=7), "semana_-2": dia_hoje - timedelta(days=14)}
+
+    cur.execute(
+        f"""
+        SELECT {_LOCAL}::date AS dia, EXTRACT(HOUR FROM {_LOCAL})::int AS hora,
+               COALESCE(origem_lead, 'pendente'), COALESCE(NULLIF(curso, ''), '(sem curso)'), count(*)
+        FROM leads_midia
+        WHERE NOT cancelado AND {_LOCAL}::date = ANY(%s)
+        GROUP BY dia, hora, 2, 3
+        """,
+        (list(dias.values()),),
+    )
+    linhas = cur.fetchall()
+    total = _series(linhas, dias, hora, lambda o, c: "total").get("total") or {s: [0] * (hora + 1) for s in dias}
+
+    cur.execute("SELECT count(primeiro_contato_em) FROM leads_midia WHERE NOT cancelado")
+    r = cur.fetchone()
+    tem_contato = bool(r and r[0])
+
+    cur.execute(
+        f"""
+        SELECT COALESCE(atendente_nome, '(sem atendente)') AS atendente, count(*) AS recebidos,
+               count(*) FILTER (WHERE primeiro_contato_em IS NOT NULL) AS tocados
+        FROM leads_midia
+        WHERE NOT cancelado AND {_LOCAL}::date = %s
+        GROUP BY atendente_nome ORDER BY recebidos DESC
+        """,
+        (dia_hoje,),
+    )
+    recebidos = [
+        {"atendente": a, "recebidos": int(n), "tocados": int(t) if tem_contato else None}
+        for a, n, t in cur.fetchall()
+    ]
+
+    indisponivel = {"disponivel": False, "motivo": MOTIVO_SEM_CONTATO}
+    fila, med = indisponivel, indisponivel
+    if tem_contato:
+        cur.execute(
+            """
+            SELECT COALESCE(atendente_nome, '(sem atendente)') AS atendente, count(*) AS leads,
+                   max(EXTRACT(EPOCH FROM (NOW() - criado_em))) AS espera
+            FROM leads_midia
+            WHERE NOT cancelado AND status = 'OPEN' AND primeiro_contato_em IS NULL
+            GROUP BY atendente_nome ORDER BY espera DESC
+            """
+        )
+        fila = {"disponivel": True, "itens": [
+            {"atendente": a, "leads": int(n), "espera_max_s": float(e)} for a, n, e in cur.fetchall()]}
+        cur.execute(
+            f"""
+            SELECT {_LOCAL}::date AS dia,
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (primeiro_contato_em - criado_em)))
+            FROM leads_midia
+            WHERE NOT cancelado AND primeiro_contato_em IS NOT NULL AND {_LOCAL}::date = ANY(%s)
+            GROUP BY dia
+            """,
+            (list(dias.values()),),
+        )
+        por_dia = {d: float(m) for d, m in cur.fetchall()}
+        med = {
+            "disponivel": True,
+            "hoje_s": por_dia.get(dias["hoje"]),
+            "semanas_anteriores_s": {s: por_dia[d] for s, d in dias.items() if s != "hoje" and d in por_dia},
+        }
+
+    return {
+        "por_hora": total,
+        "por_origem": _series(linhas, dias, hora, lambda o, c: o),
+        "por_curso": _series(linhas, dias, hora, lambda o, c: c),
+        "recebidos_por_atendente": recebidos,
+        "fila": fila,
+        "mediana_primeiro_contato": med,
+    }
