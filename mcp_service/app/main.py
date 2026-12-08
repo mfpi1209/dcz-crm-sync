@@ -37,6 +37,15 @@ class FiltroLog(logging.Filter):
     """Logs passam pela mesma proteÃ§Ã£o de dados (segredos sempre; dado pessoal mascarado)."""
 
     def filter(self, record: logging.LogRecord) -> bool:  # noqa: A003
+        # O log de acesso do uvicorn formata a linha com os próprios argumentos (IP, método, caminho, versão,
+        # status): apagar `args` quebrava a formatação (08/12, "not enough values to unpack"). Ele não leva
+        # corpo nem cabeçalho; o caminho passa pela proteção sem mexer na estrutura.
+        if record.name == "uvicorn.access":
+            if isinstance(record.args, tuple) and len(record.args) == 5:
+                a = list(record.args)
+                a[2] = limpar_texto(str(a[2]), RESTRITA)[:2000]
+                record.args = tuple(a)
+            return True
         try:
             record.msg = limpar_texto(record.getMessage(), RESTRITA)[:8000]
             record.args = ()
