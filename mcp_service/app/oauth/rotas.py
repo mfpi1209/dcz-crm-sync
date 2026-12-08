@@ -145,7 +145,7 @@ async def authorize(request: Request):
     redirect_uri = q.get("redirect_uri") or ""
     if not redirect_uri and len(cli["redirect_uris"]) == 1:
         redirect_uri = cli["redirect_uris"][0]
-    if redirect_uri not in cli["redirect_uris"] or not clientes.redirect_valido(redirect_uri):
+    if not clientes.redirect_registrado(redirect_uri, cli["redirect_uris"]) or not clientes.redirect_valido(redirect_uri):
         return _pagina_erro("Endereço de retorno não cadastrado para este cliente.")
     # Erro antes do login vira página, não redirecionamento: qualquer um registra um cliente com o endereço que
     # quiser, e devolver o erro para lá faria deste domínio um redirecionador aberto (RFC 9700, 4.11.2).

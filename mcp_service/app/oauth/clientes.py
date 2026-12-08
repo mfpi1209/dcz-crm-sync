@@ -63,6 +63,34 @@ def redirect_valido(uri: str) -> bool:
     return p.scheme == "http" and get_config().dev_inseguro
 
 
+def redirect_registrado(uri: str, registrados: list[str]) -> bool:
+    """O endereço de retorno pedido está cadastrado? Igual, ou loopback com a porta ignorada (RFC 8252, 7.3).
+
+    Aplicativos locais (Claude Code, Cursor, Gemini CLI) declaram `http://localhost/callback` e
+    `http://127.0.0.1/callback` e usam uma porta que muda a cada sessão. Só para http em loopback; o host,
+    o caminho e a query precisam ser iguais.
+    """
+    if not isinstance(uri, str) or not uri:
+        return False
+    if uri in (registrados or []):
+        return True
+    try:
+        p = urlparse(uri)
+    except ValueError:
+        return False
+    if p.scheme != "http" or not eh_loopback(p.hostname or ""):
+        return False
+    for r in registrados or []:
+        try:
+            q = urlparse(r)
+        except ValueError:
+            continue
+        if (q.scheme == "http" and (q.hostname or "") == (p.hostname or "") and q.path == p.path
+                and q.query == p.query and eh_loopback(q.hostname or "")):
+            return True
+    return False
+
+
 def classificar(redirect_uris: list[str], nome: str = "", client_id: str = "") -> str:
     cfg = get_config()
     hosts = []
@@ -173,9 +201,20 @@ async def buscar_cimd(url: str) -> dict:
         raise ClienteInvalido("Documento do cliente não é JSON.") from e
     if not isinstance(meta, dict) or meta.get("client_id") != url:
         raise ClienteInvalido("client_id do documento não confere.")
-    if meta.get("token_endpoint_auth_method") not in (None, "none"):
+    if not aceita_publico(meta):
         raise ClienteInvalido("Só clientes públicos (PKCE) são aceitos.")
     return meta
+
+
+def aceita_publico(meta: dict) -> bool:
+    """O cliente funciona como público (PKCE, sem segredo)? O documento do ChatGPT (08/12/2026) declara
+    `token_endpoint_auth_method: private_key_jwt`, mas lista `none` em `token_endpoint_auth_methods_supported`:
+    como o nosso servidor só anuncia `none`, ele usa `none`. Recusar só quem não aceita `none` de jeito nenhum."""
+    metodo = meta.get("token_endpoint_auth_method")
+    suportados = meta.get("token_endpoint_auth_methods_supported")
+    if metodo in (None, "none"):
+        return True
+    return isinstance(suportados, list) and "none" in suportados
 
 
 async def registrar(meta: dict, ip: str) -> dict:

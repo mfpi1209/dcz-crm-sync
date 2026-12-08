@@ -169,3 +169,50 @@ def test_config_aponta_url_do_redis_errada_e_tira_aspas(monkeypatch):
     c = Config()
     assert c.redis_url == "redis://default:x@banco_redis-assistente:6379"
     assert not any("MCP_REDIS_URL" in p for p in c.problemas())
+
+def test_cimd_do_chatgpt_e_aceito_como_publico():
+    """Produção (08/12): o documento real do ChatGPT declara private_key_jwt mas também suporta none."""
+    from app.oauth.clientes import aceita_publico
+
+    chatgpt = {"client_id": "https://chatgpt.com/oauth/client.json",
+               "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
+               "token_endpoint_auth_method": "private_key_jwt",
+               "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"]}
+    assert aceita_publico(chatgpt)
+    assert aceita_publico({"token_endpoint_auth_method": "none"}) and aceita_publico({})
+    assert not aceita_publico({"token_endpoint_auth_method": "client_secret_basic"})
+    assert not aceita_publico({"token_endpoint_auth_method": "private_key_jwt",
+                               "token_endpoint_auth_methods_supported": ["private_key_jwt"]})
+
+def test_retorno_loopback_ignora_a_porta_so_em_localhost():
+    """Claude Code declara http://localhost/callback e usa uma porta efêmera a cada sessão (docs do Claude, 12/2026)."""
+    from app.oauth.clientes import redirect_registrado
+
+    claude_code = ["http://localhost/callback", "http://127.0.0.1/callback"]
+    assert redirect_registrado("http://localhost:3118/callback", claude_code)
+    assert redirect_registrado("http://127.0.0.1:51234/callback", claude_code)
+    assert not redirect_registrado("http://localhost:3118/outro", claude_code)
+    assert not redirect_registrado("http://evil.com:3118/callback", claude_code)
+    assert not redirect_registrado("https://localhost:3118/callback", claude_code)
+    claude_ai = ["https://claude.ai/api/mcp/auth_callback"]
+    assert redirect_registrado("https://claude.ai/api/mcp/auth_callback", claude_ai)
+    assert not redirect_registrado("https://claude.ai:444/api/mcp/auth_callback", claude_ai)
+
+
+async def test_claude_code_por_cimd_conecta_com_porta_efemera(cliente, ambiente):
+    from urllib.parse import parse_qs, urlparse
+
+    from conftest import pkce
+
+    await _base(ambiente)
+    cid = "https://claude.ai/oauth/claude-code-client-metadata"
+    async with ambiente["pool"].acquire() as conn:  # documento já lido (sem rede no teste)
+        await conn.execute("INSERT INTO mcp_clients (client_id, tipo, nome, redirect_uris, plataforma, cimd_buscado_em) "
+                           "VALUES ($1, 'cimd', 'Claude Code', $2, 'local', NOW())",
+                           cid, ["http://localhost/callback", "http://127.0.0.1/callback"])
+    _v, ch = pkce()
+    r = await cliente.get("/oauth/authorize", params={
+        "response_type": "code", "client_id": cid, "redirect_uri": "http://localhost:3118/callback",
+        "code_challenge": ch, "code_challenge_method": "S256", "state": "s"})
+    assert r.status_code == 302 and urlparse(r.headers["location"]).path == "/mcp/autorizar"
+    assert "pedido" in parse_qs(urlparse(r.headers["location"]).query)
