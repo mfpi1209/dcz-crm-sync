@@ -25,7 +25,10 @@ def _bool(nome: str, padrao: bool) -> bool:
 
 
 def _str(nome: str, padrao: str = "") -> str:
-    return os.environ.get(nome, "").strip() or padrao
+    v = os.environ.get(nome, "").strip()
+    if len(v) >= 2 and v[0] == v[-1] and v[0] in "\"'":
+        v = v[1:-1].strip()  # aspas coladas junto no painel do EasyPanel
+    return v or padrao
 
 
 def _lista(nome: str) -> list[str]:
@@ -115,6 +118,10 @@ class Config:
             faltam.append("MCP_DATABASE_URL")
         if not self.redis_url:
             faltam.append("MCP_REDIS_URL")
+        elif not self.redis_url.startswith(("redis://", "rediss://", "unix://")):
+            faltam.append("MCP_REDIS_URL precisa começar com redis:// (copie a URL de ligação interna do Redis)")
+        if self.database_url and not self.database_url.startswith(("postgres://", "postgresql://")):
+            faltam.append("MCP_DATABASE_URL precisa começar com postgresql://")
         if not self.public_url:
             faltam.append("MCP_PUBLIC_URL")
         elif not self.public_url.startswith("https://") and not self.dev_inseguro:

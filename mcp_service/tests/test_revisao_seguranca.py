@@ -141,3 +141,31 @@ async def test_b5_codigo_de_cliente_bloqueado_nao_vira_token(cliente, ambiente):
                                                  "code_verifier": v})
     assert r.status_code == 401
     assert privacy  # usado
+
+def test_filtro_de_log_nao_quebra_o_log_de_acesso_do_uvicorn():
+    """Produção (08/12): o filtro apagava os argumentos do uvicorn.access e cada pedido gerava "Logging error"."""
+    import logging
+
+    from uvicorn.logging import AccessFormatter
+
+    from app.main import FiltroLog
+
+    rec = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d',
+                            ("1.2.3.4:5", "GET", "/oauth/authorize?state=x&login_hint=maria@x.com", "1.1", 200), None)
+    assert FiltroLog().filter(rec)
+    linha = AccessFormatter(fmt="%(client_addr)s - %(request_line)s %(status_code)s").format(rec)
+    assert "GET /oauth/authorize" in linha and "200" in linha
+    assert "maria@x.com" not in linha
+    outro = logging.LogRecord("mcp", logging.INFO, __file__, 1, "token Bearer abcdefghijkl1234 de %s", ("x",), None)
+    FiltroLog().filter(outro)
+    assert "abcdefghijkl1234" not in outro.getMessage()
+
+def test_config_aponta_url_do_redis_errada_e_tira_aspas(monkeypatch):
+    from app.config import Config
+
+    monkeypatch.setenv("MCP_REDIS_URL", "banco_redis-assistente:6379")
+    assert any("MCP_REDIS_URL precisa" in p for p in Config().problemas())
+    monkeypatch.setenv("MCP_REDIS_URL", ' "redis://default:x@banco_redis-assistente:6379" ')
+    c = Config()
+    assert c.redis_url == "redis://default:x@banco_redis-assistente:6379"
+    assert not any("MCP_REDIS_URL" in p for p in c.problemas())
