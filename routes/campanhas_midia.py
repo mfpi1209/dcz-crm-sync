@@ -41,11 +41,15 @@ def _resposta(chave: str, fn):
                 dados = fn(cur)
         finally:
             conn.close()
-    except Exception as e:
+    except Exception:
         logger.exception("campanhas_midia %s", chave)
-        return jsonify({"ok": False, "error": f"Falha ao consultar leads_midia: {e}"}), 502
+        # o texto da exceção (host, usuário do banco) fica só no log
+        return jsonify({"ok": False, "error": "Falha ao consultar leads_midia. Tente de novo em instantes."}), 502
     with _lock:
-        _cache[chave] = (time.time(), dados)
+        agora = time.time()
+        _cache[chave] = (agora, dados)
+        for k in [k for k, (t, _) in _cache.items() if agora - t >= _TTL]:
+            _cache.pop(k, None)
     return jsonify({"ok": True, **dados})
 
 
@@ -68,7 +72,7 @@ def api_campanhas_midia_midia():
 
 
 @campanhas_midia_bp.route("/api/campanhas-midia/aceite")
-@exige_pagina("campanhas_midia")
+@exige_pagina()  # só admin: cada data nova faz uma chamada HTTP ao Supabase dentro do request
 def api_campanhas_midia_aceite():
     bruto = request.args.get("data") or datetime.now(painel.BRT).date().isoformat()
     try:

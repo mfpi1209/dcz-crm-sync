@@ -117,8 +117,7 @@ def test_sincronizar_dois_negocios_do_mesmo_contato_geram_duas_linhas(monkeypatc
     monkeypatch.setattr(lm, "get_conn", lambda: _Conn())
     monkeypatch.setattr(lm, "get_google_ads_conn", lambda: _Conn())
     monkeypatch.setattr(lm, "ensure_schema", lambda conn: None)
-    monkeypatch.setattr(lm, "ultimo_sync", lambda cur: None)
-    monkeypatch.setattr(lm, "ler_fonte", lambda cur, desde: [_fonte(number=101), _fonte(number=102, id="d2")])
+    monkeypatch.setattr(lm, "ler_fonte", lambda cur: [_fonte(number=101), _fonte(number=102, id="d2")])
     monkeypatch.setattr(lm, "ler_existentes", lambda cur, numeros: {})
     monkeypatch.setattr(lm, "enriquecer_google_ads", lambda cur, rgms: {})
     monkeypatch.setattr(lm, "gravar", lambda cur, linhas: gravado.extend(linhas))
@@ -127,7 +126,7 @@ def test_sincronizar_dois_negocios_do_mesmo_contato_geram_duas_linhas(monkeypatc
     assert r == {"lidos": 2, "gravados": 2, "cancelados": 0}
 
 
-def test_ler_fonte_sql_filtra_principal_corte_e_desde():
+def test_ler_fonte_sql_filtra_principal_e_corte_e_le_todos_os_negocios():
     class Cur:
         description = [("number",)]
 
@@ -138,11 +137,56 @@ def test_ler_fonte_sql_filtra_principal_corte_e_desde():
             return []
 
     c = Cur()
-    desde = datetime(2026, 12, 5, tzinfo=timezone.utc)
-    assert lm.ler_fonte(c, desde) == []
+    assert lm.ler_fonte(c) == []
     assert "bwipo_contact_ads" in c.sql and "bwipo_painel_base" in c.sql
     assert "principal" in c.sql.lower()
-    assert desde in c.params
-    c2 = Cur()
-    lm.ler_fonte(c2, None)
-    assert desde not in c2.params
+    # sem filtro incremental: exclusão, matrícula do SIAA e origem coletada depois não mudam bwipo_deals.synced_at
+    assert "synced_at" not in c.sql
+
+
+def test_sincronizar_nao_regrava_linha_que_nao_mudou(monkeypatch):
+    gravado = []
+    fonte = _fonte(number=101)
+    igual = lm.montar_linha(fonte, None, None)
+    monkeypatch.setattr(lm, "get_conn", lambda: _Conn())
+    monkeypatch.setattr(lm, "get_google_ads_conn", lambda: _Conn())
+    monkeypatch.setattr(lm, "ensure_schema", lambda conn: None)
+    monkeypatch.setattr(lm, "ler_fonte", lambda cur: [fonte, _fonte(number=102, id="d2")])
+    monkeypatch.setattr(lm, "ler_existentes", lambda cur, numeros: {101: dict(igual)})
+    monkeypatch.setattr(lm, "enriquecer_google_ads", lambda cur, rgms: {})
+    monkeypatch.setattr(lm, "gravar", lambda cur, linhas: gravado.extend(linhas))
+    r = lm.sincronizar()
+    assert [l["numero_negocio"] for l in gravado] == [102]
+    assert r["lidos"] == 2 and r["gravados"] == 1
+
+
+def test_sincronizar_deduplica_numero_repetido(monkeypatch):
+    gravado = []
+    monkeypatch.setattr(lm, "get_conn", lambda: _Conn())
+    monkeypatch.setattr(lm, "get_google_ads_conn", lambda: _Conn())
+    monkeypatch.setattr(lm, "ensure_schema", lambda conn: None)
+    monkeypatch.setattr(lm, "ler_fonte", lambda cur: [_fonte(number=101, id="a"), _fonte(number=101, id="b")])
+    monkeypatch.setattr(lm, "ler_existentes", lambda cur, numeros: {})
+    monkeypatch.setattr(lm, "enriquecer_google_ads", lambda cur, rgms: {})
+    monkeypatch.setattr(lm, "gravar", lambda cur, linhas: gravado.extend(linhas))
+    lm.sincronizar()
+    assert [l["deal_id"] for l in gravado] == ["b"]  # duas linhas com a mesma chave quebrariam o ON CONFLICT
+
+
+def test_negocio_restaurado_no_bwipo_deixa_de_ser_cancelado():
+    existente = {"cancelado": True, "cancelado_motivo": "negocio_excluido_no_bwipo"}
+    l = lm.montar_linha(_fonte(is_deleted=False), existente, None)
+    assert l["cancelado"] is False
+    assert l["cancelado_motivo"] is None
+
+
+def test_cancelamento_manual_continua_pegajoso_mesmo_com_negocio_vivo():
+    l = lm.montar_linha(_fonte(), {"cancelado": True, "cancelado_motivo": "duplicado"}, None)
+    assert l["cancelado"] is True
+
+
+def test_gravar_deixa_o_banco_descancelar_so_o_que_foi_excluido_no_bwipo(monkeypatch):
+    capturado = {}
+    monkeypatch.setattr(lm, "execute_values", lambda cur, sql, valores, page_size=0: capturado.update(sql=sql))
+    lm.gravar(object(), [lm.montar_linha(_fonte(), None, None)])
+    assert "leads_midia.cancelado_motivo = 'negocio_excluido_no_bwipo'" in capturado["sql"]

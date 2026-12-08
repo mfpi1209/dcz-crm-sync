@@ -57,7 +57,7 @@ def hoje(cur, agora: datetime) -> dict:
                COALESCE(origem_lead, 'pendente'), COALESCE(NULLIF(curso, ''), '(sem curso)'), count(*)
         FROM leads_midia
         WHERE NOT cancelado AND {_LOCAL}::date = ANY(%s)
-        GROUP BY dia, hora, 2, 3
+        GROUP BY 1, 2, 3, 4
         """,
         (list(dias.values()),),
     )
@@ -152,7 +152,7 @@ def funil(cur, hoje: date, semanas: int = 12) -> dict:
 
     cur.execute(
         """
-        SELECT count(*) AS criados, count(primeiro_contato_em), count(atendimento_em), count(matricula_em)
+        SELECT count(*) AS criados, count(primeiro_contato_em), count(atendimento_em), count(DISTINCT rgm) FILTER (WHERE matricula_em IS NOT NULL)
         FROM leads_midia
         WHERE NOT cancelado AND criado_em >= %s
         """,
@@ -200,7 +200,7 @@ def funil(cur, hoje: date, semanas: int = 12) -> dict:
 
     cur.execute(
         f"""
-        SELECT date_trunc('week', {_LOCAL})::date AS semana, count(*), count(matricula_em)
+        SELECT date_trunc('week', {_LOCAL})::date AS semana, count(*), count(DISTINCT rgm) FILTER (WHERE matricula_em IS NOT NULL)
         FROM leads_midia
         WHERE NOT cancelado AND criado_em >= %s
         GROUP BY semana ORDER BY semana
@@ -235,7 +235,7 @@ def _consulta(cur, filtro: str, dims: tuple[str, ...], ini: datetime) -> list[tu
     cur.execute(
         f"""
         SELECT date_trunc('week', {_LOCAL})::date AS semana, {', '.join(dims)},
-               count(*) AS leads, count(matricula_em) AS matriculas
+               count(*) AS leads, count(DISTINCT rgm) FILTER (WHERE matricula_em IS NOT NULL) AS matriculas
         FROM leads_midia
         WHERE NOT cancelado AND criado_em >= %s AND {filtro}
         GROUP BY semana, {', '.join(str(i + 2) for i in range(len(dims)))}

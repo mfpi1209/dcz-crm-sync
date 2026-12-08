@@ -129,7 +129,7 @@ from db import get_conn, get_google_ads_conn
 logger = logging.getLogger(__name__)
 
 CORTE = datetime(2026, 10, 1, 3, tzinfo=timezone.utc)  # 01/10/2026 00:00 BRT
-FOLGA = timedelta(minutes=15)
+MOTIVO_EXCLUIDO = "negocio_excluido_no_bwipo"
 
 # coluna de leads_midia <- coluna do bwipo_contact_ads
 _DE_ADS = {
@@ -143,19 +143,13 @@ _EXTRAS = ("gbraid", "wbraid", "fbc", "ref")
 _SEL_ADS = ", ".join(f"a.{c} AS {c}" for c in bc._COLS)
 
 
-def ultimo_sync(cur):
-    cur.execute("SELECT max(sincronizado_em) FROM leads_midia")
-    r = cur.fetchone()
-    return r[0] if r else None
+def ler_fonte(cur):
+    """Todos os negócios do Principal desde 01/10/2026, com origem de anúncio e matrícula do painel.
 
-
-def ler_fonte(cur, desde):
-    """Negócios do Principal desde 01/10/2026 com origem de anúncio e matrícula do painel."""
-    params: list = [CORTE]
-    filtro = ""
-    if desde is not None:
-        filtro = "AND d.synced_at >= %s"
-        params.append(desde)
+    Sem filtro incremental: exclusão no Bwipo (is_deleted), matrícula do SIAA (bwipo_painel_base) e origem
+    coletada depois (bwipo_contact_ads) não mudam `bwipo_deals.synced_at`. O conjunto é pequeno e só as
+    linhas que mudaram são regravadas (ver `mudou`).
+    """
     cur.execute(
         f"""
         SELECT d.number, d.id, d.contact_id, d.phone_norm, d.curso, d.polo, d.origem,
@@ -166,23 +160,21 @@ def ler_fonte(cur, desde):
         FROM bwipo_deals d
         LEFT JOIN bwipo_contact_ads a ON a.contact_id = d.contact_id
         LEFT JOIN bwipo_painel_base b ON b.rgm = d.rgm_norm
-        WHERE {bc._PRINCIPAL} AND d.number IS NOT NULL AND d.created_at >= %s {filtro}
+        WHERE {bc._PRINCIPAL} AND d.number IS NOT NULL AND d.created_at >= %s
         ORDER BY d.created_at
         """,
-        params,
+        (CORTE,),
     )
     cols = [c[0] for c in cur.description]
     return [dict(zip(cols, r)) for r in cur.fetchall()]
 
 
 def ler_existentes(cur, numeros):
+    """Linhas já gravadas (todas as colunas que o job escreve), por número do negócio."""
     if not numeros:
         return {}
-    cols = ["numero_negocio", "origem_lead", "cancelado", "cancelado_motivo", "cancelado_em",
-            "modalidade", *_EXTRAS, *CHAVES_MIDIA, *(f"{c}_2" for c in CHAVES_SEGUNDO_TOQUE),
-            "segundo_toque_em"]
-    cur.execute(f"SELECT {', '.join(cols)} FROM leads_midia WHERE numero_negocio = ANY(%s)", (list(numeros),))
-    return {r[0]: dict(zip(cols, r)) for r in cur.fetchall()}
+    cur.execute(f"SELECT {', '.join(_COLS_GRAVAR)} FROM leads_midia WHERE numero_negocio = ANY(%s)", (list(numeros),))
+    return {r[0]: dict(zip(_COLS_GRAVAR, r)) for r in cur.fetchall()}
 
 
 def enriquecer_google_ads(cur, rgms):
@@ -242,12 +234,14 @@ def montar_linha(fonte, existente, extra):
         linha["origem_lead"] = classificar_origem({k: linha.get(k) for k in CHAVES_MIDIA} | {
             c: fonte.get(c) for c in bc._COLS}, fonte.get("origem"))
 
-    # cancelado: nada é apagado; o cancelamento é pegajoso
-    if fonte.get("is_deleted") and not existente.get("cancelado"):
-        linha.update(cancelado=True, cancelado_motivo="negocio_excluido_no_bwipo", cancelado_em=agora)
+    # cancelado: nada é apagado. Cancelamento manual é pegajoso; o de "excluído no Bwipo" desfaz se o negócio voltar.
+    cancelado = bool(existente.get("cancelado"))
+    if fonte.get("is_deleted") and not cancelado:
+        linha.update(cancelado=True, cancelado_motivo=MOTIVO_EXCLUIDO, cancelado_em=agora)
+    elif cancelado and existente.get("cancelado_motivo") == MOTIVO_EXCLUIDO and not fonte.get("is_deleted"):
+        linha.update(cancelado=False, cancelado_motivo=None, cancelado_em=None)
     else:
-        linha.update(cancelado=bool(existente.get("cancelado")),
-                     cancelado_motivo=existente.get("cancelado_motivo"),
+        linha.update(cancelado=cancelado, cancelado_motivo=existente.get("cancelado_motivo"),
                      cancelado_em=existente.get("cancelado_em"))
     return linha
 
@@ -271,9 +265,11 @@ def gravar(cur, linhas):
         if c in _PRESERVAR:
             sets.append(f"{c} = COALESCE(leads_midia.{c}, EXCLUDED.{c})")
         elif c == "cancelado":
-            sets.append("cancelado = leads_midia.cancelado OR EXCLUDED.cancelado")
+            sets.append(f"cancelado = CASE WHEN leads_midia.cancelado_motivo = '{MOTIVO_EXCLUIDO}' "
+                        "THEN EXCLUDED.cancelado ELSE leads_midia.cancelado OR EXCLUDED.cancelado END")
         elif c in ("cancelado_motivo", "cancelado_em"):
-            sets.append(f"{c} = COALESCE(leads_midia.{c}, EXCLUDED.{c})")
+            sets.append(f"{c} = CASE WHEN leads_midia.cancelado_motivo = '{MOTIVO_EXCLUIDO}' "
+                        f"THEN EXCLUDED.{c} ELSE COALESCE(leads_midia.{c}, EXCLUDED.{c}) END")
         elif c == "origem_lead":
             sets.append("origem_lead = CASE WHEN leads_midia.origem_lead IS NULL OR leads_midia.origem_lead = 'pendente'"
                         " THEN EXCLUDED.origem_lead ELSE leads_midia.origem_lead END")
@@ -289,33 +285,48 @@ def gravar(cur, linhas):
     )
 
 
-def sincronizar(desde=None):
-    """Copia os negócios novos/alterados para leads_midia. Retorna {"lidos", "gravados", "cancelados"}."""
-    src = get_conn()
-    dst = get_google_ads_conn()
+_IGNORAR_NA_COMPARACAO = {"cancelado_em", "segundo_toque_em"}  # carimbos de hora: mudam sozinhos
+
+
+def mudou(linha: dict, existente: dict | None) -> bool:
+    """Só regrava o que mudou (o job relê todos os negócios a cada 10 min)."""
+    if existente is None:
+        return True
+    return any(linha.get(c) != existente.get(c) for c in _COLS_GRAVAR if c not in _IGNORAR_NA_COMPARACAO)
+
+
+def sincronizar():
+    """Copia os negócios do Bwipo (dcz_sync) para leads_midia. Retorna {"lidos", "gravados", "cancelados"}."""
+    src = dst = None
     try:
+        src = get_conn()
+        dst = get_google_ads_conn()
         ensure_schema(dst)
+        with src.cursor() as cur_src:
+            fontes = ler_fonte(cur_src)
+        por_numero = {f["number"]: f for f in fontes}  # chave repetida quebraria o ON CONFLICT: vale a última
+        numeros = list(por_numero)
         with dst.cursor() as cur_ads:
-            if desde is None:
-                ult = ultimo_sync(cur_ads)
-                desde = (ult - FOLGA) if ult else None
-            with src.cursor() as cur_src:
-                fontes = ler_fonte(cur_src, desde)
-            numeros = [f["number"] for f in fontes]
             existentes = {}
             for i in range(0, len(numeros), 5000):
                 existentes.update(ler_existentes(cur_ads, numeros[i:i + 5000]))
-            extras = enriquecer_google_ads(cur_ads, [f.get("rgm_norm") for f in fontes])
-            linhas = [montar_linha(f, existentes.get(f["number"]), extras.get(f.get("rgm_norm"))) for f in fontes]
-            gravar(cur_ads, linhas)
+            extras = enriquecer_google_ads(cur_ads, [f.get("rgm_norm") for f in por_numero.values()])
+            linhas = [
+                montar_linha(f, existentes.get(n), extras.get(f.get("rgm_norm")))
+                for n, f in por_numero.items()
+            ]
+            a_gravar = [l for l in linhas if mudou(l, existentes.get(l["numero_negocio"]))]
+            gravar(cur_ads, a_gravar)
         dst.commit()
-        return {"lidos": len(fontes), "gravados": len(linhas), "cancelados": sum(1 for l in linhas if l["cancelado"])}
+        return {"lidos": len(fontes), "gravados": len(a_gravar), "cancelados": sum(1 for l in linhas if l["cancelado"])}
     except Exception:
-        dst.rollback()
+        if dst is not None:
+            dst.rollback()
         raise
     finally:
-        src.close()
-        dst.close()
+        for c in (src, dst):
+            if c is not None:
+                c.close()
 
 
 def register_leads_midia_job(sched) -> None:

@@ -53,7 +53,7 @@ def test_mediana():
 def test_hoje_23h50_brt_conta_no_dia_e_hora_certos():
     agora = datetime(2026, 12, 8, 23, 55, tzinfo=BRT)
     hoje = date(2026, 12, 8)
-    cur = _Cur([("GROUP BY dia, hora", [(hoje, 23, "google", "Administração", 1)])])
+    cur = _Cur([("GROUP BY 1, 2, 3, 4", [(hoje, 23, "google", "Administração", 1)])])
     r = lp.hoje(cur, agora)
     assert len(r["por_hora"]["hoje"]) == 24
     assert r["por_hora"]["hoje"][22] == 0
@@ -72,7 +72,7 @@ def test_hoje_compara_com_mesmo_dia_da_semana_nas_duas_semanas_anteriores():
         (date(2026, 11, 24), 8, "meta", "X", 4),
         (date(2026, 11, 24), 11, "meta", "X", 9),  # depois da hora atual: fora
     ]
-    r = lp.hoje(_Cur([("GROUP BY dia, hora", rows)]), agora)
+    r = lp.hoje(_Cur([("GROUP BY 1, 2, 3, 4", rows)]), agora)
     assert len(r["por_hora"]["hoje"]) == 11
     assert r["por_hora"]["hoje"][-1] == 2
     assert r["por_hora"]["semana_-1"][-1] == 3
@@ -212,3 +212,25 @@ def test_midia_blocos_vazios_nao_quebram():
     assert r["google"]["por_campanha"] == []
     assert r["meta"]["por_anuncio"] == []
     assert r["whatsapp_site"]["conversas_com_ref"] == 0
+
+
+# ---------------------------------------------------------------- Correções da revisão final
+
+
+def test_hoje_group_by_cobre_as_quatro_colunas_nao_agregadas():
+    # a SQL tem 4 colunas fora do count(*): dia, hora, origem, curso. O PostgreSQL recusa se faltar uma.
+    cur = _Cur([])
+    lp.hoje(cur, datetime(2026, 12, 8, 10, 0, tzinfo=BRT))
+    sql = next(s for s in cur.sqls if "AS hora" in s)
+    assert "GROUP BY 1, 2, 3, 4" in sql
+
+
+def test_matriculas_contam_por_rgm_e_nao_por_negocio():
+    cur = _Cur([])
+    lp.funil(cur, date(2026, 12, 8))
+    lp.midia(cur, date(2026, 12, 9))
+    com_matricula = [s for s in cur.sqls if "matricula_em" in s and "count(" in s]
+    assert com_matricula
+    for s in com_matricula:
+        assert "count(matricula_em)" not in s
+        assert "count(DISTINCT rgm) FILTER (WHERE matricula_em IS NOT NULL)" in s

@@ -84,3 +84,27 @@ def test_erro_do_servico_vira_502(cli, monkeypatch):
     r = cli.get("/api/campanhas-midia/funil")
     assert r.status_code == 502
     assert r.get_json()["ok"] is False
+
+
+def test_aceite_so_para_admin_no_servidor(cli, monkeypatch):
+    # usuário comum: tem a página campanhas_midia, mas não é admin (admin = exige_pagina() sem páginas)
+    monkeypatch.setattr(permissoes, "tem_alguma_pagina", lambda *p: len(p) > 0)
+    monkeypatch.setattr(rc.painel, "hoje", lambda cur, agora: {})
+    assert cli.get("/api/campanhas-midia/hoje").status_code == 200
+    assert cli.get("/api/campanhas-midia/aceite?data=2026-12-08").status_code == 403
+
+
+def test_erro_nao_devolve_o_texto_da_excecao(cli, monkeypatch):
+    def boom(cur, hoje):
+        raise RuntimeError("connection to server at 10.0.0.1 failed for user adm_secreto")
+
+    monkeypatch.setattr(rc.painel, "funil", boom)
+    corpo = cli.get("/api/campanhas-midia/funil").get_data(as_text=True)
+    assert "10.0.0.1" not in corpo and "adm_secreto" not in corpo
+
+
+def test_cache_descarta_entradas_vencidas(cli, monkeypatch):
+    monkeypatch.setattr(rc.painel, "funil", lambda cur, hoje: {"etapas": []})
+    rc._cache["aceite:2020-01-01"] = (0, {"itens": []})  # vencida há muito tempo
+    cli.get("/api/campanhas-midia/funil")
+    assert "aceite:2020-01-01" not in rc._cache

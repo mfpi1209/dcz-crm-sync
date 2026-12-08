@@ -6,7 +6,7 @@ Status: aguardando aprovação. Nada foi codado.
 Painel comercial e de mídia da Cruzeiro EAD sobre os leads do Bwipo, com origem de mídia (Google, Meta, WhatsApp do site) ligada à matrícula. O item "Campanhas Meta" da sidebar passa a se chamar "Campanhas" e ganha as telas Hoje, Funil e Mídia.
 
 ## Decisões do usuário
-- As telas leem só o banco `google_ads` (Postgres 31.97.91.47, usuário `adm_eduit`). `adm_eduit` tem CREATE em `public` (confirmado).
+- As telas leem só o banco `google_ads` (mesmo servidor do painel, `GOOGLE_ADS_DB_NAME`). O usuário de `DB_USER` precisa de CREATE em `public` (confirmado para o usuário usado no cliente SQL).
 - Sem chamadas ao Bwipo na leitura. O token do Bwipo já está no ambiente e só entra se um campo faltar no espelho.
 - Campo que o Bwipo não entrega fica de fora. Não se inventa valor.
 
