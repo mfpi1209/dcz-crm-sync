@@ -161,3 +161,54 @@ def test_funil_mediana_dias_entre_etapas_so_com_dados():
     rows = [(None, None, 6.5)]  # criado->primeiro_contato, primeiro_contato->atendimento, criado->matricula
     r = lp.funil(_Cur([("AS medianas", rows)]), date(2026, 12, 8))
     assert r["mediana_dias_entre_etapas"] == {"criado_para_matricula": 6.5}
+
+
+# ---------------------------------------------------------------- Mídia
+
+HOJE_M = date(2026, 12, 9)
+SEM_MADURA = date(2026, 11, 16)   # fechou há 17 dias
+SEM_NOVA = date(2026, 12, 7)      # ainda maturando
+
+
+def _meta_rows():
+    # (semana, ad_id, ad_nome, conjunto, campanha, curso, modalidade, leads, matriculas)
+    return [
+        (SEM_MADURA, "ad1", "A1", "S1", "C1", "Adm", "grad", 10, 1),
+        (SEM_MADURA, "ad2", "A2", "S1", "C1", "Adm", "grad", 5, 0),
+        (SEM_MADURA, "ad3", "A3", "S2", "C1", "Dir", None, 3, 1),
+    ]
+
+
+def test_midia_meta_soma_por_conjunto_e_campanha():
+    r = lp.midia(_Cur([("origem_lead = 'meta'", _meta_rows())]), HOJE_M)["meta"]
+    assert len(r["por_anuncio"]) == 3
+    conj = {i["chave"]: i["maduras"] for i in r["por_conjunto"]}
+    assert (conj["S1"]["leads"], conj["S1"]["matriculas"]) == (15, 1)
+    assert (conj["S2"]["leads"], conj["S2"]["matriculas"]) == (3, 1)
+    camp = {i["chave"]: i["maduras"] for i in r["por_campanha"]}
+    assert (camp["C1"]["leads"], camp["C1"]["matriculas"]) == (18, 2)
+    assert sum(i["maduras"]["leads"] for i in r["por_anuncio"]) == camp["C1"]["leads"]
+    assert {i["chave"] for i in r["por_modalidade"]} == {"grad", "(sem modalidade)"}
+
+
+def test_midia_google_semana_nova_nao_entra_na_taxa_madura():
+    rows = [(SEM_NOVA, "camp-x", "Adm", "grad", 8, 2)]
+    r = lp.midia(_Cur([("origem_lead = 'google'", rows)]), HOJE_M)["google"]["por_campanha"][0]
+    assert r["maduras"] == {"leads": 0, "matriculas": 0, "taxa": None}
+    assert r["maturando"] == {"leads": 8, "matriculas": 2, "taxa": 0.25}
+
+
+def test_midia_whatsapp_so_conta_lead_com_ref_e_diz_a_fonte():
+    cur = _Cur([("ref IS NOT NULL", [(SEM_MADURA, "site-home", "Adm", "grad", 4, 1)])])
+    r = lp.midia(cur, HOJE_M)["whatsapp_site"]
+    assert r["fonte"] == "leads_midia.ref"
+    assert r["conversas_com_ref"] == 4
+    assert r["por_ref"][0]["chave"] == "site-home"
+    assert any("ref IS NOT NULL" in s for s in cur.sqls)
+
+
+def test_midia_blocos_vazios_nao_quebram():
+    r = lp.midia(_Cur([]), HOJE_M)
+    assert r["google"]["por_campanha"] == []
+    assert r["meta"]["por_anuncio"] == []
+    assert r["whatsapp_site"]["conversas_com_ref"] == 0

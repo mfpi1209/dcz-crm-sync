@@ -218,3 +218,89 @@ def funil(cur, hoje: date, semanas: int = 12) -> dict:
         "motivos_perda": motivos,
         "semanas": {"maduras": maduras, "maturando": maturando},
     }
+
+
+# ---------------------------------------------------------------------------
+# Mídia
+# ---------------------------------------------------------------------------
+
+_SEM_CURSO = "(sem curso)"
+_SEM_MODALIDADE = "(sem modalidade)"
+_SEM_UTM = "(sem utm_campaign)"
+_VAZIO = {"leads": 0, "matriculas": 0, "taxa": None}
+
+
+def _consulta(cur, filtro: str, dims: tuple[str, ...], ini: datetime) -> list[tuple]:
+    """Linhas (semana, *dims, leads, matriculas) por semana de entrada do lead."""
+    cur.execute(
+        f"""
+        SELECT date_trunc('week', {_LOCAL})::date AS semana, {', '.join(dims)},
+               count(*) AS leads, count(matricula_em) AS matriculas
+        FROM leads_midia
+        WHERE NOT cancelado AND criado_em >= %s AND {filtro}
+        GROUP BY semana, {', '.join(str(i + 2) for i in range(len(dims)))}
+        """,
+        (ini,),
+    )
+    return cur.fetchall()
+
+
+def _agregar(rows: list[tuple], idx: int, hoje: date, rotulo_vazio: str | None = None) -> list[dict]:
+    """Soma as linhas pela dimensão `idx` (posição em `rows`), separando semanas maduras e maturando."""
+    acc: dict = defaultdict(lambda: {"maduras": [0, 0], "maturando": [0, 0]})
+    for row in rows:
+        chave = row[idx] if row[idx] not in (None, "") else rotulo_vazio
+        if chave is None:
+            continue
+        lado = "maduras" if semana_madura(row[0], hoje) else "maturando"
+        acc[chave][lado][0] += int(row[-2])
+        acc[chave][lado][1] += int(row[-1])
+    itens = [
+        {
+            "chave": chave,
+            **{lado: ({"leads": l, "matriculas": m, "taxa": _taxa(m, l)} if l else dict(_VAZIO)) for lado, (l, m) in v.items()},
+        }
+        for chave, v in acc.items()
+    ]
+    itens.sort(key=lambda i: -(i["maduras"]["leads"] + i["maturando"]["leads"]))
+    return itens
+
+
+def midia(cur, hoje: date, semanas: int = 12) -> dict:
+    ini = _inicio_janela(hoje, semanas)
+    curso = f"COALESCE(NULLIF(curso, ''), '{_SEM_CURSO}')"
+    modal = f"COALESCE(NULLIF(modalidade, ''), '{_SEM_MODALIDADE}')"
+
+    g = _consulta(cur, "origem_lead = 'google'", (f"COALESCE(NULLIF(utm_campaign, ''), '{_SEM_UTM}')", curso, modal), ini)
+    google = {
+        "por_campanha": _agregar(g, 1, hoje),
+        "por_curso": _agregar(g, 2, hoje, _SEM_CURSO),
+        "por_modalidade": _agregar(g, 3, hoje, _SEM_MODALIDADE),
+    }
+
+    m = _consulta(
+        cur, "origem_lead = 'meta'",
+        ("COALESCE(meta_ad_id, '(sem anúncio)')", "ad_nome",
+         "COALESCE(NULLIF(ad_conjunto_nome, ''), '(sem conjunto)')",
+         "COALESCE(NULLIF(ad_campanha_nome, ''), '(sem campanha)')", curso, modal),
+        ini,
+    )
+    meta = {
+        "por_anuncio": _agregar(m, 1, hoje),
+        "por_conjunto": _agregar(m, 3, hoje),
+        "por_campanha": _agregar(m, 4, hoje),
+        "por_curso": _agregar(m, 5, hoje, _SEM_CURSO),
+        "por_modalidade": _agregar(m, 6, hoje, _SEM_MODALIDADE),
+    }
+
+    w = _consulta(cur, "ref IS NOT NULL AND ref <> ''", ("ref", curso, modal), ini)
+    whatsapp = {
+        # leads_midia.ref só é preenchido quando o lead vira matrícula (vem de matriculas_google).
+        # A contagem completa de conversas com ref depende de whatsapp_clique (colunas ainda não confirmadas).
+        "fonte": "leads_midia.ref",
+        "conversas_com_ref": sum(int(r[-2]) for r in w),
+        "por_ref": _agregar(w, 1, hoje),
+        "por_curso": _agregar(w, 2, hoje, _SEM_CURSO),
+        "por_modalidade": _agregar(w, 3, hoje, _SEM_MODALIDADE),
+    }
+    return {"google": google, "meta": meta, "whatsapp_site": whatsapp}
