@@ -13,10 +13,19 @@ import type { DadosFunil, Etapa, Funil as RespFunil, LeadsHoje, Ontem, ResumoOnt
  *   4 s e depois a cada 5 s, até 30 vezes. Nesse caso o resumo de ontem vem do próprio funil.
  * - Atualizar força (`?force=1`) funil, leads de hoje e ontem. Nada é atualizado sozinho
  *   (a antiga também não tinha atualização periódica).
+ * - Atualizar também começa o Incremental do Bwipo (`POST /api/kommo/funnel-espelho`): os leads
+ *   de hoje e o ganho de ontem saem do espelho, que só anda com esse sync. Enquanto ele roda,
+ *   pergunta (`GET`) a cada 3 s, até 3 min; quando termina, força tudo de novo uma vez.
  */
 
 /** Tempos em ms; os testes encurtam. */
-export const ESPERA_FUNIL = { primeira: 4000, demais: 5000, lento: 8000, limite: 120000, tentativas: 30 };
+export const ESPERA_FUNIL = { primeira: 4000, demais: 5000, lento: 8000, limite: 120000, tentativas: 30, espelho: 3000, espelhoLimite: 180000 };
+
+interface Espelho {
+  ok: boolean;
+  rodando?: boolean;
+  iniciado?: boolean;
+}
 
 /** Cores das etapas: variáveis --funil-<etapa> de estilo.css (iguais nos dois temas). */
 const ORDEM_VISUAL = [
@@ -174,12 +183,56 @@ export function FunilVendas() {
     return () => clearTimeout(t);
   }, [buscando]);
 
-  function atualizar() {
+  function recarregar() {
     forcarFunil.current = true;
     forcarLeads.current = true;
     forcarOntem.current = true;
     void funilQ.refetch();
     void leadsQ.refetch();
+  }
+
+  // Incremental do Bwipo começado pelo Atualizar: espera terminar e recarrega uma vez.
+  const [sincronizando, setSincronizando] = useState(false);
+  const recarregarRef = useRef(recarregar);
+  recarregarRef.current = recarregar;
+  useEffect(() => {
+    if (!sincronizando) return;
+    let vivo = true;
+    const inicio = Date.now();
+    let t: ReturnType<typeof setTimeout>;
+    const perguntar = async () => {
+      let rodando = false;
+      try {
+        const e = await api<Espelho>("/api/kommo/funnel-espelho");
+        rodando = !!(e.ok && e.rodando);
+      } catch {
+        rodando = false;
+      }
+      if (!vivo) return;
+      if (rodando && Date.now() - inicio < ESPERA_FUNIL.espelhoLimite) {
+        t = setTimeout(perguntar, ESPERA_FUNIL.espelho);
+        return;
+      }
+      setSincronizando(false);
+      if (!rodando) recarregarRef.current();
+    };
+    t = setTimeout(perguntar, ESPERA_FUNIL.espelho);
+    return () => {
+      vivo = false;
+      clearTimeout(t);
+    };
+  }, [sincronizando]);
+
+  function atualizar() {
+    recarregar();
+    if (sincronizando) return;
+    api<Espelho>("/api/kommo/funnel-espelho", { method: "POST" })
+      .then((e) => {
+        if (e.ok && e.rodando) setSincronizando(true);
+      })
+      .catch(() => {
+        /* sem o sync, o Atualizar segue como antes */
+      });
   }
 
   const dados = funilQ.data?.dados;
@@ -201,6 +254,11 @@ export function FunilVendas() {
         </h2>
         <div className="flex items-center gap-3">
           {dados && <span className="text-[11px] font-mono" style={{ color: "var(--text-muted)" }}>{origemFunil(dados)}</span>}
+          {sincronizando && (
+            <span role="status" className="text-[11px]" style={{ color: "var(--text-muted)" }}>
+              Buscando leads novos no Bwipo…
+            </span>
+          )}
           <button type="button" className="controle" aria-label="Atualizar funil" onClick={atualizar} disabled={funilQ.isFetching}>
             <span className="material-symbols-outlined text-[18px]" aria-hidden>refresh</span>
             Atualizar
