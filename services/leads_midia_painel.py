@@ -122,3 +122,99 @@ def hoje(cur, agora: datetime) -> dict:
         "fila": fila,
         "mediana_primeiro_contato": med,
     }
+
+
+# ---------------------------------------------------------------------------
+# Funil
+# ---------------------------------------------------------------------------
+
+DIAS_MATURACAO = 10
+_ETAPAS = ("criado", "primeiro_contato", "atendimento", "matricula")
+
+
+def semana_madura(inicio_semana: date, hoje: date) -> bool:
+    """Semana de entrada (segunda a domingo) amadurece 10 dias depois do seu último dia."""
+    return (hoje - (inicio_semana + timedelta(days=6))).days >= DIAS_MATURACAO
+
+
+def _taxa(parte, todo) -> float | None:
+    return round(parte / todo, 4) if todo else None
+
+
+def _inicio_janela(hoje: date, semanas: int) -> datetime:
+    segunda = hoje - timedelta(days=hoje.weekday())
+    ini = segunda - timedelta(weeks=semanas - 1)
+    return datetime(ini.year, ini.month, ini.day, tzinfo=BRT)
+
+
+def funil(cur, hoje: date, semanas: int = 12) -> dict:
+    ini = _inicio_janela(hoje, semanas)
+
+    cur.execute(
+        """
+        SELECT count(*) AS criados, count(primeiro_contato_em), count(atendimento_em), count(matricula_em)
+        FROM leads_midia
+        WHERE NOT cancelado AND criado_em >= %s
+        """,
+        (ini,),
+    )
+    r = cur.fetchone() or (0, 0, 0, 0)
+    totais = dict(zip(_ETAPAS, (int(x or 0) for x in r)))
+    etapas, anterior = [], None
+    for nome in _ETAPAS:
+        total = totais[nome]
+        disponivel = nome in ("criado", "matricula") or total > 0
+        taxa = _taxa(total, anterior) if (disponivel and anterior is not None) else None
+        etapas.append({"etapa": nome, "total": total, "taxa_desde_anterior": taxa, "disponivel": disponivel})
+        if disponivel:
+            anterior = total
+
+    cur.execute(
+        f"""
+        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (primeiro_contato_em - criado_em)) / 86400),
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (atendimento_em - primeiro_contato_em)) / 86400),
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY (matricula_em - {_LOCAL}::date))
+                   FILTER (WHERE matricula_em >= {_LOCAL}::date) AS medianas
+        FROM leads_midia
+        WHERE NOT cancelado AND criado_em >= %s
+        """,
+        (ini,),
+    )
+    m = cur.fetchone() or (None, None, None)
+    chaves = ("criado_para_primeiro_contato", "primeiro_contato_para_atendimento", "criado_para_matricula")
+    medianas = {k: round(float(v), 2) for k, v in zip(chaves, m) if v is not None}
+
+    cur.execute(
+        """
+        SELECT COALESCE(etapa, '(sem etapa)') AS etapa, COALESCE(origem_lead, 'pendente'), motivo_perda,
+               count(*) AS motivos
+        FROM leads_midia
+        WHERE NOT cancelado AND status = 'LOST' AND criado_em >= %s
+        GROUP BY 1, 2, 3 ORDER BY motivos DESC
+        """,
+        (ini,),
+    )
+    motivos = [
+        {"etapa": e, "origem": o, "motivo": mt or "(sem motivo)", "total": int(n)} for e, o, mt, n in cur.fetchall()
+    ]
+
+    cur.execute(
+        f"""
+        SELECT date_trunc('week', {_LOCAL})::date AS semana, count(*), count(matricula_em)
+        FROM leads_midia
+        WHERE NOT cancelado AND criado_em >= %s
+        GROUP BY semana ORDER BY semana
+        """,
+        (ini,),
+    )
+    maduras, maturando = [], []
+    for inicio, leads, mats in cur.fetchall():
+        item = {"semana": inicio.isoformat(), "leads": int(leads), "matriculas": int(mats), "taxa": _taxa(mats, leads)}
+        (maduras if semana_madura(inicio, hoje) else maturando).append(item)
+
+    return {
+        "etapas": etapas,
+        "mediana_dias_entre_etapas": medianas,
+        "motivos_perda": motivos,
+        "semanas": {"maduras": maduras, "maturando": maturando},
+    }

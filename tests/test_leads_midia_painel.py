@@ -109,3 +109,55 @@ def test_hoje_com_primeiro_contato_mostra_fila_mediana_e_tocados():
     assert r["mediana_primeiro_contato"]["hoje_s"] == 600.0
     assert r["mediana_primeiro_contato"]["semanas_anteriores_s"] == {"semana_-1": 900.0}
     assert r["recebidos_por_atendente"] == [{"atendente": "Ana", "recebidos": 5, "tocados": 3}]
+
+
+# ---------------------------------------------------------------- Funil
+
+
+def test_semana_madura_limite():
+    inicio = date(2026, 11, 23)  # semana 23/11 a 29/11
+    assert lp.semana_madura(inicio, date(2026, 12, 9)) is True   # 10 dias depois do último dia
+    assert lp.semana_madura(inicio, date(2026, 12, 8)) is False  # 9 dias
+
+
+def test_funil_conta_perdidos():
+    # etapas: (total_criado, total_primeiro_contato, total_atendimento, total_matricula)
+    cur = _Cur([("AS criados", [(10, 0, 0, 3)])])
+    r = lp.funil(cur, date(2026, 12, 8))
+    assert r["etapas"][0] == {"etapa": "criado", "total": 10, "taxa_desde_anterior": None, "disponivel": True}
+    assert "NOT cancelado" in cur.sqls[0]
+    assert "status" not in cur.sqls[0].split("WHERE", 1)[1]  # sem filtro de status: perdidos entram
+
+
+def test_funil_etapas_sem_dado_ficam_indisponiveis():
+    r = lp.funil(_Cur([("AS criados", [(10, 0, 0, 3)])]), date(2026, 12, 8))
+    por = {e["etapa"]: e for e in r["etapas"]}
+    assert por["primeiro_contato"]["disponivel"] is False
+    assert por["primeiro_contato"]["taxa_desde_anterior"] is None
+    assert por["atendimento"]["disponivel"] is False
+    assert por["matricula"]["disponivel"] is True
+    assert por["matricula"]["taxa_desde_anterior"] == 0.3  # 3 de 10: anterior disponível é "criado"
+
+
+def test_funil_semana_sem_leads_taxa_none_e_separa_maturando():
+    semanas = [(date(2026, 11, 16), 0, 0), (date(2026, 11, 23), 20, 2), (date(2026, 12, 7), 5, 1)]
+    r = lp.funil(_Cur([("AS criados", [(25, 0, 0, 3)]), ("GROUP BY semana", semanas)]), date(2026, 12, 9))
+    assert [s["semana"] for s in r["semanas"]["maduras"]] == ["2026-11-16", "2026-11-23"]
+    assert r["semanas"]["maduras"][0]["taxa"] is None
+    assert r["semanas"]["maduras"][1]["taxa"] == 0.1
+    assert [s["semana"] for s in r["semanas"]["maturando"]] == ["2026-12-07"]
+
+
+def test_funil_motivos_de_perda_por_etapa_e_origem():
+    rows = [("Novo", "google", "Sem interesse", 4), ("Contato", "meta", None, 2)]
+    r = lp.funil(_Cur([("AS motivos", rows)]), date(2026, 12, 8))
+    assert r["motivos_perda"] == [
+        {"etapa": "Novo", "origem": "google", "motivo": "Sem interesse", "total": 4},
+        {"etapa": "Contato", "origem": "meta", "motivo": "(sem motivo)", "total": 2},
+    ]
+
+
+def test_funil_mediana_dias_entre_etapas_so_com_dados():
+    rows = [(None, None, 6.5)]  # criado->primeiro_contato, primeiro_contato->atendimento, criado->matricula
+    r = lp.funil(_Cur([("AS medianas", rows)]), date(2026, 12, 8))
+    assert r["mediana_dias_entre_etapas"] == {"criado_para_matricula": 6.5}
