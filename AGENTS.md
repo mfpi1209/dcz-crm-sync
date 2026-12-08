@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-07 — Atualizar do funil da home dispara o Incremental do Bwipo
+- **Modelo usado:** Claude Opus 5.5.
+- **Problema:** "Novos leads hoje" (e o ganho de ontem) saem do espelho `bwipo_deals` desde 02/10, e o espelho só andava com o botão Incremental. Em 07/12 às 16h50 a home mostrava 234 (último Incremental às 12h25) e o Bwipo, 465.
+- **Pedido:** o Atualizar do funil também atualiza o espelho.
+- **Regra:** `POST /api/kommo/funnel-espelho` chama `bwipo_sync.disparar_incremental()`, que só começa a thread do Incremental (mesmo `_run_sync` e mesmo `_sync_lock` do botão) e responde na hora. Não começa outro se já há sync rodando (`em_andamento`) ou se o último terminou há menos de 60 s (`recente`, `INCREMENTAL_INTERVALO_MIN_S`). `GET` devolve `rodando` e `ultimo`. O funil (`dashboard/Funil.tsx`) pergunta a cada 3 s, até 3 min, mostra "Buscando leads novos no Bwipo…" e, quando termina, força funil, leads de hoje e ontem uma vez. Permissão: `dashboard` ou `kommo_sync`, como o `funnel-live`.
+- **O que não muda:** continua sem cron de sync (decisão de 23/09); o botão Incremental/Full segue igual. Os cartões das etapas continuam ao vivo.
+
 ### 2026-12-07 — Dashboard Comercial Bwipo: "Mais ferramentas" retrátil (Upload e as ferramentas da tela antiga)
 - **Modelo usado:** Claude Opus 5.5.
 - **Problema:** depois da troca do painel (04/12), o link "Mais na tela atual" (`/#bwipo_comercial`) voltava para o `/app/`, então Upload, Metas, Editar consultores, Sync Kommo, Histórico, Congelar, Novo ciclo, Nova turma, Ver turmas e Solicitações ficaram sem acesso. O relatório de Matriculados parou de entrar (o último foi o de 03/12).

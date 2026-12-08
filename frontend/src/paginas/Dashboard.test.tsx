@@ -150,7 +150,7 @@ function json(corpo: unknown, status = 200) {
   return new Response(JSON.stringify(corpo), { status, headers: { "Content-Type": "application/json" } });
 }
 
-type Rota = (url: string) => Response | Promise<Response>;
+type Rota = (url: string, init?: RequestInit) => Response | Promise<Response>;
 let chamadas: string[];
 
 const PADRAO: Record<string, Rota> = {
@@ -165,6 +165,7 @@ const PADRAO: Record<string, Rota> = {
   "/api/lista-alunos/latest": () => json(SAUDE),
   "/api/kommo/funnel-live": () => json(FUNIL),
   "/api/kommo/new-leads-today": () => json({ ok: true, count: 200 }),
+  "/api/kommo/funnel-espelho": () => json({ ok: true, iniciado: false, rodando: false, motivo: "recente" }),
   "/api/kommo/yesterday-summary": () => json({ ok: true, data: { vendas: 9, leads: 120, leads_prev: 100, leads_delta_pct: 20 } }),
 };
 
@@ -173,7 +174,7 @@ function abrir(opcoes: { me?: Me; rotas?: Record<string, Rota> } = {}) {
   const rotas = { ...PADRAO, ...opcoes.rotas };
   // Prefixos mais longos primeiro (/api/dashboard/students antes de /api/dashboard).
   const chaves = Object.keys(rotas).sort((a, b) => b.length - a.length);
-  vi.spyOn(globalThis, "fetch").mockImplementation(async (entrada) => {
+  vi.spyOn(globalThis, "fetch").mockImplementation(async (entrada, init) => {
     const url = String(entrada);
     chamadas.push(url);
     if (url === "/api/me") return json(opcoes.me ?? me());
@@ -181,7 +182,7 @@ function abrir(opcoes: { me?: Me; rotas?: Record<string, Rota> } = {}) {
     if (url === "/api/avisos/nao-lidos") return json({ count: 0 });
     const caminho = url.split("?")[0];
     const chave = chaves.find((k) => caminho === k);
-    if (chave) return rotas[chave](url);
+    if (chave) return rotas[chave](url, init);
     return json({}, 404);
   });
   const cliente = new QueryClient({ defaultOptions: { queries: { retry: false } } });
@@ -219,6 +220,8 @@ beforeEach(() => {
   ESPERA_FUNIL.primeira = 1;
   ESPERA_FUNIL.demais = 1;
   ESPERA_FUNIL.tentativas = 30;
+  ESPERA_FUNIL.espelho = 5;
+  ESPERA_FUNIL.espelhoLimite = 180000;
   document.documentElement.classList.remove("dark");
 });
 
@@ -647,6 +650,58 @@ describe("Dashboard: funil", () => {
     expect(chamadas).toContain("/api/kommo/new-leads-today?force=1");
     expect(alunos()).toHaveLength(1);
     expect(ciclos()).toHaveLength(1);
+  });
+
+  it("Atualizar começa o Incremental do Bwipo, espera terminar e força tudo de novo uma vez", async () => {
+    const metodos: string[] = [];
+    let perguntas = 0;
+    abrir({
+      rotas: {
+        "/api/kommo/funnel-espelho": (_url, init) => {
+          const m = (init?.method || "GET").toUpperCase();
+          metodos.push(m);
+          if (m === "POST") return json({ ok: true, iniciado: true, rodando: true, task_id: "t1" });
+          return json({ ok: true, rodando: ++perguntas < 3, ultimo: null });
+        },
+      },
+    });
+    await aberto();
+    await screen.findByText("Visualização do funil");
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar funil" }));
+    expect(await screen.findByText("Buscando leads novos no Bwipo…")).toBeTruthy();
+    await waitFor(() => expect(screen.queryByText("Buscando leads novos no Bwipo…")).toBeNull());
+    expect(metodos).toEqual(["POST", "GET", "GET", "GET"]);
+    await waitFor(() => expect(de("/api/kommo/new-leads-today").filter((u) => u.endsWith("force=1"))).toHaveLength(2));
+    expect(de("/api/kommo/funnel-live").filter((u) => u.endsWith("force=1"))).toHaveLength(2);
+  });
+
+  it("Incremental que terminou há pouco: não começa nem fica perguntando", async () => {
+    const metodos: string[] = [];
+    abrir({
+      rotas: {
+        "/api/kommo/funnel-espelho": (_url, init) => {
+          metodos.push((init?.method || "GET").toUpperCase());
+          return json({ ok: true, iniciado: false, rodando: false, motivo: "recente" });
+        },
+      },
+    });
+    await aberto();
+    await screen.findByText("Visualização do funil");
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar funil" }));
+    await waitFor(() => expect(metodos).toEqual(["POST"]));
+    await new Promise((r) => setTimeout(r, 40));
+    expect(metodos).toEqual(["POST"]);
+    expect(screen.queryByText("Buscando leads novos no Bwipo…")).toBeNull();
+  });
+
+  it("erro ao começar o Incremental não atrapalha o Atualizar", async () => {
+    abrir({ rotas: { "/api/kommo/funnel-espelho": () => json({ ok: false, error: "x" }, 500) } });
+    await aberto();
+    await screen.findByText("Visualização do funil");
+    fireEvent.click(screen.getByRole("button", { name: "Atualizar funil" }));
+    await waitFor(() => expect(chamadas).toContain("/api/kommo/funnel-live?force=1"));
+    expect(chamadas).toContain("/api/kommo/new-leads-today?force=1");
+    expect(screen.queryByText("Buscando leads novos no Bwipo…")).toBeNull();
   });
 
   it("funil aquecendo: espera e pergunta de novo, sem forçar", async () => {

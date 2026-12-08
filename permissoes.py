@@ -205,6 +205,7 @@ PAGINAS_POR_ENDPOINT: dict[str, tuple[str, ...]] = {
     'upload_bp.api_lista_alunos_latest': ('dashboard',),
     # dashboard, kommo_sync
     'kommo_bp.api_kommo_funnel_live': ('dashboard', 'kommo_sync'),
+    'kommo_bp.api_kommo_funnel_espelho': ('dashboard', 'kommo_sync'),
     # dashboard, rematricula
     'dashboard.api_dashboard': ('dashboard', 'rematricula'),
     'dashboard.api_dashboard_ciclos_distinct': ('dashboard', 'rematricula'),

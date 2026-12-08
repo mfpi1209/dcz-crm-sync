@@ -84,7 +84,7 @@ def test_todas_as_paginas_do_mapa_existem():
 
 
 def test_quantidade_aprovada_em_26_11():
-    assert len(MAPA) == 167  # 170 em 26/11; 03/12: -3 kommo_merge, -2 unificar em lote, +2 process/execute
+    assert len(MAPA) == 168  # 170 em 26/11; 03/12: -3 kommo_merge, -2 unificar em lote, +2 process/execute; 07/12: +1 funnel-espelho
     assert sum(1 for p in MAPA.values() if p == ()) == 13
 
 
@@ -96,6 +96,7 @@ def test_quantidade_aprovada_em_26_11():
     ("kommo_bp.api_diag_kommo", ()),
     ("crm.api_debug_address", ()),
     ("kommo_bp.api_kommo_funnel_live", ("dashboard", "kommo_sync")),
+    ("kommo_bp.api_kommo_funnel_espelho", ("dashboard", "kommo_sync")),
     ("comercial_rgm.crgm_get_metas", ("comercial_rgm", "bwipo_comercial", "minha_performance")),
     ("config_bp.api_schedules_list", ("schedule", "config")),
     ("logs_bp.api_logs_list", ("logs", "config")),

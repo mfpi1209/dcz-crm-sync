@@ -1099,6 +1099,11 @@ def api_bwipo_sync():
     mode = (body.get("mode") or "delta").strip().lower()
     if mode not in ("delta", "full"):
         mode = "delta"
+    return jsonify({"ok": True, "task_id": _iniciar_sync_com_lock(mode)})
+
+
+def _iniciar_sync_com_lock(mode: str) -> str:
+    """Quem chama já pegou o _sync_lock; o _run_sync o solta no fim."""
     task_id = str(uuid.uuid4())[:8]
     task = {
         "id": task_id,
@@ -1113,7 +1118,61 @@ def api_bwipo_sync():
     _tasks[task_id] = task
     t = threading.Thread(target=_run_sync, args=(task, mode), daemon=True)
     t.start()
-    return jsonify({"ok": True, "task_id": task_id})
+    return task_id
+
+
+# Atualizar do funil da home: não começa outro Incremental se um terminou há menos disso.
+INCREMENTAL_INTERVALO_MIN_S = 60
+
+
+def _ultimo_incremental() -> datetime | None:
+    """Fim do último sync que terminou bem (bwipo_sync_metadata 'run')."""
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        cur.execute(
+            "SELECT last_sync_at FROM bwipo_sync_metadata WHERE entity_type = 'run' AND status = 'completed'"
+        )
+        row = cur.fetchone()
+        return row[0] if row else None
+    finally:
+        conn.close()
+
+
+def disparar_incremental() -> dict:
+    """Incremental em segundo plano para o Atualizar do funil (07/12).
+
+    Não segura o request: só começa a thread. Se já há um sync rodando (botão ou outro
+    Atualizar), não começa outro; se o último terminou há menos de 1 min, também não.
+    """
+    if not configured():
+        return {"iniciado": False, "rodando": False, "motivo": "sem_token"}
+    if not _sync_lock.acquire(blocking=False):
+        return {"iniciado": False, "rodando": True, "motivo": "em_andamento"}
+    try:
+        ultimo = _ultimo_incremental()
+    except Exception:
+        logger.exception("último incremental do Bwipo")
+        ultimo = None
+    if ultimo and (datetime.now(timezone.utc) - ultimo).total_seconds() < INCREMENTAL_INTERVALO_MIN_S:
+        _sync_lock.release()
+        return {"iniciado": False, "rodando": False, "motivo": "recente", "ultimo": ultimo.isoformat()}
+    try:
+        task_id = _iniciar_sync_com_lock("delta")
+    except Exception:
+        _sync_lock.release()
+        raise
+    return {"iniciado": True, "rodando": True, "task_id": task_id}
+
+
+def estado_incremental() -> dict:
+    """Se há sync do Bwipo rodando e quando terminou o último (para o funil esperar e buscar de novo)."""
+    try:
+        ultimo = _ultimo_incremental()
+    except Exception:
+        logger.exception("último incremental do Bwipo")
+        ultimo = None
+    return {"rodando": _sync_lock.locked(), "ultimo": ultimo.isoformat() if ultimo else None}
 
 
 @bwipo_bp.route("/api/bwipo/sync/cancel", methods=["POST"])

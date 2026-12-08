@@ -1628,6 +1628,20 @@ def api_kommo_new_leads_today():
         return jsonify({"ok": False, "error": str(e)}), 500
 
 
+@kommo_bp.route("/api/kommo/funnel-espelho", methods=["GET", "POST"])
+def api_kommo_funnel_espelho():
+    """Atualizar do funil: POST começa o Incremental do Bwipo em segundo plano (os leads de hoje
+    saem do espelho); GET diz se ainda está rodando. Nunca espera o sync dentro do request."""
+    from routes.bwipo_sync import disparar_incremental, estado_incremental
+    try:
+        if request.method == "POST":
+            return jsonify({"ok": True, **disparar_incremental()})
+        return jsonify({"ok": True, **estado_incremental()})
+    except Exception as e:
+        logger.exception("funnel-espelho: %s", e)
+        return jsonify({"ok": False, "error": str(e)}), 500
+
+
 @kommo_bp.route("/api/kommo/yesterday-summary")
 def api_kommo_yesterday_summary():
     """Resumo de ontem (vendas + leads) — endpoint leve, sem buscar funil inteiro."""
