@@ -212,8 +212,13 @@ def api_interno_identidade():
 def api_interno_equipes():
     _servico()
     nomes = [str(n)[:120] for n in ((request.get_json(silent=True) or {}).get("equipes") or [])][:50]
+    return jsonify(membros_das_equipes(nomes))
+
+
+def membros_das_equipes(nomes: list[str]) -> dict:
+    """Membros (Kommo, app_users e Bwipo) das equipes da Premiação. Também usado pelo MCP externo."""
     if not nomes:
-        return jsonify({"kommo_uids": [], "app_user_ids": [], "bwipo_ids": [], "membros": []})
+        return {"kommo_uids": [], "app_user_ids": [], "bwipo_ids": [], "membros": []}
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -231,8 +236,8 @@ def api_interno_equipes():
             bwipo = _bwipo_ids(cur, kommo)
     finally:
         conn.close()
-    return jsonify({"kommo_uids": kommo, "app_user_ids": sorted(m["user_id"] for m in membros),
-                    "bwipo_ids": bwipo, "membros": membros})
+    return {"kommo_uids": kommo, "app_user_ids": sorted(m["user_id"] for m in membros),
+            "bwipo_ids": bwipo, "membros": membros}
 
 
 @assistente_ia_bp.route("/api/assistente/interno/listas/<o_que>")

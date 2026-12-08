@@ -239,6 +239,9 @@ from routes.simulador import simulador_bp
 app.register_blueprint(simulador_bp)
 app.register_blueprint(page_views_bp)
 app.register_blueprint(assistente_ia_bp)
+# MCP externo (08/12/2026): login do OAuth, sessão da gestão e gateway do mcp_service/. Ver routes/mcp_externo.py.
+from routes.mcp_externo import mcp_externo_bp
+app.register_blueprint(mcp_externo_bp)
 app.register_blueprint(telas_aposentadas_bp)
 app.register_blueprint(solicitacoes_ti_bp)
 app.register_blueprint(captacao_bp)

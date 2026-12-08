@@ -1,0 +1,321 @@
+"""MCP externo (08/12/2026) no painel: login/consentimento do OAuth, sessão da gestão, gateway interno,
+escopo, ações e feature flag. Sem Postgres: o banco é simulado. O serviço (mcp_service/) tem testes próprios."""
+from __future__ import annotations
+
+import importlib.util
+import json
+import os
+import re
+import sys
+from pathlib import Path
+from unittest.mock import patch
+
+import flask
+import pytest
+
+RAIZ = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(RAIZ))
+
+import assistente_ia_tokens as tokens  # noqa: E402
+import routes.assistente_ia as aia  # noqa: E402
+import routes.mcp_externo as mcp  # noqa: E402
+
+GATEWAY = "g" * 40
+PAINEL = "p" * 40
+PUBLICA = "https://mcp.eduit.teste"
+CONTRATO = RAIZ / "mcp_service" / "tests" / "fixtures" / "contrato_painel.json"
+
+USUARIOS = {
+    1: {"id": 1, "username": "admin@eduit.com.br", "role": "admin", "categoria": "TI", "kommo_user_id": None,
+        "precisa_trocar_senha": False},
+    10: {"id": 10, "username": "ana@eduit.com.br", "role": "viewer", "categoria": "Comercial", "kommo_user_id": 110,
+         "precisa_trocar_senha": False},
+    11: {"id": 11, "username": "bia@eduit.com.br", "role": "viewer", "categoria": "Comercial", "kommo_user_id": 111,
+         "precisa_trocar_senha": True},
+}
+RANKING = {
+    "ok": True, "kpis": {"matriculas": 2},
+    "ranking": [{"agente": "Bia", "user_id": 111, "matriculas": 1}, {"agente": "Ana", "user_id": 110, "matriculas": 1}],
+    "linhas": [
+        {"rgm": "50000001", "nome": "Aluno 1", "agente": "Ana", "situacao": "EM CURSO", "cpf": "123", "senha": "x"},
+        {"rgm": "50000002", "nome": "Aluno 2", "agente": "Bia", "situacao": "TRANSFERIDO", "telefone": "999"},
+    ],
+}
+
+
+@pytest.fixture
+def env(monkeypatch):
+    monkeypatch.setenv("MCP_ENABLED", "1")
+    monkeypatch.setenv("MCP_GATEWAY_SECRET", GATEWAY)
+    monkeypatch.setenv("MCP_PANEL_TOKEN_SECRET", PAINEL)
+    monkeypatch.setenv("MCP_PUBLIC_URL", PUBLICA)
+    mcp._TENTATIVAS.clear()
+
+
+def _app():
+    app = flask.Flask(__name__, template_folder=str(RAIZ / "templates"))
+    app.secret_key = "t"
+    app.register_blueprint(mcp.mcp_externo_bp)
+    gravado = {}
+
+    @app.route("/api/bwipo/painel")
+    def fake_painel():
+        return flask.jsonify(RANKING)
+
+    @app.route("/api/bwipo/painel/contatos", methods=["POST"])
+    def fake_contatos():
+        rgms = (flask.request.get_json() or {}).get("rgms") or []
+        return flask.jsonify({"ok": True, "contatos": {r: {"cpf": "12345678901", "telefone": "11987654321"} for r in rgms}})
+
+    @app.route("/api/solicitacoes_ti/submit", methods=["POST"])
+    def fake_submit():
+        gravado["chamado"] = (flask.session.get("user_id"), flask.request.get_json())
+        return flask.jsonify({"ok": True, "id": 7, "protocolo": "TI-0007"})
+
+    app.gravado = gravado
+    return app
+
+
+def _gw(uid, ferramenta=None, escopo=None, acao="leitura", pii=None, segredo=GATEWAY, aud=mcp.AUD_GATEWAY):
+    claims = {"sub": str(uid), "acao": acao}
+    if ferramenta:
+        claims["ferramenta"] = ferramenta
+    if escopo:
+        claims["escopo"] = escopo
+    if pii is not None:
+        claims["pii"] = pii
+    return {"Authorization": "Bearer " + tokens.assinar(claims, segredo, aud=aud, iss=mcp.ISS_MCP, vida_s=60)}
+
+
+def _pedido(retorno=f"{PUBLICA}/oauth/retorno", segredo=GATEWAY) -> str:
+    return tokens.assinar({"req": "R1", "cliente": "Claude", "plataforma": "claude",
+                           "redirect_uri": "https://claude.ai/api/mcp/auth_callback",
+                           "escopos": ["painel.leitura"], "retorno": retorno}, segredo,
+                          aud=mcp.AUD_PEDIDO, iss=mcp.ISS_MCP, vida_s=600)
+
+
+# ── tokens: o painel e o serviço se entendem ─────────────────────────────
+def test_tokens_cruzados_com_o_servico():
+    spec = importlib.util.spec_from_file_location("tok_mcp", RAIZ / "mcp_service" / "app" / "tokens.py")
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+    assert (mod.AUD_GATEWAY, mod.AUD_PEDIDO, mod.AUD_LOGIN, mod.AUD_ADMIN) == \
+        (mcp.AUD_GATEWAY, mcp.AUD_PEDIDO, mcp.AUD_LOGIN, mcp.AUD_ADMIN)
+    t = tokens.assinar({"sub": "10"}, PAINEL, aud=mcp.AUD_LOGIN, iss=mcp.ISS_PAINEL, vida_s=120)
+    assert mod.verificar(t, PAINEL, aud=mod.AUD_LOGIN, iss=mod.ISS_PAINEL)["sub"] == "10"
+    t2 = mod.assinar({"sub": "10"}, GATEWAY, aud=mod.AUD_GATEWAY, iss=mod.ISS_MCP, vida_s=60)
+    assert tokens.verificar(t2, GATEWAY, aud=mcp.AUD_GATEWAY, iss=mcp.ISS_MCP)["sub"] == "10"
+
+
+def test_contrato_com_o_servico():
+    """Os nomes, recursos e tipos das ferramentas do gateway batem com o catálogo do serviço."""
+    atual = mcp.catalogo()
+    if os.environ.get("ATUALIZAR_CONTRATO") == "1":
+        CONTRATO.parent.mkdir(parents=True, exist_ok=True)
+        CONTRATO.write_text(json.dumps(atual, indent=1, ensure_ascii=False) + "\n", encoding="utf-8")
+    assert json.loads(CONTRATO.read_text(encoding="utf-8")) == atual
+
+
+# ── login e consentimento do OAuth ───────────────────────────────────────
+def test_autorizar_desligado_ou_pedido_invalido(env, monkeypatch):
+    cli = _app().test_client()
+    assert cli.get("/mcp/autorizar?pedido=" + _pedido(segredo="z" * 40)).status_code == 400
+    assert cli.get("/mcp/autorizar?pedido=" + _pedido(retorno="https://evil.com/oauth/retorno")).status_code == 400
+    monkeypatch.setenv("MCP_ENABLED", "0")
+    assert cli.get("/mcp/autorizar?pedido=" + _pedido()).status_code == 404
+
+
+def _nonce(html: str) -> str:
+    return re.search(r'name="nonce" value="([^"]+)"', html).group(1)
+
+
+def test_autorizar_sem_sessao_pede_login_e_senha(env):
+    cli = _app().test_client()
+    r = cli.get("/mcp/autorizar?pedido=" + _pedido())
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200 and "Claude" in html and 'name="username"' in html
+    assert r.headers["X-Frame-Options"] == "DENY" and r.headers["Cache-Control"] == "no-store"
+    assert "frame-ancestors 'none'" in r.headers["Content-Security-Policy"]
+    with patch("routes.auth._db_auth", return_value=None):
+        r = cli.post("/mcp/autorizar", data={"pedido": _pedido(), "nonce": _nonce(html), "username": "ana", "password": "x"})
+    assert r.status_code == 401
+    html = r.get_data(as_text=True)
+    with patch("routes.auth._db_auth", return_value={"id": 10, "username": "ana", "role": "viewer"}), \
+            patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)):
+        r = cli.post("/mcp/autorizar", data={"pedido": _pedido(), "nonce": _nonce(html), "username": "ana", "password": "ok"})
+    html = r.get_data(as_text=True)
+    assert r.status_code == 200 and f'action="{PUBLICA}/oauth/retorno"' in html
+    assert r.headers["Cache-Control"] == "no-store"
+    at = re.search(r'name="atestado" value="([^"]+)"', html).group(1)
+    c = tokens.verificar(at, PAINEL, aud=mcp.AUD_LOGIN, iss=mcp.ISS_PAINEL)
+    assert c["sub"] == "10" and c["req"] == "R1" and c["exp"] - c["iat"] == 120
+    assert "ok" not in json.dumps(c)  # a senha nunca vai no atestado
+
+
+def test_autorizar_nonce_obrigatorio(env):
+    cli = _app().test_client()
+    r = cli.post("/mcp/autorizar", data={"pedido": _pedido(), "nonce": "falso", "username": "ana", "password": "ok"})
+    assert r.status_code == 400
+
+
+def test_autorizar_bloqueia_forca_bruta(env):
+    cli = _app().test_client()
+    with patch("routes.auth._db_auth", return_value=None):
+        for _ in range(5):
+            html = cli.get("/mcp/autorizar?pedido=" + _pedido()).get_data(as_text=True)
+            cli.post("/mcp/autorizar", data={"pedido": _pedido(), "nonce": _nonce(html), "username": "ana", "password": "x"})
+    html = cli.get("/mcp/autorizar?pedido=" + _pedido()).get_data(as_text=True)
+    with patch("routes.auth._db_auth", return_value={"id": 10, "username": "ana", "role": "viewer"}):
+        r = cli.post("/mcp/autorizar", data={"pedido": _pedido(), "nonce": _nonce(html), "username": "ana", "password": "ok"})
+    assert r.status_code == 429
+
+
+def test_autorizar_com_sessao_confere_que_a_senha_e_do_usuario_logado(env):
+    cli = _app().test_client()
+    with cli.session_transaction() as s:
+        s.update(authenticated=True, user_id=10, username="ana", role="viewer")
+    html = cli.get("/mcp/autorizar?pedido=" + _pedido()).get_data(as_text=True)
+    assert "Entrando como" in html and 'name="username"' not in html
+    with patch("routes.auth._db_auth", return_value={"id": 1, "username": "admin", "role": "admin"}):
+        r = cli.post("/mcp/autorizar", data={"pedido": _pedido(), "nonce": _nonce(html), "password": "da-outra-pessoa"})
+    assert r.status_code == 401
+
+
+def test_autorizar_recusa_entrar_como_emergencia_e_troca_de_senha(env):
+    cli = _app().test_client()
+    with cli.session_transaction() as s:
+        s.update(authenticated=True, user_id=10, username="ana", role="viewer",
+                 admin_original={"user_id": 1, "username": "admin", "role": "admin"})
+    html = cli.get("/mcp/autorizar?pedido=" + _pedido()).get_data(as_text=True)
+    assert "Entrar como" in html  # aviso; e a sessão não é usada: pede login
+    assert 'name="username"' in html
+    with cli.session_transaction() as s:
+        s.clear()
+        s.update(authenticated=True, user_id=0, username="emergencia", role="admin")
+    html = cli.get("/mcp/autorizar?pedido=" + _pedido()).get_data(as_text=True)
+    assert "emergência" in html
+    cli2 = _app().test_client()
+    html = cli2.get("/mcp/autorizar?pedido=" + _pedido()).get_data(as_text=True)
+    with patch("routes.auth._db_auth", return_value={"id": 11, "username": "bia", "role": "viewer"}), \
+            patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)):
+        r = cli2.post("/mcp/autorizar", data={"pedido": _pedido(), "nonce": _nonce(html), "username": "bia", "password": "ok"})
+    assert r.status_code == 403 and "Troque sua senha" in r.get_data(as_text=True)
+
+
+def test_autorizar_negar(env):
+    cli = _app().test_client()
+    html = cli.get("/mcp/autorizar?pedido=" + _pedido()).get_data(as_text=True)
+    r = cli.post("/mcp/autorizar", data={"pedido": _pedido(), "nonce": _nonce(html), "acao": "negar"})
+    at = re.search(r'name="atestado" value="([^"]+)"', r.get_data(as_text=True)).group(1)
+    assert tokens.verificar(at, PAINEL, aud=mcp.AUD_LOGIN, iss=mcp.ISS_PAINEL)["negado"] is True
+
+
+# ── sessão da gestão ─────────────────────────────────────────────────────
+def test_sessao_da_gestao(env):
+    cli = _app().test_client()
+    assert cli.get("/api/mcp/sessao").status_code == 401
+    with cli.session_transaction() as s:
+        s.update(authenticated=True, user_id=10, username="ana", role="viewer")
+    d = cli.get("/api/mcp/sessao").get_json()
+    assert d["url"] == PUBLICA and d["mcp_url"] == f"{PUBLICA}/mcp"
+    assert tokens.verificar(d["token"], PAINEL, aud=mcp.AUD_ADMIN, iss=mcp.ISS_PAINEL)["sub"] == "10"
+    with cli.session_transaction() as s:
+        s["admin_original"] = {"user_id": 1}
+    assert cli.get("/api/mcp/sessao").status_code == 403
+    with cli.session_transaction() as s:
+        s.clear()
+        s.update(authenticated=True, user_id=0, username="emergencia", role="admin")
+    assert cli.get("/api/mcp/sessao").status_code == 403
+
+
+# ── gateway ──────────────────────────────────────────────────────────────
+def test_gateway_sem_token_desligado_ou_token_de_outra_audiencia(env, monkeypatch):
+    cli = _app().test_client()
+    assert cli.get("/api/mcp/interno/identidade").status_code == 403
+    assert cli.get("/api/mcp/interno/identidade", headers=_gw(10, aud=mcp.AUD_PEDIDO)).status_code == 403
+    # o token do gateway do Assistente IA não serve aqui (outra audiência e outro segredo)
+    tok = tokens.assinar({"sub": "10"}, GATEWAY, aud=tokens.AUD_GATEWAY, iss="dcz-ai", vida_s=60)
+    assert cli.get("/api/mcp/interno/identidade", headers={"Authorization": f"Bearer {tok}"}).status_code == 403
+    monkeypatch.setenv("MCP_ENABLED", "0")
+    assert cli.get("/api/mcp/interno/identidade", headers=_gw(10)).status_code == 404
+
+
+def test_gateway_aplica_escopo_e_tira_pii_e_segredos(env):
+    cli = _app().test_client()
+    esc = {"recurso": "vendas", "nivel": "proprio", "kommo_uids": [110]}
+    with patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)):
+        r = cli.post("/api/mcp/interno/ferramentas/vendas_matriculas", headers=_gw(10, "vendas_matriculas", esc),
+                     json={"args": {"dt_ini": "2026-10-01", "dt_fim": "2026-10-18"}})
+    d = r.get_json()
+    assert r.status_code == 200 and [m["rgm"] for m in d["dados"]["matriculas"]] == ["50000001"]
+    texto = json.dumps(d)
+    assert "cpf" not in texto and "senha" not in texto
+    with patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)):
+        r = cli.post("/api/mcp/interno/ferramentas/vendas_evasao", headers=_gw(1, "vendas_evasao",
+                     {"recurso": "vendas", "nivel": "total"}), json={"args": {}})
+    assert [m["rgm"] for m in r.get_json()["dados"]["matriculas"]] == ["50000002"]
+
+
+def test_gateway_confere_ferramenta_recurso_e_nivel_do_token(env):
+    cli = _app().test_client()
+    with patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)):
+        # token para outra ferramenta
+        r = cli.post("/api/mcp/interno/ferramentas/vendas_matriculas", headers=_gw(10, "precos_cursos",
+                     {"recurso": "vendas", "nivel": "total"}), json={"args": {}})
+        assert r.status_code == 403
+        # recurso errado
+        r = cli.post("/api/mcp/interno/ferramentas/vendas_matriculas", headers=_gw(10, "vendas_matriculas",
+                     {"recurso": "precos", "nivel": "total"}), json={"args": {}})
+        assert r.status_code == 403
+        r = cli.post("/api/mcp/interno/ferramentas/vendas_matriculas", headers=_gw(10, "vendas_matriculas",
+                     {"recurso": "vendas", "nivel": "bloqueado"}), json={"args": {}})
+        assert r.status_code == 403
+        # troca de senha pendente
+        r = cli.post("/api/mcp/interno/ferramentas/vendas_matriculas", headers=_gw(11, "vendas_matriculas",
+                     {"recurso": "vendas", "nivel": "proprio", "kommo_uids": [111]}), json={"args": {}})
+        assert r.status_code == 403
+
+
+def test_gateway_agregado_exige_total(env):
+    cli = _app().test_client()
+    with patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)):
+        r = cli.post("/api/mcp/interno/ferramentas/academico_resumo", headers=_gw(10, "academico_resumo",
+                     {"recurso": "academico", "nivel": "proprio", "kommo_uids": [110]}), json={"args": {}})
+    assert r.status_code == 403
+
+
+def test_contatos_so_do_escopo_e_cpf_mascarado(env):
+    cli = _app().test_client()
+    esc = {"recurso": "vendas", "nivel": "proprio", "kommo_uids": [110]}
+    args = {"args": {"dt_ini": "2026-10-01", "dt_fim": "2026-10-18", "rgms": ["50000001", "50000002"]}}
+    with patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)):
+        sem = cli.post("/api/mcp/interno/ferramentas/vendas_contatos", headers=_gw(10, "vendas_contatos", esc, pii=[]),
+                       json=args).get_json()
+        com = cli.post("/api/mcp/interno/ferramentas/vendas_contatos", headers=_gw(10, "vendas_contatos", esc,
+                       pii=["contato"]), json=args).get_json()
+    assert list(sem["dados"]["contatos"]) == ["50000001"] and sem["dados"]["fora_do_escopo_ou_periodo"] == ["50000002"]
+    assert "telefone" not in sem["dados"]["contatos"]["50000001"]  # sem autorização do serviço: sai
+    assert com["dados"]["contatos"]["50000001"]["telefone"] == "11987654321"
+    assert com["dados"]["contatos"]["50000001"]["cpf"] == "***.456.789-**"
+
+
+def test_acao_so_com_autorizacao_de_escrita(env):
+    app = _app()
+    cli = app.test_client()
+    esc = {"recurso": "chamados", "nivel": "proprio"}
+    corpo = {"args": {"setor": "Comercial", "categoria": "Acesso", "titulo": "Sem acesso", "descricao": "Não entro no CRM."}}
+    with patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)):
+        assert cli.post("/api/mcp/interno/ferramentas/chamado_abrir", headers=_gw(10, "chamado_abrir", esc, "escrita"),
+                        json=corpo).status_code == 400  # escrita não passa pela rota de leitura
+        assert cli.post("/api/mcp/interno/acoes/chamado_abrir", headers=_gw(10, "chamado_abrir", esc, "leitura"),
+                        json=corpo).status_code == 403
+        r = cli.post("/api/mcp/interno/acoes/chamado_abrir", headers=_gw(10, "chamado_abrir", esc, "escrita"), json=corpo)
+    assert r.status_code == 200 and r.get_json()["dados"]["protocolo"] == "TI-0007"
+    uid, enviado = app.gravado["chamado"]
+    assert uid == 10 and enviado["solicitante"] and enviado["departamento"] == "TI"
+
+
+def test_rotas_do_gateway_passam_no_guarda_de_permissao():
+    """O teste de rotas exige checagem própria: o gateway confere o token com abort(403)."""
+    texto = (RAIZ / "routes" / "mcp_externo.py").read_text(encoding="utf-8")
+    assert "abort(403)" in texto and "abort(404)" in texto
