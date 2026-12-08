@@ -12,6 +12,7 @@
                     Plataforma: {% if plataforma == "outro" %}<strong style="color:#fcd34d">não verificada</strong>{% else %}{{ plataforma }}{% endif %}
                     · Volta para: <strong>{{ destino or "—" }}</strong><br>
                     {% if plataforma == "outro" %}<span style="color:#fcd34d">Só continue se você mesmo começou esta conexão agora, no aplicativo que conhece.</span><br>{% endif %}
+                    {% if plataforma == "local" %}<span style="color:#fcd34d">Aplicativo no seu computador (localhost). Continue só se você acabou de pedir a conexão nele (ex.: Claude Code, Cursor).</span><br>{% endif %}
                     Acesso pedido: {% for e in escopos %}{{ "leitura" if e == "painel.leitura" else ("ações (com as regras do administrador)" if e == "painel.escrita" else e) }}{% if not loop.last %}, {% endif %}{% else %}leitura{% endfor %}.
                     Você só verá o que já pode ver no painel, dentro do que o administrador liberou para o MCP.
                 </div>

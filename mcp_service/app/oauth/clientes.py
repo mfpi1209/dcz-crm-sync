@@ -63,6 +63,34 @@ def redirect_valido(uri: str) -> bool:
     return p.scheme == "http" and get_config().dev_inseguro
 
 
+def redirect_registrado(uri: str, registrados: list[str]) -> bool:
+    """O endereço de retorno pedido está cadastrado? Igual, ou loopback com a porta ignorada (RFC 8252, 7.3).
+
+    Aplicativos locais (Claude Code, Cursor, Gemini CLI) declaram `http://localhost/callback` e
+    `http://127.0.0.1/callback` e usam uma porta que muda a cada sessão. Só para http em loopback; o host,
+    o caminho e a query precisam ser iguais.
+    """
+    if not isinstance(uri, str) or not uri:
+        return False
+    if uri in (registrados or []):
+        return True
+    try:
+        p = urlparse(uri)
+    except ValueError:
+        return False
+    if p.scheme != "http" or not eh_loopback(p.hostname or ""):
+        return False
+    for r in registrados or []:
+        try:
+            q = urlparse(r)
+        except ValueError:
+            continue
+        if (q.scheme == "http" and (q.hostname or "") == (p.hostname or "") and q.path == p.path
+                and q.query == p.query and eh_loopback(q.hostname or "")):
+            return True
+    return False
+
+
 def classificar(redirect_uris: list[str], nome: str = "", client_id: str = "") -> str:
     cfg = get_config()
     hosts = []
