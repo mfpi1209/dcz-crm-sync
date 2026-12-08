@@ -4,6 +4,19 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-08 — Campanhas (Google + Meta): tabela `leads_midia` no banco `google_ads`
+- **Modelo usado:** Claude Sonnet 5.5.
+- **Pedido:** página nova dentro do menu de campanhas (que passa a se chamar "Campanhas") com as telas Hoje (15 min), Funil (semanal) e Mídia (semanal), lendo só o banco `google_ads`. Spec: `docs/superpowers/specs/2026-12-08-campanhas-midia-design.md`; plano: `docs/superpowers/plans/2026-12-08-campanhas-midia.md`.
+- **Regra:**
+  - Tabela `leads_midia` no `google_ads` (`services/leads_midia.py`): uma linha por negócio do Pipeline Principal do Bwipo desde 01/10/2026, chave = número do negócio. Job `leads_midia` (worker, a cada 10 min, `LEADS_MIDIA_JOB=0` desliga) copia `bwipo_deals` + `bwipo_contact_ads` + `bwipo_painel_base` (dcz_sync) e `matriculas_google` (google_ads, `matricula_id` = RGM) para ela. As telas leem só a `leads_midia`; nada chama a API do Bwipo na leitura.
+  - Origem e chaves de mídia são gravadas na criação e nunca sobrescritas; o segundo toque vai em colunas `*_2`. Nada é apagado: `cancelado` + `cancelado_motivo` (negócio excluído no Bwipo). Toda contagem exclui `cancelado`. Dia e hora sempre em America/Sao_Paulo.
+  - O Bwipo não entrega primeiro contato, entrada em atendimento nem departamento: as colunas existem vazias e fila, mediana de primeiro contato e as taxas que dependem delas respondem "Indisponível" (nunca zero). Modalidade = `nivel` (grad/pos) da `matriculas_google`, só quando o lead tem matrícula.
+  - Semana de entrada "ainda maturando" = último dia da semana há menos de 10 dias; aparece separada e fica fora da taxa madura.
+  - `origem_lead`: `meta`/`google` pelo anúncio; `siaa` se o campo `origem` do negócio cita SIAA; sem sinal de mídia = `organico`; resto = `outras`; `pendente` enquanto o contato não foi coletado em `bwipo_contact_ads`.
+  - Rotas `GET /api/campanhas-midia/{hoje,funil,midia,aceite}` (`routes/campanhas_midia.py`, página `campanhas_midia`, cache de 3 min). Aceite: aba Conferência (admin) com uma consulta por item; itens sem fonte de referência confirmada ficam "Sem veredito".
+- **Não muda:** Dashboard Comercial, crédito de venda, a tela e as rotas de `meta-campaigns`. Nenhuma tabela existente do `google_ads` é alterada (só leitura).
+- **Em aberto:** colunas de `whatsapp_clique`/`ref-falou`; fonte das "conversas iniciadas no Meta" e dos "formulários do Google Ads" para o aceite; confirmar as escolhas de origem/modalidade/maturação acima. Env: nenhuma variável nova (usa `DB_*` e `GOOGLE_ADS_DB_NAME`); o usuário de `DB_USER` precisa de `CREATE` no schema `public` do `google_ads`.
+
 ### 2026-12-08 — MCP externo do painel (`mcp_service/`): ChatGPT, Claude, Gemini, Cursor e n8n com OAuth do próprio painel
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** servidor MCP corporativo para clientes externos consultarem e executarem funções do painel, respeitando permissões definidas pelo ADMIN, sem duplicar os MCPs do Bwipo. Branch `feat/mcp-externo`, sem deploy nem merge sem autorização. Recomeço do zero (o MCP local de 26/11 não foi reaproveitado). Manual: `docs/mcp-externo/README.md`; catálogo e matriz de cobertura: `docs/mcp-externo/CATALOGO.md`; testes: `docs/mcp-externo/TESTES.md`; revisão de segurança: `docs/mcp-externo/SEGURANCA.md`.
