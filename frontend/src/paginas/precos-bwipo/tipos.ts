@@ -104,6 +104,8 @@ export interface RespostaSite {
   sem_preco?: string[];
   sem_duracao?: string[];
   nao_encontrados?: string[];
+  /** eduit.com.br Pós (08/12): ofertas que mudaram de duração, foram criadas ou mudaram a duração exibida. */
+  ajustes?: string[];
 }
 
 export interface LinhaPos {
