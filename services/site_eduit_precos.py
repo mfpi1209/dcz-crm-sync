@@ -6,8 +6,9 @@ mesmo formato da `chave1` do Wix do Eduit New (ex.: "MarketingEADTecnólogo").
 
 Pós (02/12): `cursos.tipo = 'pos'`, uma oferta por duração ("Curso - 6 Meses").
 Casa por nome do curso + meses da oferta (`planejar_pos`), com o mesmo índice de
-preço dos sites Wix de Pós. `cursos.preco` só muda pela oferta da duração que o
-curso mostra (`cursos.duracao`).
+preço dos sites Wix de Pós. Desde 08/12 as ofertas de cada curso ficam com as
+mesmas durações da planilha (a que não existe vira uma que falta, o resto é
+criado), e o curso mostra e abre na duração de menor mensalidade.
 
 Desde 18/11 a duração também vai: a DURAÇÃO da planilha (em semestres) vira
 "N semestres" em `curso_ofertas.duracao` e `cursos.duracao`. Chave com mais de
@@ -51,6 +52,13 @@ class OfertaPos(NamedTuple):
     valor: Decimal | None
     preco_curso: Decimal | None  # cursos.preco, o que o site mostra
     duracao_curso: str | None    # cursos.duracao, a duração que o site mostra
+    parcelas: int | None = None
+    modalidade: str | None = None
+    formacao: str | None = None
+
+
+# Durações de Pós procuradas na planilha para cada curso.
+DURACOES_POS = (6, 9, 12, 18, 24)
 
 
 def _meses(txt) -> int | None:
@@ -67,35 +75,166 @@ def meses_oferta(of: OfertaPos) -> int | None:
     return meses
 
 
-def planejar_pos(ofertas: list[OfertaPos], preco_de: Callable[[str, int], int | None]) -> dict:
-    """`preco_de(titulo, meses)` → preço da planilha ou None. A troca leva
-    `preco_curso=True` só na oferta da duração que o curso mostra."""
-    trocas, iguais, sem_preco, sem_duracao = [], 0, [], []
+def duracao_exibida(precos: dict[int, int]) -> int:
+    """A duração que o curso mostra: menor mensalidade; empate fica com a maior duração."""
+    return min(precos, key=lambda d: (precos[d], -d))
+
+
+def _rotulo(of: OfertaPos) -> str:
+    return (of.chave or "").strip() or of.titulo
+
+
+def _nome_base(lista: list[OfertaPos]) -> str:
+    """Nome usado na chave das ofertas ("<nome> - 9 Meses"), tirado de uma chave existente."""
+    for of in lista:
+        chave = (of.chave or "").strip()
+        base = re.sub(r"\s*-\s*\d+\s*mes(es)?\s*$", "", chave, flags=re.IGNORECASE).strip()
+        if chave and base and base != chave:
+            return base
+    return lista[0].titulo
+
+
+def _conteudo(of: OfertaPos, valor) -> dict:
+    return {"chave": _rotulo(of), "duracao": of.duracao, "parcelas": of.parcelas,
+            "modalidade": of.modalidade, "formacao": of.formacao, "valor": valor}
+
+
+def planejar_pos(ofertas: list[OfertaPos], preco_de: Callable[[str, int], int | None],
+                 parcelas_de: Callable[[str, int], int | None] | None = None) -> dict:
+    """Deixa as ofertas de cada curso com as durações da planilha (08/12/2026).
+
+    `preco_de(titulo, meses)` → preço da planilha ou None; `parcelas_de(titulo, meses)`
+    → parcelas da planilha, usadas só em oferta nova ou que muda de duração.
+
+    - Oferta com duração que a planilha não tem (ou ilegível) vira uma duração que
+      falta; o que ainda faltar é criado. Nada é apagado: se o curso tem mais ofertas
+      que durações na planilha, só o preço das que casam muda e o resto vai para
+      `sem_preco`.
+    - O curso mostra a duração de menor mensalidade (`duracao_exibida`), e essa
+      oferta fica com o menor id, porque o site abre na primeira oferta.
+    """
+    grupos: dict[int, list[OfertaPos]] = {}
     for of in ofertas:
-        rotulo = (of.chave or "").strip() or of.titulo
-        meses = meses_oferta(of)
-        if meses is None:
-            sem_duracao.append(rotulo)
+        grupos.setdefault(of.curso_id, []).append(of)
+    trocas, regravar, criar, cursos = [], [], [], []
+    iguais, sem_preco, sem_duracao = 0, [], []
+    for cid, lista in grupos.items():
+        lista = sorted(lista, key=lambda o: o.oferta_id)
+        titulo = lista[0].titulo
+        alvo = {}
+        for d in DURACOES_POS:
+            p = preco_de(titulo, d)
+            if p is not None:
+                alvo[d] = p
+        if not alvo:
+            for of in lista:
+                (sem_duracao if meses_oferta(of) is None else sem_preco).append(_rotulo(of))
             continue
-        para = preco_de(of.titulo, meses)
-        if para is None:
-            sem_preco.append(rotulo)
-            continue
-        principal = _meses(of.duracao_curso) == meses
-        de = _int_ou_none(of.valor)
-        curso_ok = not principal or _int_ou_none(of.preco_curso) == para
-        if de == para and curso_ok:
-            iguais += 1
-            continue
-        trocas.append({"oferta_id": of.oferta_id, "curso_id": of.curso_id, "chave": rotulo,
-                       "de": de, "para": para, "preco_curso": principal})
-    return {"trocas": trocas, "iguais": iguais, "sem_preco": sem_preco, "sem_duracao": sem_duracao}
+        validas: dict[int, OfertaPos] = {}
+        for of in lista:
+            m = _meses(of.duracao)
+            if m in alvo and m not in validas:
+                validas[m] = of
+        exib = duracao_exibida(alvo)
+
+        def troca_ou_igual(of: OfertaPos, para: int) -> None:
+            nonlocal iguais
+            de = _int_ou_none(of.valor)
+            if de == para:
+                iguais += 1
+            else:
+                trocas.append({"oferta_id": of.oferta_id, "curso_id": cid, "chave": _rotulo(of),
+                               "de": de, "para": para, "preco_curso": False})
+
+        if len(lista) > len(alvo):
+            for of in lista:
+                m = _meses(of.duracao)
+                if validas.get(m) is of:
+                    troca_ou_igual(of, alvo[m])
+                else:
+                    sem_preco.append(_rotulo(of))
+        else:
+            base, modelo = _nome_base(lista), lista[0]
+            ordem = [exib] + sorted(d for d in alvo if d != exib)
+            for i, d in enumerate(ordem):
+                if d in validas:
+                    novo = _conteudo(validas[d], alvo[d])
+                else:
+                    novo = {"chave": f"{base} - {d} Meses", "duracao": f"{d} Meses",
+                            "parcelas": parcelas_de(titulo, d) if parcelas_de else None,
+                            "modalidade": modelo.modalidade, "formacao": modelo.formacao, "valor": alvo[d]}
+                if i >= len(lista):
+                    criar.append({"curso_id": cid, **novo})
+                    continue
+                of = lista[i]
+                atual = _conteudo(of, _int_ou_none(of.valor))
+                if {k: v for k, v in atual.items() if k != "valor"} == {k: v for k, v in novo.items() if k != "valor"}:
+                    troca_ou_igual(of, novo["valor"])
+                else:
+                    regravar.append({"oferta_id": of.oferta_id, "curso_id": cid, "de": _rotulo(of),
+                                     **novo, "valor_de": _int_ou_none(of.valor)})
+        dur_txt = f"{exib} Meses"
+        if (lista[0].duracao_curso or "").strip() != dur_txt or _int_ou_none(lista[0].preco_curso) != alvo[exib]:
+            cursos.append({"curso_id": cid, "titulo": titulo, "duracao": dur_txt, "preco": alvo[exib]})
+    return {"trocas": trocas, "regravar": regravar, "criar": criar, "cursos": cursos,
+            "iguais": iguais, "sem_preco": sem_preco, "sem_duracao": sem_duracao}
+
+
+def aplicar_pos(conn, plano: dict) -> dict:
+    """Grava o plano da Pós numa transação. Qualquer erro desfaz tudo e é relançado."""
+    linhas, ajustes = [], []
+    try:
+        with conn.cursor() as cur:
+            for r in plano["regravar"]:
+                cur.execute(
+                    "UPDATE curso_ofertas SET chave = %s, duracao = %s, parcelas = %s, modalidade = %s, "
+                    "formacao = %s, valor = %s WHERE id = %s",
+                    (r["chave"], r["duracao"], r["parcelas"], r["modalidade"], r["formacao"], r["valor"],
+                     r["oferta_id"]),
+                )
+                if r["valor"] != r["valor_de"]:
+                    linhas.append({"chave": r["chave"], "de": r["valor_de"], "para": r["valor"], "ok": True})
+                if r["chave"] != r["de"]:
+                    ajustes.append(f"{r['de']} → {r['chave']}")
+            for t in plano["trocas"]:
+                cur.execute("UPDATE curso_ofertas SET valor = %s WHERE id = %s", (t["para"], t["oferta_id"]))
+                linhas.append({"chave": t["chave"], "de": t["de"], "para": t["para"], "ok": True})
+            for c in plano["criar"]:
+                cur.execute(
+                    "INSERT INTO curso_ofertas (curso_id, chave, duracao, parcelas, modalidade, formacao, valor) "
+                    "VALUES (%s, %s, %s, %s, %s, %s, %s)",
+                    (c["curso_id"], c["chave"], c["duracao"], c["parcelas"], c["modalidade"], c["formacao"],
+                     c["valor"]),
+                )
+                linhas.append({"chave": c["chave"], "de": None, "para": c["valor"], "ok": True})
+                ajustes.append(f"Criada: {c['chave']}")
+            for c in plano["cursos"]:
+                cur.execute("UPDATE cursos SET duracao = %s, preco = %s WHERE id = %s",
+                            (c["duracao"], c["preco"], c["curso_id"]))
+                ajustes.append(f"{c['titulo']} abre em {c['duracao']} (R$ {c['preco']})")
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    return {
+        "atualizados": len(plano["regravar"]) + len(plano["trocas"]) + len(plano["criar"]),
+        "iguais": plano["iguais"],
+        "erros": 0,
+        "ultimo_erro": "",
+        "linhas": linhas,
+        "ajustes": ajustes,
+        "sem_chave": [],
+        "sem_preco": list(plano.get("sem_preco") or []),
+        "duracao_ambigua": [],
+        "sem_duracao": list(plano.get("sem_duracao") or []),
+    }
 
 
 def carregar_ofertas_pos(cur) -> list[OfertaPos]:
     cur.execute(
         """
-        SELECT o.id, o.curso_id, c.titulo, o.chave, o.duracao, o.valor, c.preco, c.duracao
+        SELECT o.id, o.curso_id, c.titulo, o.chave, o.duracao, o.valor, c.preco, c.duracao,
+               o.parcelas, o.modalidade, o.formacao
           FROM curso_ofertas o
           JOIN cursos c ON c.id = o.curso_id
          WHERE c.tipo = 'pos'
@@ -260,12 +399,13 @@ def atualizar_site_eduit(price_idx: dict[str, int], duracoes=()) -> dict:
         conn.close()
 
 
-def atualizar_site_eduit_pos(preco_de: Callable[[str, int], int | None]) -> dict:
-    """Pós: `preco_de(titulo, meses)` vem do índice de preço da planilha de Pós."""
+def atualizar_site_eduit_pos(preco_de: Callable[[str, int], int | None],
+                             parcelas_de: Callable[[str, int], int | None] | None = None) -> dict:
+    """Pós: `preco_de`/`parcelas_de(titulo, meses)` vêm da planilha de Pós."""
     conn = conectar()
     try:
         with conn.cursor() as cur:
             ofertas = carregar_ofertas_pos(cur)
-        return aplicar(conn, planejar_pos(ofertas, preco_de))
+        return aplicar_pos(conn, planejar_pos(ofertas, preco_de, parcelas_de))
     finally:
         conn.close()

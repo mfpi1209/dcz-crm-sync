@@ -2629,6 +2629,26 @@ def _eduit_pos_preco_de(file_bytes, canal):
     return preco
 
 
+def _eduit_pos_parcelas_de(file_bytes):
+    """(titulo, meses) -> PARCELAS da planilha de Pós (qualquer canal), ou None.
+    Vai só na oferta que o site cria ou que muda de duração (08/12)."""
+    headers, rows = _read_xlsx_rows(file_bytes)
+    curso_col = _find_col(headers, 'CURSO', 'CURSOS', 'NOME DO CURSO', 'NOME_CURSO')
+    dur_col = _find_col(headers, 'DURAÇÃO', 'DURACAO', 'TEMPO', 'MESES', 'DURAÇÃO (MESES)')
+    parc_col = _find_col(headers, 'PARCELAS')
+    cert_col = _find_col(headers, 'CERTIFICADORA', 'CERT')
+    idx = {}
+    if curso_col and dur_col and parc_col:
+        for r in rows:
+            if cert_col and not _is_cruzeiro_pos(r.get(cert_col)):
+                continue
+            n = ''.join(ch for ch in str(r.get(parc_col) or '') if ch.isdigit())
+            if n:
+                _pos_index_put(idx, r.get(curso_col), _parse_dur_meses(r.get(dur_col)), int(n))
+    idx.pop('_by_name', None)
+    return lambda titulo, meses: _pos_price_lookup(idx, titulo, meses)
+
+
 @app.route('/api/listar_campos_site_eduit_pos', methods=['GET'])
 def listar_campos_site_eduit_pos():
     return jsonify(_EDUIT_POS_CAMPOS)
@@ -2647,7 +2667,9 @@ def atualizar_site_eduit_pos_canais():
                       if isinstance(mp, dict) and mp.get('campo') == 'valor' and mp.get('canal')), '')
         if not canal:
             return jsonify({'error': 'Escolha o canal do site e marque o campo valor.'}), 400
-        return jsonify(atualizar_site_eduit_pos(_eduit_pos_preco_de(f.read(), canal)))
+        conteudo = f.read()
+        return jsonify(atualizar_site_eduit_pos(_eduit_pos_preco_de(conteudo, canal),
+                                                _eduit_pos_parcelas_de(conteudo)))
     except SiteEduitNaoConfigurado as e:
         return jsonify({'error': str(e)}), 400
     except ValueError as e:
