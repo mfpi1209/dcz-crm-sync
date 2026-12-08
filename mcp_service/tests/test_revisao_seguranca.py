@@ -169,3 +169,17 @@ def test_config_aponta_url_do_redis_errada_e_tira_aspas(monkeypatch):
     c = Config()
     assert c.redis_url == "redis://default:x@banco_redis-assistente:6379"
     assert not any("MCP_REDIS_URL" in p for p in c.problemas())
+
+def test_cimd_do_chatgpt_e_aceito_como_publico():
+    """Produção (08/12): o documento real do ChatGPT declara private_key_jwt mas também suporta none."""
+    from app.oauth.clientes import aceita_publico
+
+    chatgpt = {"client_id": "https://chatgpt.com/oauth/client.json",
+               "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
+               "token_endpoint_auth_method": "private_key_jwt",
+               "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"]}
+    assert aceita_publico(chatgpt)
+    assert aceita_publico({"token_endpoint_auth_method": "none"}) and aceita_publico({})
+    assert not aceita_publico({"token_endpoint_auth_method": "client_secret_basic"})
+    assert not aceita_publico({"token_endpoint_auth_method": "private_key_jwt",
+                               "token_endpoint_auth_methods_supported": ["private_key_jwt"]})
