@@ -48,6 +48,12 @@
   "previa": true
  },
  {
+  "nome": "leads_novos",
+  "recurso": "vendas",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
   "nome": "metas_consultar",
   "recurso": "metas",
   "tipo": "leitura",

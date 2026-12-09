@@ -141,3 +141,78 @@ async def test_b5_codigo_de_cliente_bloqueado_nao_vira_token(cliente, ambiente):
                                                  "code_verifier": v})
     assert r.status_code == 401
     assert privacy  # usado
+
+def test_filtro_de_log_nao_quebra_o_log_de_acesso_do_uvicorn():
+    """Produção (08/12): o filtro apagava os argumentos do uvicorn.access e cada pedido gerava "Logging error"."""
+    import logging
+
+    from uvicorn.logging import AccessFormatter
+
+    from app.main import FiltroLog
+
+    rec = logging.LogRecord("uvicorn.access", logging.INFO, __file__, 1, '%s - "%s %s HTTP/%s" %d',
+                            ("1.2.3.4:5", "GET", "/oauth/authorize?state=x&login_hint=maria@x.com", "1.1", 200), None)
+    assert FiltroLog().filter(rec)
+    linha = AccessFormatter(fmt="%(client_addr)s - %(request_line)s %(status_code)s").format(rec)
+    assert "GET /oauth/authorize" in linha and "200" in linha
+    assert "maria@x.com" not in linha
+    outro = logging.LogRecord("mcp", logging.INFO, __file__, 1, "token Bearer abcdefghijkl1234 de %s", ("x",), None)
+    FiltroLog().filter(outro)
+    assert "abcdefghijkl1234" not in outro.getMessage()
+
+def test_config_aponta_url_do_redis_errada_e_tira_aspas(monkeypatch):
+    from app.config import Config
+
+    monkeypatch.setenv("MCP_REDIS_URL", "banco_redis-assistente:6379")
+    assert any("MCP_REDIS_URL precisa" in p for p in Config().problemas())
+    monkeypatch.setenv("MCP_REDIS_URL", ' "redis://default:x@banco_redis-assistente:6379" ')
+    c = Config()
+    assert c.redis_url == "redis://default:x@banco_redis-assistente:6379"
+    assert not any("MCP_REDIS_URL" in p for p in c.problemas())
+
+def test_cimd_do_chatgpt_e_aceito_como_publico():
+    """Produção (08/12): o documento real do ChatGPT declara private_key_jwt mas também suporta none."""
+    from app.oauth.clientes import aceita_publico
+
+    chatgpt = {"client_id": "https://chatgpt.com/oauth/client.json",
+               "redirect_uris": ["https://chatgpt.com/connector_platform_oauth_redirect"],
+               "token_endpoint_auth_method": "private_key_jwt",
+               "token_endpoint_auth_methods_supported": ["none", "private_key_jwt"]}
+    assert aceita_publico(chatgpt)
+    assert aceita_publico({"token_endpoint_auth_method": "none"}) and aceita_publico({})
+    assert not aceita_publico({"token_endpoint_auth_method": "client_secret_basic"})
+    assert not aceita_publico({"token_endpoint_auth_method": "private_key_jwt",
+                               "token_endpoint_auth_methods_supported": ["private_key_jwt"]})
+
+def test_retorno_loopback_ignora_a_porta_so_em_localhost():
+    """Claude Code declara http://localhost/callback e usa uma porta efêmera a cada sessão (docs do Claude, 12/2026)."""
+    from app.oauth.clientes import redirect_registrado
+
+    claude_code = ["http://localhost/callback", "http://127.0.0.1/callback"]
+    assert redirect_registrado("http://localhost:3118/callback", claude_code)
+    assert redirect_registrado("http://127.0.0.1:51234/callback", claude_code)
+    assert not redirect_registrado("http://localhost:3118/outro", claude_code)
+    assert not redirect_registrado("http://evil.com:3118/callback", claude_code)
+    assert not redirect_registrado("https://localhost:3118/callback", claude_code)
+    claude_ai = ["https://claude.ai/api/mcp/auth_callback"]
+    assert redirect_registrado("https://claude.ai/api/mcp/auth_callback", claude_ai)
+    assert not redirect_registrado("https://claude.ai:444/api/mcp/auth_callback", claude_ai)
+
+
+async def test_claude_code_por_cimd_conecta_com_porta_efemera(cliente, ambiente):
+    from urllib.parse import parse_qs, urlparse
+
+    from conftest import pkce
+
+    await _base(ambiente)
+    cid = "https://claude.ai/oauth/claude-code-client-metadata"
+    async with ambiente["pool"].acquire() as conn:  # documento já lido (sem rede no teste)
+        await conn.execute("INSERT INTO mcp_clients (client_id, tipo, nome, redirect_uris, plataforma, cimd_buscado_em) "
+                           "VALUES ($1, 'cimd', 'Claude Code', $2, 'local', NOW())",
+                           cid, ["http://localhost/callback", "http://127.0.0.1/callback"])
+    _v, ch = pkce()
+    r = await cliente.get("/oauth/authorize", params={
+        "response_type": "code", "client_id": cid, "redirect_uri": "http://localhost:3118/callback",
+        "code_challenge": ch, "code_challenge_method": "S256", "state": "s"})
+    assert r.status_code == 302 and urlparse(r.headers["location"]).path == "/mcp/autorizar"
+    assert "pedido" in parse_qs(urlparse(r.headers["location"]).query)

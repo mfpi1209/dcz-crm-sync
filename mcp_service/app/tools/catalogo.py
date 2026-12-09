@@ -68,6 +68,8 @@ class Periodo(_Base):
 class Matriculas(Periodo):
     consultor: str | None = Field(default=None, max_length=120, description="Parte do nome do consultor.")
     situacao: str | None = Field(default=None, max_length=40, description="EM CURSO, TRANSFERIDO etc.")
+    tipo: str | None = Field(default=None, max_length=40,
+                             description="Tipo de matrícula, como na coluna do painel (ex.: NOVA MATRICULA, RECOMPRA).")
     pagina: int = Field(default=1, ge=1, le=200)
 
 
@@ -251,10 +253,13 @@ CATALOGO: dict[str, Ferramenta] = {f.nome: f for f in [
     # ── Dashboard comercial, matrículas, conversão e evasão ──
     _f("vendas_resumo", "Resumo de vendas do período",
        "Matrículas (venda = matrícula do SIAA), em curso, evasão, conversão, ranking e evolução diária no período. "
-       "Com acesso total traz os indicadores da empresa; abaixo disso, só os consultores do seu escopo.",
+       "Com acesso total traz os indicadores da empresa; abaixo disso, só os consultores do seu escopo. "
+       "A resposta traz uma `legenda`: negócios em aberto/perdidos são QUANTIDADES da carteira atual do Bwipo "
+       "(não são matrículas nem dinheiro); o único valor em reais é valor_medio_do_negocio_em_reais.",
        Periodo, "vendas", "leitura", "consulta", "painel", "Dashboard Comercial Bwipo"),
     _f("vendas_matriculas", "Lista de matrículas",
-       "Matrículas do período (RGM, nome, situação, polo, curso, consultor), paginadas de 50 em 50. "
+       "Matrículas do período (RGM, nome, situação, polo, curso, consultor, tipo de matrícula), paginadas de 50 em 50. "
+       "O TOTAL exato depois dos filtros está em paginacao.total (não é preciso contar as páginas). "
        "Sem CPF, telefone ou e-mail.", Matriculas, "vendas", "leitura", "consulta", "painel", "Dashboard Comercial Bwipo"),
     _f("vendas_evasao", "Evasão (transferidos)",
        "Matrículas que viraram TRANSFERIDO (saíram do relatório SIAA ou nunca entraram), paginadas.",
@@ -269,12 +274,20 @@ CATALOGO: dict[str, Ferramenta] = {f.nome: f for f in [
        cache=False),
     # ── Performance, metas e premiações ──
     _f("performance_consultor", "Minha performance",
-       "Meta, ritmo, projeção, faixa de premiação e matrículas do consultor (você, ou outro se o painel permitir).",
+       "Meta, ritmo, projeção, faixa de premiação, premiação e matrículas do consultor (você, ou outro se o painel "
+       "permitir). Cada campo traz a unidade no nome: _em_reais = dinheiro (R$); _matriculas/_qtd/_dias = quantidade; "
+       "_percentual = %. Veja a `legenda` da resposta antes de interpretar.",
        Performance, "performance", "leitura", "consulta", "painel", "Minha Performance"),
-    _f("metas_consultar", "Metas do comercial", "Metas, meta intermediária e supermeta por consultor no período.",
+    _f("metas_consultar", "Metas do comercial",
+       "Metas, meta intermediária e supermeta por consultor no período. São QUANTIDADES (ex.: matrículas), não R$.",
        MetasArgs, "metas", "leitura", "consulta", "painel", "Metas do Comercial"),
     _f("premiacoes_campanhas", "Campanhas de premiação", "Campanhas de premiação (nome, período, se está ativa).",
        Vazio, "premiacoes", "leitura", "consulta", "painel", "Campanhas de premiação"),
+    _f("leads_novos", "Novos leads (hoje, ontem e anteontem)",
+       "Os mesmos números da home do painel: QUANTIDADE de negócios criados no Pipeline Principal do Bwipo hoje, "
+       "ontem e anteontem, e negócios marcados como GANHO no Bwipo ontem (não são matrículas do SIAA; matrícula vem "
+       "de vendas_resumo). Só com acesso total.", Vazio, "vendas", "leitura", "consulta", "painel",
+       "Dashboard (novos leads da home)", nivel_minimo="total", cache=False),
     # ── Cursos, preços e polos ──
     _f("precos_cursos", "Preços dos cursos",
        "Preço base, desconto e valor final por curso e canal, com o histórico (anterior, menor em 6 meses).",
@@ -289,7 +302,8 @@ CATALOGO: dict[str, Ferramenta] = {f.nome: f for f in [
     _f("inadimplencia_resumo", "Inadimplência atual", "Resumo da inadimplência atual. Só com acesso total.",
        Vazio, "inadimplencia", "leitura", "consulta", "painel", "Inadimplência", nivel_minimo="total"),
     _f("repasse_consultor", "Repasse do consultor",
-       "Alunos e valor de repasse do consultor no ciclo (o valor recebido só aparece para admin).",
+       "Alunos e valor de repasse do consultor no ciclo (o valor recebido só aparece para admin). Valores com sufixo "
+       "_em_reais são R$; taxa_de_repasse_percentual é %.",
        Repasse, "financeiro", "leitura", "consulta", "painel", "Repasse"),
     _f("inscricoes_resumo", "Resumo de inscrições",
        "Métricas de inscrições por tipo, departamento e erros, sem a lista de pessoas. Só com acesso total.",
