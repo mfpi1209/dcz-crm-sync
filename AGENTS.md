@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-09 — Inadimplência: aba Histórico (recuperação das mensalidades antigas)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** acompanhar quem pagou fatura de competência antiga. Uma vez por mês, subir as planilhas "Alunos com mensalidade em aberto" atualizadas de todas as competências e ver, rodada a rodada, alunos devendo, valor em aberto, % recuperado e quem pagou × saiu do curso (cruzando com o Matriculados).
+- **Regra:** card novo "Inadimplentes – Histórico" no Upload Acadêmico (`POST /api/inadimplencia/historico/upload`) e seletor **Atual | Histórico** na tela Inadimplência. Rodada = dia do upload (BRT); mesma competência no mesmo dia substitui; competência pela coluna Vencimento (≥ 90%), um arquivo por vez. Cada aluno (RGM) é comparado com a rodada anterior da mesma competência e com o último Matriculados no momento do upload: `devendo`, `pagou` (saiu e está EM CURSO), `saiu` (outra situação), `sem_matricula` (RGM fora do Matriculados), `entrou`. Quem saiu continua listado nas rodadas seguintes (`mudou=False`) para o % ser acumulado. % recuperado só sobre a base (1ª rodada); o % do valor usa o valor da 1ª rodada, porque o Valor da planilha cresce com juros (~33% de agosto para dezembro, medido em 09/12). Tudo é calculado e gravado no upload; a tela só lê `inad_hist_resumo`/`inad_hist_aluno`. Sem CPF, telefone nem e-mail no histórico. Só a última rodada pode ser apagada (admin).
+- **Banco:** `inad_hist_rodada`, `inad_hist_arquivo`, `inad_hist_aluno`, `inad_hist_resumo` (`services/inad_historico_db.criar_tabelas`, chamado no boot por `db._ensure_inad_hist_tables`). Criadas em produção em 09/12; a primeira rodada real (09/12/2026, agosto a dezembro) foi enviada no mesmo dia.
+- **O que não muda:** a aba Atual (tela, rotas `/api/inadimplencia/*`, `xl_snapshots`/`xl_rows`, card Inadimplentes). As planilhas do Histórico não entram na Atual, nem o contrário.
+- **Teste local:** `scripts/painel_local.ps1` (`AGENDADOR=nenhum`, `DEV_SKIP_AUTH=1`, `.env` do checkout principal). Testes de banco com `INAD_HIST_TEST_BANCO=1` rodam num schema temporário apagado no fim. `INAD_HIST_PERMITIR_DATA=1` (data de rodada manual) é só para teste e nunca com o banco de produção.
+- **Testes:** `tests/test_inad_historico_nucleo.py`, `tests/test_inad_historico_db.py`, `tests/test_inad_historico_rotas.py`, `frontend/src/paginas/Inadimplencia.test.tsx` (seletor e Histórico), `frontend/src/paginas/Update.test.tsx` (card).
+
 ### 2026-12-09 — MCP: unidade no nome dos campos (R$ × quantidade) em premiação, metas e repasse; leads novos e tipo de matrícula
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** depois do erro dos "perdidos em R$", garantir que o ChatGPT não confunda dinheiro com quantidade em nenhum dado do MCP; e garantir que o MCP alcance, **sem filtro novo no painel**, os leads novos da home e as matrículas por tipo.

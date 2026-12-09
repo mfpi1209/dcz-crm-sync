@@ -1,6 +1,6 @@
 # Inadimplência: aba Histórico (recuperação das mensalidades antigas)
 
-Data: 09/12/2026 · Status: rascunho para aprovação
+Data: 09/12/2026 · Status: aprovado e implementado (branch William)
 
 ## 1. Por que
 
@@ -82,7 +82,7 @@ Compara a rodada com **a rodada anterior que tem a mesma competência**:
 
 ### 5.5 Banco (Postgres `dcz_sync`)
 
-Quatro tabelas novas, criadas como as outras do painel (`CREATE TABLE IF NOT EXISTS` no boot, em `db.py`, e o DDL em `sql/schema.sql`). Nomes sugeridos:
+Quatro tabelas novas, criadas como as outras do painel (`CREATE TABLE IF NOT EXISTS` no boot, em `db.py`; o repositório não tem `sql/schema.sql`). Nomes sugeridos:
 
 - `inad_hist_rodada` (id, data BRT única, criado_em, criado_por)
 - `inad_hist_arquivo` (id, rodada_id, competencia `YYYY-MM`, nome do arquivo, linhas, enviado_em, enviado_por, matriculados_snapshot_id)
@@ -128,7 +128,9 @@ Nota: "Pagou" inclui acordos/renegociações; a planilha não diferencia.
 - **Teste local antes de cada commit**, a pedido do usuário: subir o painel em `localhost`, enviar as 5 planilhas de 09/12 (agosto a dezembro) e uma segunda rodada simulada, e conferir as telas. Para simular uma rodada em outro dia, o upload aceita uma data de rodada **só quando o painel roda com uma variável de ambiente de teste ligada** (nunca em produção); nos testes automáticos a data é passada direto à função. *(Chamada minha.)*
 - Casos de conferência (planilhas de 09/12): agosto 1.748 títulos / 1.747 alunos / R$ 504.773,14; setembro 2.565 / 2.521; outubro 3.310 / 3.287; novembro 4.464 / 4.448; dezembro 13.650 / 13.606. A linha final de cada planilha (sem vencimento) é total e fica fora.
 
-### 6.1 Ambiente do teste local (decidido: Postgres no PC do usuário)
+### 6.1 Ambiente do teste local
+
+> **Mudou em 09/12, depois da aprovação:** sem Postgres local. As tabelas foram criadas direto no banco de produção e o painel local (`scripts/painel_local.ps1`, `AGENDADOR=nenhum`) aponta para produção; os testes de banco usam um schema temporário. O texto abaixo é o plano original.
 
 - Postgres instalado na máquina do usuário (Windows), banco próprio (ex.: `dcz_sync_local`). O download e a instalação são feitos com o ok do usuário na hora (nome do instalador, origem e tamanho informados antes).
 - O painel local roda com `DB_HOST`/`DB_NAME`/`DB_USER`/`DB_PASS` apontando para esse banco, por variável de ambiente da sessão (o `.env` de produção não é editado nem commitado). **O painel local nunca grava no banco de produção.**

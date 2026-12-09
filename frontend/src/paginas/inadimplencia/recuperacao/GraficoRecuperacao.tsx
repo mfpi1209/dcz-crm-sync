@@ -5,6 +5,12 @@ import { type PontoResumo, type Resumo, dataCurta } from "./tipos";
 
 type Campo = "alunos_devendo" | "valor_aberto" | "pct_recuperado_alunos";
 
+/** Mesma ordem de cores dos datasets (paleta() lê o CSS do tema). */
+const corDaSerie = (i: number) => {
+  const cores = paleta();
+  return cores[i % cores.length];
+};
+
 /** Linha por competência ao longo das rodadas (eixo X = datas de upload). */
 export function GraficoRecuperacao({
   titulo,
@@ -30,7 +36,6 @@ export function GraficoRecuperacao({
     canvas,
     () => {
       if (!temDados) return null;
-      const cores = paleta();
       const texto = cor("--grafico-texto");
       const grade = cor("--grafico-grade");
       const porSerie = resumo.series.map((s) => rodadas.map((r) => s.pontos.find((p) => p.rodada_id === r.id) ?? null));
@@ -39,7 +44,7 @@ export function GraficoRecuperacao({
         data: {
           labels: rodadas.map((r) => dataCurta(r.data)),
           datasets: resumo.series.map((s, i) => {
-            const c = cores[i % cores.length];
+            const c = corDaSerie(i);
             return {
               label: s.label,
               data: porSerie[i].map((p) => (p ? Number(p[campo]) : null)),
@@ -57,7 +62,7 @@ export function GraficoRecuperacao({
           maintainAspectRatio: false,
           interaction: { mode: "index", intersect: false },
           plugins: {
-            legend: { display: true, labels: { color: texto, boxWidth: 12 } },
+            legend: { display: false },
             tooltip: {
               callbacks: {
                 label: (ctx) => ` ${ctx.dataset.label}: ${formatar(ctx.parsed.y)}`,
@@ -70,7 +75,12 @@ export function GraficoRecuperacao({
           },
           scales: {
             x: { ticks: { color: texto, font: { size: 11 } }, grid: { color: grade } },
-            y: { ticks: { color: texto, font: { size: 11 }, callback: (v) => formatar(Number(v)) }, grid: { color: grade } },
+            y: {
+              ticks: { color: texto, font: { size: 11 }, callback: (v) => formatar(Number(v)) },
+              grid: { color: grade },
+              min: 0,
+              suggestedMax: campo === "pct_recuperado_alunos" ? 10 : undefined,
+            },
           },
         },
       };
@@ -87,6 +97,16 @@ export function GraficoRecuperacao({
           <MensagemCartao>Sem rodadas no filtro.</MensagemCartao>
         )}
       </div>
+      {temDados && (
+        <ul className="flex flex-wrap gap-x-4 gap-y-1 mt-3 text-xs" aria-label={`Legenda: ${titulo}`} style={{ color: "var(--text-secondary)" }}>
+          {resumo.series.map((s, i) => (
+            <li key={s.competencia} className="flex items-center gap-1.5">
+              <span className="inline-block w-2.5 h-2.5 rounded-full" style={{ background: corDaSerie(i) }} aria-hidden />
+              {s.label}
+            </li>
+          ))}
+        </ul>
+      )}
     </Cartao>
   );
 }

@@ -165,11 +165,11 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
                     <tr key={t.competencia}>
                       <td>{t.label}</td>
                       <td className="text-right tabular-nums">{`${fmt(t.base_alunos)} → ${fmt(t.alunos_devendo)}`}</td>
-                      <td className="text-right tabular-nums">{reais(t.valor_aberto)}</td>
+                      <td className="text-right tabular-nums whitespace-nowrap">{reais(t.valor_aberto)}</td>
                       <td className="text-right tabular-nums">{fmt(t.pagaram_total)}</td>
                       <td className="text-right tabular-nums">{fmt(t.sairam_total)}</td>
                       <td className="text-right tabular-nums">{fmt(t.sem_matricula_total)}</td>
-                      <td className="text-right tabular-nums">{reais(t.valor_recuperado)}</td>
+                      <td className="text-right tabular-nums whitespace-nowrap">{reais(t.valor_recuperado)}</td>
                       <td className="text-right tabular-nums">{fmtPct(t.pct_recuperado_alunos)}</td>
                       <td className="text-right tabular-nums">{fmtPct(t.pct_recuperado_valor)}</td>
                     </tr>

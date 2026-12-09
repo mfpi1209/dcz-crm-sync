@@ -849,6 +849,9 @@ describe("Inadimplência: seletor Atual | Histórico", () => {
     expect(alunos.data.datasets.map((d: any) => [d.label, d.data])).toEqual([["Agosto/2026", [10, 7]]]);
     expect(valor.data.datasets[0].data).toEqual([1000, 800]);
     expect(pct.data.datasets[0].data).toEqual([0, 30]);
+    expect(pct.options.scales.y.min).toBe(0); // % nunca abaixo de zero
+    // legenda própria (o plugin de legenda do chart.js não é registrado no painel)
+    expect(within(screen.getByRole("list", { name: "Legenda: Alunos devendo" })).getByText("Agosto/2026")).toBeTruthy();
     expect(secao("Alunos devendo")).toBeTruthy();
     expect(secao("Valor em aberto (R$)")).toBeTruthy();
     expect(secao("% recuperado")).toBeTruthy();
