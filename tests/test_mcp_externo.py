@@ -361,3 +361,25 @@ def test_polos_vem_do_painel_bwipo(env):
         d = cli.post("/api/mcp/interno/ferramentas/polos_niveis_ciclos", headers=_gw(10, "polos_niveis_ciclos", esc),
                      json={"args": {}}).get_json()["dados"]
     assert d["polos"] == [] and d["ciclos"] == ["2026/1"]  # sem o Bwipo, fica o que a rota trouxe
+
+def test_resumo_de_vendas_com_nomes_claros_e_legenda(env):
+    """09/12: o ChatGPT leu `aberto` como matrículas e `perdido` como dinheiro; o MCP passa a dar nomes claros."""
+    cli = _app().test_client()
+    bruto = {"periodo": ["2026-12-01", "2026-12-08"],
+             "kpis": {"matriculas": 345, "em_curso": 334, "evasao": 15, "aberto": 2856, "perdido": 104, "media": 47.7,
+                      "dias": 7, "ticket": 199.9, "sem_data": 0},
+             "ranking": [{"agente": "Ana", "matriculas": 10, "aberto": 50, "perdido": 3, "conv": 4.2, "pos": 1,
+                          "posicao": 1}],
+             "polos": [{"polo": "Vila Mariana", "total": 9}], "por_dia": [{"dia": "2026-12-01", "total": 40}]}
+    with patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)), \
+            patch.object(aia, "t_vendas_resumo", return_value=bruto):
+        d = cli.post("/api/mcp/interno/ferramentas/vendas_resumo", headers=_gw(1, "vendas_resumo",
+                     {"recurso": "vendas", "nivel": "total"}), json={"args": {}}).get_json()["dados"]
+    ind = d["indicadores"]
+    assert ind["negocios_em_aberto_na_carteira"] == 2856 and ind["negocios_perdidos_na_carteira"] == 104
+    assert ind["matriculas_no_periodo"] == 345 and ind["valor_medio_do_negocio_em_reais"] == 199.9
+    assert "aberto" not in ind and "perdido" not in ind and "sem_data" not in ind and "kpis" not in d
+    assert d["ranking"][0]["conversao_percentual"] == 4.2 and d["ranking"][0]["consultor"] == "Ana"
+    assert d["matriculas_por_polo"] and d["matriculas_por_dia"]
+    assert "não são matrículas" in d["legenda"]["negocios_em_aberto_na_carteira"]
+    assert "dinheiro" in d["legenda"]["negocios_perdidos_na_carteira"]

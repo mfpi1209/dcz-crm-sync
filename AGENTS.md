@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-09 — MCP: resumo de vendas com nomes claros e legenda
+- **Modelo usado:** Claude Opus 5.5.
+- **Problema:** no teste real, o ChatGPT leu `aberto` (2.856) como "matrículas em aberto" e `perdido` (104) como "R$ 104". Os números estavam certos: `aberto`/`perdido` são a QUANTIDADE de negócios em aberto/perdidos na carteira ATUAL do Pipeline Principal (não dependem do período).
+- **Regra:** só no MCP (`routes/mcp_externo.t_vendas_resumo`, por cima da função do Assistente IA), os mesmos números saem com nomes autoexplicativos (`indicadores`: `negocios_em_aberto_na_carteira`, `negocios_perdidos_na_carteira`, `valor_medio_do_negocio_em_reais`, `media_de_matriculas_por_dia_com_venda`...; ranking: `conversao_percentual`, `matriculas_de_pos`...) e uma `legenda` com o significado de cada um. `sem_data` (sempre 0) sai. A descrição da ferramenta no `mcp_service` avisa que o único valor em reais é o valor médio do negócio.
+- **O que não muda:** números, rota `/api/bwipo/painel`, Assistente IA e painel.
+- **Testes:** `tests/test_mcp_externo.py::test_resumo_de_vendas_com_nomes_claros_e_legenda`.
+
 ### 2026-12-09 — MCP e Assistente IA: polos vêm do painel Bwipo
 - **Modelo usado:** Claude Opus 5.5.
 - **Problema:** no primeiro teste real pelo ChatGPT, `polos_niveis_ciclos` devolveu níveis e ciclos, mas nenhum polo. A ferramenta (a mesma do Assistente IA, `assistente_ia.t_polos_filtros`) chama `/api/comercial-rgm/filters`, que lê os polos de `comercial_rgm_atual`, a tabela do Dashboard Comercial antigo (Kommo), que deixou de ser alimentada com a troca para o Bwipo.
