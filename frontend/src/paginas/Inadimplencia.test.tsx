@@ -211,6 +211,7 @@ interface Opcoes {
   porMes?: Rota;
   reinc?: Rota;
   apagar?: Rota;
+  historico?: Rota;
 }
 
 const PREFIXO = "/api/inadimplencia/";
@@ -224,6 +225,7 @@ function abrir(opcoes: Opcoes = {}) {
     if (url === "/api/me") return json(me({ admin: opcoes.admin, temPagina: opcoes.temPagina }));
     if (url === "/api/me/fixadas") return json({ fixadas: [], mais_usadas: [] });
     if (url === "/api/avisos/nao-lidos") return json({ count: 0 });
+    if (url.startsWith(PREFIXO + "historico/")) return (opcoes.historico ?? (() => json({}, 404)))(url);
     if (url.startsWith(PREFIXO + "snapshot/") && metodo === "DELETE")
       return (opcoes.apagar ?? (() => json({ ok: true })))(url);
     if (url === PREFIXO + "competencias") return json(COMPETENCIAS);
@@ -749,5 +751,144 @@ describe("Inadimplência: estados", () => {
     abrir({ temPagina: false });
     expect(await screen.findByText("Tela não encontrada")).toBeTruthy();
     expect(chamadas.some((c) => c.url.startsWith(PREFIXO))).toBe(false);
+  });
+});
+
+// ── Aba Histórico (09/12/2026) ──────────────────────────────────────────────
+
+const H_RODADAS = {
+  rodadas: [
+    { id: 2, data: "2027-01-09", arquivos: [{ competencia: "2026-08" }] },
+    { id: 1, data: "2026-12-09", arquivos: [{ competencia: "2026-08" }] },
+  ],
+};
+const ponto = (rodada_id: number, data: string, v: Record<string, number>) => ({
+  rodada_id, data, competencia: "2026-08", alunos_devendo: 0, valor_aberto: 0, media_por_aluno: 0,
+  pct_recuperado_alunos: 0, pct_recuperado_valor: 0, ...v,
+});
+const H_RESUMO = {
+  rodadas: [{ id: 1, data: "2026-12-09" }, { id: 2, data: "2027-01-09" }],
+  competencias: [{ value: "2026-08", label: "Agosto/2026" }],
+  series: [{
+    competencia: "2026-08",
+    label: "Agosto/2026",
+    pontos: [
+      ponto(1, "2026-12-09", { alunos_devendo: 10, valor_aberto: 1000, media_por_aluno: 100 }),
+      ponto(2, "2027-01-09", { alunos_devendo: 7, valor_aberto: 800, media_por_aluno: 114.29, pct_recuperado_alunos: 30, pct_recuperado_valor: 25 }),
+    ],
+  }],
+  posicao: {
+    data: "2027-01-09",
+    cartoes: { alunos_devendo: 7, valor_aberto: 800, pagaram: 3, valor_pago: 300, sairam: 1, sem_matricula: 0, entraram: 0, valor_recuperado: 300 },
+    tabela: [{
+      competencia: "2026-08", label: "Agosto/2026", base_alunos: 10, base_valor: 1000, alunos_devendo: 7, valor_aberto: 800,
+      pagaram_total: 3, sairam_total: 1, sem_matricula_total: 0, valor_recuperado: 300, pct_recuperado_alunos: 30, pct_recuperado_valor: 25,
+    }],
+  },
+};
+const H_ALUNOS = {
+  alunos: [{ rgm: "50000001", nome: "Ana", polo: "Polo", curso: "ADM", competencia: "2026-08", valor_aberto: 0, valor_anterior: 100, situacao: "pagou", situacao_matriculado: "EM CURSO" }],
+  total: 1, pagina: 1, por_pagina: 50,
+};
+const rotaHistorico = (resumo: unknown = H_RESUMO): Rota => (url) => {
+  if (url.startsWith(PREFIXO + "historico/rodadas")) return json(H_RODADAS);
+  if (url.startsWith(PREFIXO + "historico/resumo")) return json(resumo);
+  if (url.startsWith(PREFIXO + "historico/alunos")) return json(H_ALUNOS);
+  return json({}, 404);
+};
+const urlsHistorico = (parte = "") => chamadas.filter((c) => c.url.startsWith(PREFIXO + "historico/" + parte)).map((c) => c.url);
+const ultima = (l: string[]) => l[l.length - 1];
+const linhasVivas = () => graficos.filter((g) => !g.destruido && g.config.type === "line");
+
+async function abrirHistorico(resumo?: unknown) {
+  abrir({ historico: rotaHistorico(resumo) });
+  await carregado();
+  fireEvent.click(screen.getByRole("button", { name: "Histórico" }));
+}
+
+describe("Inadimplência: seletor Atual | Histórico", () => {
+  it("abre em Atual, igual a antes, sem chamar o Histórico", async () => {
+    abrir({ historico: rotaHistorico() });
+    await carregado();
+    expect(screen.getByRole("button", { name: "Atual" }).getAttribute("aria-pressed")).toBe("true");
+    expect(screen.getByRole("button", { name: "Histórico" }).getAttribute("aria-pressed")).toBe("false");
+    expect(urlsDados().filter((u) => !u.includes("historico/")).slice(0, 5).sort()).toEqual([...URLS_PADRAO].sort());
+    expect(urlsHistorico()).toEqual([]);
+  });
+
+  it("Histórico troca os filtros de cima e não chama mais as rotas da Atual", async () => {
+    await abrirHistorico();
+    const antes = chamadas.filter((c) => !c.url.includes("historico/") && c.url.startsWith(PREFIXO)).length;
+    expect(await screen.findByRole("group", { name: "Devendo" })).toBeTruthy();
+    expect(screen.queryByLabelText("Competência")).toBeNull();
+    expect(screen.queryByLabelText("Últimos meses")).toBeNull();
+    expect(screen.getByRole("group", { name: "Uploads" })).toBeTruthy();
+    expect(chamadas.filter((c) => !c.url.includes("historico/") && c.url.startsWith(PREFIXO)).length).toBe(antes);
+    expect(urlsHistorico("resumo")).toEqual(["/api/inadimplencia/historico/resumo"]);
+    fireEvent.click(screen.getByRole("button", { name: "Atual" }));
+    expect(await screen.findByLabelText("Competência")).toBeTruthy();
+  });
+
+  it("cartões com a posição mais recente", async () => {
+    await abrirHistorico();
+    await screen.findByRole("group", { name: "Devendo" });
+    expect(cartao("Devendo").getByText("7")).toBeTruthy();
+    expect(cartao("Devendo").getByText("R$ 800,00 em aberto")).toBeTruthy();
+    expect(cartao("Pagaram").getByText("3")).toBeTruthy();
+    expect(cartao("Saíram do curso").getByText("1")).toBeTruthy();
+    expect(cartao("Sem matrícula encontrada").getByText("0")).toBeTruthy();
+    expect(cartao("Valor recuperado").getByText("R$ 300,00")).toBeTruthy();
+    expect(screen.getByText("Posição em 09/01/2027")).toBeTruthy();
+  });
+
+  it("três gráficos de linha, uma linha por competência ao longo das rodadas", async () => {
+    await abrirHistorico();
+    await waitFor(() => expect(linhasVivas()).toHaveLength(3));
+    const [alunos, valor, pct] = linhasVivas().map((g) => g.config);
+    expect(alunos.data.labels).toEqual(["09/12/26", "09/01/27"]);
+    expect(alunos.data.datasets.map((d: any) => [d.label, d.data])).toEqual([["Agosto/2026", [10, 7]]]);
+    expect(valor.data.datasets[0].data).toEqual([1000, 800]);
+    expect(pct.data.datasets[0].data).toEqual([0, 30]);
+    expect(secao("Alunos devendo")).toBeTruthy();
+    expect(secao("Valor em aberto (R$)")).toBeTruthy();
+    expect(secao("% recuperado")).toBeTruthy();
+  });
+
+  it("tabela por competência", async () => {
+    await abrirHistorico();
+    const t = await screen.findByRole("table", { name: "Recuperação por competência" });
+    const linha = within(t).getByRole("row", { name: /Agosto\/2026/ });
+    expect(within(linha).getByText("10 → 7")).toBeTruthy();
+    expect(within(linha).getByText("30,00%")).toBeTruthy();
+    expect(within(linha).getByText("25,00%")).toBeTruthy();
+  });
+
+  it("lista de alunos: começa em Pagou na rodada mais recente, troca de aba e exporta", async () => {
+    await abrirHistorico();
+    expect(await screen.findByText("Ana")).toBeTruthy();
+    expect(urlsHistorico("alunos")).toEqual(["/api/inadimplencia/historico/alunos?rodada=2&situacao=pagou&pagina=1"]);
+    fireEvent.click(screen.getByRole("tab", { name: "Saiu do curso" }));
+    await waitFor(() => expect(ultima(urlsHistorico("alunos"))).toBe("/api/inadimplencia/historico/alunos?rodada=2&situacao=saiu&pagina=1"));
+    const exportar = screen.getByRole("link", { name: "Exportar" });
+    expect(exportar.getAttribute("href")).toBe("/api/inadimplencia/historico/alunos?rodada=2&situacao=saiu&formato=csv");
+  });
+
+  it("filtro de uploads: desmarcar uma rodada e Aplicar refaz o resumo só com as marcadas", async () => {
+    await abrirHistorico();
+    await screen.findByRole("group", { name: "Devendo" });
+    fireEvent.click(within(screen.getByRole("group", { name: "Uploads" })).getByLabelText("09/01/2027"));
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    await waitFor(() => expect(ultima(urlsHistorico("resumo"))).toBe("/api/inadimplencia/historico/resumo?rodadas=1"));
+  });
+
+  it("notas sobre acordos e juros ficam visíveis", async () => {
+    await abrirHistorico();
+    expect(await screen.findByText("“Pagou” inclui acordos e renegociações: a planilha não diferencia.")).toBeTruthy();
+    expect(screen.getByText("O valor em aberto inclui juros e pode subir mesmo com alunos pagando.")).toBeTruthy();
+  });
+
+  it("sem rodada enviada mostra o aviso", async () => {
+    await abrirHistorico({ rodadas: [], competencias: [], series: [], posicao: null });
+    expect(await screen.findByText("Nenhuma rodada enviada ainda")).toBeTruthy();
   });
 });

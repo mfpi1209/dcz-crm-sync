@@ -1,0 +1,187 @@
+import { useQuery } from "@tanstack/react-query";
+import { type ReactNode, useState } from "react";
+import { api } from "../../../api";
+import { Cartao, Indicador, textoErro } from "../comum";
+import { fmt, fmtData, fmtPct } from "../formato";
+import { GraficoRecuperacao } from "./GraficoRecuperacao";
+import { ListaAlunos } from "./ListaAlunos";
+import { H, type Resumo, type RodadaLista, reais } from "./tipos";
+
+/**
+ * Aba Histórico (09/12/2026): recuperação das mensalidades antigas, rodada a rodada, a partir do
+ * card "Inadimplentes – Histórico" do Upload Acadêmico. Só lê o resumo pronto do servidor.
+ * Filtros: datas de upload (rodadas) e competências; vale o Aplicar, como na aba Atual.
+ */
+interface Filtro {
+  rodadas: number[] | null; // null = todas
+  competencias: string[] | null;
+}
+const TODAS: Filtro = { rodadas: null, competencias: null };
+
+function qs(f: Filtro): string {
+  const p: string[] = [];
+  if (f.rodadas) p.push(`rodadas=${[...f.rodadas].sort((a, b) => a - b).join(",")}`);
+  if (f.competencias) p.push(`competencias=${f.competencias.join(",")}`);
+  return p.length ? `?${p.join("&")}` : "";
+}
+
+export function Recuperacao({ seletor }: { seletor: ReactNode }) {
+  const [rascunho, setRascunho] = useState<Filtro>(TODAS);
+  const [filtro, setFiltro] = useState<Filtro>(TODAS);
+  const [rodadaAplicar, setRodadaAplicar] = useState(0);
+
+  const rodadasQ = useQuery({
+    queryKey: ["inad-historico", "rodadas"],
+    queryFn: ({ signal }) => api<{ rodadas: RodadaLista[] }>(`${H}rodadas`, { signal }),
+  });
+  const resumoQ = useQuery({
+    queryKey: ["inad-historico", "resumo", filtro, rodadaAplicar],
+    queryFn: ({ signal }) => api<Resumo>(`${H}resumo${qs(filtro)}`, { signal }),
+  });
+
+  const todasRodadas = rodadasQ.data?.rodadas ?? [];
+  const todasComps = [...new Set(todasRodadas.flatMap((r) => r.arquivos.map((a) => a.competencia)))].sort();
+  const marcada = (id: number) => rascunho.rodadas == null || rascunho.rodadas.includes(id);
+  const alternar = (id: number) =>
+    setRascunho((r) => {
+      const atuais = r.rodadas ?? todasRodadas.map((x) => x.id);
+      const prox = atuais.includes(id) ? atuais.filter((x) => x !== id) : [...atuais, id];
+      return { ...r, rodadas: prox.length === todasRodadas.length ? null : prox };
+    });
+  const aplicar = (f: Filtro) => {
+    setFiltro(f);
+    setRodadaAplicar((n) => n + 1);
+  };
+
+  const resumo = resumoQ.data;
+  const pos = resumo?.posicao ?? null;
+  const rodadaPos = pos ? resumo?.rodadas.find((r) => r.data === pos.data)?.id : undefined;
+
+  return (
+    <div className="flex flex-col gap-6 max-w-6xl">
+      <section className="flex flex-wrap gap-2 items-center" aria-label="Filtros do histórico">
+        <div className="flex flex-wrap gap-3 items-center text-sm" role="group" aria-label="Uploads">
+          <span className="rotulo">Uploads:</span>
+          {todasRodadas.length === 0 && <span style={{ color: "var(--text-muted)" }}>—</span>}
+          {todasRodadas.map((r) => (
+            <label key={r.id} className="flex items-center gap-1">
+              <input type="checkbox" checked={marcada(r.id)} onChange={() => alternar(r.id)} />
+              {fmtData(r.data)}
+            </label>
+          ))}
+        </div>
+        <select
+          className="controle"
+          aria-label="Competências do histórico"
+          value={rascunho.competencias?.[0] ?? ""}
+          onChange={(e) => setRascunho((r) => ({ ...r, competencias: e.target.value ? [e.target.value] : null }))}
+        >
+          <option value="">Todas as competências</option>
+          {todasComps.map((c) => (
+            <option key={c} value={c}>{resumo?.competencias.find((x) => x.value === c)?.label ?? c}</option>
+          ))}
+        </select>
+        <div className="flex gap-2 md:ml-auto">
+          {seletor}
+          <button
+            type="button"
+            className="controle"
+            onClick={() => {
+              setRascunho(TODAS);
+              aplicar(TODAS);
+            }}
+          >
+            Limpar
+          </button>
+          <button type="button" className="controle controle-primario" disabled={resumoQ.isFetching} onClick={() => aplicar(rascunho)}>
+            {resumoQ.isFetching ? "Aplicando…" : "Aplicar"}
+          </button>
+        </div>
+      </section>
+
+      {resumoQ.isError ? (
+        <div role="alert" className="cartao p-5 text-sm">{textoErro(resumoQ.error)}</div>
+      ) : !resumo ? (
+        <p className="text-sm" style={{ color: "var(--text-muted)" }}>Carregando…</p>
+      ) : !pos ? (
+        <div className="cartao p-12 text-center">
+          <p className="text-lg font-semibold mb-2">Nenhuma rodada enviada ainda</p>
+          <p className="text-sm" style={{ color: "var(--text-muted)" }}>
+            Suba as planilhas atualizadas em <strong>Upload Acadêmico → Inadimplentes – Histórico</strong>.
+          </p>
+        </div>
+      ) : (
+        <>
+          <p className="text-xs -mb-3" style={{ color: "var(--text-muted)" }}>Posição em {fmtData(pos.data)}</p>
+          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
+            <Indicador rotulo="Devendo" valor={fmt(pos.cartoes.alunos_devendo)} rodape={`${reais(pos.cartoes.valor_aberto)} em aberto`} />
+            <Indicador rotulo="Pagaram" valor={fmt(pos.cartoes.pagaram)} rodape="desde a rodada anterior" />
+            <Indicador rotulo="Saíram do curso" valor={fmt(pos.cartoes.sairam)} rodape="desde a rodada anterior" />
+            <Indicador rotulo="Sem matrícula encontrada" valor={fmt(pos.cartoes.sem_matricula)} rodape="fora do Matriculados" />
+            <Indicador rotulo="Valor recuperado" valor={reais(pos.cartoes.valor_recuperado)} rodape="acumulado" />
+          </div>
+
+          <div className="text-xs flex flex-col gap-1" style={{ color: "var(--text-muted)" }}>
+            <p>“Pagou” inclui acordos e renegociações: a planilha não diferencia.</p>
+            <p>O valor em aberto inclui juros e pode subir mesmo com alunos pagando.</p>
+          </div>
+
+          <GraficoRecuperacao titulo="Alunos devendo" icone="group" resumo={resumo} campo="alunos_devendo" formatar={fmt} />
+          <GraficoRecuperacao
+            titulo="Valor em aberto (R$)"
+            icone="payments"
+            resumo={resumo}
+            campo="valor_aberto"
+            formatar={reais}
+            extra={(p) => `Média por aluno: ${reais(Number(p.media_por_aluno))}`}
+          />
+          <GraficoRecuperacao
+            titulo="% recuperado"
+            icone="trending_up"
+            resumo={resumo}
+            campo="pct_recuperado_alunos"
+            formatar={fmtPct}
+            extra={(p) => `Do valor: ${fmtPct(Number(p.pct_recuperado_valor))}`}
+          />
+
+          <Cartao titulo="Recuperação por competência" icone="table_rows" semPadding>
+            <div className="overflow-x-auto">
+              <table className="tabela-cartao" aria-label="Recuperação por competência">
+                <thead>
+                  <tr>
+                    <th className="text-left">Competência</th>
+                    <th className="text-right">Alunos (1ª rodada → agora)</th>
+                    <th className="text-right">Valor em aberto</th>
+                    <th className="text-right">Pagaram</th>
+                    <th className="text-right">Saíram</th>
+                    <th className="text-right">Sem matrícula</th>
+                    <th className="text-right">Valor recuperado</th>
+                    <th className="text-right">% alunos</th>
+                    <th className="text-right">% valor</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {pos.tabela.map((t) => (
+                    <tr key={t.competencia}>
+                      <td>{t.label}</td>
+                      <td className="text-right tabular-nums">{`${fmt(t.base_alunos)} → ${fmt(t.alunos_devendo)}`}</td>
+                      <td className="text-right tabular-nums">{reais(t.valor_aberto)}</td>
+                      <td className="text-right tabular-nums">{fmt(t.pagaram_total)}</td>
+                      <td className="text-right tabular-nums">{fmt(t.sairam_total)}</td>
+                      <td className="text-right tabular-nums">{fmt(t.sem_matricula_total)}</td>
+                      <td className="text-right tabular-nums">{reais(t.valor_recuperado)}</td>
+                      <td className="text-right tabular-nums">{fmtPct(t.pct_recuperado_alunos)}</td>
+                      <td className="text-right tabular-nums">{fmtPct(t.pct_recuperado_valor)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </Cartao>
+
+          {rodadaPos != null && <ListaAlunos rodadaId={rodadaPos} />}
+        </>
+      )}
+    </div>
+  );
+}

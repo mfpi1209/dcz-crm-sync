@@ -1,5 +1,5 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { api } from "../api";
 import { ComparacaoDatas, ComparacaoPeriodoView, ErroComparacao } from "./inadimplencia/Comparacao";
 import { Cartao, Indicador, textoErro } from "./inadimplencia/comum";
@@ -21,6 +21,7 @@ import {
 import { GraficoCompetencias } from "./inadimplencia/GraficoCompetencias";
 import { GraficoEvolucao } from "./inadimplencia/GraficoEvolucao";
 import { Historico } from "./inadimplencia/Historico";
+import { Recuperacao } from "./inadimplencia/recuperacao/Recuperacao";
 import type {
   Comparacao,
   ComparacaoPeriodo,
@@ -77,7 +78,26 @@ type ResultadoComparacao = { tipo: "datas"; dados: Comparacao } | { tipo: "perio
 const P = "/api/inadimplencia/";
 const manter = <T,>(anterior: T | undefined) => anterior;
 
+/** Seletor Atual | Histórico (09/12/2026), ao lado do Limpar nas duas abas. */
+type Aba = "atual" | "historico";
+
+function SeletorAba({ aba, onAba }: { aba: Aba; onAba: (a: Aba) => void }) {
+  return (
+    <div className="segmentado" role="group" aria-label="Visão da inadimplência">
+      <button type="button" aria-pressed={aba === "atual"} onClick={() => onAba("atual")}>Atual</button>
+      <button type="button" aria-pressed={aba === "historico"} onClick={() => onAba("historico")}>Histórico</button>
+    </div>
+  );
+}
+
 export function Inadimplencia() {
+  const [aba, setAba] = useState<Aba>("atual");
+  const seletor = <SeletorAba aba={aba} onAba={setAba} />;
+  return aba === "atual" ? <InadimplenciaAtual seletor={seletor} /> : <Recuperacao seletor={seletor} />;
+}
+
+/** A aba Atual, como era antes do seletor. */
+function InadimplenciaAtual({ seletor }: { seletor: ReactNode }) {
   const cliente = useQueryClient();
   const [rascunho, setRascunho] = useState<Rascunho>(RASCUNHO_PADRAO);
   const [f, setF] = useState<Filtros>(FILTROS_PADRAO);
@@ -229,6 +249,7 @@ export function Inadimplencia() {
           />
         </div>
         <div className="flex gap-2 md:ml-auto">
+          {seletor}
           <button type="button" className="controle" onClick={limpar}>
             Limpar
           </button>
