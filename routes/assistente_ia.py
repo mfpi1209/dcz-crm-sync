@@ -353,6 +353,9 @@ def t_vendas_matriculas(u, a, esc):
     if a.get("situacao"):
         alvo = _fold(a["situacao"])
         linhas = [ln for ln in linhas if alvo in _fold(ln.get("situacao") or "")]
+    if a.get("tipo"):
+        alvo = _fold(a["tipo"])
+        linhas = [ln for ln in linhas if alvo in _fold(ln.get("tipo") or "")]
     campos = ("rgm", "nome", "situacao", "data", "polo", "nivel", "tipo", "curso", "agente", "conta")
     pagina, info = _pagina([{k: ln.get(k) for k in campos} for ln in linhas], a.get("pagina"))
     return {"matriculas": pagina, "paginacao": info}

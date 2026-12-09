@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-09 — MCP: unidade no nome dos campos (R$ × quantidade) em premiação, metas e repasse; leads novos e tipo de matrícula
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** depois do erro dos "perdidos em R$", garantir que o ChatGPT não confunda dinheiro com quantidade em nenhum dado do MCP; e garantir que o MCP alcance, **sem filtro novo no painel**, os leads novos da home e as matrículas por tipo.
+- **Regra (só no MCP, `routes/mcp_externo.py`, por cima das funções do Assistente IA):** `performance_consultor` renomeia premiação, faixas, PIX diário e o bloco "hoje" com sufixo de unidade (`_em_reais`, `_matriculas`, `_qtd`, `_dias`, `_percentual`) e traz `legenda` (ex.: `premiacao_total_acumulada_em_reais`; `valor_recebido_dos_alunos_em_reais` é base do bônus, não prêmio). `repasse_consultor`: `repasse_total_em_reais`, `repasse_em_reais`, `taxa_de_repasse_percentual`. `metas_consultar` ganha legenda: metas são quantidades, não R$.
+- **Acesso sem filtro novo:** `leads_novos` (nova ferramenta, só acesso total) lê as rotas que a home já usa (`/api/kommo/new-leads-today`, `/api/kommo/yesterday-summary`): leads criados hoje/ontem/anteontem no Pipeline Principal e ganhos de ontem no Bwipo (não são matrículas). `vendas_matriculas` aceita `tipo` (mesma coluna "tipo" que a tela do consultor já busca) e o total exato sai em `paginacao.total`.
+- **O que não muda:** números, rotas do painel, telas e o Assistente IA (o filtro `tipo` é opcional e só se aplica quando passado).
+- **Testes:** `tests/test_mcp_externo.py` (`test_premiacao_com_unidade_no_nome`, `test_leads_novos_reaproveita_a_home`, `test_metas_avisam_que_sao_quantidades`, `test_lista_de_matriculas_filtra_por_tipo_com_total_exato`, repasse).
+
 ### 2026-12-09 — MCP: resumo de vendas com nomes claros e legenda
 - **Modelo usado:** Claude Opus 5.5.
 - **Problema:** no teste real, o ChatGPT leu `aberto` (2.856) como "matrículas em aberto" e `perdido` (104) como "R$ 104". Os números estavam certos: `aberto`/`perdido` são a QUANTIDADE de negócios em aberto/perdidos na carteira ATUAL do Pipeline Principal (não dependem do período).

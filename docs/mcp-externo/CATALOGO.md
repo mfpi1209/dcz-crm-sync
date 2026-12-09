@@ -9,7 +9,7 @@ Gerado em 08/12/2026 a partir do catálogo real (`mcp_service/app/tools/catalogo
 | ferramenta | título | recurso | ação | risco | nível mínimo | só admin | origem / fonte | nasce | parâmetros | testes |
 |---|---|---|---|---|---|---|---|---|---|---|
 | `vendas_resumo` | Resumo de vendas do período | vendas | leitura | consulta | proprio | não | painel / Dashboard Comercial Bwipo | ligada | dt_ini, dt_fim, polo, nivel | test_permissoes, test_mcp_externo |
-| `vendas_matriculas` | Lista de matrículas | vendas | leitura | consulta | proprio | não | painel / Dashboard Comercial Bwipo | ligada | dt_ini, dt_fim, polo, nivel, consultor, situacao, pagina | test_permissoes (isolamento), test_infra (cache) |
+| `vendas_matriculas` | Lista de matrículas | vendas | leitura | consulta | proprio | não | painel / Dashboard Comercial Bwipo | ligada | dt_ini, dt_fim, polo, nivel, consultor, situacao, tipo, pagina | test_permissoes (isolamento), test_infra (cache) |
 | `vendas_evasao` | Evasão (transferidos) | vendas | leitura | consulta | proprio | não | painel / Dashboard Comercial Bwipo | ligada | dt_ini, dt_fim, polo, nivel, consultor, pagina | test_mcp_externo::test_gateway_aplica_escopo |
 | `vendas_consultar_rgm` | Quem recebeu a venda de um RGM | vendas | leitura | consulta | proprio | não | painel / Consultar RGM | ligada | rgm | test_permissoes::parametro_manipulado |
 | `vendas_contatos` | Contato dos alunos matriculados | vendas | leitura | consulta | proprio | não | painel / Dashboard Comercial Bwipo | ligada | dt_ini, dt_fim, polo, nivel, rgms | test_privacidade::contatos_ponta_a_ponta, test_mcp_externo::contatos |
@@ -25,6 +25,7 @@ Gerado em 08/12/2026 a partir do catálogo real (`mcp_service/app/tools/catalogo
 | `chamados_meus` | Meus chamados | chamados | leitura | consulta | proprio | não | painel / Meus chamados | ligada | status | test_catalogo (contrato) |
 | `chamados_fila` | Fila de chamados | chamados | leitura | consulta | total | não | painel / Fila de chamados | ligada | status, departamento, pagina | test_permissoes::consultor_nao_ve_agregados |
 | `distribuicao_regras` | Regras da distribuição comercial | distribuicao | leitura | consulta | total | não | painel / Distribuição Comercial | ligada | — | test_permissoes::consultor_nao_ve_agregados |
+| `leads_novos` | Novos leads (hoje, ontem e anteontem) | vendas | leitura | consulta | total | não | painel / Dashboard (home) | ligada | — | test_mcp_externo::test_leads_novos_reaproveita_a_home |
 | `sync_status` | Estado das sincronizações | automacoes | leitura | consulta | total | sim | painel / Sync Bwipo | ligada | — | test_permissoes::consultor_nao_ve_agregados |
 | `conhecimento_buscar` | Buscar na base de conhecimento | conhecimento | leitura | consulta | proprio | não | conhecimento / Base de conhecimento | ligada | pergunta, k | test_infra::base_de_conhecimento |
 | `conhecimento_ler` | Ler um documento da base | conhecimento | leitura | consulta | proprio | não | conhecimento / Base de conhecimento | ligada | doc_id, inicio, limite | test_infra::base_de_conhecimento |

@@ -328,10 +328,11 @@ def test_repasse_sem_taxa_para_quem_nao_e_admin(env):
             patch.object(aia, "t_repasse", side_effect=lambda *_: dict(dados)):
         r = cli.post("/api/mcp/interno/ferramentas/repasse_consultor", headers=_gw(10, "repasse_consultor", esc),
                      json={"args": {}}).get_json()
-        assert "taxa_pct" not in r["dados"] and r["dados"]["repasse_total"] == 50.0
+        assert "taxa_pct" not in r["dados"] and "taxa_de_repasse_percentual" not in r["dados"]
+        assert r["dados"]["repasse_total_em_reais"] == 50.0 and r["dados"]["alunos"][0]["repasse_em_reais"] == 50.0
         r = cli.post("/api/mcp/interno/ferramentas/repasse_consultor", headers=_gw(1, "repasse_consultor",
                      {"recurso": "financeiro", "nivel": "total"}), json={"args": {}}).get_json()
-        assert r["dados"]["taxa_pct"] == 10
+        assert r["dados"]["taxa_de_repasse_percentual"] == 10
 
 
 def test_limite_de_tentativas_usa_o_ip_do_proxy(env):
@@ -383,3 +384,75 @@ def test_resumo_de_vendas_com_nomes_claros_e_legenda(env):
     assert d["matriculas_por_polo"] and d["matriculas_por_dia"]
     assert "não são matrículas" in d["legenda"]["negocios_em_aberto_na_carteira"]
     assert "dinheiro" in d["legenda"]["negocios_perdidos_na_carteira"]
+
+def test_premiacao_com_unidade_no_nome(env):
+    """09/12: R$ e quantidades da premiação precisam ser inconfundíveis para o modelo externo."""
+    cli = _app().test_client()
+    bruto = {"agent_name": "Ana", "total_matriculas": 42, "tier": "intermediaria", "pct": 33.6, "pace_atual": 5.2,
+             "projecao": 120, "metas": {"meta": 125},
+             "hoje": {"meta": 6, "realizadas": 3, "bonus_fixo": 50.0, "bonus_extra": 0},
+             "tier_progress": [{"tier": "meta", "target": 125, "pct": 34, "atingido": False, "valor_por_mat": 10.0,
+                                "ganho": 420.0}],
+             "premiacao": {"tier_bonus": 336.0, "daily_bonus": 150.0, "daily_dias_batidos": 3, "receb_bonus": 20.0,
+                           "receb_total_valor": 4000.0, "total": 506.0,
+                           "daily_breakdown": [{"data": "2026-12-01", "realizadas": 7, "meta": 6, "bonus_fixo": 50.0,
+                                                "total": 50.0}],
+                           "desbloqueie": [{"tier": "meta", "target": 125, "falta": 83, "ganho_adicional": 84.0}]},
+             "matriculas": [], "matriculas_total": 42}
+    with patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)), \
+            patch.object(aia, "t_performance", return_value=bruto):
+        d = cli.post("/api/mcp/interno/ferramentas/performance_consultor", headers=_gw(10, "performance_consultor",
+                     {"recurso": "performance", "nivel": "proprio", "kommo_uids": [110]}), json={"args": {}}).get_json()["dados"]
+    p = d["premiacao"]
+    assert p["premiacao_total_acumulada_em_reais"] == 506.0 and p["bonus_pix_diario_em_reais"] == 150.0
+    assert p["valor_recebido_dos_alunos_em_reais"] == 4000.0 and p["dias_meta_diaria_batida_dias"] == 3
+    assert p["pix_diario_por_dia"][0]["matriculas_no_dia"] == 7 and p["pix_diario_por_dia"][0]["total_do_dia_em_reais"] == 50.0
+    assert p["proximas_faixas"][0]["faltam_matriculas"] == 83 and p["proximas_faixas"][0]["ganho_adicional_em_reais"] == 84.0
+    assert d["matriculas_que_contam_na_campanha"] == 42 and d["meta_atingida_percentual"] == 33.6
+    assert d["hoje"]["bonus_pix_hoje_em_reais"] == 50.0 and d["hoje"]["matriculas_hoje"] == 3
+    assert d["faixas"][0]["ganho_na_faixa_em_reais"] == 420.0 and d["faixas"][0]["alvo_matriculas"] == 125
+    texto = json.dumps(d)
+    for curto in ('"total":', '"ganho":', '"tier_bonus"', '"daily_bonus"', '"receb_bonus"', '"valor_por_mat"'):
+        assert curto not in texto, curto
+    assert "R$" in d["legenda"]["premiacao_total_acumulada_em_reais"]
+
+
+def test_leads_novos_reaproveita_a_home(env):
+    app = _app()
+
+    @app.route("/api/kommo/new-leads-today")
+    def fake_hoje():
+        return flask.jsonify({"ok": True, "count": 465, "source": "db", "cached": True})
+
+    @app.route("/api/kommo/yesterday-summary")
+    def fake_ontem():
+        return flask.jsonify({"ok": True, "data": {"date": "2026-12-08", "vendas": 31, "leads": 610, "leads_prev": 580,
+                                                   "leads_delta_pct": 5.2}})
+
+    cli = app.test_client()
+    with patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)):
+        d = cli.post("/api/mcp/interno/ferramentas/leads_novos", headers=_gw(1, "leads_novos",
+                     {"recurso": "vendas", "nivel": "total"}), json={"args": {}}).get_json()["dados"]
+        negado = cli.post("/api/mcp/interno/ferramentas/leads_novos", headers=_gw(10, "leads_novos",
+                          {"recurso": "vendas", "nivel": "proprio", "kommo_uids": [110]}), json={"args": {}})
+    assert d["novos_leads_hoje_qtd"] == 465 and d["novos_leads_ontem_qtd"] == 610
+    assert d["negocios_ganhos_ontem_no_bwipo_qtd"] == 31 and "Não são matrículas" in d["legenda"]["negocios_ganhos_ontem_no_bwipo_qtd"]
+    assert negado.status_code == 403  # número da empresa: só com acesso total
+
+
+def test_metas_avisam_que_sao_quantidades(env):
+    cli = _app().test_client()
+    with patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)), \
+            patch.object(aia, "t_metas", return_value={"metas": [{"user_name": "Ana", "meta": 125}]}):
+        d = cli.post("/api/mcp/interno/ferramentas/metas_consultar", headers=_gw(1, "metas_consultar",
+                     {"recurso": "metas", "nivel": "total"}), json={"args": {}}).get_json()["dados"]
+    assert d["metas"][0]["meta"] == 125 and "Não são valores em R$" in next(iter(d["legenda"].values()))
+
+def test_lista_de_matriculas_filtra_por_tipo_com_total_exato(env):
+    """Novas matrículas de um mês: o MCP usa a coluna tipo do painel e devolve o total em paginacao.total."""
+    linhas = [{"rgm": f"5000{i:04d}", "agente": "Ana", "situacao": "EM CURSO",
+               "tipo": "NOVA MATRICULA" if i % 3 else "RECOMPRA"} for i in range(1, 121)]
+    with patch.object(aia, "_vendas", return_value=({"linhas": linhas}, [], [])):
+        d = aia.t_vendas_matriculas({"id": 1}, {"tipo": "nova matrícula"}, {"nivel": "total"})
+    assert d["paginacao"]["total"] == 80 and len(d["matriculas"]) == 50
+    assert {m["tipo"] for m in d["matriculas"]} == {"NOVA MATRICULA"}
