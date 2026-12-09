@@ -238,7 +238,26 @@ def test_carregar_usuario_sem_login_e_admin():
         assert navegacao.carregar_usuario() == ("", set(), "")
         flask.session.update(authenticated=True, user_id=0)
         role, pages, _ = navegacao.carregar_usuario()
-        assert role == "admin" and pages == set(ALL_PAGES)
+        # piloto do financeiro (09/12/2026): fora de FINANCEIRO_USUARIOS, nem admin vê o módulo
+        assert role == "admin" and pages == {p for p in ALL_PAGES if not p.startswith("financeiro")}
+
+
+def test_financeiro_so_para_o_piloto(monkeypatch):
+    import permissoes
+    app = _app()
+    monkeypatch.setenv("FINANCEIRO_USUARIOS", "Piloto@Exemplo.com, outro")
+    with app.test_request_context():
+        flask.session.update(authenticated=True, user_id=5, role="admin", username="admin.geral")
+        assert "financeiro" not in navegacao.carregar_usuario()[1]
+        assert not permissoes.tem_alguma_pagina("financeiro_consultar")
+        assert permissoes.tem_alguma_pagina("dashboard")                       # o resto do admin não muda
+        flask.session.update(username="piloto@exemplo.com")
+        assert "financeiro" in navegacao.carregar_usuario()[1]
+        assert permissoes.tem_alguma_pagina("financeiro_consultar")
+    monkeypatch.setenv("FINANCEIRO_USUARIOS", "")
+    with app.test_request_context():
+        flask.session.update(authenticated=True, user_id=5, role="admin", username="piloto@exemplo.com")
+        assert not permissoes.financeiro_liberado()                              # vazio = ninguém
 
 
 def test_carregar_usuario_banco_fora_nao_derruba():
@@ -379,3 +398,16 @@ def test_visivel_esconde_tela_de_grupo_oculto():
     assert m.visivel("dashboard") is True
     adm = navegacao.Menu("admin", set(ALL_PAGES), "", "f@x")
     assert adm.visivel("page_views") is True
+
+
+def test_api_financeiro_bloqueia_admin_fora_do_piloto(monkeypatch):
+    from routes.financeiro import financeiro_bp
+    app = flask.Flask(__name__)
+    app.secret_key = "t"
+    app.register_blueprint(financeiro_bp)
+    monkeypatch.setenv("FINANCEIRO_USUARIOS", "piloto@exemplo.com")
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s.update(authenticated=True, user_id=5, role="admin", username="admin.geral")
+    r = c.get("/api/financeiro/cobertura")
+    assert r.status_code == 403 and "piloto" in r.get_json()["error"]

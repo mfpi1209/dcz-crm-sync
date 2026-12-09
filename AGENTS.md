@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-09 — Financeiro: piloto liberado só por login (FINANCEIRO_USUARIOS)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** liberar o módulo financeiro só para uma conta.
+- **Regra:** `permissoes.financeiro_liberado()` lê `FINANCEIRO_USUARIOS` (logins separados por vírgula, sem diferença de maiúsculas). Fora da lista, **inclusive admin e login de emergência**, o menu (`navegacao.carregar_usuario`, `/api/me`) não mostra nenhuma página `financeiro*` e o blueprint responde 403 a qualquer `/api/financeiro/*`. Variável vazia = ninguém.
+- **Não muda:** `FINANCEIRO_ENABLED=1` continua sendo o que cria as tabelas. Para abrir a mais gente: acrescente o login na variável e reinicie; para encerrar o piloto, remova a trava no código.
+
 ### 2026-12-09 — Financeiro: homologação etapa 7 (auditoria, correções, histórico de matrículas)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** homologação final do módulo (etapas 1–6), sem deploy e sem tocar produção. Relatório em `docs/financeiro_etapa7_homologacao.md`.

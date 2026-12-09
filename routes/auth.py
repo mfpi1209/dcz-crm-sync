@@ -282,6 +282,8 @@ def api_me():
         pages = list(ALL_PAGES)
     else:
         pages = _get_user_permissions(uid)
+    from permissoes import filtrar_financeiro
+    pages = filtrar_financeiro(pages)
 
     from helpers import (
         display_name_from_login,

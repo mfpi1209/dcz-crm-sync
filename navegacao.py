@@ -109,6 +109,12 @@ GRUPOS: dict[str, tuple[str, ...]] = {
 
 def carregar_usuario() -> tuple[str, set, str]:
     """Retorna (role, set(pages), categoria) do usuário logado, com fallback seguro."""
+    from permissoes import filtrar_financeiro
+    role, pages, categoria = _carregar_usuario()
+    return role, filtrar_financeiro(pages), categoria
+
+
+def _carregar_usuario() -> tuple[str, set, str]:
     if not session.get("authenticated"):
         return "", set(), ""
     role = (session.get("role") or "").strip()

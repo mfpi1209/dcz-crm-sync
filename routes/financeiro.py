@@ -23,6 +23,18 @@ from permissoes import exige_pagina, so_admin, tem_alguma_pagina
 logger = logging.getLogger(__name__)
 financeiro_bp = Blueprint("financeiro", __name__)
 
+
+@financeiro_bp.before_request
+def _so_piloto():
+    """Piloto: só os logins de FINANCEIRO_USUARIOS usam o módulo (inclusive as rotas só de admin)."""
+    from permissoes import financeiro_liberado
+    if not financeiro_liberado():
+        return jsonify({"ok": False, "error": SEM_PERMISSAO_PILOTO}), 403
+    return None
+
+
+SEM_PERMISSAO_PILOTO = "Módulo financeiro em piloto: liberado só para os usuários do piloto."
+
 P_CONS, P_IMP, P_CONC, P_REG, P_REP = ("financeiro_consultar", "financeiro_importar", "financeiro_conciliar",
                                        "financeiro_regras", "financeiro_reprocessar")
 TODAS = (P_CONS, P_IMP, P_CONC, P_REG, P_REP)
