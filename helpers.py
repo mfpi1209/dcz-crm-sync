@@ -104,6 +104,13 @@ ALL_PAGES = [
     "disparador_whatsapp_meu_painel",
     "disparador_whatsapp_regras",
     "rematricula",
+
+    # Financeiro (inteligência financeira): master do menu + 5 subpermissões independentes.
+    "financeiro",
+    "financeiro_consultar", "financeiro_importar", "financeiro_conciliar",
+    "financeiro_regras", "financeiro_reprocessar",
+    "financeiro_dashboards",   # etapa 5: dashboards gerenciais (só leitura)
+    "financeiro_simulador",    # etapa 6: planejamento e simulação (cenários e metas)
 ]
 
 # Subir Blog: admin e estes logins entram sempre.

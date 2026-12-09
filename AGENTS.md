@@ -4,6 +4,78 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-09 — Financeiro: comissão reportada vale como entrada estimada; instituição 140 fora da base
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** não registrar repasse em caixa todo mês; usar a comissão do relatório da instituição como o que a Eduit recebe. E: "Instituição 140 a gente não recebe nada".
+- **Regra (entrada):** `painel.entradas` monta a entrada por mês: caixa conferido quando o mês tem cobertura `repasses_eduit`; senão a comissão reportada, quando o mês tem cobertura `relatorio_repasse`; sem nenhuma das duas, lacuna (desconhecido, nunca zero). LTV, payback, margem e resultado com entrada estimada saem com `natureza = "estimativa"`, `base = "comissao_reportada"` e cobertura no máximo `parcial`; o total separa `repasse_caixa` (só caixa) de `entradas_estimadas`. O registro de repasse continua na tela, recolhido e marcado como opcional.
+- **Regra (cobertura):** a publicação marca como coberto só o mês com pelo menos 5% dos pagamentos do arquivo (`repositorio.meses_cobertos`, `MIN_FRACAO_MES_COBERTO`). Pagamento atrasado de meses antigos não faz o mês parecer coberto (puxaria o LTV estimado para baixo).
+- **Regra (140):** parâmetro `instituicoes_fora_da_base = ["140"]` (Cruzeiro do Sul – Cursos Livres EAD). Na importação o pagamento fica registrado, sem comissão reportada/apurada e sem pendência. O `reprocessar_comissoes` retira (vigente = FALSE, nada apagado) a comissão dos lotes publicados antes da regra e fecha as pendências deles.
+- **O que não muda:** a prévia e a conferência do zip seguem somando a comissão de todas as instituições (é o que bate com o "Total Comissão" do arquivo). Com só 2 relatórios (out e nov/2026), turmas de matrícula anteriores a outubro ficam com LTV indisponível (lacuna em M0).
+
+### 2026-12-09 — Financeiro: importação aceita o .zip do portal (aba "Comissão Detalhado")
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o relatório vem do portal como `.zip` com um `.xlsx` por polo; vale a segunda aba, "Comissão Detalhado".
+- **Regra:** `importador.ler_arquivo_conferido` abre o zip em memória (sem extrair em disco; até 500 planilhas e 300 MB descompactados; ignora `__MACOSX` e o que não for .xlsx/.xlsm/.csv), lê em cada planilha a aba "Comissão Detalhado" (senão a 1ª), acha o cabeçalho nas 30 primeiras linhas (vem depois do logo, do título e do "Total Comissão"), casa as colunas pelo nome e junta tudo com a coluna "Arquivo de origem" (vai para o `bruto` da linha, não entra na chave do evento). Planilha sem as colunas obrigatórias derruba a prévia com o nome do arquivo.
+- **Conferência:** a soma de Valor Comissão de cada planilha é comparada ao "Total Comissão" do topo (tolerância de 1 centavo); diferença vira `totais.aviso` e cada arquivo fica em `totais.arquivos` com `confere`.
+- **O que não muda:** colunas, normalização e `chave_evento` são os do formato de 08/12 (RGM decimal vira inteiro; data às 21h = dia seguinte). O mesmo pagamento em duas planilhas ou em dois lotes conta uma vez.
+- **Conferido com o arquivo real (09/12):** 32 planilhas, 28.977 linhas válidas, pagamentos de 02/03 a 01/12/2026, os 32 totais batem. Comparado ao "repase geral.xlsx": nenhum pagamento em comum (mesmos alunos, outras parcelas).
+
+### 2026-12-09 — Módulo financeiro: as três telas ficam só no front novo (React, `/app/`)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** as telas das etapas 1 a 6 tinham sido feitas no layout antigo (Jinja + JS em `static/`), numa branch anterior ao front novo. Refazer no layout novo, reaproveitando o backend.
+- **Regra:** `financeiro`, `financeiro_dashboards` e `financeiro_simulador` estão em `navegacao.TELAS_FRONT_NOVO` e em `TELAS_NOVAS` (`frontend/src/telas.tsx`, carregadas sob demanda porque usam chart.js). O painel antigo só redireciona para `/app/<tela>`; não existem `_financeiro*.html` nem `financeiro*.js` em `static/`. O grupo do menu é `financeiro` (ícone `account_balance`). As 5 subpermissões (`financeiro_consultar|importar|conciliar|regras|reprocessar`) não são telas: aparecem só na edição de permissões, no grupo Financeiro.
+- **Front:** `frontend/src/paginas/Financeiro.tsx`, `FinanceiroDashboards.tsx`, `FinanceiroSimulador.tsx` e as peças comuns em `paginas/financeiro/comum.tsx` (selo de natureza realizado/estimativa/projeção/indisponível/manual, tabela, gráfico com no máximo 3 séries, detalhe da métrica). Nenhuma fórmula nas telas: a única divisão é centavos → reais na formatação, no `comum.tsx` (`tests/test_financeiro_rotas.py::test_front_sem_formula`).
+- **O que não muda:** rotas, permissões no servidor, motor, simulador e contrato das métricas são os mesmos das entradas abaixo. Nulo continua indisponível/desconhecido, nunca zero.
+
+### 2026-12-09 — Módulo financeiro, etapa 6: Planejamento e Simulação
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** validar as etapas 1 a 5 e criar a seção de planejamento: simulador de investimento/CAC/matrículas, projeção mensal, payback e caixa, CAC máximo pelas metas, permanência, cenários, distribuição do investimento, metas, e salvar/comparar/exportar. Premissas do histórico ou manuais. Sem deploy.
+- **Onde está:** `financeiro/simulador.py` (puro, sem banco), `financeiro/planejamento.py` (sugestões do histórico, cenários, metas, CSV), rotas `/api/financeiro/simulador/*` e `/api/financeiro/metas*`, página `financeiro_simulador`. Relatório e prints em `docs/financeiro_etapa6_simulador.md`.
+- **Regra:** o simulador não cria fórmula de indicador. LTV, CAC, LTV/CAC, payback, margem e resultado vêm de `metricas.py`, aplicados a uma coorte de referência de 100 matrículas. Tudo o que ele devolve é `natureza = projecao`, e o realizado nunca se mistura com a projeção. Premissa ausente fica em branco e torna o indicador indisponível, com o motivo; nunca vira zero.
+- **Sugestão do histórico:** cada campo leva um selo (realizado, estimativa ou indisponível). Custos recorrentes fixos não têm fonte e entram sempre manualmente. O simulador funciona só com premissas manuais e não precisa de 6 meses de histórico.
+- **Tabelas novas:** `fin_cenarios` (premissas, resumo, revisão, arquivado, auditoria) e `fin_metas`.
+- **Permissão:** `financeiro_simulador` grava cenários e metas. `financeiro_consultar` lê. O acompanhamento de metas aceita também `financeiro_dashboards`. A promoção de `financeiro_*` para a página `financeiro` exclui `financeiro_simulador`, como já excluía `financeiro_dashboards`.
+- **A validar com o Raphael:**
+  - padrões dos cenários: conservador = CAC +20%, permanência −5 p.p., volume −10%; otimista = CAC −10%, permanência +3 p.p., volume +10%;
+  - custo recorrente contado por pagante;
+  - CAC máximo pela margem = LTVc × (1 − margem mínima);
+  - mensalidade sugerida = recebido ÷ meses pagos (estimativa);
+  - na distribuição, uma linha sem CAC deixa matrículas e resultado indisponíveis.
+- **Não muda:** etapas 1 a 5, Repasse, permissões existentes.
+
+### 2026-12-08 — Módulo financeiro, etapa 5: Dashboards Gerenciais
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** revisar as etapas 1 a 4 e criar 8 visões gerenciais (executiva, CAC, permanência, LTV/margem, payback, canal/campanha/anúncio, rentabilidade, qualidade), com filtros, exportação e permissão. Sem projeções e sem deploy.
+- **Onde está:** `financeiro/painel.py` (agregação, rateio, cache de 5 min), rotas `GET /api/financeiro/dash/<visao>[/exportar]`, página `financeiro_dashboards` (`frontend/src/paginas/FinanceiroDashboards.tsx`). Relatório e prints em `docs/financeiro_etapa5_dashboards.md`.
+- **Regra:** fórmula só em `metricas.py`. O painel agrega e o front só exibe (há um teste no JS). Nulo nunca vira zero. Selos: realizado, parcial, indisponível, não atingiu.
+- **Permissão:** `financeiro_dashboards` (só leitura); quem tem `financeiro_consultar` também vê.
+- **Rateio:** mídia por canal; aquisição proporcional às matrículas do mês que casam com o escopo; custo com `rateio_metodo = nenhum` entra só no total sem filtro (nos segmentos fica indisponível); recorrente sempre rateado.
+- **Recorte:** a data de corte é uma foto, então matrícula confirmada depois do corte fica fora.
+- **Corrigido junto:** a conciliação mostrava "fora da base" como desconhecido num mês com linhas (agora é 0); o payback indeterminado informa o custo no detalhe.
+- **A validar com o Raphael:** custo sem cobertura conferida = indisponível; LTV exige cobertura de caixa em todos os meses até o corte.
+- **Não muda:** etapas 1–4, Repasse, permissões existentes.
+
+### 2026-12-08 — Módulo financeiro (etapas 1 a 4): fundação de CAC, LTV e payback
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** implementar as etapas 1–4 da `Especificacao_Modulo_Financeiro_Eduit_v1.md` (dados, configurações, importação/conciliação, motor de cálculo), sem deploy e sem depender de histórico.
+- **Onde está:** `financeiro/` (lógica pura + `repositorio.py`), `routes/financeiro.py`, `sql/financeiro_up.sql` / `financeiro_down.sql`, página `financeiro` (`frontend/src/paginas/Financeiro.tsx`). Relatório em `docs/financeiro_etapas_1a4.md`.
+- **Tabelas:** só novas, prefixo `fin_` (19). Nenhuma tabela existente muda. Dinheiro em centavos (BIGINT); nulo = desconhecido, nunca zero.
+- **Instalação:** `db._ensure_financeiro_tables` só roda com `FINANCEIRO_ENABLED=1`; o merge sozinho não cria nada no banco. Admin pode instalar por `POST /api/financeiro/instalar`.
+- **Reuso:** matrículas vêm de `bwipo_painel_base` (modalidade do último upload de `comercial_recebimentos`); atribuição do `bwipo_contact_ads` com `services.bwipo_campanhas.origem()` (último toque do contato, confiança parcial). O Repasse dos consultores (`routes/repasse.py`) não muda.
+- **Permissões:** `financeiro_consultar|importar|conciliar|regras|reprocessar`, independentes, com `@exige_pagina` em cada rota; qualquer sub mostra a página `financeiro` (promoção em `_nav_load_user_data`).
+- **Regras:** nascem rascunho; publicar exige vigência e rubricas; ordem exceção > prioridade > especificidade; empate ou ausência = pendência, nunca 0%. Escopo aceita lista de valores; rubrica `*` = todas.
+- **Confirmado pelo Raphael (08/12/2026):**
+  - **O que a Eduit recebe é o "Valor Comissão" do relatório.** O repasse quita a comissão reportada (`repasse_aloca_em = reportada`). Os 30%/25% calculados servem de conferência.
+  - **30% no EAD, 25% nos demais**, pela categoria da descrição da comissão: `ead-30` = Padrão / POLO DE OFERTA (+ PROUNI); `outros-25` = Coworking Graduacao / CEB (+ PROUNI). "Desde sempre foi essa regra": as duas regras já nascem **publicadas** na migração, com `vigencia_desde_sempre = TRUE` (vigência sem data de início; não se inventa data). Regra nova precisa de início **ou** "desde sempre", nunca os dois.
+  - **Todas as rubricas geram valor** (`*`), menos a **matrícula de 2027/1**, que fica como pendência `valor_a_definir` até se saber o valor (parâmetro `aguardando_definicao`, ciclo lido do nº do título `271xx/xx`).
+  - **"Sem Repasse" fica fora da base:** são acordos a que a Eduit não tem direito ou isenções da própria Cruzeiro. Sem comissão e sem pendência (parâmetro `categorias_fora_da_base`).
+  - **Data do pagamento:** o arredondamento do serial `.875` é irrelevante para o negócio. Mantido.
+  - **Saída e meses pagos:** RGM que some do relatório SIAA conta como TRANSFERIDO (saída), igual ao painel; cancelado também. Quem saiu conta só os meses que pagou (mês com Valor Comissão > 0). Quem saiu sem nunca pagar é **evasão sem pagamento**: zero meses, não gerou valor. Métricas `meses_pagos_medio` (com distribuição), `evasao_sem_pagamento` e `nunca_pagaram`; mês sem relatório deixa o valor como observado (cobertura parcial). Trancado também conta como saída.
+- **Relatório real com essas regras:** comissão apurada R$ 1.539.114,56 × reportada R$ 1.539.079,38 (diferença de R$ 35,18 em 18 linhas → `valor_divergente`: Técnico 10%, uma linha 100%, Coworking/CEB PROUNI reportados a 30%). Fora da base: 1.204 pagamentos (R$ 222.687,52).
+- **Importação:** relatório de repasse da instituição (formato do "repase geral.xlsx"). Chave de idempotência = hash dos campos da baixa (a fonte não tem id de evento); prévia e publicação em thread. Data Pgto serial `.875` é arredondada para o dia seguinte (meia-noite UTC exibida em BRT).
+- **Não muda:** Repasse, Premiação/recebimentos, Bwipo, permissões existentes.
+- **Testes:** `test_financeiro_motor.py` (33), `test_financeiro_rotas.py`, `test_financeiro_pg.py` (Postgres descartável via `FINANCEIRO_TEST_DSN`, banco `*_teste`; `FINANCEIRO_ARQUIVO_REAL` importa o relatório real duas vezes).
+
 ### 2026-12-09 — MCP: resumo de vendas com nomes claros e legenda
 - **Modelo usado:** Claude Opus 5.5.
 - **Problema:** no teste real, o ChatGPT leu `aberto` (2.856) como "matrículas em aberto" e `perdido` (104) como "R$ 104". Os números estavam certos: `aberto`/`perdido` são a QUANTIDADE de negócios em aberto/perdidos na carteira ATUAL do Pipeline Principal (não dependem do período).

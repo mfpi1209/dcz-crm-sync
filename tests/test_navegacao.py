@@ -102,6 +102,8 @@ _SETS_ANTIGOS = {
     "chamados": "nav_can('solicitacoes_ti') or nav_can('meus_chamados_ti') or nav_can('chamados_ti')",
     "sistema": "nav_can('pipeline') or nav_can('update') or nav_can('ajustes_matricula') or nav_can('kommo_sync') or nav_can('bwipo_sync') or nav_can('match_merge') or nav_can('config') or nav_can('schedule') or nav_can('kommo_dispatcher') or nav_can('logs') or nav_can('telas_aposentadas')",
     "premiacoes_internas": "nav_can('premiacoes_internas') or nav_can('aprovacao_premiacoes')",
+    # 09/12/2026: grupo novo (só no front novo); aparece com qualquer uma das três telas do financeiro.
+    "financeiro": "nav_can('financeiro') or nav_can('financeiro_dashboards') or nav_can('financeiro_simulador')",
     "sistema_crm": "nav_can('pipeline') or nav_can('update') or nav_can('ajustes_matricula') or nav_can('kommo_sync') or nav_can('bwipo_sync') or nav_can('match_merge')",
     "sistema_geral": "nav_can('config') or nav_can('schedule') or nav_can('kommo_dispatcher') or nav_can('logs') or nav_can('telas_aposentadas')",
 }

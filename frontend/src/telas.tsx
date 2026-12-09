@@ -35,6 +35,9 @@ const MatchInadimplentes = lazy(() => import("./paginas/MatchInadimplentes").the
 const AprovacaoPremiacoes = lazy(() => import("./paginas/AprovacaoPremiacoes").then((m) => ({ default: m.AprovacaoPremiacoes })));
 const AcademicoInteracoes = lazy(() => import("./paginas/AcademicoInteracoes").then((m) => ({ default: m.AcademicoInteracoes })));
 const Distribuicao = lazy(() => import("./paginas/Distribuicao").then((m) => ({ default: m.Distribuicao })));
+const Financeiro = lazy(() => import("./paginas/Financeiro").then((m) => ({ default: m.Financeiro })));
+const FinanceiroDashboards = lazy(() => import("./paginas/FinanceiroDashboards").then((m) => ({ default: m.FinanceiroDashboards })));
+const FinanceiroSimulador = lazy(() => import("./paginas/FinanceiroSimulador").then((m) => ({ default: m.FinanceiroSimulador })));
 const Captacao = lazy(() => import("./paginas/Captacao").then((m) => ({ default: m.Captacao })));
 const Feedback = lazy(() => import("./paginas/Feedback").then((m) => ({ default: m.Feedback })));
 const KommoSync = lazy(() => import("./paginas/KommoSync").then((m) => ({ default: m.KommoSync })));
@@ -157,6 +160,10 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   academico_interacoes: AcademicoInteracoes, // 01/12: aguarda aprovação
   distribuicao: Distribuicao, // 01/12: aguarda aprovação
   captacao: Captacao, // 01/12: aguarda aprovação
+  // 09/12: módulo financeiro (etapas 1 a 6), só no front novo.
+  financeiro: Financeiro,
+  financeiro_dashboards: FinanceiroDashboards,
+  financeiro_simulador: FinanceiroSimulador,
   kommo_sync: KommoSync, // 01/12: aguarda aprovação
   meus_atendimentos: MeusAtendimentos, // 01/12: aguarda aprovação
   ia_comercial: IaComercial, // 01/12: aguarda aprovação

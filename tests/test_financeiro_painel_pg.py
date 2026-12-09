@@ -1,0 +1,189 @@
+"""Etapa 5 (dashboards) contra um Postgres descartável: rateio, nulos, segmentos, exportação e cache.
+
+Mesmas regras do test_financeiro_pg: só roda com FINANCEIRO_TEST_DSN apontando para um banco *_teste.
+"""
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+from test_financeiro_pg import DSN, _importar, _regras, cur  # noqa: F401  (fixture)
+from test_financeiro_motor import CAB, L1
+
+pytestmark = pytest.mark.skipif(not DSN or "_teste" not in DSN, reason="FINANCEIRO_TEST_DSN (banco *_teste) não definido")
+
+from financeiro import painel  # noqa: E402
+from financeiro import repositorio as repo  # noqa: E402
+
+AGO, SET, CORTE = date(2026, 8, 1), date(2026, 9, 1), date(2026, 9, 30)
+
+
+def _matr(cur, rgm, polo, canal=None, campanha=None, anuncio=None, conf=date(2026, 8, 10)):
+    cur.execute("""INSERT INTO fin_matriculas (rgm, instituicao_codigo, data_confirmacao, polo, modalidade, fonte)
+                   VALUES (%s,'18',%s,%s,'EAD','teste') RETURNING id""", (rgm, conf, polo))
+    mid = cur.fetchone()[0]
+    if canal:
+        cur.execute("""INSERT INTO fin_atribuicoes (matricula_id, revisao, modelo, modelo_versao, canal, campanha, tracking,
+                       confianca, origem) VALUES (%s,1,'ultimo_toque','t',%s,%s,%s,'parcial','teste')""",
+                    (mid, canal, campanha, '{"anuncio": "%s"}' % anuncio if anuncio else "{}"))
+    return mid
+
+
+def _base(cur):
+    _regras(cur)
+    _matr(cur, "42410339", "POLO X", "google", "camp-g", "ad-1")   # paga (L1: comissão R$ 60)
+    _matr(cur, "22222222", "POLO Y", "meta", "camp-m")
+    _matr(cur, "33333333", "POLO X")                              # sem atribuição gerada
+    _importar(cur, CAB, [L1])
+    for classe, natureza, v, rateio in (("midia_google", "aquisicao_direto", 10000, "nenhum"),
+                                        ("midia_meta", "aquisicao_direto", 20000, "nenhum"),
+                                        ("equipe_comercial", "aquisicao_direto", 30000, "nenhum")):
+        repo.criar_custo(cur, {"competencia": AGO, "classe": classe, "natureza": natureza, "valor_centavos": v,
+                               "rateio_metodo": rateio}, "teste")
+    painel.limpar_cache()
+
+
+def _conferir_midia(cur):
+    repo.marcar_cobertura(cur, "custos_midia", AGO, "completo", "teste", "conferido")
+
+
+def test_executiva_total_sem_cobertura_nao_inventa(cur):
+    _base(cur)
+    d = painel.montar(cur, "executiva", {}, AGO, AGO, CORTE, None)
+    t = d["total"]
+    assert t["matriculas_validas"] == 3 and t["matriculas_midia"] == 2
+    i = t["indicadores"]
+    # custo lançado mas mês não conferido: indisponível, com o numerador visível no detalhe
+    assert i["cac_midia"]["valor"] is None and i["cac_midia"]["numerador"] == 30000
+    repo.marcar_cobertura(cur, "custos_midia", AGO, "completo", "teste", "conferido")
+    painel.limpar_cache()
+    d = painel.montar(cur, "executiva", {}, AGO, AGO, CORTE, None)
+    t, i = d["total"], d["total"]["indicadores"]
+    # mídia entra inteira no total: (100 + 200) / 2 atribuídas a mídia
+    assert i["cac_midia"]["valor"] == Decimal("150.00") and i["cac_midia"]["cobertura"] == "validado"
+    # caixa sem cobertura marcada: desconhecido, nunca zero
+    assert i["ltv_bruto_realizado"]["valor"] is None and t["totais_centavos"]["repasse_caixa"] is None
+    assert i["receita_reconhecida_por_matricula"]["valor"] == Decimal("20.00")   # 6000 / 3
+    assert t["totais_centavos"]["comissao_reportada"] == 6000
+    assert any("sem atribuição" in a for a in d["avisos"])
+
+
+def test_segmentos_rateio_e_custo_sem_rateio_indisponivel(cur):
+    _base(cur)
+    _conferir_midia(cur)
+    por_polo = {l["grupo"]: l for l in painel.montar(cur, "rentabilidade", {}, AGO, AGO, CORTE, "polo")["linhas"]}
+    assert por_polo["POLO X"]["matriculas_validas"] == 2
+    assert por_polo["POLO X"]["indicadores"]["cac_midia"]["valor"] == Decimal("100.00")     # só o Google
+    assert por_polo["POLO Y"]["indicadores"]["cac_midia"]["valor"] == Decimal("200.00")     # só a Meta
+    assert por_polo["POLO X"]["indicadores"]["cac_completo"]["valor"] is None             # equipe sem rateio
+    canal = {l["grupo"]: l for l in painel.montar(cur, "canal", {}, AGO, AGO, CORTE, "anuncio")["linhas"]}
+    assert set(canal) == {"ad-1", "não informado"}
+    # filtro de polo: o total vira segmento (rateado), não pega o custo inteiro
+    f = painel.montar(cur, "executiva", {"polo": "polo x"}, AGO, AGO, CORTE, None)["total"]
+    assert f["matriculas_validas"] == 2 and f["indicadores"]["cac_midia"]["numerador"] == 10000
+
+
+def test_coortes_payback_e_cobertura_marcada(cur):
+    _base(cur)
+    cur.execute("SELECT id FROM fin_lancamentos_comissao WHERE tipo = 'reportada'")
+    lid = cur.fetchone()[0]
+    rep = repo.criar_repasse(cur, {"data_recebimento": date(2026, 9, 20), "valor_centavos": 6000}, "teste")
+    repo.alocar(cur, rep["id"], [{"lancamento_id": lid, "valor_centavos": 6000}], "teste", "x")
+    repo.confirmar_repasse(cur, rep["id"], "teste", "comprovante")
+    for m_ in (AGO, SET):
+        repo.marcar_cobertura(cur, "repasses_eduit", m_, "completo", "teste", "conferido")
+    c = painel.montar(cur, "payback", {}, AGO, AGO, CORTE, None)["coortes"]
+    assert len(c) == 1 and len(c[0]["serie"]) == 2
+    assert c[0]["indicadores"]["ltv_bruto_realizado"]["valor"] == Decimal("20.00")   # 6000 / 3, caixa confirmado
+    pb = c[0]["payback_bruto_caixa"]
+    assert pb["valor"] is None and pb["status"] in ("nao_alcancado", "indeterminado")  # R$ 60 < custo de aquisição
+    perm = c[0]["serie"][0]["permanencia_financeira"]
+    assert perm["valor"] is None                                        # depende de cobrança: indisponível
+
+
+def test_qualidade_exportacao_e_cache(cur):
+    _base(cur)
+    q = painel.montar(cur, "qualidade", {}, AGO, AGO, CORTE, None)
+    assert q["taxas"]["matriculas_com_atribuicao_gerada"]["numerador"] == 2
+    assert q["taxas"]["matriculas_com_atribuicao_gerada"]["denominador"] == 3
+    assert q["taxas"]["pagamentos_vinculados"]["valor"] == Decimal("100.00")
+    cab, linhas = painel.linhas_exportacao(painel.montar(cur, "cac", {}, AGO, AGO, CORTE, None))
+    assert cab[:3] == ["grupo", "matriculas_validas", "matriculas_midia"] and "cac_midia_status" in cab
+    assert len(linhas) == 1 and linhas[0][cab.index("ltv_bruto_realizado")] is None    # nulo exportado como vazio
+    chamadas = []
+    calc = lambda: chamadas.append(1) or {"x": 1}  # noqa: E731
+    painel.com_cache("k", calc)
+    painel.com_cache("k", calc)
+    painel.com_cache("k", calc, forcar=True)
+    assert len(chamadas) == 2
+    with pytest.raises(ValueError):
+        painel.agrupar(painel.carregar(cur, {}, AGO, AGO, CORTE), "cpf")
+
+
+def test_matricula_depois_do_corte_fica_fora(cur):
+    _base(cur)
+    _matr(cur, "44444444", "POLO X", "google", conf=date(2026, 10, 5))
+    d = painel.montar(cur, "cac", {}, AGO, date(2026, 10, 1), CORTE, None)
+    assert [c["coorte"] for c in d["coortes"]] == [AGO.isoformat()]          # outubro ainda não existia em 30/09
+    d = painel.montar(cur, "cac", {}, AGO, date(2026, 10, 1), date(2026, 10, 31), None)
+    assert len(d["coortes"]) == 2
+
+
+def test_ltv_usa_comissao_reportada_como_estimativa(cur):
+    """Decisão de 09/12/2026: sem caixa conferido, a entrada do LTV/payback é a comissão reportada (estimativa)."""
+    _regras(cur)
+    _matr(cur, "42410339", "POLO X", conf=date(2026, 9, 2))      # L1: pago em 01/09 (21h → dia seguinte), comissão R$ 60
+    _matr(cur, "22222222", "POLO X", conf=date(2026, 9, 3))      # não pagou
+    _importar(cur, CAB, [L1])
+    painel.limpar_cache()
+    d = painel.montar(cur, "executiva", {}, SET, SET, CORTE, None)
+    i, t = d["total"]["indicadores"], d["total"]["totais_centavos"]
+    ltv = i["ltv_bruto_realizado"]
+    assert ltv["valor"] == Decimal("30.00")                       # 6000 reportados / 2 matrículas
+    assert ltv["natureza"] == "estimativa" and ltv["base"] == "comissao_reportada" and ltv["cobertura"] == "parcial"
+    assert t["repasse_caixa"] is None and t["entradas_estimadas"] == 6000   # estimativa não se passa por caixa
+    # mês seguinte sem relatório importado: lacuna, nunca zero
+    painel.limpar_cache()
+    d = painel.montar(cur, "executiva", {}, SET, SET, date(2026, 10, 31), None)
+    assert d["total"]["indicadores"]["ltv_bruto_realizado"]["valor"] is None
+    # mês com caixa marcado volta a usar o caixa (nada alocado: zero conferido, não estimativa)
+    repo.marcar_cobertura(cur, "repasses_eduit", SET, "completo", "teste", "conferido")
+    painel.limpar_cache()
+    ltv = painel.montar(cur, "executiva", {}, SET, SET, CORTE, None)["total"]["indicadores"]["ltv_bruto_realizado"]
+    assert ltv["valor"] == Decimal("0.00") and "natureza" not in ltv
+
+
+def test_cobertura_ignora_mes_com_poucos_pagamentos(cur):
+    """Arquivo de outubro com 1 pagamento atrasado de junho: junho não vira 'coberto'."""
+    _regras(cur)
+    def linha(k, serial):
+        x = list(L1)
+        x[2], x[5], x[7] = str(50000000 + k), f"9{k:04d}/01", serial
+        return x
+    linhas = [linha(k, 46300.5) for k in range(30)] + [linha(99, 46183.5)]   # 05/10/2026 ×30 e 10/06/2026 ×1
+    _importar(cur, CAB, linhas)
+    cur.execute("SELECT competencia FROM fin_cobertura WHERE fonte = 'relatorio_repasse' ORDER BY 1")
+    assert [r[0] for r in cur.fetchall()] == [date(2026, 10, 1)]
+
+
+def test_instituicao_140_fora_da_base(cur):
+    """09/12/2026: a Eduit não recebe nada da instituição 140 (Cursos Livres), mesmo com comissão no relatório."""
+    _regras(cur)
+    l140 = list(L1)
+    l140[0], l140[2], l140[5] = "140", "70000001", "99999/01"
+    _importar(cur, CAB, [L1, l140])
+    cur.execute("""SELECT p.instituicao_codigo, COUNT(l.id) FROM fin_pagamentos_aluno p
+                   LEFT JOIN fin_lancamentos_comissao l ON l.pagamento_id = p.id AND l.vigente GROUP BY 1 ORDER BY 1""")
+    assert cur.fetchall() == [("140", 0), ("18", 2)]            # pagamento registrado, sem comissão
+    cur.execute("SELECT COUNT(*) FROM fin_pendencias p JOIN fin_pagamentos_aluno x ON x.id::text = p.entidade_id "
+                "WHERE x.instituicao_codigo = '140'")
+    assert cur.fetchone()[0] == 0                                 # nem pendência de matrícula
+    # lote publicado antes da regra: o reprocessamento retira a comissão (sem apagar)
+    cur.execute("""INSERT INTO fin_lancamentos_comissao (pagamento_id, tipo, valor_centavos, fonte, calculo_versao)
+                   SELECT id, 'reportada', 6000, 'teste', 't' FROM fin_pagamentos_aluno WHERE instituicao_codigo = '140'""")
+    r = repo.reprocessar_comissoes(cur, "teste", "regra nova")
+    assert r["retirados_fora_da_base"] == 1
+    cur.execute("""SELECT COUNT(*) FILTER (WHERE l.vigente), COUNT(*) FROM fin_lancamentos_comissao l
+                   JOIN fin_pagamentos_aluno p ON p.id = l.pagamento_id WHERE p.instituicao_codigo = '140'""")
+    assert cur.fetchone() == (0, 1)
+    assert repo.conciliacao_resumo(cur)[0]["comissao_reportada"] == 6000   # só a da instituição 18

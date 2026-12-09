@@ -1,0 +1,195 @@
+"""Módulo financeiro contra um Postgres de verdade (descartável).
+
+Só roda com FINANCEIRO_TEST_DSN apontando para um banco cujo nome termina em
+`_teste` (nunca o dcz_sync). Exemplo local:
+    docker run -d --rm --name fin-pg-teste -e POSTGRES_PASSWORD=teste -e POSTGRES_USER=fin \
+        -e POSTGRES_DB=dcz_fin_teste -p 127.0.0.1:55433:5432 postgres:16-alpine
+    FINANCEIRO_TEST_DSN="host=127.0.0.1 port=55433 user=fin password=teste dbname=dcz_fin_teste"
+Com FINANCEIRO_ARQUIVO_REAL=<caminho do .xlsx> também importa o relatório real duas vezes.
+"""
+import os
+from datetime import date
+from decimal import Decimal
+
+import pytest
+
+DSN = os.getenv("FINANCEIRO_TEST_DSN", "")
+pytestmark = pytest.mark.skipif(not DSN or "_teste" not in DSN, reason="FINANCEIRO_TEST_DSN (banco *_teste) não definido")
+
+from financeiro import importador as imp  # noqa: E402
+from financeiro import repositorio as repo  # noqa: E402
+from test_financeiro_motor import CAB, L1, L2  # noqa: E402
+
+
+@pytest.fixture()
+def cur():
+    import psycopg2
+    conn = psycopg2.connect(DSN)
+    c = conn.cursor()
+    repo.desinstalar(c)
+    repo.instalar(c)
+    repo.instalar(c)          # idempotente
+    conn.commit()
+    yield c
+    conn.rollback()
+    repo.desinstalar(c)
+    conn.commit()
+    conn.close()
+
+
+def _importar(cur, cab, linhas, nome="r.xlsx"):
+    conteudo = repr((cab, linhas)).encode()
+    iid, ja = repo.criar_importacao(cur, imp.FONTE_REPASSE, imp.FORMATO_REPASSE, nome, imp.hash_arquivo(conteudo), "teste")
+    prev = imp.preparar(cab, linhas, set())
+    ch = repo.chaves_existentes(cur, [l["chave_evento"] for l in prev["linhas"] if l["chave_evento"]])
+    repo.gravar_previa(cur, iid, imp.preparar(cab, linhas, ch), ja)
+    return iid, repo.publicar_importacao(cur, iid, "teste")
+
+
+def _regras(cur):
+    repo.arquivar_regra(cur, _id(cur, "ead-30"), "teste", "teste usa regras próprias")
+    repo.arquivar_regra(cur, _id(cur, "outros-25"), "teste", "teste usa regras próprias")
+    for nome, pct, esc in (("Padrão 30", 30, {"categoria_comissao": "Padrão"}), ("Cowork 25", 25, {"categoria_comissao": "Coworking Graduacao"})):
+        r = repo.salvar_regra(cur, {"nome": nome, "percentual": pct, "escopo": esc, "rubricas": ["*"],
+                                    "vigencia_inicio": date(2026, 1, 1)}, "teste", None)
+        repo.publicar_regra(cur, r["id"], "teste", "teste")
+
+
+def _id(cur, chave):
+    cur.execute("SELECT id FROM fin_regras_comissao WHERE chave = %s AND status = 'publicada'", (chave,))
+    return cur.fetchone()[0]
+
+
+def _matricula(cur, rgm, inst=None, conf=date(2026, 8, 10)):
+    cur.execute("INSERT INTO fin_matriculas (rgm, instituicao_codigo, data_confirmacao, fonte) VALUES (%s,%s,%s,'teste') RETURNING id",
+                (rgm, inst, conf))
+    return cur.fetchone()[0]
+
+
+def test_migracao_regras_confirmadas_publicadas(cur):
+    cur.execute("SELECT chave, status, vigencia_inicio, vigencia_desde_sempre, rubricas, percentual FROM fin_regras_comissao ORDER BY chave")
+    assert cur.fetchall() == [("ead-30", "publicada", None, True, ["*"], Decimal("30.0000")),
+                              ("outros-25", "publicada", None, True, ["*"], Decimal("25.0000"))]
+    with pytest.raises(ValueError):   # já publicada: não republica
+        cur.execute("SELECT id FROM fin_regras_comissao WHERE chave = 'ead-30'")
+        repo.publicar_regra(cur, cur.fetchone()[0], "teste", "x")
+
+
+def test_importacao_idempotente_comissao_e_pendencias(cur):
+    _regras(cur)
+    mid = _matricula(cur, "42410339", "18")
+    _, p1 = _importar(cur, CAB, [L1, L2])
+    assert p1["pagamentos_novos"] == 2 and p1["comissao_apurada"] == 6000 and p1["comissao_reportada"] == 6000
+    _, p2 = _importar(cur, CAB, [L1, L2], "de-novo.xlsx")
+    assert p2["pagamentos_novos"] == 0
+    cur.execute("SELECT COUNT(*), SUM(valor_recebido_centavos) FROM fin_pagamentos_aluno")
+    assert cur.fetchone() == (2, 20000)
+    cur.execute("SELECT matricula_id, vinculo FROM fin_pagamentos_aluno WHERE natureza = 'pagamento'")
+    assert cur.fetchone() == (mid, "exato")
+    # RGM desconhecido e linha sem regra (categoria nova) → pendências, não comissão zero
+    L3 = list(L1); L3[2] = "99999999"; L3[9] = "Comissão por percentual de 25.00% -> CEB"
+    _, p3 = _importar(cur, CAB, [L3])
+    cur.execute("SELECT tipo FROM fin_pendencias ORDER BY tipo")
+    assert [r[0] for r in cur.fetchall()] == ["sem_matricula", "sem_regra"]
+    cur.execute("SELECT COUNT(*) FROM fin_lancamentos_comissao WHERE tipo = 'apurada'")
+    assert cur.fetchone()[0] == 1
+
+
+def test_conciliacao_nao_excede_saldo_e_metricas(cur):
+    _regras(cur)
+    _matricula(cur, "42410339", "18")
+    _importar(cur, CAB, [L1])
+    cur.execute("SELECT id FROM fin_lancamentos_comissao WHERE tipo = 'reportada'")
+    lid = cur.fetchone()[0]
+    rep = repo.criar_repasse(cur, {"data_recebimento": date(2026, 9, 20), "valor_centavos": 4000}, "teste")
+    assert repo.alocar(cur, rep["id"], [{"lancamento_id": lid, "valor_centavos": 4000}], "teste", "x")["saldo_restante"] == 0
+    with pytest.raises(ValueError):
+        repo.alocar(cur, rep["id"], [{"lancamento_id": lid, "valor_centavos": 1}], "teste", "x")
+    import psycopg2
+    cur.execute("SAVEPOINT s")
+    with pytest.raises(psycopg2.Error):   # trigger barra mesmo sem passar pelo serviço
+        cur.execute("INSERT INTO fin_conciliacoes_repasse (repasse_id, lancamento_id, valor_centavos, criado_por) VALUES (%s,%s,1,'x')",
+                    (rep["id"], lid))
+    cur.execute("ROLLBACK TO SAVEPOINT s")
+    repo.confirmar_repasse(cur, rep["id"], "teste", "comprovante")
+    resumo = repo.conciliacao_resumo(cur)
+    assert resumo[0]["comissao_reportada"] == 6000 and resumo[0]["repasse_alocado"] == 4000
+    assert resumo[0]["saldo_a_repassar_estimado"] == 2000
+
+    # sem cobertura marcada, LTV fica indisponível (desconhecido ≠ zero)
+    r = repo.metricas_coorte(cur, date(2026, 8, 1), date(2026, 10, 15), {})
+    assert r["matriculas_validas"] == 1 and r["indicadores"]["ltv_bruto_realizado"]["valor"] is None
+    assert r["indicadores"]["cac_midia"]["valor"] is None
+    for m_ in ("2026-08", "2026-09"):
+        repo.marcar_cobertura(cur, "repasses_eduit", date.fromisoformat(m_ + "-01"), "completo", "teste", "conferido")
+    r = repo.metricas_coorte(cur, date(2026, 8, 1), date(2026, 9, 30), {})
+    assert r["indicadores"]["ltv_bruto_realizado"]["valor"] == Decimal("40.00")
+    assert repo.gravar_calculo(cur, r, {}, date(2026, 9, 30), "teste") > 0
+    # aluno que sumiu do SIAA sem nunca pagar = evasão sem pagamento (zero meses)
+    mid2 = _matricula(cur, "11111111", "18")
+    cur.execute("INSERT INTO fin_eventos_academicos (matricula_id, tipo, data_vigencia, fonte) VALUES (%s, 'transferida', %s, 't')",
+                (mid2, date(2026, 9, 5)))
+    r = repo.metricas_coorte(cur, date(2026, 8, 1), date(2026, 9, 30), {})
+    ind = r["indicadores"]
+    assert ind["meses_pagos_medio"]["valor"] == Decimal("0.5000") and ind["evasao_sem_pagamento"]["valor"] == Decimal("50.00")
+
+
+def test_turma_revisao_e_auditoria(cur):
+    t, imp1 = repo.salvar_turma(cur, {"nivel": "GRAD", "modalidade": "EAD", "codigo_turma": "2026/2",
+                                       "inicio_aulas": date(2026, 8, 3), "primeira_competencia": date(2026, 8, 1)}, "teste", None)
+    with pytest.raises(ValueError):
+        repo.salvar_turma(cur, {**t, "inicio_aulas": date(2026, 8, 10)}, "teste", None)   # sem motivo
+    t2, imp2 = repo.salvar_turma(cur, {**t, "inicio_aulas": date(2026, 8, 10)}, "teste", "data corrigida")
+    assert t2["revisao"] == 2 and imp2["requer_reprocessamento"]
+    cur.execute("SELECT COUNT(*) FROM fin_turmas_calendario WHERE chave = %s", (t["chave"],))
+    assert cur.fetchone()[0] == 2
+    cur.execute("SELECT acao FROM fin_auditoria WHERE entidade = 'turma' ORDER BY id")
+    assert [r[0] for r in cur.fetchall()] == ["criar", "revisar"]
+
+
+def test_sem_repasse_fora_da_base_e_matricula_2027_1_pendente(cur):
+    _regras(cur)
+    _matricula(cur, "42410339", "18")
+    sem = list(L1); sem[9] = "Comissão por percentual de 0.00% -> Sem Repasse"; sem[11] = 0
+    mat = list(L1); mat[5] = "27101/06"; mat[6] = "MATRÍCULA"; mat[9] = "Comissão por percentual de 30.00% -> Padrão"
+    mat26 = list(mat); mat26[5] = "26201/06"
+    _, p = _importar(cur, CAB, [sem, mat, mat26])
+    assert p["fora_da_base"] == 1 and p["aguardando_definicao"] == 1
+    cur.execute("SELECT tipo FROM fin_pendencias")
+    assert [r[0] for r in cur.fetchall()] == ["valor_a_definir"]
+    cur.execute("SELECT COUNT(*) FROM fin_lancamentos_comissao WHERE tipo = 'apurada'")
+    assert cur.fetchone()[0] == 1                      # só a matrícula de 2026/2
+    assert repo.conciliacao_resumo(cur)[0]["sem_apuracao"] == 1   # a de 2027/1; a "Sem Repasse" não conta
+
+
+def test_pagamento_orfao_religado_depois_da_matricula(cur):
+    _, p = _importar(cur, CAB, [L1])                      # matrícula ainda não existe
+    cur.execute("SELECT COUNT(*) FROM fin_pendencias WHERE tipo = 'sem_matricula' AND status = 'aberta'")
+    assert cur.fetchone()[0] == 1
+    mid = _matricula(cur, "42410339", "18")
+    assert repo.revincular_pagamentos(cur, "teste") == {"religados": 1, "ambiguos": 0}
+    cur.execute("SELECT matricula_id FROM fin_pagamentos_aluno")
+    assert cur.fetchone()[0] == mid
+    cur.execute("SELECT COUNT(*) FROM fin_lancamentos_comissao WHERE matricula_id = %s", (mid,))
+    assert cur.fetchone()[0] == 2                         # reportada + apurada
+    cur.execute("SELECT status FROM fin_pendencias WHERE tipo = 'sem_matricula'")
+    assert cur.fetchone()[0] == "resolvida"
+    assert repo.preencher_cursos(cur) == 1
+    cur.execute("SELECT curso FROM fin_matriculas WHERE id = %s", (mid,))
+    assert cur.fetchone()[0] == "ENFERMAGEM"
+    assert repo.gerar_atribuicoes(cur, "teste")["matriculas"] == 0   # sem tabelas do Bwipo: avisa, não quebra
+
+
+@pytest.mark.skipif(not os.getenv("FINANCEIRO_ARQUIVO_REAL"), reason="FINANCEIRO_ARQUIVO_REAL não definido")
+def test_relatorio_real_duas_vezes(cur):
+    caminho = os.environ["FINANCEIRO_ARQUIVO_REAL"]
+    with open(caminho, "rb") as f:
+        conteudo = f.read()
+    cab, linhas = imp.ler_arquivo(conteudo, caminho)
+    # usa as regras semeadas (publicadas, desde sempre)
+    _, p1 = _importar(cur, cab, linhas, "real.xlsx")
+    _, p2 = _importar(cur, cab, linhas, "real-de-novo.xlsx")
+    cur.execute("SELECT COUNT(*), SUM(valor_recebido_centavos) FROM fin_pagamentos_aluno")
+    n, soma = cur.fetchone()
+    print("\nREAL:", {"linhas": len(linhas), "pagamentos": n, "recebido": soma, "pub1": p1, "pub2_novos": p2["pagamentos_novos"]})
+    assert p2["pagamentos_novos"] == 0 and n == p1["pagamentos_novos"]
