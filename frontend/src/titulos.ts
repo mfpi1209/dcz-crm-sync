@@ -33,6 +33,7 @@ export const TITULOS: Record<string, string> = {
   "avisos": "Avisos",
   "kommo_dispatcher": "Kommo Dispatcher",
   "meta-campaigns": "Campaign Performance",
+  "campanhas_midia": "Campanhas",
   "recadastros": "Recadastros",
   "comercial_dashboard": "Dashboard Atendimentos",
   "auditoria_comercial": "Feedback Comercial",

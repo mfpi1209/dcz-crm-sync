@@ -1,0 +1,236 @@
+"""Leitura das telas Hoje, Funil e Mídia sobre google_ads.leads_midia."""
+
+from datetime import date, datetime, timedelta, timezone
+
+from services import leads_midia_painel as lp
+
+BRT = timezone(timedelta(hours=-3))
+
+
+class _Cur:
+    """Cursor falso: devolve as linhas da primeira chave que aparecer na SQL e guarda as SQLs."""
+
+    def __init__(self, respostas):
+        self.respostas = respostas
+        self.sqls = []
+        self._rows = []
+
+    def execute(self, sql, params=None):
+        self.sqls.append(sql)
+        for chave, rows in self.respostas:
+            if chave in sql:
+                self._rows = rows
+                return
+        self._rows = []
+
+    def fetchall(self):
+        return self._rows
+
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+
+# ---------------------------------------------------------------- Hoje
+
+
+def test_acumular_por_hora():
+    r = lp.acumular_por_hora({0: 2, 3: 1})
+    assert len(r) == 24
+    assert r[:3] == [2, 2, 2]
+    assert r[3:] == [3] * 21
+
+
+def test_acumular_por_hora_corta_na_hora_atual():
+    assert lp.acumular_por_hora({0: 1, 5: 2}, ate_hora=2) == [1, 1, 1]
+
+
+def test_mediana():
+    assert lp.mediana([]) is None
+    assert lp.mediana([1, 3]) == 2.0
+    assert lp.mediana([5, 1, 3]) == 3
+
+
+def test_hoje_23h50_brt_conta_no_dia_e_hora_certos():
+    agora = datetime(2026, 12, 8, 23, 55, tzinfo=BRT)
+    hoje = date(2026, 12, 8)
+    cur = _Cur([("GROUP BY 1, 2, 3, 4", [(hoje, 23, "google", "Administração", 1)])])
+    r = lp.hoje(cur, agora)
+    assert len(r["por_hora"]["hoje"]) == 24
+    assert r["por_hora"]["hoje"][22] == 0
+    assert r["por_hora"]["hoje"][23] == 1
+    assert r["por_origem"]["google"]["hoje"][23] == 1
+    assert r["por_curso"]["Administração"]["hoje"][23] == 1
+    assert all("America/Sao_Paulo" in s for s in cur.sqls if "::date" in s)  # todo agrupamento por dia usa BRT
+    assert all("NOT cancelado" in s for s in cur.sqls if "leads_midia" in s)
+
+
+def test_hoje_compara_com_mesmo_dia_da_semana_nas_duas_semanas_anteriores():
+    agora = datetime(2026, 12, 8, 10, 30, tzinfo=BRT)
+    rows = [
+        (date(2026, 12, 8), 9, "meta", "X", 2),
+        (date(2026, 12, 1), 9, "meta", "X", 3),
+        (date(2026, 11, 24), 8, "meta", "X", 4),
+        (date(2026, 11, 24), 11, "meta", "X", 9),  # depois da hora atual: fora
+    ]
+    r = lp.hoje(_Cur([("GROUP BY 1, 2, 3, 4", rows)]), agora)
+    assert len(r["por_hora"]["hoje"]) == 11
+    assert r["por_hora"]["hoje"][-1] == 2
+    assert r["por_hora"]["semana_-1"][-1] == 3
+    assert r["por_hora"]["semana_-2"][-1] == 4
+
+
+def test_hoje_sem_primeiro_contato_indisponivel():
+    agora = datetime(2026, 12, 8, 10, 0, tzinfo=BRT)
+    cur = _Cur([("count(primeiro_contato_em)", [(0,)])])
+    r = lp.hoje(cur, agora)
+    assert r["fila"]["disponivel"] is False
+    assert r["mediana_primeiro_contato"]["disponivel"] is False
+    assert all(a["tocados"] is None for a in r["recebidos_por_atendente"])
+
+
+def test_hoje_recebidos_por_atendente():
+    agora = datetime(2026, 12, 8, 10, 0, tzinfo=BRT)
+    cur = _Cur([("GROUP BY atendente_nome", [("Ana", 5, 0), ("Bia", 2, 0)])])
+    r = lp.hoje(cur, agora)
+    assert [(a["atendente"], a["recebidos"]) for a in r["recebidos_por_atendente"]] == [("Ana", 5), ("Bia", 2)]
+
+
+def test_hoje_com_primeiro_contato_mostra_fila_mediana_e_tocados():
+    agora = datetime(2026, 12, 8, 10, 0, tzinfo=BRT)
+    cur = _Cur([
+        ("count(primeiro_contato_em)", [(7,)]),
+        ("AS espera", [("Ana", 2, 340.0)]),
+        ("percentile_cont", [(date(2026, 12, 8), 600.0), (date(2026, 12, 1), 900.0)]),
+        ("AS recebidos", [("Ana", 5, 3)]),
+    ])
+    r = lp.hoje(cur, agora)
+    assert r["fila"] == {"disponivel": True, "itens": [{"atendente": "Ana", "leads": 2, "espera_max_s": 340.0}]}
+    assert r["mediana_primeiro_contato"]["disponivel"] is True
+    assert r["mediana_primeiro_contato"]["hoje_s"] == 600.0
+    assert r["mediana_primeiro_contato"]["semanas_anteriores_s"] == {"semana_-1": 900.0}
+    assert r["recebidos_por_atendente"] == [{"atendente": "Ana", "recebidos": 5, "tocados": 3}]
+
+
+# ---------------------------------------------------------------- Funil
+
+
+def test_semana_madura_limite():
+    inicio = date(2026, 11, 23)  # semana 23/11 a 29/11
+    assert lp.semana_madura(inicio, date(2026, 12, 9)) is True   # 10 dias depois do último dia
+    assert lp.semana_madura(inicio, date(2026, 12, 8)) is False  # 9 dias
+
+
+def test_funil_conta_perdidos():
+    # etapas: (total_criado, total_primeiro_contato, total_atendimento, total_matricula)
+    cur = _Cur([("AS criados", [(10, 0, 0, 3)])])
+    r = lp.funil(cur, date(2026, 12, 8))
+    assert r["etapas"][0] == {"etapa": "criado", "total": 10, "taxa_desde_anterior": None, "disponivel": True}
+    assert "NOT cancelado" in cur.sqls[0]
+    assert "status" not in cur.sqls[0].split("WHERE", 1)[1]  # sem filtro de status: perdidos entram
+
+
+def test_funil_etapas_sem_dado_ficam_indisponiveis():
+    r = lp.funil(_Cur([("AS criados", [(10, 0, 0, 3)])]), date(2026, 12, 8))
+    por = {e["etapa"]: e for e in r["etapas"]}
+    assert por["primeiro_contato"]["disponivel"] is False
+    assert por["primeiro_contato"]["taxa_desde_anterior"] is None
+    assert por["atendimento"]["disponivel"] is False
+    assert por["matricula"]["disponivel"] is True
+    assert por["matricula"]["taxa_desde_anterior"] == 0.3  # 3 de 10: anterior disponível é "criado"
+
+
+def test_funil_semana_sem_leads_taxa_none_e_separa_maturando():
+    semanas = [(date(2026, 11, 16), 0, 0), (date(2026, 11, 23), 20, 2), (date(2026, 12, 7), 5, 1)]
+    r = lp.funil(_Cur([("AS criados", [(25, 0, 0, 3)]), ("GROUP BY semana", semanas)]), date(2026, 12, 9))
+    assert [s["semana"] for s in r["semanas"]["maduras"]] == ["2026-11-16", "2026-11-23"]
+    assert r["semanas"]["maduras"][0]["taxa"] is None
+    assert r["semanas"]["maduras"][1]["taxa"] == 0.1
+    assert [s["semana"] for s in r["semanas"]["maturando"]] == ["2026-12-07"]
+
+
+def test_funil_motivos_de_perda_por_etapa_e_origem():
+    rows = [("Novo", "google", "Sem interesse", 4), ("Contato", "meta", None, 2)]
+    r = lp.funil(_Cur([("AS motivos", rows)]), date(2026, 12, 8))
+    assert r["motivos_perda"] == [
+        {"etapa": "Novo", "origem": "google", "motivo": "Sem interesse", "total": 4},
+        {"etapa": "Contato", "origem": "meta", "motivo": "(sem motivo)", "total": 2},
+    ]
+
+
+def test_funil_mediana_dias_entre_etapas_so_com_dados():
+    rows = [(None, None, 6.5)]  # criado->primeiro_contato, primeiro_contato->atendimento, criado->matricula
+    r = lp.funil(_Cur([("AS medianas", rows)]), date(2026, 12, 8))
+    assert r["mediana_dias_entre_etapas"] == {"criado_para_matricula": 6.5}
+
+
+# ---------------------------------------------------------------- Mídia
+
+HOJE_M = date(2026, 12, 9)
+SEM_MADURA = date(2026, 11, 16)   # fechou há 17 dias
+SEM_NOVA = date(2026, 12, 7)      # ainda maturando
+
+
+def _meta_rows():
+    # (semana, ad_id, ad_nome, conjunto, campanha, curso, modalidade, leads, matriculas)
+    return [
+        (SEM_MADURA, "ad1", "A1", "S1", "C1", "Adm", "grad", 10, 1),
+        (SEM_MADURA, "ad2", "A2", "S1", "C1", "Adm", "grad", 5, 0),
+        (SEM_MADURA, "ad3", "A3", "S2", "C1", "Dir", None, 3, 1),
+    ]
+
+
+def test_midia_meta_soma_por_conjunto_e_campanha():
+    r = lp.midia(_Cur([("origem_lead = 'meta'", _meta_rows())]), HOJE_M)["meta"]
+    assert len(r["por_anuncio"]) == 3
+    conj = {i["chave"]: i["maduras"] for i in r["por_conjunto"]}
+    assert (conj["S1"]["leads"], conj["S1"]["matriculas"]) == (15, 1)
+    assert (conj["S2"]["leads"], conj["S2"]["matriculas"]) == (3, 1)
+    camp = {i["chave"]: i["maduras"] for i in r["por_campanha"]}
+    assert (camp["C1"]["leads"], camp["C1"]["matriculas"]) == (18, 2)
+    assert sum(i["maduras"]["leads"] for i in r["por_anuncio"]) == camp["C1"]["leads"]
+    assert {i["chave"] for i in r["por_modalidade"]} == {"grad", "(sem modalidade)"}
+
+
+def test_midia_google_semana_nova_nao_entra_na_taxa_madura():
+    rows = [(SEM_NOVA, "camp-x", "Adm", "grad", 8, 2)]
+    r = lp.midia(_Cur([("origem_lead = 'google'", rows)]), HOJE_M)["google"]["por_campanha"][0]
+    assert r["maduras"] == {"leads": 0, "matriculas": 0, "taxa": None}
+    assert r["maturando"] == {"leads": 8, "matriculas": 2, "taxa": 0.25}
+
+
+def test_midia_whatsapp_so_conta_lead_com_ref_e_diz_a_fonte():
+    cur = _Cur([("ref IS NOT NULL", [(SEM_MADURA, "site-home", "Adm", "grad", 4, 1)])])
+    r = lp.midia(cur, HOJE_M)["whatsapp_site"]
+    assert r["fonte"] == "leads_midia.ref"
+    assert r["conversas_com_ref"] == 4
+    assert r["por_ref"][0]["chave"] == "site-home"
+    assert any("ref IS NOT NULL" in s for s in cur.sqls)
+
+
+def test_midia_blocos_vazios_nao_quebram():
+    r = lp.midia(_Cur([]), HOJE_M)
+    assert r["google"]["por_campanha"] == []
+    assert r["meta"]["por_anuncio"] == []
+    assert r["whatsapp_site"]["conversas_com_ref"] == 0
+
+
+# ---------------------------------------------------------------- Correções da revisão final
+
+
+def test_hoje_group_by_cobre_as_quatro_colunas_nao_agregadas():
+    # a SQL tem 4 colunas fora do count(*): dia, hora, origem, curso. O PostgreSQL recusa se faltar uma.
+    cur = _Cur([])
+    lp.hoje(cur, datetime(2026, 12, 8, 10, 0, tzinfo=BRT))
+    sql = next(s for s in cur.sqls if "AS hora" in s)
+    assert "GROUP BY 1, 2, 3, 4" in sql
+
+
+def test_matriculas_contam_por_rgm_e_nao_por_negocio():
+    cur = _Cur([])
+    lp.funil(cur, date(2026, 12, 8))
+    lp.midia(cur, date(2026, 12, 9))
+    com_matricula = [s for s in cur.sqls if "matricula_em" in s and "count(" in s]
+    assert com_matricula
+    for s in com_matricula:
+        assert "count(matricula_em)" not in s
+        assert "count(DISTINCT rgm) FILTER (WHERE matricula_em IS NOT NULL)" in s

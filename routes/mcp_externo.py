@@ -420,12 +420,116 @@ def t_vendas_resumo(u, a, esc):
     return dados
 
 
+# ── unidades explícitas (09/12): o modelo externo não pode confundir R$ com quantidade ──────────────
+def _ren(d: Any, mapa: dict) -> Any:
+    if not isinstance(d, dict):
+        return d
+    return {mapa.get(k, k): v for k, v in d.items()}
+
+
+_LEGENDA_UNIDADES = "Sufixos: _em_reais = dinheiro (R$); _percentual = %; _matriculas/_qtd/_dias = quantidades."
+
+
+def t_performance(u, a, esc):
+    """Minha Performance com a unidade no nome de cada campo (premiação em R$ separada das quantidades)."""
+    d = dict(aia.t_performance(u, a, esc))
+    out = _ren(d, {
+        "agent_name": "consultor", "total_matriculas": "matriculas_que_contam_na_campanha",
+        "metas": "metas_da_campanha_matriculas", "tier": "faixa_atual", "pct": "meta_atingida_percentual",
+        "pace_atual": "ritmo_atual_matriculas_por_dia", "projecao": "projecao_matriculas_no_fim_da_campanha",
+        "projecao_tier": "faixa_projetada", "sequencia": "sequencia_dias_batendo_meta_diaria",
+        "hoje": "hoje", "tier_progress": "faixas", "premiacao": "premiacao",
+        "matriculas_total": "matriculas_total_qtd",
+    })
+    if isinstance(out.get("hoje"), dict):
+        out["hoje"] = _ren(out["hoje"], {
+            "meta": "meta_diaria_matriculas", "realizadas": "matriculas_hoje", "aceites_fila": "aceites_na_fila_qtd",
+            "aceites_hoje": "aceites_hoje_qtd", "bonus_fixo": "bonus_pix_hoje_em_reais",
+            "bonus_extra": "bonus_extra_hoje_em_reais", "ontem_realizadas": "matriculas_ontem"})
+    if isinstance(out.get("faixas"), list):
+        out["faixas"] = [_ren(f, {"tier": "faixa", "target": "alvo_matriculas", "pct": "alvo_atingido_percentual",
+                                  "valor_por_mat": "reais_por_matricula_em_reais", "ganho": "ganho_na_faixa_em_reais"})
+                         for f in out["faixas"]]
+    p = out.get("premiacao")
+    if isinstance(p, dict):
+        p = _ren(p, {
+            "tier_bonus": "bonus_da_faixa_em_reais", "tier_valor_por_mat": "reais_por_matricula_na_faixa_atual_em_reais",
+            "daily_bonus": "bonus_pix_diario_em_reais", "daily_dias_batidos": "dias_meta_diaria_batida_dias",
+            "daily_dias_total": "dias_com_meta_diaria_dias", "daily_breakdown": "pix_diario_por_dia",
+            "receb_bonus": "bonus_recebimento_em_reais", "receb_total_valor": "valor_recebido_dos_alunos_em_reais",
+            "total": "premiacao_total_acumulada_em_reais", "potenciais": "potencial_por_faixa",
+            "desbloqueie": "proximas_faixas"})
+        if isinstance(p.get("pix_diario_por_dia"), list):
+            p["pix_diario_por_dia"] = [_ren(x, {"realizadas": "matriculas_no_dia", "meta": "meta_do_dia_matriculas",
+                                                "bonus_fixo": "bonus_fixo_em_reais", "bonus_extra": "bonus_extra_em_reais",
+                                                "total": "total_do_dia_em_reais"}) for x in p["pix_diario_por_dia"]]
+        if isinstance(p.get("potencial_por_faixa"), dict):
+            p["potencial_por_faixa"] = {k: _ren(v, {"valor_por_mat": "reais_por_matricula_em_reais",
+                                                    "total_tier": "total_da_faixa_em_reais",
+                                                    "total_com_diaria": "total_com_pix_e_recebimento_em_reais"})
+                                        for k, v in p["potencial_por_faixa"].items()}
+        if isinstance(p.get("proximas_faixas"), list):
+            p["proximas_faixas"] = [_ren(x, {"tier": "faixa", "target": "alvo_matriculas", "falta": "faltam_matriculas",
+                                             "valor_por_mat": "reais_por_matricula_em_reais",
+                                             "ganho_total": "ganho_total_em_reais",
+                                             "ganho_adicional": "ganho_adicional_em_reais"})
+                                    for x in p["proximas_faixas"]]
+        out["premiacao"] = p
+    out["legenda"] = {
+        "unidades": _LEGENDA_UNIDADES,
+        "premiacao_total_acumulada_em_reais": "Prêmio em R$ acumulado na campanha = bônus da faixa + PIX diário + bônus "
+                                              "de recebimento.",
+        "bonus_da_faixa_em_reais": "R$ por matrícula da faixa atingida × matrículas que contam.",
+        "valor_recebido_dos_alunos_em_reais": "R$ pagos pelos alunos do consultor (base do bônus de recebimento); "
+                                              "não é prêmio.",
+        "faixa_atual": "Faixa de premiação atingida (base, intermediaria, meta, supermeta).",
+        "metas_da_campanha_matriculas": "Metas da campanha em QUANTIDADE de matrículas.",
+    }
+    return out
+
+
+def t_metas(u, a, esc):
+    d = dict(aia.t_metas(u, a, esc))
+    d["legenda"] = {"meta, meta_intermediaria, supermeta": "QUANTIDADES na unidade da categoria da meta (ex.: "
+                    "categoria matriculas = número de matrículas). Não são valores em R$."}
+    return d
+
+
+def t_leads_novos(u, a, esc):
+    """Rotas que o painel já tem (home): leads novos de hoje, ontem e anteontem, e negócios ganhos ontem."""
+    aia._exige_total(esc, "Os leads novos da empresa")
+    hoje = _chamar(u, "/api/kommo/new-leads-today", nome_tela="Dashboard (funil)")
+    ontem = (_chamar(u, "/api/kommo/yesterday-summary", nome_tela="Dashboard (funil)").get("data") or {})
+    return {
+        "novos_leads_hoje_qtd": hoje.get("count"),
+        "dia_de_ontem": ontem.get("date"),
+        "novos_leads_ontem_qtd": ontem.get("leads"),
+        "novos_leads_anteontem_qtd": ontem.get("leads_prev"),
+        "variacao_leads_ontem_vs_anteontem_percentual": ontem.get("leads_delta_pct"),
+        "negocios_ganhos_ontem_no_bwipo_qtd": ontem.get("vendas"),
+        "legenda": {
+            "novos_leads_*": "QUANTIDADE de negócios criados no dia no Pipeline Principal do Bwipo (espelho do painel), "
+                             "a mesma do 'Novos leads' da home.",
+            "negocios_ganhos_ontem_no_bwipo_qtd": "QUANTIDADE de negócios marcados como GANHO no Bwipo ontem. Não são "
+                                                  "matrículas do SIAA: matrícula (venda) vem de vendas_resumo.",
+            "unidades": _LEGENDA_UNIDADES,
+        },
+    }
+
+
 def t_repasse(u, a, esc):
     """Repasse do Assistente, sem a taxa para quem não é admin (com taxa e repasse por aluno, daria para
     calcular o valor recebido, que é só de admin)."""
     dados = dict(aia.t_repasse(u, a, esc))
     if u["role"] != "admin":
         dados.pop("taxa_pct", None)
+    dados = _ren(dados, {"taxa_pct": "taxa_de_repasse_percentual", "repasse_total": "repasse_total_em_reais"})
+    if isinstance(dados.get("alunos"), list):
+        dados["alunos"] = [_ren(x, {"repasse": "repasse_em_reais", "valor_recebido": "valor_recebido_em_reais"})
+                           for x in dados["alunos"]]
+    dados["legenda"] = {"unidades": _LEGENDA_UNIDADES,
+                        "repasse_em_reais": "R$ de repasse do consultor por aluno (valor recebido × taxa).",
+                        "valor_recebido_em_reais": "R$ pago pelo aluno (só para admin)."}
     return dados
 
 
@@ -548,8 +652,8 @@ FERRAMENTAS: dict[str, tuple] = {
     "vendas_evasao": (t_evasao, "vendas", "Dashboard Comercial Bwipo (evasão)", "/app/bwipo_comercial", "leitura"),
     "vendas_consultar_rgm": (aia.t_consultar_rgm, "vendas", "Consultar RGM", "/app/bwipo_comercial", "leitura"),
     "vendas_contatos": (t_contatos_vendas, "vendas", "Contatos das matrículas", "/app/bwipo_comercial", "leitura"),
-    "performance_consultor": (aia.t_performance, "performance", "Minha Performance", "/app/minha_performance", "leitura"),
-    "metas_consultar": (aia.t_metas, "metas", "Metas do Comercial", None, "leitura"),
+    "performance_consultor": (t_performance, "performance", "Minha Performance", "/app/minha_performance", "leitura"),
+    "metas_consultar": (t_metas, "metas", "Metas do Comercial", None, "leitura"),
     "premiacoes_campanhas": (aia.t_campanhas, "premiacoes", "Campanhas de premiação", "/app/minha_performance", "leitura"),
     "precos_cursos": (aia.t_precos, "precos", "Preços dos cursos", "/app/precos_bwipo", "leitura"),
     "polos_niveis_ciclos": (aia.t_polos_filtros, "polos_cursos", "Filtros do comercial", None, "leitura"),
@@ -560,6 +664,7 @@ FERRAMENTAS: dict[str, tuple] = {
     "chamados_meus": (aia.t_chamados, "chamados", "Meus chamados", "/app/meus_chamados_ti", "leitura"),
     "chamados_fila": (t_chamados_fila, "chamados", "Fila de chamados", "/app/chamados_ti", "leitura"),
     "distribuicao_regras": (t_distribuicao_regras, "distribuicao", "Distribuição Comercial", "/app/dist_comercial", "leitura"),
+    "leads_novos": (t_leads_novos, "vendas", "Dashboard (novos leads da home)", "/app/dashboard", "leitura"),
     "sync_status": (t_sync_status, "automacoes", "Sync Bwipo", "/app/bwipo_sync", "leitura"),
     "chamado_abrir": (a_chamado_abrir, "chamados", "Abrir chamado", "/app/solicitacoes_ti", "escrita"),
     "lead_atualizar_bwipo": (a_lead_atualizar, "vendas", "Atualizar lead (mini-sync)", "/app/bwipo_comercial", "escrita"),
