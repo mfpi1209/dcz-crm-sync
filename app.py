@@ -192,6 +192,7 @@ from routes.supervisor_dashboard import supervisor_dashboard_bp
 from routes.meus_atendimentos import meus_atendimentos_bp
 from routes.premiacoes_internas import premiacoes_internas_bp
 from routes.inadimplencia import inadimplencia_bp
+from routes.inad_historico import inad_historico_bp
 from routes.disparador_whatsapp import disparador_whatsapp_bp
 from routes.page_views import page_views_bp
 from routes.solicitacoes_ti import solicitacoes_ti_bp
@@ -234,6 +235,7 @@ app.register_blueprint(supervisor_dashboard_bp)
 app.register_blueprint(meus_atendimentos_bp)
 app.register_blueprint(premiacoes_internas_bp)
 app.register_blueprint(inadimplencia_bp)
+app.register_blueprint(inad_historico_bp)
 app.register_blueprint(disparador_whatsapp_bp)
 from routes.simulador import simulador_bp
 app.register_blueprint(simulador_bp)

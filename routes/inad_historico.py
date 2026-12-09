@@ -1,0 +1,125 @@
+"""Histórico de inadimplência (aba Histórico da tela Inadimplência).
+
+Planilhas "Alunos com mensalidade em aberto" atualizadas, enviadas em rodadas (uma por dia de upload),
+para acompanhar quem pagou fatura antiga. Não usa nem altera os snapshots da aba Atual.
+O cálculo todo acontece no upload; as rotas de leitura só leem o resumo pronto.
+"""
+from __future__ import annotations
+
+import os
+import shutil
+import tempfile
+from datetime import date, datetime
+from pathlib import Path
+
+from flask import Blueprint, jsonify, request, session
+
+from db import get_conn
+from helpers import BRT
+from permissoes import exige_pagina
+from services import inad_historico_db as dbh
+from services.inad_historico import agregar_por_aluno, classificar, resumir
+
+inad_historico_bp = Blueprint("inad_historico", __name__)
+
+_EXTENSOES = (".xlsx", ".xlsm")
+_FORMATO_ERRADO = "Use a planilha 'Alunos com mensalidade em aberto'."
+
+
+def _hoje() -> date:
+    return datetime.now(BRT).date()
+
+
+def ler_arquivo(caminho: str, nome: str) -> tuple[str, list[dict]]:
+    """(competência, títulos) de uma planilha; a linha de total (sem vencimento) fica fora."""
+    from routes.upload import (
+        _compute_competencia_predominante,
+        _detect_inadimplentes_format,
+        _parse_alunos_mensalidade_aberto,
+    )
+
+    if _detect_inadimplentes_format(caminho) != "novo":
+        raise ValueError(_FORMATO_ERRADO)
+    entries = [e for e in _parse_alunos_mensalidade_aberto(caminho, nome)
+               if (e.get("vencimento") or "").strip() and (e.get("rgm_digits") or "").strip()]
+    if not entries:
+        raise ValueError(_FORMATO_ERRADO)
+    return _compute_competencia_predominante(entries), entries
+
+
+def _data_da_rodada() -> tuple[date | None, str | None]:
+    pedida = (request.form.get("data_rodada") or "").strip()
+    if not pedida:
+        return _hoje(), None
+    if os.getenv("INAD_HIST_PERMITIR_DATA") != "1":
+        return None, "data_rodada só é aceita no ambiente de teste."
+    try:
+        return date.fromisoformat(pedida), None
+    except ValueError:
+        return None, "data_rodada inválida (use AAAA-MM-DD)."
+
+
+def _processar(caminho: str, nome: str, data: date, usuario: str | None) -> dict:
+    competencia, entries = ler_arquivo(caminho, nome)
+    atual = agregar_por_aluno(entries)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            anterior = dbh.alunos_da_rodada_anterior(cur, competencia, data)
+            mid, matriculados = dbh.matriculados_do_momento(cur)
+            alunos = classificar(anterior, atual, matriculados)
+            resumo = resumir(alunos)
+            rid = dbh.rodada_do_dia(cur, data, usuario)
+            dbh.gravar_competencia(cur, rid, competencia, nome, len(entries), usuario, mid, alunos, resumo)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return {"nome": nome, "competencia": competencia, "titulos": len(entries), "alunos": len(atual),
+            "pagaram": resumo["pagaram_rodada"], "sairam": resumo["sairam_rodada"],
+            "sem_matricula": resumo["sem_matricula_rodada"], "entraram": resumo["entraram_rodada"],
+            "_rodada_id": rid}
+
+
+@inad_historico_bp.route("/api/inadimplencia/historico/upload", methods=["POST"])
+@exige_pagina("update")
+def api_inad_historico_upload():
+    arquivos = [f for f in request.files.getlist("files") if f and f.filename]
+    validos = [f for f in arquivos if f.filename.lower().endswith(_EXTENSOES)]
+    if not validos:
+        return jsonify({"ok": False, "error": "Nenhum arquivo .xlsx/.xlsm válido."}), 400
+
+    data, erro = _data_da_rodada()
+    if erro:
+        return jsonify({"ok": False, "error": erro}), 400
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            ultima = dbh.ultima_rodada(cur)
+    finally:
+        conn.close()
+    if ultima and data < ultima[1]:
+        return jsonify({"ok": False, "error": f"A data da rodada não pode ser anterior à última ({ultima[1]:%d/%m/%Y})."}), 400
+
+    usuario = session.get("username")
+    pasta = tempfile.mkdtemp(prefix="inad_hist_")
+    resultados, rodada_id = [], None
+    try:
+        for f in validos:
+            nome = Path(f.filename).name
+            caminho = os.path.join(pasta, nome)
+            f.save(caminho)
+            try:
+                item = _processar(caminho, nome, data, usuario)
+                rodada_id = item.pop("_rodada_id")
+                resultados.append(item)
+            except ValueError as e:
+                resultados.append({"nome": nome, "erro": str(e)})
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+
+    ok = rodada_id is not None
+    corpo = {"ok": ok, "rodada": {"id": rodada_id, "data": data.isoformat()} if ok else None, "arquivos": resultados}
+    return jsonify(corpo), (200 if ok else 400)
