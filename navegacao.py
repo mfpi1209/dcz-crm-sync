@@ -58,7 +58,7 @@ TELAS_FRONT_NOVO = frozenset({
     "ativacoes", "avisos", "bwipo_comercial", "bwipo_sync", "cadastro_leads", "captacao",
     "chamados_ti", "clicks", "comercial_dashboard", "comparar_cursos", "conexao_siaa", "config",
     "dashboard", "disparador_whatsapp", "dist_comercial", "dist_consultor", "distribuicao",
-    "feedback", "ia_comercial", "inadimplencia", "info_cursos", "inscricao", "inscricao_automatica",
+    "feedback", "financeiro", "financeiro_dashboards", "financeiro_simulador", "ia_comercial", "inadimplencia", "info_cursos", "inscricao", "inscricao_automatica",
     "intelligence", "kommo_dispatcher", "kommo_sync", "leads_inscricao", "leads_parados",
     "leads_promotores", "localizacao_polos", "logs", "match_inadimplentes", "match_merge",
     "materias_alunos", "mcp_conexoes", "mcp_gestao", "meta-campaigns", "campanhas_midia", "meus_atendimentos", "meus_chamados_ti",
@@ -95,6 +95,7 @@ GRUPOS: dict[str, tuple[str, ...]] = {
         "tracker_tarefas", "conexao_siaa",
     ),
     "chamados": ("solicitacoes_ti", "meus_chamados_ti", "chamados_ti"),
+    "financeiro": ("financeiro", "financeiro_dashboards", "financeiro_simulador"),
     "sistema": (
         "pipeline", "update", "ajustes_matricula", "kommo_sync", "bwipo_sync", "match_merge",
         "config", "schedule", "kommo_dispatcher", "logs", "telas_aposentadas",
@@ -108,6 +109,12 @@ GRUPOS: dict[str, tuple[str, ...]] = {
 
 def carregar_usuario() -> tuple[str, set, str]:
     """Retorna (role, set(pages), categoria) do usuário logado, com fallback seguro."""
+    from permissoes import filtrar_financeiro
+    role, pages, categoria = _carregar_usuario()
+    return role, filtrar_financeiro(pages), categoria
+
+
+def _carregar_usuario() -> tuple[str, set, str]:
     if not session.get("authenticated"):
         return "", set(), ""
     role = (session.get("role") or "").strip()
@@ -141,6 +148,13 @@ def carregar_usuario() -> tuple[str, set, str]:
     # mesma página `chamados_ti` — lá só verá os chamados de Marketing.
     if "chamados_marketing" in pages:
         pages.add("chamados_ti")
+    # Financeiro: qualquer subpermissão mostra a página (cada aba confere a sua no servidor).
+    if any(p.startswith("financeiro_") and p not in ("financeiro_dashboards", "financeiro_simulador") for p in pages):
+        pages.add("financeiro")
+    # Quem consulta o financeiro também vê os dashboards e simula (salvar exige a permissão própria).
+    if "financeiro_consultar" in pages:
+        pages.add("financeiro_dashboards")
+        pages.add("financeiro_simulador")
     return role, pages, categoria
 
 

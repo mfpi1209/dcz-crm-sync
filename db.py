@@ -1652,6 +1652,26 @@ def _ensure_chamados_ti_page():
         logger.warning("Could not ensure chamados permissions: %s", e)
 
 
+def _ensure_financeiro_tables():
+    """Módulo financeiro (tabelas fin_*). Só roda com FINANCEIRO_ENABLED=1: o merge sozinho não cria nada no banco.
+
+    Para instalar em homologação sem reiniciar: POST /api/financeiro/instalar (admin).
+    """
+    if os.getenv("FINANCEIRO_ENABLED", "0") != "1":
+        return
+    try:
+        from financeiro import repositorio as _fin_repo
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                _fin_repo.instalar(cur)
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.warning("Financeiro: tabelas não criadas: %s", e)
+
+
 def _ensure_bwipo_sync_tables():
     """Espelho do CRM comercial Bwipo + depara Kommo → Bwipo."""
     try:

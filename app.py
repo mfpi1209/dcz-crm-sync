@@ -181,6 +181,7 @@ from routes.logs import logs_bp
 from routes.kommo_sync import kommo_bp, register_funnel_cache_job
 from routes.bwipo_sync import bwipo_bp, register_bwipo_sync_job
 from routes.match_merge import match_merge_bp
+from routes.financeiro import financeiro_bp
 from routes.comercial_rgm import comercial_rgm_bp
 from routes.ativacoes import ativacoes_bp
 from routes.avisos import avisos_bp
@@ -225,6 +226,7 @@ app.register_blueprint(logs_bp)
 app.register_blueprint(kommo_bp)
 app.register_blueprint(bwipo_bp)
 app.register_blueprint(match_merge_bp)
+app.register_blueprint(financeiro_bp)
 app.register_blueprint(comercial_rgm_bp)
 app.register_blueprint(ativacoes_bp)
 app.register_blueprint(avisos_bp)
@@ -346,6 +348,7 @@ from db import (
     _ensure_suporte_tables,
     _ensure_dist_comercial_schedule_tables,
     _ensure_bwipo_sync_tables,
+    _ensure_financeiro_tables,
     _ensure_bwipo_sync_page,
     _ensure_bwipo_comercial_page,
     _ensure_precos_bwipo_page,
@@ -382,6 +385,7 @@ _ensure_pix_faixa_tables()
 _ensure_suporte_tables()
 _ensure_dist_comercial_schedule_tables()
 _ensure_bwipo_sync_tables()
+_ensure_financeiro_tables()
 _ensure_bwipo_sync_page()
 _ensure_bwipo_comercial_page()
 _ensure_precos_bwipo_page()

@@ -42,6 +42,7 @@ export const GRUPOS_DO_MENU: { nome: string; titulo: string; icone: string }[] =
   { nome: "vocacional", titulo: "Vocacional", icone: "explore" },
   { nome: "meta", titulo: "Campanhas", icone: "campaign" },
   { nome: "chamados", titulo: "Chamados", icone: "support_agent" },
+  { nome: "financeiro", titulo: "Financeiro", icone: "account_balance" },
   { nome: "ti", titulo: "TI", icone: "memory" },
   { nome: "sistema", titulo: "Sistema", icone: "settings" },
 ];
