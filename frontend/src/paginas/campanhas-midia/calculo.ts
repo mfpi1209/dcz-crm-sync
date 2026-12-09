@@ -1,0 +1,126 @@
+/** Regras da tela Campanhas (Hoje, Funil, Mídia, Conferência). Sem rede, sem React. */
+import type { ItemMidia, Serie } from "./tipos";
+
+/** Cor fixa por origem/canal (segue a entidade, nunca a posição). Variáveis em estilo.css (claro e escuro). */
+export const ORIGENS: Record<string, { rotulo: string; cor: string }> = {
+  meta: { rotulo: "Meta Ads", cor: "--canal-meta" },
+  google: { rotulo: "Google Ads", cor: "--canal-google" },
+  siaa: { rotulo: "SIAA", cor: "--canal-siaa" },
+  whatsapp: { rotulo: "WhatsApp do site", cor: "--canal-whatsapp" },
+  organico: { rotulo: "Orgânico", cor: "--canal-organico" },
+  outras: { rotulo: "Outras", cor: "--canal-outras" },
+  pendente: { rotulo: "Aguardando origem", cor: "--canal-pendente" },
+};
+
+export function infoOrigem(chave: string) {
+  return ORIGENS[chave] ?? { rotulo: chave, cor: "--canal-outras" };
+}
+
+export const ultimo = (a?: number[]) => (a && a.length ? a[a.length - 1] : 0);
+
+/** Média das duas semanas anteriores no mesmo horário (só das que existem). */
+function mediaAnterior(s: Serie): number | null {
+  const v = ["semana_-1", "semana_-2"].filter((k) => s[k]?.length).map((k) => ultimo(s[k]));
+  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+}
+
+function variacao(atual: number, media: number | null): number | null {
+  return media ? ((atual - media) / media) * 100 : null;
+}
+
+export function resumoHoje(s: Serie) {
+  const hoje = ultimo(s.hoje);
+  const media = mediaAnterior(s);
+  return { hoje, media, diferenca: media == null ? null : hoje - media, variacaoPct: variacao(hoje, media) };
+}
+
+export function origensHoje(por: Record<string, Serie>) {
+  const linhas = Object.entries(por).map(([chave, s]) => ({ chave, ...infoOrigem(chave), hoje: ultimo(s.hoje), media: mediaAnterior(s) }));
+  const total = linhas.reduce((a, l) => a + l.hoje, 0);
+  return linhas
+    .map((l) => ({ ...l, participacao: total ? (l.hoje / total) * 100 : 0, variacaoPct: variacao(l.hoje, l.media) }))
+    .sort((a, b) => b.hoje - a.hoje);
+}
+
+export function rankingCursos(por: Record<string, Serie>) {
+  return Object.entries(por)
+    .map(([curso, s]) => {
+      const hoje = ultimo(s.hoje);
+      const media = mediaAnterior(s);
+      return { curso, hoje, media, variacaoPct: variacao(hoje, media) };
+    })
+    .sort((a, b) => b.hoje - a.hoje || a.curso.localeCompare(b.curso));
+}
+
+export function totaisCanal(itens: ItemMidia[]) {
+  const leads = itens.reduce((a, i) => a + i.maduras.leads, 0);
+  const matriculas = itens.reduce((a, i) => a + i.maduras.matriculas, 0);
+  return { leads, matriculas, taxa: leads ? matriculas / leads : null, maturando: itens.reduce((a, i) => a + i.maturando.leads, 0) };
+}
+
+export type Tom = "bom" | "medio" | "ruim";
+
+/** Verde: na média do canal ou acima; amarelo: a partir de 60% da média; vermelho: abaixo disso. */
+export function tomConversao(taxa: number | null, media: number | null): Tom | null {
+  if (taxa == null || !media) return null;
+  if (taxa >= media) return "bom";
+  if (taxa >= media * 0.6) return "medio";
+  return "ruim";
+}
+
+export type Coluna = "chave" | "leads" | "matriculas" | "taxa" | "maturando";
+
+function valor(i: ItemMidia, c: Coluna): number | string {
+  if (c === "chave") return i.chave;
+  if (c === "maturando") return i.maturando.leads;
+  return i.maduras[c] ?? -1;
+}
+
+export function ordenar(itens: ItemMidia[], coluna: Coluna, desc: boolean): ItemMidia[] {
+  return [...itens].sort((a, b) => {
+    const va = valor(a, coluna);
+    const vb = valor(b, coluna);
+    const r = typeof va === "string" ? va.localeCompare(String(vb)) : va - (vb as number);
+    return (desc ? -r : r) || b.maduras.leads - a.maduras.leads;
+  });
+}
+
+const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLowerCase();
+
+export function filtrar(itens: ItemMidia[], busca: string): ItemMidia[] {
+  const b = semAcento(busca.trim());
+  return b ? itens.filter((i) => semAcento(i.chave).includes(b)) : itens;
+}
+
+export function resumoConferencia(itens: { ok: boolean | null }[]) {
+  return {
+    ok: itens.filter((i) => i.ok === true).length,
+    fora: itens.filter((i) => i.ok === false).length,
+    sem: itens.filter((i) => i.ok === null).length,
+  };
+}
+
+/** Divergências primeiro, depois sem veredito, por último o que está dentro do limite. */
+export function ordenarConferencia<T extends { ok: boolean | null }>(itens: T[]): T[] {
+  const peso = (ok: boolean | null) => (ok === false ? 0 : ok === null ? 1 : 2);
+  return [...itens].sort((a, b) => peso(a.ok) - peso(b.ok));
+}
+
+export const fmtNum = (n: number | null | undefined, casas = 0) =>
+  n == null ? "—" : n.toLocaleString("pt-BR", { minimumFractionDigits: casas, maximumFractionDigits: casas });
+
+export const fmtPct = (x: number | null | undefined) => (x == null ? "—" : `${fmtNum(x * 100, 1)}%`);
+
+/** Dimensões que existem em cada canal (a API não manda as outras). */
+export const CANAIS = {
+  google: { rotulo: "Google Ads", cor: "--canal-google", chave: "google" as const },
+  meta: { rotulo: "Meta Ads", cor: "--canal-meta", chave: "meta" as const },
+  whatsapp: { rotulo: "WhatsApp do site", cor: "--canal-whatsapp", chave: "whatsapp_site" as const },
+};
+export type Canal = keyof typeof CANAIS;
+
+export const DIMENSOES: Record<Canal, [string, string][]> = {
+  google: [["por_campanha", "Campanha"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
+  meta: [["por_campanha", "Campanha"], ["por_conjunto", "Conjunto"], ["por_anuncio", "Anúncio"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
+  whatsapp: [["por_ref", "Referência"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
+};
