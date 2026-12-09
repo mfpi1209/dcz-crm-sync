@@ -155,6 +155,7 @@ def test_upload_formato_errado(cli, mem):
     buf.seek(0)
     r = _envia(cli, [("x.xlsx", buf)])
     assert r.status_code == 400 and "Alunos com mensalidade em aberto" in r.get_json()["arquivos"][0]["erro"]
+    assert r.get_json()["error"].startswith("x.xlsx: Use a planilha")  # o front mostra `error` quando é 400
 
 
 def test_upload_sem_arquivo_valido_400(cli, mem):

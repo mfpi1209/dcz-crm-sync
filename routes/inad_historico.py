@@ -125,6 +125,8 @@ def api_inad_historico_upload():
 
     ok = rodada_id is not None
     corpo = {"ok": ok, "rodada": {"id": rodada_id, "data": data.isoformat()} if ok else None, "arquivos": resultados}
+    if not ok:
+        corpo["error"] = "; ".join(f"{a['nome']}: {a['erro']}" for a in resultados)
     return jsonify(corpo), (200 if ok else 400)
 
 
