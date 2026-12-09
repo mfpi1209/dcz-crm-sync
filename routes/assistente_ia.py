@@ -415,9 +415,33 @@ def t_precos(u, a, esc):
     return {"canal": dados.get("canal"), "canais": dados.get("canais"), "precos": pagina, "paginacao": info}
 
 
+def _polos_do_painel_bwipo() -> list[str]:
+    """Polos do Dashboard Comercial atual (tabela pronta `bwipo_painel_base`, uma linha por RGM)."""
+    from helpers import normalize_polo_display
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT DISTINCT polo FROM bwipo_painel_base WHERE COALESCE(polo, '') <> ''")
+            nomes = {normalize_polo_display(r[0]) for r in cur.fetchall()}
+    finally:
+        conn.close()
+    return sorted(n for n in nomes if n)
+
+
 def t_polos_filtros(u, a, esc):
     dados = _chamar(u, "/api/comercial-rgm/filters", None, "filtros do comercial")
-    return {k: dados.get(k) for k in ("polos", "niveis", "ciclos")}
+    out = {k: dados.get(k) for k in ("polos", "niveis", "ciclos")}
+    # 09/12/2026: a rota lê os polos de `comercial_rgm_atual` (Dashboard Comercial antigo, Kommo), que parou de
+    # ser alimentada com a troca para o Bwipo, e voltava vazia. Os polos vêm do painel Bwipo (mesma normalização).
+    try:
+        polos = _polos_do_painel_bwipo()
+    except Exception:  # noqa: BLE001
+        logger.exception("assistente/mcp: polos do painel Bwipo")
+        polos = []
+    if polos:
+        out["polos"] = polos
+    return out
 
 
 def t_academico(u, a, esc):

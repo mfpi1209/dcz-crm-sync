@@ -340,3 +340,24 @@ def test_limite_de_tentativas_usa_o_ip_do_proxy(env):
     with _app().test_request_context("/mcp/autorizar", headers={"X-Forwarded-For": "9.9.9.9, 10.0.0.9"}):
         b = mcp._chave_tentativa("ana")
     assert a == b  # o primeiro item é do cliente (forjável); vale o último, que o proxy acrescentou
+
+def test_polos_vem_do_painel_bwipo(env):
+    """09/12: /api/comercial-rgm/filters lê polos do dashboard antigo (vazio); o MCP usa os do painel Bwipo."""
+    app = _app()
+
+    @app.route("/api/comercial-rgm/filters")
+    def fake_filters():
+        return flask.jsonify({"ok": True, "polos": [], "niveis": ["GRADUAÇÃO", "PÓS"], "ciclos": ["2026/1"]})
+
+    cli = app.test_client()
+    esc = {"recurso": "polos_cursos", "nivel": "total"}
+    with patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)), \
+            patch.object(aia, "_polos_do_painel_bwipo", return_value=["POLO CENTRO", "POLO SUL"]):
+        d = cli.post("/api/mcp/interno/ferramentas/polos_niveis_ciclos", headers=_gw(10, "polos_niveis_ciclos", esc),
+                     json={"args": {}}).get_json()["dados"]
+    assert d["polos"] == ["POLO CENTRO", "POLO SUL"] and d["niveis"] == ["GRADUAÇÃO", "PÓS"]
+    with patch.object(aia, "_usuario", side_effect=lambda u: USUARIOS.get(u)), \
+            patch.object(aia, "_polos_do_painel_bwipo", side_effect=RuntimeError("banco fora")):
+        d = cli.post("/api/mcp/interno/ferramentas/polos_niveis_ciclos", headers=_gw(10, "polos_niveis_ciclos", esc),
+                     json={"args": {}}).get_json()["dados"]
+    assert d["polos"] == [] and d["ciclos"] == ["2026/1"]  # sem o Bwipo, fica o que a rota trouxe
