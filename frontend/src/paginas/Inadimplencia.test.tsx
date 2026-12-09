@@ -791,6 +791,7 @@ const H_ALUNOS = {
   total: 1, pagina: 1, por_pagina: 50,
 };
 const rotaHistorico = (resumo: unknown = H_RESUMO): Rota => (url) => {
+  if (url.startsWith(PREFIXO + "historico/rodada/")) return json({ ok: true });
   if (url.startsWith(PREFIXO + "historico/rodadas")) return json(H_RODADAS);
   if (url.startsWith(PREFIXO + "historico/resumo")) return json(resumo);
   if (url.startsWith(PREFIXO + "historico/alunos")) return json(H_ALUNOS);
@@ -866,14 +867,31 @@ describe("Inadimplência: seletor Atual | Histórico", () => {
     expect(within(linha).getByText("25,00%")).toBeTruthy();
   });
 
-  it("lista de alunos: começa em Pagou na rodada mais recente, troca de aba e exporta", async () => {
+  it("lista de alunos: por competência, na rodada da posição dela; troca de aba e exporta", async () => {
     await abrirHistorico();
     expect(await screen.findByText("Ana")).toBeTruthy();
-    expect(urlsHistorico("alunos")).toEqual(["/api/inadimplencia/historico/alunos?rodada=2&situacao=pagou&pagina=1"]);
+    expect(urlsHistorico("alunos")).toEqual(["/api/inadimplencia/historico/alunos?rodada=2&competencia=2026-08&situacao=pagou&pagina=1"]);
     fireEvent.click(screen.getByRole("tab", { name: "Saiu do curso" }));
-    await waitFor(() => expect(ultima(urlsHistorico("alunos"))).toBe("/api/inadimplencia/historico/alunos?rodada=2&situacao=saiu&pagina=1"));
+    await waitFor(() => expect(ultima(urlsHistorico("alunos"))).toBe("/api/inadimplencia/historico/alunos?rodada=2&competencia=2026-08&situacao=saiu&pagina=1"));
     const exportar = screen.getByRole("link", { name: "Exportar" });
-    expect(exportar.getAttribute("href")).toBe("/api/inadimplencia/historico/alunos?rodada=2&situacao=saiu&formato=csv");
+    expect(exportar.getAttribute("href")).toBe("/api/inadimplencia/historico/alunos?rodada=2&competencia=2026-08&situacao=saiu&formato=csv");
+  });
+
+  it("lista: cada competência usa a rodada da sua posição (rodada que não trouxe o mês não esvazia a lista)", async () => {
+    const setembro = {
+      competencia: "2026-09", label: "Setembro/2026",
+      pontos: [ponto(1, "2026-12-09", { competencia: "2026-09" as never, alunos_devendo: 20 })],
+    };
+    const resumo = {
+      ...H_RESUMO,
+      competencias: [...H_RESUMO.competencias, { value: "2026-09", label: "Setembro/2026" }],
+      series: [...H_RESUMO.series, setembro],
+      posicao: { ...H_RESUMO.posicao, tabela: [...H_RESUMO.posicao.tabela, { ...H_RESUMO.posicao.tabela[0], competencia: "2026-09", label: "Setembro/2026" }] },
+    };
+    await abrirHistorico(resumo);
+    await screen.findByText("Ana");
+    fireEvent.change(screen.getByLabelText("Competência da lista"), { target: { value: "2026-09" } });
+    await waitFor(() => expect(ultima(urlsHistorico("alunos"))).toBe("/api/inadimplencia/historico/alunos?rodada=1&competencia=2026-09&situacao=pagou&pagina=1"));
   });
 
   it("filtro de uploads: desmarcar uma rodada e Aplicar refaz o resumo só com as marcadas", async () => {
@@ -888,6 +906,27 @@ describe("Inadimplência: seletor Atual | Histórico", () => {
     await abrirHistorico();
     expect(await screen.findByText("“Pagou” inclui acordos e renegociações: a planilha não diferencia.")).toBeTruthy();
     expect(screen.getByText("O valor em aberto inclui juros e pode subir mesmo com alunos pagando.")).toBeTruthy();
+  });
+
+  it("apagar a última rodada: confirma, chama o DELETE dela e recarrega o resumo", async () => {
+    const confirmar = vi.spyOn(window, "confirm").mockReturnValue(true);
+    await abrirHistorico();
+    await screen.findByRole("group", { name: "Devendo" });
+    const resumos = urlsHistorico("resumo").length;
+    fireEvent.click(screen.getByRole("button", { name: "Apagar última rodada (09/01/2027)" }));
+    expect(confirmar.mock.calls[0][0]).toContain("09/01/2027");
+    await waitFor(() =>
+      expect(chamadas.filter((c) => c.metodo === "DELETE").map((c) => c.url)).toEqual(["/api/inadimplencia/historico/rodada/2"]),
+    );
+    await waitFor(() => expect(urlsHistorico("resumo").length).toBeGreaterThan(resumos));
+  });
+
+  it("apagar sem confirmar não chama nada", async () => {
+    vi.spyOn(window, "confirm").mockReturnValue(false);
+    await abrirHistorico();
+    await screen.findByRole("group", { name: "Devendo" });
+    fireEvent.click(screen.getByRole("button", { name: "Apagar última rodada (09/01/2027)" }));
+    expect(chamadas.some((c) => c.metodo === "DELETE")).toBe(false);
   });
 
   it("sem rodada enviada mostra o aviso", async () => {

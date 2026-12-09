@@ -300,3 +300,13 @@ def test_leitura_exige_pagina_inadimplencia(cli, leitura, monkeypatch):
     for url in ("/api/inadimplencia/historico/rodadas", "/api/inadimplencia/historico/resumo",
                 "/api/inadimplencia/historico/alunos?rodada=2"):
         assert cli.get(url).status_code == 403, url
+
+def test_arquivo_corrompido_nao_derruba_os_outros(cli, mem):
+    """Revisão final: .xlsx corrompido (ex.: HTML salvo como .xlsx) vira erro só dele, os outros gravam."""
+    r = _envia(cli, [("ago.xlsx", _planilha([("1", AGO, 100.0)])), ("quebrado.xlsx", io.BytesIO(b"<html>nao e xlsx</html>")),
+                     ("set.xlsx", _planilha([("3", SET, 70.0)]))])
+    d = r.get_json()
+    assert r.status_code == 200
+    assert sorted(mem.gravado) == [(1, "2026-08"), (1, "2026-09")]
+    erro = next(a for a in d["arquivos"] if a["nome"] == "quebrado.xlsx")
+    assert "não foi possível ler" in erro["erro"].lower()

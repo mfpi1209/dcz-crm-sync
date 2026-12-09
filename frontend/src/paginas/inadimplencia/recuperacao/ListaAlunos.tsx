@@ -13,13 +13,23 @@ const ABAS: { valor: Situacao; rotulo: string }[] = [
   { valor: "entrou", rotulo: "Entrou de novo" },
 ];
 
-/** Alunos da rodada da posição, por situação, 50 por página, com exportação CSV. */
-export function ListaAlunos({ rodadaId }: { rodadaId: number }) {
+export interface OpcaoLista {
+  competencia: string;
+  label: string;
+  /** Rodada da posição desta competência (a última dela até a data da posição). */
+  rodadaId: number;
+}
+
+/** Alunos de uma competência na rodada da posição dela, por situação, 50 por página, com CSV. */
+export function ListaAlunos({ opcoes }: { opcoes: OpcaoLista[] }) {
+  const [comp, setComp] = useState(opcoes[0]?.competencia ?? "");
   const [situacao, setSituacao] = useState<Situacao>("pagou");
   const [pagina, setPagina] = useState(1);
-  const qs = `rodada=${rodadaId}&situacao=${situacao}`;
+  const atual = opcoes.find((o) => o.competencia === comp) ?? opcoes[0];
+  const qs = `rodada=${atual?.rodadaId}&competencia=${atual?.competencia}&situacao=${situacao}`;
   const q = useQuery({
-    queryKey: ["inad-historico", "alunos", rodadaId, situacao, pagina],
+    queryKey: ["inad-historico", "alunos", atual?.rodadaId, atual?.competencia, situacao, pagina],
+    enabled: !!atual,
     queryFn: ({ signal }) => api<PaginaAlunos>(`${H}alunos?${qs}&pagina=${pagina}`, { signal }),
   });
   const total = q.data?.total ?? 0;
@@ -36,7 +46,21 @@ export function ListaAlunos({ rodadaId }: { rodadaId: number }) {
         </a>
       }
     >
-      <div className="segmentado mb-3" role="tablist" aria-label="Situação">
+      <div className="flex flex-wrap gap-2 items-center mb-3">
+      <select
+        className="controle"
+        aria-label="Competência da lista"
+        value={atual?.competencia ?? ""}
+        onChange={(e) => {
+          setComp(e.target.value);
+          setPagina(1);
+        }}
+      >
+        {opcoes.map((o) => (
+          <option key={o.competencia} value={o.competencia}>{o.label}</option>
+        ))}
+      </select>
+      <div className="segmentado" role="tablist" aria-label="Situação">
         {ABAS.map((a) => (
           <button
             key={a.valor}
@@ -51,6 +75,7 @@ export function ListaAlunos({ rodadaId }: { rodadaId: number }) {
             {a.rotulo}
           </button>
         ))}
+      </div>
       </div>
       {q.isError ? (
         <p role="alert" className="text-sm">{textoErro(q.error)}</p>

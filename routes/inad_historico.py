@@ -15,7 +15,7 @@ from pathlib import Path
 import csv
 import io
 
-from flask import Blueprint, Response, jsonify, request, session
+from flask import Blueprint, Response, current_app, jsonify, request, session
 
 from db import get_conn
 from helpers import BRT
@@ -120,6 +120,10 @@ def api_inad_historico_upload():
                 resultados.append(item)
             except ValueError as e:
                 resultados.append({"nome": nome, "erro": str(e)})
+            except Exception:  # arquivo corrompido, HTML salvo como .xlsx, falha de banco: só este arquivo
+                current_app.logger.exception("inad_historico: falha no arquivo %s", nome)
+                resultados.append({"nome": nome, "erro": "Não foi possível ler ou gravar este arquivo. "
+                                                         "Confira se é a planilha .xlsx original."})
     finally:
         shutil.rmtree(pasta, ignore_errors=True)
 

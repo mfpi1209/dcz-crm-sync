@@ -1,4 +1,4 @@
-import { useQuery } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { api } from "../../../api";
 import { Cartao, Indicador, textoErro } from "../comum";
@@ -39,7 +39,24 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
     queryFn: ({ signal }) => api<Resumo>(`${H}resumo${qs(filtro)}`, { signal }),
   });
 
+  const cliente = useQueryClient();
   const todasRodadas = rodadasQ.data?.rodadas ?? [];
+  const ultimaRodada = todasRodadas[0]; // a rota devolve a mais recente primeiro
+  const apagar = useMutation({
+    mutationFn: (id: number) => api<{ ok: boolean }>(`${H}rodada/${id}`, { method: "DELETE" }),
+    onSuccess: () => {
+      setRascunho(TODAS);
+      setFiltro(TODAS);
+      void cliente.invalidateQueries({ queryKey: ["inad-historico"] });
+    },
+    onError: (e) => window.alert("Erro: " + (e as Error).message),
+  });
+  function pedirApagar() {
+    if (!ultimaRodada) return;
+    const quando = fmtData(ultimaRodada.data);
+    if (!window.confirm(`Apagar a rodada de ${quando}?\nOs dados dela saem do Histórico. Esta ação não pode ser desfeita.`)) return;
+    apagar.mutate(ultimaRodada.id);
+  }
   const todasComps = [...new Set(todasRodadas.flatMap((r) => r.arquivos.map((a) => a.competencia)))].sort();
   const marcada = (id: number) => rascunho.rodadas == null || rascunho.rodadas.includes(id);
   const alternar = (id: number) =>
@@ -55,7 +72,11 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
 
   const resumo = resumoQ.data;
   const pos = resumo?.posicao ?? null;
-  const rodadaPos = pos ? resumo?.rodadas.find((r) => r.data === pos.data)?.id : undefined;
+  const opcoesLista = (pos?.tabela ?? []).flatMap((t) => {
+    const pontos = resumo?.series.find((s) => s.competencia === t.competencia)?.pontos ?? [];
+    const ultimo = pontos[pontos.length - 1];
+    return ultimo ? [{ competencia: t.competencia, label: t.label, rodadaId: ultimo.rodada_id }] : [];
+  });
 
   return (
     <div className="flex flex-col gap-6 max-w-6xl">
@@ -69,6 +90,11 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
               {fmtData(r.data)}
             </label>
           ))}
+          {ultimaRodada && (
+            <button type="button" className="controle text-xs" disabled={apagar.isPending} onClick={pedirApagar}>
+              {`Apagar última rodada (${fmtData(ultimaRodada.data)})`}
+            </button>
+          )}
         </div>
         <select
           className="controle"
@@ -179,7 +205,9 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
             </div>
           </Cartao>
 
-          {rodadaPos != null && <ListaAlunos rodadaId={rodadaPos} />}
+          {opcoesLista.length > 0 && (
+            <ListaAlunos key={`${pos.data}|${opcoesLista.map((o) => `${o.competencia}:${o.rodadaId}`).join(",")}`} opcoes={opcoesLista} />
+          )}
         </>
       )}
     </div>
