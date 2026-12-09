@@ -6,7 +6,7 @@ import { App, FUTURO_ROUTER } from "../../App";
 import type { Me } from "../../me";
 import { acoesDoJob } from "./ui/TabelaJobs";
 import { intervaloDaVisao } from "./visao/VisaoGeral";
-import { combina } from "./fila/Fila";
+import { combina, passaNosFiltros } from "./fila/Fila";
 import type { Job } from "./tipos";
 
 vi.mock("../../rastreio", () => ({ registrarAcesso: vi.fn() }));
@@ -101,10 +101,10 @@ describe("regras puras", () => {
     expect(intervaloDaVisao(false, false)).toBe(30000);
   });
   it("ações por status e papel", () => {
-    expect(acoesDoJob(JOBS[1], false)).toEqual(["reprocessar", "arquivar"]);
-    expect(acoesDoJob(JOBS[1], true)).toEqual(["reprocessar", "devolver", "arquivar"]);
+    expect(acoesDoJob(JOBS[1], false)).toEqual(["reprocessar", "tratar", "arquivar"]);
+    expect(acoesDoJob(JOBS[1], true)).toEqual(["reprocessar", "devolver", "tratar", "arquivar"]);
     expect(acoesDoJob(JOBS[3], true)).toEqual(["cancelar"]);
-    expect(acoesDoJob(JOBS[2], true)).toEqual(["reprocessar", "arquivar"]); // origem painel, sem devolver
+    expect(acoesDoJob(JOBS[2], true)).toEqual(["reprocessar", "tratar", "arquivar"]); // origem painel, sem devolver
   });
   it("busca por nome sem acento, CPF mascarado, dígitos e SIAA", () => {
     expect(combina(JOBS[1], "joao")).toBe(true);
@@ -532,5 +532,71 @@ describe("Fila: Arquivados", () => {
     fireEvent.click(within(await screen.findByRole("dialog", { name: "Desarquivar J2?" })).getByRole("button", { name: "Desarquivar" }));
     await waitFor(() => expect(posts().map((p) => p.url)).toEqual(["orq/fila/J2/arquivar"]));
     expect(JSON.parse(posts()[0].body ?? "{}")).toEqual({ desfazer: true });
+  });
+});
+
+describe("Fila: filtros", () => {
+  const SEM = { tratativa: "", forma: "", periodo: "", motor: "" };
+  const agora = new Date("2026-12-09T15:00:00");
+  it("regras puras: tratativa (pendente = terminada sem marca), forma, motor e período", () => {
+    const resolvido: Job = { ...JOBS[1], tratativa: { estado: "resolvido", por: "Ana" } };
+    expect(passaNosFiltros(resolvido, { ...SEM, tratativa: "resolvido" }, agora)).toBe(true);
+    expect(passaNosFiltros(resolvido, { ...SEM, tratativa: "pendente" }, agora)).toBe(false);
+    expect(passaNosFiltros(JOBS[1], { ...SEM, tratativa: "pendente" }, agora)).toBe(true);
+    expect(passaNosFiltros(JOBS[3], { ...SEM, tratativa: "pendente" }, agora)).toBe(false); // na fila: ainda não se trata
+    expect(passaNosFiltros(JOBS[0], { ...SEM, forma: "Múltipla Escolha" }, agora)).toBe(true);
+    expect(passaNosFiltros(JOBS[1], { ...SEM, forma: "Múltipla Escolha" }, agora)).toBe(false);
+    expect(passaNosFiltros(JOBS[0], { ...SEM, motor: "api" }, agora)).toBe(true);
+    expect(passaNosFiltros(JOBS[0], { ...SEM, motor: "browser" }, agora)).toBe(false);
+    const hoje: Job = { ...JOBS[1], criadoEm: "2026-12-09T08:00:00" };
+    expect(passaNosFiltros(hoje, { ...SEM, periodo: "hoje" }, agora)).toBe(true);
+    expect(passaNosFiltros(JOBS[0], { ...SEM, periodo: "hoje" }, agora)).toBe(false); // 30/11
+    expect(passaNosFiltros(JOBS[0], { ...SEM, periodo: "30d" }, agora)).toBe(true);
+    expect(passaNosFiltros(JOBS[1], { ...SEM, periodo: "7d" }, agora)).toBe(false); // sem data
+  });
+
+  it("os seletores filtram a tabela, vão para a URL e Limpar filtros volta tudo", async () => {
+    abrir({ caminho: "/inscricao_automatica/fila", jobs: [JOBS[0], JOBS[1], { ...JOBS[7], tratativa: { estado: "resolvido", por: "Ana", em: "2026-12-09T13:00:00Z" } }] });
+    await screen.findByText("Maria");
+    expect(screen.getByText("3 inscrições")).toBeTruthy();
+    fireEvent.change(screen.getByRole("combobox", { name: "Forma de ingresso" }), { target: { value: "ENEM" } });
+    await waitFor(() => expect(screen.queryByText("Maria")).toBeNull());
+    expect(screen.getByText("João")).toBeTruthy();
+    expect(screen.getByTestId("local").textContent).toContain("forma=ENEM");
+    fireEvent.change(screen.getByRole("combobox", { name: "Tratativa" }), { target: { value: "resolvido" } });
+    await waitFor(() => expect(screen.queryByText("João")).toBeNull());
+    expect(screen.getByText("Nina")).toBeTruthy();
+    expect(screen.getByText("1 inscrição")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
+    expect(await screen.findByText("Maria")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Limpar filtros" })).toBeNull();
+  });
+});
+
+describe("Fila: tratativa", () => {
+  it("operador marca Resolvido com nota; o selo aparece na linha", async () => {
+    abrir({ caminho: "/inscricao_automatica/fila", jobs: [JOBS[1], { ...JOBS[0], tratativa: { estado: "revisado", por: "Ana", em: "2026-12-09T13:00:00Z", nota: "ok" } }] });
+    expect(await screen.findByText("Revisado")).toBeTruthy();
+    expect(screen.queryByRole("button", { name: "Marcar tratativa de J4" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Marcar tratativa de J2" }));
+    const dlg = await screen.findByRole("dialog", { name: "Tratativa de J2" });
+    expect((within(dlg).getByRole("radio", { name: /Resolvido/ }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(dlg).getByRole("radio", { name: /Em análise/ }));
+    fireEvent.change(within(dlg).getByRole("textbox", { name: "Nota (opcional)" }), { target: { value: "olhando no SIAA" } });
+    fireEvent.click(within(dlg).getByRole("button", { name: "Salvar tratativa" }));
+    await waitFor(() => expect(posts().map((p) => p.url)).toEqual(["orq/fila/J2/tratativa"]));
+    expect(JSON.parse(posts()[0].body ?? "{}")).toEqual({ estado: "em_analise", nota: "olhando no SIAA" });
+    expect(await screen.findByText("J2 marcada como Em análise.")).toBeTruthy();
+  });
+
+  it("abre já no estado atual e Pendente tira a marcação", async () => {
+    abrir({ caminho: "/inscricao_automatica/fila", jobs: [{ ...JOBS[1], tratativa: { estado: "revisado", por: "Ana" } }] });
+    fireEvent.click(await screen.findByRole("button", { name: "Marcar tratativa de J2" }));
+    const dlg = await screen.findByRole("dialog", { name: "Tratativa de J2" });
+    expect((within(dlg).getByRole("radio", { name: /Revisado/ }) as HTMLInputElement).checked).toBe(true);
+    fireEvent.click(within(dlg).getByRole("radio", { name: /Pendente/ }));
+    fireEvent.click(within(dlg).getByRole("button", { name: "Salvar tratativa" }));
+    await waitFor(() => expect(posts().length).toBe(1));
+    expect(JSON.parse(posts()[0].body ?? "{}")).toEqual({ estado: "" });
   });
 });

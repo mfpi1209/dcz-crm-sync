@@ -4,10 +4,10 @@ import { chamar } from "../api";
 import { chaves } from "../chaves";
 import type { Job, RespostaFila } from "../tipos";
 import { useAcoesJob } from "../ui/AcoesJob";
-import { textoErro } from "../ui/formato";
+import { FORMA_CURTA, NOME_MOTOR, TRATATIVA, textoErro } from "../ui/formato";
 import { useAdmin } from "../ui/papel";
 import { useAcompanhamento } from "../ui/prova";
-import { TabelaJobs } from "../ui/TabelaJobs";
+import { TabelaJobs, terminado } from "../ui/TabelaJobs";
 import { usarAviso } from "../ui/usarAviso";
 import { Retorno } from "./Retorno";
 
@@ -19,6 +19,52 @@ export const FILTROS_FILA = [
   { valor: "sucesso", nome: "Inscritos" },
   { valor: "arquivados", nome: "Arquivados" },
 ] as const;
+
+export const FILTROS_TRATATIVA = [
+  { valor: "", nome: "Todas" },
+  { valor: "pendente", nome: "Pendentes" },
+  { valor: "em_analise", nome: TRATATIVA.em_analise.rotulo },
+  { valor: "revisado", nome: TRATATIVA.revisado.rotulo },
+  { valor: "resolvido", nome: TRATATIVA.resolvido.rotulo },
+] as const;
+
+export const FILTROS_PERIODO = [
+  { valor: "", nome: "Todo o período" },
+  { valor: "hoje", nome: "Hoje" },
+  { valor: "7d", nome: "Últimos 7 dias" },
+  { valor: "30d", nome: "Últimos 30 dias" },
+] as const;
+
+export interface FiltrosFila { tratativa: string; forma: string; periodo: string; motor: string }
+
+/** Forma de ingresso como aparece na tabela ("Vestibular Múltipla Escolha" → "Múltipla Escolha"). */
+export const formaDoJob = (j: Job): string => {
+  const f = j.resumo?.forma ?? "";
+  return FORMA_CURTA[f] || f;
+};
+
+function inicioDoPeriodo(periodo: string, agora: Date): number | null {
+  if (periodo === "hoje") return new Date(agora.getFullYear(), agora.getMonth(), agora.getDate()).getTime();
+  if (periodo === "7d") return agora.getTime() - 7 * 86_400_000;
+  if (periodo === "30d") return agora.getTime() - 30 * 86_400_000;
+  return null;
+}
+
+/** Filtros do navegador: tratativa (pendente = terminada sem marcação), forma, período (recebida) e motor. */
+export function passaNosFiltros(j: Job, f: FiltrosFila, agora = new Date()): boolean {
+  if (f.tratativa) {
+    const estado = j.tratativa?.estado && j.tratativa.estado !== "pendente" ? j.tratativa.estado : "";
+    if (f.tratativa === "pendente" ? estado !== "" || !terminado(j) : estado !== f.tratativa) return false;
+  }
+  if (f.forma && formaDoJob(j) !== f.forma) return false;
+  if (f.motor && (j.engine ?? "") !== f.motor) return false;
+  const desde = inicioDoPeriodo(f.periodo, agora);
+  if (desde !== null) {
+    const t = Date.parse(j.criadoEm ?? "");
+    if (!Number.isFinite(t) || t < desde) return false;
+  }
+  return true;
+}
 
 const digitos = (v: string) => v.replace(/\D/g, "");
 const sem = (v: string) => v.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
@@ -47,8 +93,21 @@ export function Fila() {
   const [params, setParams] = useSearchParams();
   const status = params.get("status") ?? "";
   const busca = params.get("q") ?? "";
+  const filtros: FiltrosFila = {
+    tratativa: params.get("tratativa") ?? "",
+    forma: params.get("forma") ?? "",
+    periodo: params.get("periodo") ?? "",
+    motor: params.get("motor") ?? "",
+  };
+  const algumFiltro = Object.values(filtros).some(Boolean) || !!busca;
 
-  function mudarParam(chave: "status" | "q", valor: string) {
+  function limparFiltros() {
+    const novo = new URLSearchParams(params);
+    for (const k of ["tratativa", "forma", "periodo", "motor", "q"]) novo.delete(k);
+    setParams(novo);
+  }
+
+  function mudarParam(chave: "status" | "q" | keyof FiltrosFila, valor: string) {
     const novo = new URLSearchParams(params);
     if (valor) novo.set(chave, valor);
     else novo.delete(chave);
@@ -61,7 +120,10 @@ export function Fila() {
     refetchInterval: 10_000,
   });
 
-  const jobs = (lista.data?.ok ? lista.data.jobs : []).filter((j) => combina(j, busca));
+  const todos = lista.data?.ok ? lista.data.jobs : [];
+  const formas = [...new Set(todos.map(formaDoJob).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
+  if (filtros.forma && !formas.includes(filtros.forma)) formas.push(filtros.forma);
+  const jobs = todos.filter((j) => combina(j, busca) && passaNosFiltros(j, filtros));
   const erro = lista.error ? textoErro(lista.error) : lista.data && !lista.data.ok ? "Não consegui ler a fila." : null;
 
   return (
@@ -94,13 +156,39 @@ export function Fila() {
             />
           </div>
         </div>
+        <div role="group" aria-label="Mais filtros" className="flex items-end gap-2 flex-wrap">
+          <Seletor rotulo="Tratativa" valor={filtros.tratativa} onMudar={(v) => mudarParam("tratativa", v)} opcoes={FILTROS_TRATATIVA} />
+          <Seletor
+            rotulo="Forma de ingresso"
+            valor={filtros.forma}
+            onMudar={(v) => mudarParam("forma", v)}
+            opcoes={[{ valor: "", nome: "Todas" }, ...formas.map((f) => ({ valor: f, nome: f }))]}
+          />
+          <Seletor rotulo="Período" valor={filtros.periodo} onMudar={(v) => mudarParam("periodo", v)} opcoes={FILTROS_PERIODO} />
+          <Seletor
+            rotulo="Motor"
+            valor={filtros.motor}
+            onMudar={(v) => mudarParam("motor", v)}
+            opcoes={[{ valor: "", nome: "Todos" }, ...Object.entries(NOME_MOTOR).map(([valor, nome]) => ({ valor, nome }))]}
+          />
+          {algumFiltro && (
+            <button type="button" className="controle" onClick={limparFiltros}>
+              Limpar filtros
+            </button>
+          )}
+          {!lista.isPending && (
+            <span className="text-sm ml-auto" style={{ color: "var(--text-secondary)" }} aria-live="polite">
+              {jobs.length === 1 ? "1 inscrição" : `${jobs.length} inscrições`}
+            </span>
+          )}
+        </div>
         <TabelaJobs
-          key={`${status}|${busca}`}
+          key={`${status}|${busca}|${Object.values(filtros).join("|")}`}
           jobs={jobs}
           acomp={acomp}
           carregando={lista.isPending}
           erro={erro}
-          vazio={busca ? "Nenhuma inscrição bate com a busca." : undefined}
+          vazio={algumFiltro ? "Nenhuma inscrição bate com a busca e os filtros." : undefined}
           acoes={acoes}
         />
       </section>
@@ -110,5 +198,20 @@ export function Fila() {
       {confirmacao}
       {toast}
     </div>
+  );
+}
+
+function Seletor({ rotulo, valor, opcoes, onMudar }: { rotulo: string; valor: string; opcoes: readonly { valor: string; nome: string }[]; onMudar: (v: string) => void }) {
+  return (
+    <label className="flex flex-col gap-0.5 text-xs font-semibold" style={{ color: "var(--text-muted)" }}>
+      {rotulo}
+      <select className="controle !py-1 !text-sm" value={valor} onChange={(e) => onMudar(e.target.value)} style={{ fontWeight: 400 }}>
+        {opcoes.map((o) => (
+          <option key={o.valor || "todas"} value={o.valor}>
+            {o.nome}
+          </option>
+        ))}
+      </select>
+    </label>
   );
 }

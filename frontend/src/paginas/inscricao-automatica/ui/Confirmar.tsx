@@ -1,4 +1,4 @@
-import { useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useEffect, useId, useRef, useState } from "react";
 
 export interface PropsConfirmar {
   titulo: string;
@@ -6,6 +6,8 @@ export interface PropsConfirmar {
   acao: string;
   perigo?: boolean;
   alertaTexto?: boolean;
+  /** Conteúdo extra entre o texto e o campo de motivo (ex.: escolha da tratativa). */
+  extra?: ReactNode;
   /** Rótulo do campo de motivo opcional; sem ele o campo não aparece. */
   campoMotivo?: string;
   ocupado?: boolean;
@@ -78,6 +80,7 @@ export function Confirmar(p: PropsConfirmar) {
         >
           {p.texto}
         </p>
+        {p.extra}
         {p.campoMotivo && (
           <label className="flex flex-col gap-1 text-xs font-semibold" style={{ color: "var(--text-secondary)" }}>
             {p.campoMotivo}
