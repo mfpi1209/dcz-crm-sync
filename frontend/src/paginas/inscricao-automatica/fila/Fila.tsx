@@ -6,7 +6,7 @@ import type { Job, RespostaFila } from "../tipos";
 import { useAcoesJob } from "../ui/AcoesJob";
 import { FORMA_CURTA, NOME_MOTOR, TRATATIVA, textoErro } from "../ui/formato";
 import { useAdmin } from "../ui/papel";
-import { useAcompanhamento } from "../ui/prova";
+import { type Acompanhamento, GRUPOS_RESULTADO, grupoDoResultado, useAcompanhamento } from "../ui/prova";
 import { TabelaJobs, terminado } from "../ui/TabelaJobs";
 import { usarAviso } from "../ui/usarAviso";
 import { Retorno } from "./Retorno";
@@ -35,7 +35,9 @@ export const FILTROS_PERIODO = [
   { valor: "30d", nome: "Últimos 30 dias" },
 ] as const;
 
-export interface FiltrosFila { tratativa: string; forma: string; periodo: string; motor: string }
+export interface FiltrosFila { tratativa: string; resultado: string; forma: string; periodo: string; motor: string }
+
+export const FILTROS_RESULTADO = [{ valor: "", nome: "Todos" }, ...GRUPOS_RESULTADO.map(({ valor, nome }) => ({ valor, nome }))];
 
 /** Forma de ingresso como aparece na tabela ("Vestibular Múltipla Escolha" → "Múltipla Escolha"). */
 export const formaDoJob = (j: Job): string => {
@@ -50,8 +52,9 @@ function inicioDoPeriodo(periodo: string, agora: Date): number | null {
   return null;
 }
 
-/** Filtros do navegador: tratativa (pendente = terminada sem marcação), forma, período (recebida) e motor. */
-export function passaNosFiltros(j: Job, f: FiltrosFila, agora = new Date()): boolean {
+/** Filtros do navegador: tratativa (pendente = terminada sem marcação), resultado (prova/matrícula), forma, período (recebida) e motor. */
+export function passaNosFiltros(j: Job, f: FiltrosFila, agora = new Date(), acomp: Acompanhamento = { porJob: {}, ok: false }): boolean {
+  if (f.resultado && grupoDoResultado(j, acomp) !== f.resultado) return false;
   if (f.tratativa) {
     const estado = j.tratativa?.estado && j.tratativa.estado !== "pendente" ? j.tratativa.estado : "";
     if (f.tratativa === "pendente" ? estado !== "" || !terminado(j) : estado !== f.tratativa) return false;
@@ -95,6 +98,7 @@ export function Fila() {
   const busca = params.get("q") ?? "";
   const filtros: FiltrosFila = {
     tratativa: params.get("tratativa") ?? "",
+    resultado: params.get("resultado") ?? "",
     forma: params.get("forma") ?? "",
     periodo: params.get("periodo") ?? "",
     motor: params.get("motor") ?? "",
@@ -103,7 +107,7 @@ export function Fila() {
 
   function limparFiltros() {
     const novo = new URLSearchParams(params);
-    for (const k of ["tratativa", "forma", "periodo", "motor", "q"]) novo.delete(k);
+    for (const k of ["tratativa", "resultado", "forma", "periodo", "motor", "q"]) novo.delete(k);
     setParams(novo);
   }
 
@@ -123,7 +127,7 @@ export function Fila() {
   const todos = lista.data?.ok ? lista.data.jobs : [];
   const formas = [...new Set(todos.map(formaDoJob).filter(Boolean))].sort((a, b) => a.localeCompare(b, "pt-BR"));
   if (filtros.forma && !formas.includes(filtros.forma)) formas.push(filtros.forma);
-  const jobs = todos.filter((j) => combina(j, busca) && passaNosFiltros(j, filtros));
+  const jobs = todos.filter((j) => combina(j, busca) && passaNosFiltros(j, filtros, new Date(), acomp));
   const erro = lista.error ? textoErro(lista.error) : lista.data && !lista.data.ok ? "Não consegui ler a fila." : null;
 
   return (
@@ -157,6 +161,7 @@ export function Fila() {
           </div>
         </div>
         <div role="group" aria-label="Mais filtros" className="flex items-end gap-2 flex-wrap">
+          <Seletor rotulo="Resultado" valor={filtros.resultado} onMudar={(v) => mudarParam("resultado", v)} opcoes={FILTROS_RESULTADO} />
           <Seletor rotulo="Tratativa" valor={filtros.tratativa} onMudar={(v) => mudarParam("tratativa", v)} opcoes={FILTROS_TRATATIVA} />
           <Seletor
             rotulo="Forma de ingresso"

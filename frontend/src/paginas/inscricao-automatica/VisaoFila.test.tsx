@@ -536,7 +536,7 @@ describe("Fila: Arquivados", () => {
 });
 
 describe("Fila: filtros", () => {
-  const SEM = { tratativa: "", forma: "", periodo: "", motor: "" };
+  const SEM = { tratativa: "", resultado: "", forma: "", periodo: "", motor: "" };
   const agora = new Date("2026-12-09T15:00:00");
   it("regras puras: tratativa (pendente = terminada sem marca), forma, motor e período", () => {
     const resolvido: Job = { ...JOBS[1], tratativa: { estado: "resolvido", por: "Ana" } };
@@ -555,6 +555,22 @@ describe("Fila: filtros", () => {
     expect(passaNosFiltros(JOBS[1], { ...SEM, periodo: "7d" }, agora)).toBe(false); // sem data
   });
 
+  it("resultado: aprovado, aguardando prova, matriculado e inscrição sem resultado", () => {
+    const acomp = { ok: true, porJob: {
+      J1: { id: "J1", resultado: "aprovado" },
+      A: { id: "A", status: 0 },
+      M: { id: "M", matriculado: true },
+      N: { id: "N", naoAbriu: true },
+    } } as unknown as Parameters<typeof passaNosFiltros>[3];
+    const ins = (id: string): Job => ({ ...JOBS[0], id });
+    expect(passaNosFiltros(JOBS[0], { ...SEM, resultado: "aprovado" }, agora, acomp)).toBe(true);
+    expect(passaNosFiltros(JOBS[0], { ...SEM, resultado: "reprovado" }, agora, acomp)).toBe(false);
+    expect(passaNosFiltros(ins("A"), { ...SEM, resultado: "aguardando_prova" }, agora, acomp)).toBe(true); // prova liberada
+    expect(passaNosFiltros(ins("M"), { ...SEM, resultado: "matriculado" }, agora, acomp)).toBe(true);
+    expect(passaNosFiltros(ins("N"), { ...SEM, resultado: "nao_abriu" }, agora, acomp)).toBe(true);
+    expect(passaNosFiltros(JOBS[1], { ...SEM, resultado: "aprovado" }, agora, acomp)).toBe(false); // falhou: sem resultado
+  });
+
   it("os seletores filtram a tabela, vão para a URL e Limpar filtros volta tudo", async () => {
     abrir({ caminho: "/inscricao_automatica/fila", jobs: [JOBS[0], JOBS[1], { ...JOBS[7], tratativa: { estado: "resolvido", por: "Ana", em: "2026-12-09T13:00:00Z" } }] });
     await screen.findByText("Maria");
@@ -569,6 +585,12 @@ describe("Fila: filtros", () => {
     expect(screen.getByText("1 inscrição")).toBeTruthy();
     fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
     expect(await screen.findByText("Maria")).toBeTruthy();
+    // resultado: só a Maria (J1) está aprovada no acompanhamento
+    fireEvent.change(screen.getByRole("combobox", { name: "Resultado" }), { target: { value: "aprovado" } });
+    await waitFor(() => expect(screen.queryByText("João")).toBeNull());
+    expect(screen.getByText("Maria")).toBeTruthy();
+    expect(screen.getByTestId("local").textContent).toContain("resultado=aprovado");
+    fireEvent.click(screen.getByRole("button", { name: "Limpar filtros" }));
     expect(screen.queryByRole("button", { name: "Limpar filtros" })).toBeNull();
   });
 });
