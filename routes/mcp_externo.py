@@ -359,6 +359,67 @@ def _chamar(u, caminho, metodo="GET", query=None, corpo=None, nome_tela=""):
 
 
 # ── ferramentas novas (as do Assistente IA são reaproveitadas abaixo) ────
+# 09/12/2026: no primeiro teste real, o ChatGPT leu `aberto` como "matrículas em aberto" e `perdido` como
+# "valor perdido (R$)". Os números estavam certos; os nomes curtos é que eram ambíguos. O MCP devolve os
+# mesmos números com nomes autoexplicativos e uma legenda (o Assistente IA e o painel não mudam).
+_KPIS = {
+    "matriculas": ("matriculas_no_periodo", "Matrículas (RGMs) com data de matrícula no período. Venda = matrícula do SIAA."),
+    "em_curso": ("matriculas_que_contam", "Matrículas do período que contam como venda (EM CURSO no último relatório)."),
+    "evasao": ("evasao_transferidos", "Matrículas do período que viraram TRANSFERIDO (saíram do relatório ou nunca entraram)."),
+    "aberto": ("negocios_em_aberto_na_carteira", "QUANTIDADE de negócios em aberto (nem ganhos nem perdidos) na carteira "
+               "ATUAL do Pipeline Principal do Bwipo. Não depende do período e não são matrículas."),
+    "perdido": ("negocios_perdidos_na_carteira", "QUANTIDADE de negócios perdidos na carteira ATUAL do Pipeline Principal. "
+                "Não depende do período e não é valor em dinheiro."),
+    "media": ("media_de_matriculas_por_dia_com_venda", "Matrículas que contam divididas pelos dias do período que tiveram matrícula."),
+    "dias": ("dias_com_matricula", "Dias do período com pelo menos uma matrícula que conta."),
+    "ticket": ("valor_medio_do_negocio_em_reais", "Média do valor (R$) dos negócios do Bwipo das matrículas que contam."),
+    "fora_padrao": ("rgms_fora_do_padrao", "RGMs com prefixo fora do padrão do ciclo (conferir no painel)."),
+    "prefixo": ("prefixo_rgm_do_ciclo", "Prefixo de RGM dominante do ciclo."),
+    "vendas_6m": ("matriculas_mesmo_periodo_6_meses_antes", "Matrículas no mesmo intervalo, 6 meses antes."),
+    "vendas_1a": ("matriculas_mesmo_periodo_1_ano_antes", "Matrículas no mesmo intervalo, 1 ano antes."),
+    "pct_6m": ("variacao_percentual_vs_6_meses", "Variação % das matrículas contra 6 meses antes."),
+    "pct_1a": ("variacao_percentual_vs_1_ano", "Variação % das matrículas contra 1 ano antes."),
+    "delta_6m": ("diferenca_vs_6_meses", "Diferença em matrículas contra 6 meses antes."),
+    "delta_1a": ("diferenca_vs_1_ano", "Diferença em matrículas contra 1 ano antes."),
+    "compare_6m_period": ("periodo_comparado_6_meses", "Intervalo usado na comparação de 6 meses."),
+    "compare_1a_period": ("periodo_comparado_1_ano", "Intervalo usado na comparação de 1 ano."),
+}
+_RANKING = {
+    "agente": ("consultor", "Consultor dono da venda (regra do dono da venda do painel)."),
+    "matriculas": ("matriculas_que_contam", "Matrículas do período que contam como venda."),
+    "evasao": ("evasao_transferidos", "Matrículas do período que viraram TRANSFERIDO."),
+    "pos": ("matriculas_de_pos", "Das matrículas que contam, quantas são de Pós-Graduação."),
+    "aberto": ("negocios_em_aberto_na_carteira", "QUANTIDADE de negócios em aberto na carteira ATUAL do consultor."),
+    "perdido": ("negocios_perdidos_na_carteira", "QUANTIDADE de negócios perdidos na carteira ATUAL do consultor."),
+    "conv": ("conversao_percentual", "Matrículas ÷ leads criados no Pipeline Principal no período, em %."),
+    "meta": ("meta", "Meta de matrículas do período."),
+    "intermediaria": ("meta_intermediaria", "Meta intermediária do período."),
+    "supermeta": ("supermeta", "Supermeta do período."),
+    "posicao": ("posicao_no_ranking", "Posição no ranking geral do período."),
+}
+
+
+def _renomear(d: dict, mapa: dict, descartar=("sem_data",)) -> dict:
+    return {mapa[k][0] if k in mapa else k: v for k, v in (d or {}).items() if k not in descartar}
+
+
+def t_vendas_resumo(u, a, esc):
+    dados = dict(aia.t_vendas_resumo(u, a, esc))
+    if isinstance(dados.get("kpis"), dict):
+        dados["indicadores"] = _renomear(dados.pop("kpis"), _KPIS)
+    for chave in ("ranking", "consultores"):
+        if isinstance(dados.get(chave), list):
+            dados[chave] = [_renomear(r, _RANKING) for r in dados[chave]]
+    if isinstance(dados.get("soma_do_escopo"), dict):
+        dados["soma_do_escopo"] = _renomear(dados["soma_do_escopo"], _RANKING)
+    if isinstance(dados.get("polos"), list):
+        dados["matriculas_por_polo"] = dados.pop("polos")
+    if isinstance(dados.get("por_dia"), list):
+        dados["matriculas_por_dia"] = dados.pop("por_dia")
+    dados["legenda"] = {novo: texto for novo, texto in list(_RANKING.values()) + list(_KPIS.values())}
+    return dados
+
+
 def t_repasse(u, a, esc):
     """Repasse do Assistente, sem a taxa para quem não é admin (com taxa e repasse por aluno, daria para
     calcular o valor recebido, que é só de admin)."""
@@ -482,7 +543,7 @@ def p_venda(u, a, esc):
 
 # nome → (função, recurso no MCP, fonte, link, tipo)   tipo: leitura | escrita
 FERRAMENTAS: dict[str, tuple] = {
-    "vendas_resumo": (aia.t_vendas_resumo, "vendas", "Dashboard Comercial Bwipo", "/app/bwipo_comercial", "leitura"),
+    "vendas_resumo": (t_vendas_resumo, "vendas", "Dashboard Comercial Bwipo", "/app/bwipo_comercial", "leitura"),
     "vendas_matriculas": (aia.t_vendas_matriculas, "vendas", "Dashboard Comercial Bwipo", "/app/bwipo_comercial", "leitura"),
     "vendas_evasao": (t_evasao, "vendas", "Dashboard Comercial Bwipo (evasão)", "/app/bwipo_comercial", "leitura"),
     "vendas_consultar_rgm": (aia.t_consultar_rgm, "vendas", "Consultar RGM", "/app/bwipo_comercial", "leitura"),

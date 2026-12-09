@@ -251,7 +251,9 @@ CATALOGO: dict[str, Ferramenta] = {f.nome: f for f in [
     # ── Dashboard comercial, matrículas, conversão e evasão ──
     _f("vendas_resumo", "Resumo de vendas do período",
        "Matrículas (venda = matrícula do SIAA), em curso, evasão, conversão, ranking e evolução diária no período. "
-       "Com acesso total traz os indicadores da empresa; abaixo disso, só os consultores do seu escopo.",
+       "Com acesso total traz os indicadores da empresa; abaixo disso, só os consultores do seu escopo. "
+       "A resposta traz uma `legenda`: negócios em aberto/perdidos são QUANTIDADES da carteira atual do Bwipo "
+       "(não são matrículas nem dinheiro); o único valor em reais é valor_medio_do_negocio_em_reais.",
        Periodo, "vendas", "leitura", "consulta", "painel", "Dashboard Comercial Bwipo"),
     _f("vendas_matriculas", "Lista de matrículas",
        "Matrículas do período (RGM, nome, situação, polo, curso, consultor), paginadas de 50 em 50. "
