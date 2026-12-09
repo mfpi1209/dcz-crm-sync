@@ -323,6 +323,7 @@ from db import (
     _ensure_academico_interacoes_page,
     _ensure_suporte_comercial_users,
     _ensure_xl_snapshots_table,
+    _ensure_inad_hist_tables,
     _ensure_engagement_tables,
     _ensure_avisos_tables,
     _ensure_siaa_incidentes_table,
@@ -358,6 +359,7 @@ troca_senha.garantir_coluna(_nav_get_conn)  # app_users.precisa_trocar_senha (26
 _ensure_academico_interacoes_page()
 _ensure_suporte_comercial_users()
 _ensure_xl_snapshots_table()
+_ensure_inad_hist_tables()
 _ensure_engagement_tables()
 _ensure_avisos_tables()
 _ensure_siaa_incidentes_table()
