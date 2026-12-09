@@ -10,6 +10,14 @@
 
 **Spec:** `docs/superpowers/specs/2026-12-09-inadimplencia-historico-design.md` (ler antes; este plano argumenta a partir dela).
 
+## Mudança de 09/12 (pedido do usuário depois do plano)
+
+Sem Postgres local. As tabelas são criadas **direto no banco de produção** (o executor roda a criação) e a visualização usa o painel local apontando para produção. Por isso:
+- **Task 0** vira só o script `scripts/painel_local.ps1`: usa o `.env` de sempre, com `AGENDADOR=nenhum` (nenhum job roda na máquina) e `DEV_SKIP_AUTH=1`. Sem instalar nada.
+- **Task 2:** os testes de integração rodam no banco de produção **num schema temporário** (`inad_hist_teste_<aleatório>`, criado e apagado pela fixture, com cópias mínimas de `xl_snapshots`/`xl_rows`), só com `INAD_HIST_TEST_BANCO=1`. Depois dos testes, o executor cria as 4 tabelas reais em produção com `_ensure_inad_hist_tables()`.
+- **Rodada simulada (data manual)** só nos testes do schema temporário. Em produção entra apenas a rodada real com as 5 planilhas; `INAD_HIST_PERMITIR_DATA` nunca é ligado com o banco de produção.
+- Onde o plano diz "banco local" ou `INAD_HIST_TEST_DSN`, leia-se o acima.
+
 ## Global Constraints
 
 - **Não mudar a aba Atual:** nada em `routes/inadimplencia.py`, nas rotas `/api/inadimplencia/*` existentes, em `xl_snapshots`/`xl_rows`, no card Inadimplentes do upload, nem no comportamento de `paginas/Inadimplencia.tsx` quando "Atual" está selecionado.
@@ -18,7 +26,7 @@
 - Situações (texto exato no banco): `devendo`, `pagou`, `saiu`, `sem_matricula`, `entrou`.
 - Rodada = data do upload em BRT (`helpers.BRT`); mesma competência no mesmo dia substitui.
 - Data de rodada manual só com a variável de ambiente `INAD_HIST_PERMITIR_DATA=1` (teste local); sem ela, enviar `data_rodada` → 400.
-- O painel local de teste **nunca** aponta para o banco de produção.
+- O painel local aponta para produção (pedido de 09/12), sempre com `AGENDADOR=nenhum` e sem `INAD_HIST_PERMITIR_DATA`.
 - Trabalho na branch local `william-inad-historico`, enviada para `origin/William` (`git push origin HEAD:William`). Merge na `master` só com ok do usuário.
 - Nova decisão registrada no topo do `AGENTS.md` (formato do arquivo).
 - Testes locais (pytest + vitest + painel em localhost) antes de cada commit, a pedido do usuário.
