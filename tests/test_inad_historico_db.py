@@ -160,3 +160,26 @@ def test_base_da_atual_prefere_o_ultimo_relatorio_do_proprio_mes(cur):
     # rodada antes do fim do mês: só vale o que já existia até ali
     sid, quando, _ = dbh.base_da_atual(cur, "2026-10", date(2026, 10, 20))
     assert sid == ids["2026-10-06"]
+
+def _com(rgm, dia, comissao, pago=200.0, titulo="26205/06"):
+    return {"rgm": rgm, "titulo": titulo, "tipo_titulo": "MENSALIDADE", "data_pgto": date(2026, 11, dia),
+            "forma": "PIX", "pct": 30.0, "valor_pago": pago, "valor_comissao": comissao}
+
+
+def test_comissao_grava_sem_duplicar_e_resume(cur):
+    assert dbh.gravar_comissao(cur, [_com("1", 10, 30.0), _com("2", 12, 15.0)], "c.xlsx", "teste") == 2
+    assert dbh.gravar_comissao(cur, [_com("1", 10, 30.0), _com("3", 20, 9.0)], "c.xlsx", "teste") == 1
+    r = dbh.resumo_comissao(cur)
+    assert r["pagamentos"] == 3 and r["de"] == "2026-11-10" and r["ate"] == "2026-11-20"
+
+
+def test_recalcular_repasse_grava_no_resumo_da_rodada(cur):
+    _grava(cur, date(2026, 8, 31), "2026-08", {"1": _ab("1", 200), "2": _ab("2", 100), "3": _ab("3", 50)})
+    rid = _grava(cur, date(2026, 12, 9), "2026-08", {"3": _ab("3", 60)}, {"1": "EM CURSO", "2": "EM CURSO"})
+    dbh.gravar_comissao(cur, [_com("1", 10, 45.0), _com("1", 25, 55.0)], "c.xlsx", "teste")  # 2 sem comissão
+    dbh.recalcular_repasse(cur)
+    linha = next(l for l in dbh.linhas_resumo(cur, [rid], None))
+    assert linha["repasse_recuperado"] == 60.0  # teto: 200 × 30%
+    assert linha["pagou_sem_comissao"] == 1
+    base = next(l for l in dbh.linhas_resumo(cur, None, None) if l["data"] == "2026-08-31")
+    assert base["repasse_recuperado"] == 0 and base["pagou_sem_comissao"] == 0

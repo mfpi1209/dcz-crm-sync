@@ -773,18 +773,20 @@ const H_RESUMO = {
     competencia: "2026-08",
     label: "Agosto/2026",
     pontos: [
-      ponto(1, "2026-12-09", { alunos_devendo: 10, valor_aberto: 1000, media_por_aluno: 100 }),
-      ponto(2, "2027-01-09", { alunos_devendo: 7, valor_aberto: 800, media_por_aluno: 114.29, pct_recuperado_alunos: 30, pct_recuperado_valor: 25 }),
+      ponto(1, "2026-12-09", { alunos_devendo: 10, valor_aberto: 1000, repasse_aberto: 300, media_por_aluno: 100 }),
+      ponto(2, "2027-01-09", { alunos_devendo: 7, valor_aberto: 800, repasse_aberto: 240, media_por_aluno: 114.29, pct_recuperado_alunos: 30, pct_recuperado_valor: 25 }),
     ],
   }],
   posicao: {
     data: "2027-01-09",
-    cartoes: { alunos_devendo: 7, valor_aberto: 800, pagaram: 3, valor_pago: 300, sairam: 1, sem_matricula: 0, entraram: 0, valor_recuperado: 300 },
+    cartoes: { alunos_devendo: 7, valor_aberto: 800, pagaram: 3, valor_pago: 300, sairam: 1, sem_matricula: 0, entraram: 0, valor_recuperado: 300, repasse_aberto: 240, repasse_recuperado: 75, pagou_sem_comissao: 1 },
     tabela: [{
       competencia: "2026-08", label: "Agosto/2026", base_alunos: 10, base_valor: 1000, alunos_devendo: 7, valor_aberto: 800,
       pagaram_total: 3, sairam_total: 1, sem_matricula_total: 0, valor_recuperado: 300, pct_recuperado_alunos: 30, pct_recuperado_valor: 25,
+      repasse_aberto: 240, repasse_recuperado: 75, pagou_sem_comissao: 1,
     }],
   },
+  pct_repasse_especulado: 30,
 };
 const H_ALUNOS = {
   alunos: [{ rgm: "50000001", nome: "Ana", polo: "Polo", curso: "ADM", competencia: "2026-08", valor_aberto: 0, valor_anterior: 100, situacao: "pagou", situacao_matriculado: "EM CURSO" }],
@@ -834,11 +836,13 @@ describe("Inadimplência: seletor Atual | Histórico", () => {
     await abrirHistorico();
     await screen.findByRole("group", { name: "Devendo" });
     expect(cartao("Devendo").getByText("7")).toBeTruthy();
-    expect(cartao("Devendo").getByText("R$ 800,00 em aberto")).toBeTruthy();
+    expect(cartao("Devendo").getByText("R$ 240,00 de repasse em aberto")).toBeTruthy();
     expect(cartao("Pagaram").getByText("3")).toBeTruthy();
     expect(cartao("Saíram do curso").getByText("1")).toBeTruthy();
     expect(cartao("Sem matrícula encontrada").getByText("0")).toBeTruthy();
-    expect(cartao("Valor recuperado").getByText("R$ 300,00")).toBeTruthy();
+    expect(cartao("Repasse recuperado").getByText("R$ 75,00")).toBeTruthy();
+    expect(cartao("Repasse recuperado").getByText("planilha de comissão")).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Valor recuperado" })).toBeNull();
     expect(screen.getByText("Posição em 09/01/2027")).toBeTruthy();
   });
 
@@ -853,18 +857,19 @@ describe("Inadimplência: seletor Atual | Histórico", () => {
     const quadro = within(within(screen.getByRole("region", { name: "Alunos devendo" })).getByRole("group", { name: "Agosto/2026" }));
     expect(quadro.getByText("10 → 7")).toBeTruthy();
     expect(quadro.getByText("−30,0%")).toBeTruthy();
-    expect(valor.data.datasets[0].data).toEqual([1000, 800]);
+    expect(valor.data.datasets[0].data).toEqual([300, 240]); // repasse em aberto (30% do valor)
     expect(valor.options.scales.y.min).toBeGreaterThan(0); // zoom próprio também no valor
     expect(pct.data.datasets[0].data).toEqual([0, 30]);
     expect(pct.options.scales.y.min).toBe(0); // % nunca abaixo de zero
-    const qValor = within(within(screen.getByRole("region", { name: "Valor em aberto (R$)" })).getByRole("group", { name: "Agosto/2026" }));
-    expect(qValor.getByText("R$ 1.000,00 → R$ 800,00")).toBeTruthy();
+    const qValor = within(within(screen.getByRole("region", { name: "Repasse em aberto (R$)" })).getByRole("group", { name: "Agosto/2026" }));
+    expect(qValor.getByText("R$ 300,00 → R$ 240,00")).toBeTruthy();
+    expect(within(screen.getByRole("region", { name: "Repasse em aberto (R$)" })).getByText(/Especulação: 30% de repasse/)).toBeTruthy();
     expect(qValor.getByText("−20,0%")).toBeTruthy();
     const qPct = within(within(screen.getByRole("region", { name: "% recuperado" })).getByRole("group", { name: "Agosto/2026" }));
     expect(qPct.getByText("0,00% → 30,00%")).toBeTruthy();
     expect(qPct.getByText("+30,00 p.p.")).toBeTruthy();
     expect(secao("Alunos devendo")).toBeTruthy();
-    expect(secao("Valor em aberto (R$)")).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Valor em aberto (R$)" })).toBeNull();
     expect(secao("% recuperado")).toBeTruthy();
   });
 
@@ -875,6 +880,14 @@ describe("Inadimplência: seletor Atual | Histórico", () => {
     expect(within(linha).getByText("10 → 7")).toBeTruthy();
     expect(within(linha).getByText("30,00%")).toBeTruthy();
     expect(within(linha).getByText("25,00%")).toBeTruthy();
+    expect(within(linha).getByText("R$ 240,00")).toBeTruthy(); // repasse em aberto
+    expect(within(linha).getByText("R$ 75,00")).toBeTruthy(); // repasse recuperado
+    expect(within(linha).getByText("1 sem comissão")).toBeTruthy();
+    const cab = within(t).getAllByRole("columnheader").map((h) => h.textContent);
+    expect(cab).toContain("Repasse em aberto");
+    expect(cab).toContain("Repasse recuperado");
+    expect(cab).not.toContain("Valor em aberto");
+    expect(cab).not.toContain("Valor recuperado");
   });
 
   it("lista de alunos: por competência, na rodada da posição dela; troca de aba e exporta", async () => {
@@ -926,18 +939,19 @@ describe("Inadimplência: seletor Atual | Histórico", () => {
     await waitFor(() => expect(ultima(urlsHistorico("resumo"))).toBe("/api/inadimplencia/historico/resumo?competencias=2026-08"));
   });
 
-  it("valor recuperado acima de R$ 1 milhão: forma curta no cartão e o valor inteiro embaixo", async () => {
-    const posicao = { ...H_RESUMO.posicao, cartoes: { ...H_RESUMO.posicao.cartoes, valor_recuperado: 1481267.74 } };
+  it("repasse recuperado acima de R$ 1 milhão: forma curta no cartão e o valor inteiro embaixo", async () => {
+    const posicao = { ...H_RESUMO.posicao, cartoes: { ...H_RESUMO.posicao.cartoes, repasse_recuperado: 1481267.74 } };
     await abrirHistorico({ ...H_RESUMO, posicao });
-    await screen.findByRole("group", { name: "Valor recuperado" });
-    expect(cartao("Valor recuperado").getByText("R$ 1,48 mi")).toBeTruthy();
-    expect(cartao("Valor recuperado").getByText("R$ 1.481.267,74 acumulado")).toBeTruthy();
+    await screen.findByRole("group", { name: "Repasse recuperado" });
+    expect(cartao("Repasse recuperado").getByText("R$ 1,48 mi")).toBeTruthy();
+    expect(cartao("Repasse recuperado").getByText("R$ 1.481.267,74 · planilha de comissão")).toBeTruthy();
   });
 
   it("notas sobre acordos e juros ficam visíveis", async () => {
     await abrirHistorico();
     expect(await screen.findByText("“Pagou” inclui acordos e renegociações: a planilha não diferencia.")).toBeTruthy();
-    expect(screen.getByText("O valor em aberto inclui juros e pode subir mesmo com alunos pagando.")).toBeTruthy();
+    expect(screen.getByText("Repasse em aberto é especulação: 30% de repasse sobre o valor em aberto (que inclui juros).")).toBeTruthy();
+    expect(screen.getByText(/Repasse recuperado é o valor real da planilha de comissão/)).toBeTruthy();
   });
 
   it("apagar a última rodada: confirma, chama o DELETE dela e recarrega o resumo", async () => {

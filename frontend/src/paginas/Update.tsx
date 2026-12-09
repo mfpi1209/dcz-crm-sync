@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { api } from "../api";
 import { Toast } from "../componentes/Toast";
 import type { Aviso } from "../fixadas";
+import { CartaoComissao } from "./update/CartaoComissao";
 import { CartaoInadHistorico } from "./update/CartaoInadHistorico";
 import { ERRO_LEITURA, Zona, copiar, mensagemDe } from "./update/Zona";
 
@@ -243,6 +244,7 @@ export function Update() {
           );
         })}
         <CartaoInadHistorico />
+        <CartaoComissao />
       </div>
       <Toast aviso={aviso} onFechar={() => setAviso(null)} />
     </div>

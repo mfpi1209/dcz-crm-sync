@@ -15,6 +15,7 @@ CAMPOS_RESUMO_INT = ("alunos_devendo", "pagaram_rodada", "sairam_rodada", "sem_m
 CAMPOS_RESUMO_NUM = ("valor_aberto", "media_por_aluno", "valor_pago_rodada", "valor_recuperado", "base_valor",
                      "pct_recuperado_alunos", "pct_recuperado_valor")
 CAMPOS_RESUMO = CAMPOS_RESUMO_INT + CAMPOS_RESUMO_NUM
+CAMPOS_REPASSE = {"repasse_recuperado": "NUMERIC(14,2)", "pagou_sem_comissao": "INTEGER"}
 
 _COLS_ALUNO = ("rgm", "nome", "polo", "curso", "valor_aberto", "qtd_titulos", "valor_anterior", "valor_base",
                "em_base", "mudou", "situacao", "situacao_matriculado")
@@ -69,6 +70,26 @@ def criar_tabelas(cur) -> None:
             {cols},
             PRIMARY KEY (rodada_id, competencia)
         )""")
+    # Repasse real (planilha de comissão, 09/12/2026): recalculado a cada upload, não vem de resumir().
+    for c, tipo in CAMPOS_REPASSE.items():
+        cur.execute(f"ALTER TABLE inad_hist_resumo ADD COLUMN IF NOT EXISTS {c} {tipo} NOT NULL DEFAULT 0")
+    cur.execute("""
+        CREATE TABLE IF NOT EXISTS inad_hist_comissao (
+            id             SERIAL PRIMARY KEY,
+            rgm            TEXT NOT NULL,
+            titulo         TEXT NOT NULL DEFAULT '',
+            tipo_titulo    TEXT NOT NULL DEFAULT '',
+            data_pgto      DATE NOT NULL,
+            forma          TEXT NOT NULL DEFAULT '',
+            pct            NUMERIC(6,2),
+            valor_pago     NUMERIC(12,2) NOT NULL DEFAULT 0,
+            valor_comissao NUMERIC(12,2) NOT NULL DEFAULT 0,
+            arquivo        TEXT NOT NULL DEFAULT '',
+            enviado_por    TEXT,
+            enviado_em     TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+            UNIQUE (rgm, titulo, tipo_titulo, data_pgto, forma, valor_pago, valor_comissao)
+        )""")
+    cur.execute("CREATE INDEX IF NOT EXISTS idx_inad_hist_comissao_rgm ON inad_hist_comissao (rgm, data_pgto)")
 
 
 def rodada_do_dia(cur, data: date, usuario: str | None) -> int:
@@ -181,16 +202,76 @@ def linhas_resumo(cur, rodada_ids: list[int] | None, competencias: list[str] | N
         conds.append("s.competencia = ANY(%s)")
         params.append(competencias)
     where = ("WHERE " + " AND ".join(conds)) if conds else ""
+    campos = CAMPOS_RESUMO + tuple(CAMPOS_REPASSE)
     cur.execute(f"""
-        SELECT s.rodada_id, r.data, s.competencia, {', '.join('s.' + c for c in CAMPOS_RESUMO)}
+        SELECT s.rodada_id, r.data, s.competencia, {', '.join('s.' + c for c in campos)}
         FROM inad_hist_resumo s JOIN inad_hist_rodada r ON r.id = s.rodada_id
         {where} ORDER BY r.data, s.competencia""", params)
     out = []
     for row in cur.fetchall():
         item = {"rodada_id": row[0], "data": row[1].isoformat(), "competencia": row[2]}
-        item.update({c: _num(v) for c, v in zip(CAMPOS_RESUMO, row[3:])})
+        item.update({c: _num(v) for c, v in zip(campos, row[3:])})
         out.append(item)
     return out
+
+
+# ── Comissão (repasse da faculdade, 09/12/2026) ─────────────────────────────────────────────────
+
+_COLS_COMISSAO = ("rgm", "titulo", "tipo_titulo", "data_pgto", "forma", "pct", "valor_pago", "valor_comissao")
+
+
+def gravar_comissao(cur, linhas: list[dict], arquivo: str, usuario: str | None) -> int:
+    """Grava os pagamentos da planilha de comissão; reenviar a mesma linha não duplica. Devolve as novas."""
+    if not linhas:
+        return 0
+    from psycopg2.extras import execute_values
+
+    novas = execute_values(
+        cur,
+        f"""INSERT INTO inad_hist_comissao ({', '.join(_COLS_COMISSAO)}, arquivo, enviado_por) VALUES %s
+            ON CONFLICT (rgm, titulo, tipo_titulo, data_pgto, forma, valor_pago, valor_comissao) DO NOTHING
+            RETURNING id""",
+        [tuple(l[c] for c in _COLS_COMISSAO) + (arquivo, usuario) for l in linhas],
+        page_size=1000, fetch=True)
+    return len(novas)
+
+
+def resumo_comissao(cur) -> dict:
+    cur.execute("SELECT COUNT(*), MIN(data_pgto), MAX(data_pgto), MAX(enviado_em) FROM inad_hist_comissao")
+    n, de, ate, em = cur.fetchone()
+    return {"pagamentos": n, "de": de.isoformat() if de else None, "ate": ate.isoformat() if ate else None,
+            "enviado_em": em.isoformat() if em else None}
+
+
+def recalcular_repasse(cur) -> None:
+    """Repasse recuperado de cada (rodada, competência), com a regra de services.inad_historico.repasse_recuperado.
+
+    Por rodada: as dívidas são as linhas "pagou" dela (todas as competências, para a regra de quem saiu
+    de vários meses), a base de cada competência é a primeira rodada dela, e conta o que foi pago até a
+    data da rodada. Roda no upload (rodada ou comissão), nunca na leitura.
+    """
+    from services.inad_historico import DividaPaga, Pagamento, repasse_recuperado
+
+    cur.execute("""
+        SELECT a.competencia, MIN(r.data) FROM inad_hist_arquivo a
+        JOIN inad_hist_rodada r ON r.id = a.rodada_id GROUP BY a.competencia""")
+    bases = dict(cur.fetchall())
+    cur.execute("UPDATE inad_hist_resumo SET repasse_recuperado = 0, pagou_sem_comissao = 0")
+    cur.execute("SELECT id, data FROM inad_hist_rodada ORDER BY data")
+    for rodada_id, data in cur.fetchall():
+        cur.execute("""SELECT rgm, competencia, COALESCE(valor_anterior, 0) FROM inad_hist_aluno
+                       WHERE rodada_id = %s AND situacao = 'pagou'""", (rodada_id,))
+        dividas = [DividaPaga(r[0], r[1], float(r[2]), bases[r[1]]) for r in cur.fetchall() if r[1] in bases]
+        if not dividas:
+            continue
+        cur.execute("""SELECT rgm, data_pgto, valor_comissao, pct FROM inad_hist_comissao
+                       WHERE rgm = ANY(%s) AND data_pgto <= %s""", (list({d.rgm for d in dividas}), data))
+        pagamentos: dict[str, list] = {}
+        for rgm, dia, comissao, pct in cur.fetchall():
+            pagamentos.setdefault(rgm, []).append(Pagamento(rgm, dia, float(comissao), _f(pct)))
+        for comp, v in repasse_recuperado(dividas, pagamentos, data).items():
+            cur.execute("""UPDATE inad_hist_resumo SET repasse_recuperado = %s, pagou_sem_comissao = %s
+                           WHERE rodada_id = %s AND competencia = %s""", (v["repasse"], v["sem_comissao"], rodada_id, comp))
 
 
 def alunos_pagina(cur, rodada_id: int, competencia: str | None, situacao: str | None, pagina: int,

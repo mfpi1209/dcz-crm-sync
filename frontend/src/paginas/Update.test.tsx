@@ -187,3 +187,36 @@ describe("Upload Acadêmico: Inadimplentes – Histórico", () => {
     expect(escritas(ch)).toEqual([]);
   });
 });
+
+describe("Upload Acadêmico: Comissão (repasse)", () => {
+  const INFO_COM = { comissao: { pagamentos: 28977, de: "2026-03-01", ate: "2026-11-30", enviado_em: null } };
+  const rota = (resp: Response) => (c: Chamada) => {
+    if (c.url === "/api/inadimplencia/historico/comissao" && c.metodo === "GET") return json(INFO_COM);
+    if (c.url === "/api/inadimplencia/historico/comissao" && c.metodo === "POST") return resp;
+    return undefined;
+  };
+  const card = () => screen.findByRole("region", { name: "Comissão (repasse)" });
+
+  it("mostra o que já foi enviado", async () => {
+    abrir(rota(json({})));
+    expect(await within(await card()).findByText("28.977 pagamentos · 01/03/2026 a 30/11/2026")).toBeTruthy();
+  });
+
+  it("envia o arquivo em file e mostra linhas e novas", async () => {
+    const ch = abrir(rota(json({ ok: true, linhas: 28977, novas: 120, comissao: INFO_COM.comissao })));
+    const k = await card();
+    await within(k).findByText("28.977 pagamentos · 01/03/2026 a 30/11/2026");
+    escolher("Arquivo Comissão (repasse)", arquivo("Comissao.xlsx"));
+    expect(await within(k).findByText("✓ 28.977 linhas lidas · 120 novas")).toBeTruthy();
+    const w = escritas(ch).filter((x) => x.url === "/api/inadimplencia/historico/comissao");
+    expect(w.length).toBe(1);
+    expect((w[0].formulario!.get("file") as File).name).toBe("Comissao.xlsx");
+  });
+
+  it("erro do servidor aparece no card", async () => {
+    abrir(rota(json({ ok: false, error: "Use a planilha de comissão" }, 400)));
+    const k = await card();
+    escolher("Arquivo Comissão (repasse)", arquivo("x.xlsx"));
+    expect((await within(k).findByRole("alert")).textContent).toContain("Use a planilha de comissão");
+  });
+});
