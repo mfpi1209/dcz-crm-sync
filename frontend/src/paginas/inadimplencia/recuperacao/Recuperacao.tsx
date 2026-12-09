@@ -5,6 +5,7 @@ import { Cartao, Indicador, textoErro } from "../comum";
 import { fmt, fmtData, fmtPct } from "../formato";
 import { GraficoRecuperacao } from "./GraficoRecuperacao";
 import { ListaAlunos } from "./ListaAlunos";
+import { QuadrosDevendo } from "./QuadrosDevendo";
 import { H, type Resumo, type RodadaLista, reais } from "./tipos";
 
 /**
@@ -18,6 +19,24 @@ interface Filtro {
 }
 const TODAS: Filtro = { rodadas: null, competencias: null };
 
+/** O que está nos controles antes do Aplicar: semestre ("2026-2") e/ou uma competência. */
+interface Rascunho {
+  rodadas: number[] | null;
+  semestre: string;
+  competencia: string;
+}
+const RASCUNHO_VAZIO: Rascunho = { rodadas: null, semestre: "", competencia: "" };
+
+/** "2026-08" → "2026-2" (jul–dez); "2026-03" → "2026-1" (jan–jun). */
+export const semestreDe = (comp: string) => `${comp.slice(0, 4)}-${Number(comp.slice(5, 7)) <= 6 ? 1 : 2}`;
+const rotuloSemestre = (s: string) =>
+  s.endsWith("-1") ? `1º semestre/${s.slice(0, 4)} (jan–jun)` : `2º semestre/${s.slice(0, 4)} (jul–dez)`;
+
+function filtroDe(r: Rascunho, comps: string[]): Filtro {
+  const competencias = r.competencia ? [r.competencia] : r.semestre ? comps.filter((c) => semestreDe(c) === r.semestre) : null;
+  return { rodadas: r.rodadas, competencias: competencias?.length ? competencias : null };
+}
+
 function qs(f: Filtro): string {
   const p: string[] = [];
   if (f.rodadas) p.push(`rodadas=${[...f.rodadas].sort((a, b) => a - b).join(",")}`);
@@ -26,7 +45,7 @@ function qs(f: Filtro): string {
 }
 
 export function Recuperacao({ seletor }: { seletor: ReactNode }) {
-  const [rascunho, setRascunho] = useState<Filtro>(TODAS);
+  const [rascunho, setRascunho] = useState<Rascunho>(RASCUNHO_VAZIO);
   const [filtro, setFiltro] = useState<Filtro>(TODAS);
   const [rodadaAplicar, setRodadaAplicar] = useState(0);
 
@@ -45,7 +64,7 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
   const apagar = useMutation({
     mutationFn: (id: number) => api<{ ok: boolean }>(`${H}rodada/${id}`, { method: "DELETE" }),
     onSuccess: () => {
-      setRascunho(TODAS);
+      setRascunho(RASCUNHO_VAZIO);
       setFiltro(TODAS);
       void cliente.invalidateQueries({ queryKey: ["inad-historico"] });
     },
@@ -58,6 +77,9 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
     apagar.mutate(ultimaRodada.id);
   }
   const todasComps = [...new Set(todasRodadas.flatMap((r) => r.arquivos.map((a) => a.competencia)))].sort();
+  const semestres = [...new Set(todasComps.map(semestreDe))].sort().reverse();
+  const compsDoSemestre = rascunho.semestre ? todasComps.filter((c) => semestreDe(c) === rascunho.semestre) : todasComps;
+  const rotuloComp = (c: string) => resumo?.competencias.find((x) => x.value === c)?.label ?? c;
   const marcada = (id: number) => rascunho.rodadas == null || rascunho.rodadas.includes(id);
   const alternar = (id: number) =>
     setRascunho((r) => {
@@ -98,13 +120,24 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
         </div>
         <select
           className="controle"
+          aria-label="Semestre do histórico"
+          value={rascunho.semestre}
+          onChange={(e) => setRascunho((r) => ({ ...r, semestre: e.target.value, competencia: "" }))}
+        >
+          <option value="">Todos os semestres</option>
+          {semestres.map((s) => (
+            <option key={s} value={s}>{rotuloSemestre(s)}</option>
+          ))}
+        </select>
+        <select
+          className="controle"
           aria-label="Competências do histórico"
-          value={rascunho.competencias?.[0] ?? ""}
-          onChange={(e) => setRascunho((r) => ({ ...r, competencias: e.target.value ? [e.target.value] : null }))}
+          value={rascunho.competencia}
+          onChange={(e) => setRascunho((r) => ({ ...r, competencia: e.target.value }))}
         >
           <option value="">Todas as competências</option>
-          {todasComps.map((c) => (
-            <option key={c} value={c}>{resumo?.competencias.find((x) => x.value === c)?.label ?? c}</option>
+          {compsDoSemestre.map((c) => (
+            <option key={c} value={c}>{rotuloComp(c)}</option>
           ))}
         </select>
         <div className="flex gap-2 md:ml-auto">
@@ -113,13 +146,13 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
             type="button"
             className="controle"
             onClick={() => {
-              setRascunho(TODAS);
+              setRascunho(RASCUNHO_VAZIO);
               aplicar(TODAS);
             }}
           >
             Limpar
           </button>
-          <button type="button" className="controle controle-primario" disabled={resumoQ.isFetching} onClick={() => aplicar(rascunho)}>
+          <button type="button" className="controle controle-primario" disabled={resumoQ.isFetching} onClick={() => aplicar(filtroDe(rascunho, todasComps))}>
             {resumoQ.isFetching ? "Aplicando…" : "Aplicar"}
           </button>
         </div>
@@ -152,7 +185,7 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
             <p>O valor em aberto inclui juros e pode subir mesmo com alunos pagando.</p>
           </div>
 
-          <GraficoRecuperacao titulo="Alunos devendo" icone="group" resumo={resumo} campo="alunos_devendo" formatar={fmt} />
+          <QuadrosDevendo resumo={resumo} />
           <GraficoRecuperacao
             titulo="Valor em aberto (R$)"
             icone="payments"

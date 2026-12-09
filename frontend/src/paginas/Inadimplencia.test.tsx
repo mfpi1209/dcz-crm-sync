@@ -759,7 +759,7 @@ describe("Inadimplência: estados", () => {
 const H_RODADAS = {
   rodadas: [
     { id: 2, data: "2027-01-09", arquivos: [{ competencia: "2026-08" }] },
-    { id: 1, data: "2026-12-09", arquivos: [{ competencia: "2026-08" }] },
+    { id: 1, data: "2026-12-09", arquivos: [{ competencia: "2026-08" }, { competencia: "2026-03" }] },
   ],
 };
 const ponto = (rodada_id: number, data: string, v: Record<string, number>) => ({
@@ -842,17 +842,22 @@ describe("Inadimplência: seletor Atual | Histórico", () => {
     expect(screen.getByText("Posição em 09/01/2027")).toBeTruthy();
   });
 
-  it("três gráficos de linha, uma linha por competência ao longo das rodadas", async () => {
+  it("alunos devendo: um quadro por mês, com zoom próprio, do primeiro ao último upload; e mais dois gráficos", async () => {
     await abrirHistorico();
     await waitFor(() => expect(linhasVivas()).toHaveLength(3));
     const [alunos, valor, pct] = linhasVivas().map((g) => g.config);
     expect(alunos.data.labels).toEqual(["09/12/26", "09/01/27"]);
-    expect(alunos.data.datasets.map((d: any) => [d.label, d.data])).toEqual([["Agosto/2026", [10, 7]]]);
+    expect(alunos.data.datasets[0].data).toEqual([10, 7]);
+    expect(alunos.options.scales.y.min).toBeGreaterThan(0); // zoom do quadro: não começa em zero
+    expect(alunos.options.scales.y.min).toBeLessThanOrEqual(7);
+    const quadro = within(within(screen.getByRole("region", { name: "Alunos devendo" })).getByRole("group", { name: "Agosto/2026" }));
+    expect(quadro.getByText("10 → 7")).toBeTruthy();
+    expect(quadro.getByText("−30,0%")).toBeTruthy();
     expect(valor.data.datasets[0].data).toEqual([1000, 800]);
     expect(pct.data.datasets[0].data).toEqual([0, 30]);
     expect(pct.options.scales.y.min).toBe(0); // % nunca abaixo de zero
     // legenda própria (o plugin de legenda do chart.js não é registrado no painel)
-    expect(within(screen.getByRole("list", { name: "Legenda: Alunos devendo" })).getByText("Agosto/2026")).toBeTruthy();
+    expect(within(screen.getByRole("list", { name: "Legenda: Valor em aberto (R$)" })).getByText("Agosto/2026")).toBeTruthy();
     expect(secao("Alunos devendo")).toBeTruthy();
     expect(secao("Valor em aberto (R$)")).toBeTruthy();
     expect(secao("% recuperado")).toBeTruthy();
@@ -900,6 +905,20 @@ describe("Inadimplência: seletor Atual | Histórico", () => {
     fireEvent.click(within(screen.getByRole("group", { name: "Uploads" })).getByLabelText("09/01/2027"));
     fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
     await waitFor(() => expect(ultima(urlsHistorico("resumo"))).toBe("/api/inadimplencia/historico/resumo?rodadas=1"));
+  });
+
+  it("filtro de semestre: lista os semestres com dados e filtra as competências dele", async () => {
+    await abrirHistorico();
+    await screen.findByRole("group", { name: "Devendo" });
+    const sem = screen.getByLabelText("Semestre do histórico") as HTMLSelectElement;
+    expect([...sem.options].map((o) => o.text)).toEqual([
+      "Todos os semestres", "2º semestre/2026 (jul–dez)", "1º semestre/2026 (jan–jun)",
+    ]);
+    fireEvent.change(sem, { target: { value: "2026-2" } });
+    const comp = screen.getByLabelText("Competências do histórico") as HTMLSelectElement;
+    expect([...comp.options].map((o) => o.value)).toEqual(["", "2026-08"]);
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    await waitFor(() => expect(ultima(urlsHistorico("resumo"))).toBe("/api/inadimplencia/historico/resumo?competencias=2026-08"));
   });
 
   it("notas sobre acordos e juros ficam visíveis", async () => {
