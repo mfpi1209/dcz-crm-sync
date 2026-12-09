@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-09 — Inadimplência / Histórico: repasse em aberto (especulação) e repasse recuperado (planilha de comissão)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** na aba Histórico, os valores passam a ser de repasse da faculdade para a empresa. "Valor em aberto" vira **Repasse em aberto** = valor em aberto × 30% (fixo, com aviso de especulação; `PCT_REPASSE_ESPECULADO` em `routes/inad_historico.py`). "Valor recuperado" vira **Repasse recuperado**, com o valor real da planilha "Comissão Detalhado" (colunas RGM Aluno, Nr. Titulo, Tipo Titulo, Data Pgto, Tipo Pgto., Descrição Comissão, Valor Pago, Valor Comissão).
+- **Regra do repasse recuperado (`services/inad_historico.repasse_recuperado`):** só alunos `pagou` (evasão fora). A planilha não diz qual mensalidade foi paga, então: quem saiu de uma lista pagou aquele mês; quem saiu de várias pagou todas. Cada pagamento (Valor Comissão > 0, até a data da rodada) só se divide entre os meses cuja base é anterior à data dele, na proporção da dívida. Teto por mês = dívida × % real do aluno (coluna J), para a mensalidade corrente paga junto não virar recuperado. Quem pagou sem comissão na planilha conta em `pagou_sem_comissao`.
+- **Dados:** card "Comissão (repasse)" no Upload Acadêmico (`POST /api/inadimplencia/historico/comissao`, página `update`); tabela `inad_hist_comissao` (sem nome do aluno; chave única evita duplicar no reenvio). O repasse é recalculado no upload da comissão e no de cada rodada (`inad_hist_resumo.repasse_recuperado`/`pagou_sem_comissao`), nunca na leitura. A planilha é mensal (fim do mês, com os pagamentos do mês); com a primeira (pagamentos de nov/2026) o repasse recuperado ficou em R$ 160.005,36 e novembro zerado (base 30/11).
+- **O que não muda:** aba Atual, contagens de alunos e % do Histórico.
+- **Testes:** `tests/test_inad_historico_nucleo.py` (repasse), `test_inad_historico_db.py` (comissão e recálculo), `test_inad_historico_rotas.py` (upload e resumo), `frontend/src/paginas/Inadimplencia.test.tsx` e `Update.test.tsx`.
+
 ### 2026-12-09 — Inadimplência: aba Histórico (recuperação das mensalidades antigas)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** acompanhar quem pagou fatura de competência antiga. Uma vez por mês, subir as planilhas "Alunos com mensalidade em aberto" atualizadas de todas as competências e ver, rodada a rodada, alunos devendo, valor em aberto, % recuperado e quem pagou × saiu do curso (cruzando com o Matriculados).
