@@ -3,9 +3,8 @@ import { type ReactNode, useState } from "react";
 import { api } from "../../../api";
 import { Cartao, Indicador, textoErro } from "../comum";
 import { fmt, fmtData, fmtPct } from "../formato";
-import { GraficoRecuperacao } from "./GraficoRecuperacao";
 import { ListaAlunos } from "./ListaAlunos";
-import { QuadrosDevendo } from "./QuadrosDevendo";
+import { QuadrosPorMes } from "./QuadrosPorMes";
 import { H, type Resumo, type RodadaLista, reais } from "./tipos";
 
 /**
@@ -185,22 +184,36 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
             <p>O valor em aberto inclui juros e pode subir mesmo com alunos pagando.</p>
           </div>
 
-          <QuadrosDevendo resumo={resumo} />
-          <GraficoRecuperacao
+          <QuadrosPorMes
+            titulo="Alunos devendo"
+            icone="group"
+            resumo={resumo}
+            metrica={{ campo: "alunos_devendo", formatar: fmt, melhorQuando: "cai", variacao: "pct" }}
+          />
+          <QuadrosPorMes
             titulo="Valor em aberto (R$)"
             icone="payments"
             resumo={resumo}
-            campo="valor_aberto"
-            formatar={reais}
-            extra={(p) => `Média por aluno: ${reais(Number(p.media_por_aluno))}`}
+            metrica={{
+              campo: "valor_aberto",
+              formatar: reais,
+              formatarEixo: (v) => (Math.abs(v) >= 1000 ? `R$ ${fmt(Math.round(v / 1000))} mil` : reais(v)),
+              melhorQuando: "cai",
+              variacao: "pct",
+              extra: (p) => `Média por aluno: ${reais(Number(p.media_por_aluno))}`,
+            }}
           />
-          <GraficoRecuperacao
+          <QuadrosPorMes
             titulo="% recuperado"
             icone="trending_up"
             resumo={resumo}
-            campo="pct_recuperado_alunos"
-            formatar={fmtPct}
-            extra={(p) => `Do valor: ${fmtPct(Number(p.pct_recuperado_valor))}`}
+            metrica={{
+              campo: "pct_recuperado_alunos",
+              formatar: fmtPct,
+              melhorQuando: "sobe",
+              variacao: "pp",
+              extra: (p) => `Do valor: ${fmtPct(Number(p.pct_recuperado_valor))}`,
+            }}
           />
 
           <Cartao titulo="Recuperação por competência" icone="table_rows" semPadding>

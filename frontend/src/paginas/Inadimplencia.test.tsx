@@ -854,10 +854,15 @@ describe("Inadimplência: seletor Atual | Histórico", () => {
     expect(quadro.getByText("10 → 7")).toBeTruthy();
     expect(quadro.getByText("−30,0%")).toBeTruthy();
     expect(valor.data.datasets[0].data).toEqual([1000, 800]);
+    expect(valor.options.scales.y.min).toBeGreaterThan(0); // zoom próprio também no valor
     expect(pct.data.datasets[0].data).toEqual([0, 30]);
     expect(pct.options.scales.y.min).toBe(0); // % nunca abaixo de zero
-    // legenda própria (o plugin de legenda do chart.js não é registrado no painel)
-    expect(within(screen.getByRole("list", { name: "Legenda: Valor em aberto (R$)" })).getByText("Agosto/2026")).toBeTruthy();
+    const qValor = within(within(screen.getByRole("region", { name: "Valor em aberto (R$)" })).getByRole("group", { name: "Agosto/2026" }));
+    expect(qValor.getByText("R$ 1.000,00 → R$ 800,00")).toBeTruthy();
+    expect(qValor.getByText("−20,0%")).toBeTruthy();
+    const qPct = within(within(screen.getByRole("region", { name: "% recuperado" })).getByRole("group", { name: "Agosto/2026" }));
+    expect(qPct.getByText("0,00% → 30,00%")).toBeTruthy();
+    expect(qPct.getByText("+30,00 p.p.")).toBeTruthy();
     expect(secao("Alunos devendo")).toBeTruthy();
     expect(secao("Valor em aberto (R$)")).toBeTruthy();
     expect(secao("% recuperado")).toBeTruthy();
