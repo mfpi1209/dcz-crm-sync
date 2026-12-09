@@ -183,3 +183,13 @@ def test_recalcular_repasse_grava_no_resumo_da_rodada(cur):
     assert linha["pagou_sem_comissao"] == 1
     base = next(l for l in dbh.linhas_resumo(cur, None, None) if l["data"] == "2026-08-31")
     assert base["repasse_recuperado"] == 0 and base["pagou_sem_comissao"] == 0
+
+def test_repasse_conta_pagamento_depois_do_dia_25_mesmo_antes_da_base(cur):
+    """Novembro: base 30/11, mas quem pagou em 28/11 já pagava atrasado (corte 25/11)."""
+    _grava(cur, date(2026, 11, 30), "2026-11", {"1": _ab("1", 200), "2": _ab("2", 100)})
+    rid = _grava(cur, date(2026, 12, 9), "2026-11", {}, {"1": "EM CURSO", "2": "EM CURSO"})
+    dbh.gravar_comissao(cur, [_com("1", 28, 50.0), _com("2", 20, 30.0)], "c.xlsx", "teste")
+    dbh.recalcular_repasse(cur)
+    linha = next(l for l in dbh.linhas_resumo(cur, [rid], None))
+    assert linha["repasse_recuperado"] == 50.0  # 28/11 conta; 20/11 foi antes do corte
+    assert linha["pagou_sem_comissao"] == 1

@@ -250,12 +250,12 @@ def recalcular_repasse(cur) -> None:
     de vários meses), a base de cada competência é a primeira rodada dela, e conta o que foi pago até a
     data da rodada. Roda no upload (rodada ou comissão), nunca na leitura.
     """
-    from services.inad_historico import DividaPaga, Pagamento, repasse_recuperado
+    from services.inad_historico import DividaPaga, Pagamento, corte_inadimplencia, repasse_recuperado
 
-    cur.execute("""
-        SELECT a.competencia, MIN(r.data) FROM inad_hist_arquivo a
-        JOIN inad_hist_rodada r ON r.id = a.rodada_id GROUP BY a.competencia""")
-    bases = dict(cur.fetchall())
+    # Pagamento conta para um mês a partir do corte da inadimplência dele (dia 25 ou a segunda seguinte),
+    # não da data do relatório de base: quem pagou depois do corte já pagava em atraso (09/12/2026).
+    cur.execute("SELECT DISTINCT competencia FROM inad_hist_arquivo")
+    bases = {comp: corte_inadimplencia(comp) for (comp,) in cur.fetchall()}
     cur.execute("UPDATE inad_hist_resumo SET repasse_recuperado = 0, pagou_sem_comissao = 0")
     cur.execute("SELECT id, data FROM inad_hist_rodada ORDER BY data")
     for rodada_id, data in cur.fetchall():

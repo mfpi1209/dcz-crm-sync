@@ -153,3 +153,11 @@ def test_pagamento_so_divide_entre_meses_com_base_anterior_a_ele():
     r = repasse_recuperado(dividas, {"1": [_pg("1", 15, 80.0)]}, _d(2026, 12, 9))
     assert r["2026-08"] == {"repasse": 80.0, "sem_comissao": 0}
     assert r["2026-11"] == {"repasse": 0.0, "sem_comissao": 1}
+
+def test_corte_da_inadimplencia_e_dia_25_ou_a_segunda_seguinte():
+    """Regra da empresa (09/12): passou do dia 25 (ou da segunda seguinte, se o 25 cai no fim de semana), está inadimplente."""
+    from services.inad_historico import corte_inadimplencia
+
+    assert corte_inadimplencia("2026-11") == _d(2026, 11, 25)  # quarta
+    assert corte_inadimplencia("2026-04") == _d(2026, 4, 27)   # 25 é sábado
+    assert corte_inadimplencia("2026-01") == _d(2026, 1, 26)   # 25 é domingo

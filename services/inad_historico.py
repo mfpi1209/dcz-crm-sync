@@ -181,6 +181,16 @@ class Pagamento:
     pct: float | None
 
 
+def corte_inadimplencia(competencia: str) -> date:
+    """Dia a partir do qual a fatura da competência está em atraso: dia 25, ou a segunda-feira seguinte
+    quando o 25 cai no fim de semana (regra da empresa, 09/12/2026). Pagamento depois disso é pagamento
+    de dívida em atraso, mesmo que o relatório da aba Atual ainda mostre o aluno (compensação)."""
+    from datetime import timedelta
+
+    d = date(int(competencia[:4]), int(competencia[5:7]), 25)
+    return d + timedelta(days={5: 2, 6: 1}.get(d.weekday(), 0))
+
+
 def pct_da_descricao(texto: str | None) -> float | None:
     """'Comissão por percentual de 30.00% -> Padrão' → 30.0."""
     import re
