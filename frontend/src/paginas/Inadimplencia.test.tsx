@@ -926,6 +926,14 @@ describe("Inadimplência: seletor Atual | Histórico", () => {
     await waitFor(() => expect(ultima(urlsHistorico("resumo"))).toBe("/api/inadimplencia/historico/resumo?competencias=2026-08"));
   });
 
+  it("valor recuperado acima de R$ 1 milhão: forma curta no cartão e o valor inteiro embaixo", async () => {
+    const posicao = { ...H_RESUMO.posicao, cartoes: { ...H_RESUMO.posicao.cartoes, valor_recuperado: 1481267.74 } };
+    await abrirHistorico({ ...H_RESUMO, posicao });
+    await screen.findByRole("group", { name: "Valor recuperado" });
+    expect(cartao("Valor recuperado").getByText("R$ 1,48 mi")).toBeTruthy();
+    expect(cartao("Valor recuperado").getByText("R$ 1.481.267,74 acumulado")).toBeTruthy();
+  });
+
   it("notas sobre acordos e juros ficam visíveis", async () => {
     await abrirHistorico();
     expect(await screen.findByText("“Pagou” inclui acordos e renegociações: a planilha não diferencia.")).toBeTruthy();

@@ -144,3 +144,19 @@ def test_base_da_atual_pega_o_ultimo_relatorio_da_competencia_antes_da_data(cur)
     sid, quando, entries = dbh.base_da_atual(cur, "2026-08", hoje)
     assert sid == ids["novo"] and quando < hoje and [e["rgm_digits"] for e in entries] == ["novo"]
     assert dbh.base_da_atual(cur, "2026-07", hoje) is None
+
+def test_base_da_atual_prefere_o_ultimo_relatorio_do_proprio_mes(cur):
+    """09/12: a base é como o mês da competência fechou (último relatório dentro do próprio mês)."""
+    import json
+    ids = {}
+    for quando in ("2026-10-06 10:00-03", "2026-10-31 11:00-03", "2026-11-03 10:00-03", "2026-12-08 12:00-03"):
+        cur.execute("INSERT INTO xl_snapshots (tipo, filename, row_count, nivel, uploaded_at) "
+                    "VALUES ('inadimplentes', 'x', 1, '2026-10', %s) RETURNING id", (quando,))
+        ids[quando[:10]] = cur.fetchone()[0]
+        cur.execute("INSERT INTO xl_rows (snapshot_id, data) VALUES (%s, %s::jsonb)",
+                    (ids[quando[:10]], json.dumps({"rgm_digits": quando[:10], "valor": "1", "vencimento": "10/10/2026"})))
+    sid, quando, _ = dbh.base_da_atual(cur, "2026-10", date(2026, 12, 9))
+    assert sid == ids["2026-10-31"] and quando == date(2026, 10, 31)
+    # rodada antes do fim do mês: só vale o que já existia até ali
+    sid, quando, _ = dbh.base_da_atual(cur, "2026-10", date(2026, 10, 20))
+    assert sid == ids["2026-10-06"]

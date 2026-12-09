@@ -114,16 +114,21 @@ def matriculados_do_momento(cur) -> tuple[int | None, dict[str, str]]:
 
 
 def base_da_atual(cur, competencia: str, antes_de: date) -> tuple[int, date, list[dict]] | None:
-    """Último relatório da aba Atual (xl_snapshots tipo inadimplentes) da competência, com data (BRT) < antes_de.
+    """Relatório da aba Atual (xl_snapshots tipo inadimplentes) que vira a base da competência quando ela
+    entra no Histórico pela primeira vez (09/12/2026). Só leitura.
 
-    Só leitura: vira a base da competência quando ela entra no Histórico pela primeira vez (09/12/2026).
+    É o último relatório **dentro do próprio mês da competência** (como o mês fechou: quem paga depois já
+    está pagando atrasado), com data (BRT) < antes_de. Sem relatório no próprio mês, o último antes da data.
     """
     cur.execute("""
-        SELECT id, (uploaded_at AT TIME ZONE 'America/Sao_Paulo')::date
-        FROM xl_snapshots
-        WHERE tipo = 'inadimplentes' AND nivel = %s
-          AND (uploaded_at AT TIME ZONE 'America/Sao_Paulo')::date < %s
-        ORDER BY uploaded_at DESC, id DESC LIMIT 1""", (competencia, antes_de))
+        SELECT id, d FROM (
+            SELECT id, uploaded_at, (uploaded_at AT TIME ZONE 'America/Sao_Paulo')::date AS d
+            FROM xl_snapshots
+            WHERE tipo = 'inadimplentes' AND nivel = %s
+        ) s
+        WHERE d < %s
+        ORDER BY (to_char(d, 'YYYY-MM') = %s) DESC, uploaded_at DESC, id DESC
+        LIMIT 1""", (competencia, antes_de, competencia))
     row = cur.fetchone()
     if not row:
         return None

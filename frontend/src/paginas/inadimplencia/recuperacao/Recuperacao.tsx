@@ -176,7 +176,15 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
             <Indicador rotulo="Pagaram" valor={fmt(pos.cartoes.pagaram)} rodape="desde a rodada anterior" />
             <Indicador rotulo="Saíram do curso" valor={fmt(pos.cartoes.sairam)} rodape="desde a rodada anterior" />
             <Indicador rotulo="Sem matrícula encontrada" valor={fmt(pos.cartoes.sem_matricula)} rodape="fora do Matriculados" />
-            <Indicador rotulo="Valor recuperado" valor={reais(pos.cartoes.valor_recuperado)} rodape="acumulado" />
+            {pos.cartoes.valor_recuperado >= 1_000_000 ? (
+              <Indicador
+                rotulo="Valor recuperado"
+                valor={`R$ ${(pos.cartoes.valor_recuperado / 1_000_000).toFixed(2).replace(".", ",")} mi`}
+                rodape={`${reais(pos.cartoes.valor_recuperado)} acumulado`}
+              />
+            ) : (
+              <Indicador rotulo="Valor recuperado" valor={reais(pos.cartoes.valor_recuperado)} rodape="acumulado" />
+            )}
           </div>
 
           <div className="text-xs flex flex-col gap-1" style={{ color: "var(--text-muted)" }}>
