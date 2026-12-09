@@ -37,6 +37,14 @@ export const PAGE_LABELS: Record<string, string> = {
   ajustes_matricula: "Ajustes de Matrícula",
   macro_email: "Macro Email",
   repasse: "Repasse",
+  financeiro: "Financeiro",
+  financeiro_consultar: "Financeiro · consultar",
+  financeiro_importar: "Financeiro · importar relatório",
+  financeiro_conciliar: "Financeiro · conciliar e repasses",
+  financeiro_regras: "Financeiro · regras, turmas e custos",
+  financeiro_reprocessar: "Financeiro · reprocessar",
+  financeiro_dashboards: "Dashboards Financeiros",
+  financeiro_simulador: "Planejamento e Simulação (salvar cenários e metas)",
   dist_consultor: "Distribuição Consultor",
   recadastros: "Recadastros",
   vocacional: "Dashboard Vocacional",
@@ -173,6 +181,13 @@ export const PAGE_GROUPS_CONFIG: GrupoPaginas[] = [
   {
     label: "Chamados", section: "Operação", icon: "support_agent",
     pages: ["solicitacoes_ti", "meus_chamados_ti", "chamados_ti", "chamados_marketing"],
+  },
+  {
+    label: "Financeiro", section: "Operação", icon: "account_balance",
+    pages: [
+      "financeiro_consultar", "financeiro_importar", "financeiro_conciliar", "financeiro_regras", "financeiro_reprocessar",
+      "financeiro_dashboards", "financeiro_simulador",
+    ],
   },
   { label: "TI", section: "Operação", icon: "developer_board", pages: ["tracker_tarefas", "conexao_siaa"] },
   {

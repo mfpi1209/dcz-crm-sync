@@ -376,6 +376,22 @@ def _ensure_xl_snapshots_table():
         logger.warning("Could not ensure xl_snapshots table: %s", e)
 
 
+def _ensure_inad_hist_tables():
+    """Tabelas do Histórico de inadimplência (recuperação das mensalidades antigas, 09/12/2026)."""
+    try:
+        from services.inad_historico_db import criar_tabelas
+
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                criar_tabelas(cur)
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.warning("Could not ensure inad_hist tables: %s", e)
+
+
 def _ensure_users_table():
     """Create app_users + user_permissions tables and seed admin from env."""
     try:
@@ -1634,6 +1650,26 @@ def _ensure_chamados_ti_page():
             )
     except Exception as e:
         logger.warning("Could not ensure chamados permissions: %s", e)
+
+
+def _ensure_financeiro_tables():
+    """Módulo financeiro (tabelas fin_*). Só roda com FINANCEIRO_ENABLED=1: o merge sozinho não cria nada no banco.
+
+    Para instalar em homologação sem reiniciar: POST /api/financeiro/instalar (admin).
+    """
+    if os.getenv("FINANCEIRO_ENABLED", "0") != "1":
+        return
+    try:
+        from financeiro import repositorio as _fin_repo
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                _fin_repo.instalar(cur)
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.warning("Financeiro: tabelas não criadas: %s", e)
 
 
 def _ensure_bwipo_sync_tables():

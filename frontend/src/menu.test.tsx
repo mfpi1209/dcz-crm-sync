@@ -172,6 +172,7 @@ describe("montarMenu: fixadas e grupos", () => {
       vocacional: "explore",
       meta: "campaign",
       chamados: "support_agent",
+      financeiro: "account_balance",
       ti: "memory",
       sistema: "settings",
     });
