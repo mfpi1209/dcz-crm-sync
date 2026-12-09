@@ -187,3 +187,115 @@ def test_upload_exige_pagina_update(cli, mem, monkeypatch):
     monkeypatch.setattr(permissoes, "tem_alguma_pagina", lambda *p: "inadimplencia" in p)
     r = _envia(cli, [("ago.xlsx", _planilha([("1", AGO, 100.0)]))])
     assert r.status_code == 403 and not mem.gravado
+
+# ── leitura, exportação e apagar (Task 4) ─────────────────────────────────
+
+def _linha(rid, data, comp, **v):
+    base = {c: 0 for c in dbh.CAMPOS_RESUMO}
+    base.update(v)
+    return {"rodada_id": rid, "data": data, "competencia": comp, **base}
+
+
+LINHAS = [
+    _linha(1, "2026-12-09", "2026-08", alunos_devendo=10, valor_aberto=1000.0, base_alunos=10, pagaram_rodada=0),
+    _linha(1, "2026-12-09", "2026-09", alunos_devendo=20, valor_aberto=2000.0, base_alunos=20, pagaram_rodada=0),
+    _linha(2, "2027-01-09", "2026-08", alunos_devendo=7, valor_aberto=800.0, base_alunos=10, pagaram_rodada=3,
+           valor_pago_rodada=300.0, valor_recuperado=300.0, pagaram_total=3, pct_recuperado_alunos=30.0),
+]
+
+
+@pytest.fixture
+def leitura(monkeypatch, mem):
+    chamadas = {}
+
+    def linhas_resumo(cur, rodada_ids, competencias):
+        chamadas["resumo"] = (rodada_ids, competencias)
+        return [l for l in LINHAS if (not rodada_ids or l["rodada_id"] in rodada_ids)
+                and (not competencias or l["competencia"] in competencias)]
+
+    def alunos_pagina(cur, rodada_id, competencia, situacao, pagina, por_pagina=50):
+        chamadas["alunos"] = (rodada_id, competencia, situacao, pagina, por_pagina)
+        return [{"rgm": "1", "nome": "Ana", "polo": "Polo", "curso": "ADM", "competencia": "2026-08",
+                 "valor_aberto": 0.0, "valor_anterior": 100.0, "situacao": "pagou",
+                 "situacao_matriculado": "EM CURSO"}], 1
+
+    monkeypatch.setattr(dbh, "linhas_resumo", linhas_resumo)
+    monkeypatch.setattr(dbh, "alunos_pagina", alunos_pagina)
+    monkeypatch.setattr(dbh, "listar_rodadas", lambda cur: [
+        {"id": 2, "data": "2027-01-09", "arquivos": [{"competencia": "2026-08"}]},
+        {"id": 1, "data": "2026-12-09", "arquivos": [{"competencia": "2026-08"}, {"competencia": "2026-09"}]}])
+    monkeypatch.setattr(dbh, "apagar_ultima_rodada", lambda cur, rid: rid == 2)
+    return chamadas
+
+
+def test_resumo_monta_series_e_posicao(cli, leitura):
+    d = cli.get("/api/inadimplencia/historico/resumo").get_json()
+    assert [r["data"] for r in d["rodadas"]] == ["2026-12-09", "2027-01-09"]
+    assert d["competencias"] == [{"value": "2026-08", "label": "Agosto/2026"},
+                                 {"value": "2026-09", "label": "Setembro/2026"}]
+    ago = next(s for s in d["series"] if s["competencia"] == "2026-08")
+    assert ago["label"] == "Agosto/2026" and [p["alunos_devendo"] for p in ago["pontos"]] == [10, 7]
+    pos = d["posicao"]
+    assert pos["data"] == "2027-01-09"
+    assert {t["competencia"]: t["alunos_devendo"] for t in pos["tabela"]} == {"2026-08": 7, "2026-09": 20}
+    assert pos["cartoes"]["alunos_devendo"] == 27 and pos["cartoes"]["valor_aberto"] == 2800.0
+    assert pos["cartoes"]["pagaram"] == 3 and pos["cartoes"]["valor_recuperado"] == 300.0
+
+
+def test_resumo_filtra_rodadas_e_competencias(cli, leitura):
+    d = cli.get("/api/inadimplencia/historico/resumo?rodadas=1&competencias=2026-09").get_json()
+    assert leitura["resumo"] == ([1], ["2026-09"])
+    assert d["posicao"]["data"] == "2026-12-09" and d["posicao"]["cartoes"]["alunos_devendo"] == 20
+
+
+def test_resumo_sem_rodadas(cli, leitura, monkeypatch):
+    monkeypatch.setattr(dbh, "linhas_resumo", lambda cur, r, c: [])
+    d = cli.get("/api/inadimplencia/historico/resumo").get_json()
+    assert d["series"] == [] and d["posicao"] is None
+
+
+def test_rodadas_lista(cli, leitura):
+    d = cli.get("/api/inadimplencia/historico/rodadas").get_json()
+    assert [r["id"] for r in d["rodadas"]] == [2, 1]
+
+
+def test_alunos_paginado(cli, leitura):
+    d = cli.get("/api/inadimplencia/historico/alunos?rodada=2&competencia=2026-08&situacao=pagou&pagina=2").get_json()
+    assert leitura["alunos"] == (2, "2026-08", "pagou", 2, 50)
+    assert d["total"] == 1 and d["pagina"] == 2 and d["por_pagina"] == 50 and d["alunos"][0]["rgm"] == "1"
+
+
+def test_alunos_situacao_invalida_400(cli, leitura):
+    assert cli.get("/api/inadimplencia/historico/alunos?rodada=2&situacao=xpto").status_code == 400
+
+
+def test_alunos_csv_sem_cpf_telefone_email(cli, leitura):
+    r = cli.get("/api/inadimplencia/historico/alunos?rodada=2&formato=csv")
+    assert r.status_code == 200 and r.mimetype == "text/csv"
+    assert "inadimplencia_historico_2027-01-09.csv" in r.headers["Content-Disposition"]
+    texto = r.data.decode("utf-8-sig")
+    linhas = texto.strip().splitlines()
+    assert linhas[0] == "RGM;Nome;Polo;Curso;Competência;Valor em aberto;Valor anterior;Situação;Situação no Matriculados"
+    assert linhas[1] == "1;Ana;Polo;ADM;Agosto/2026;0,00;100,00;Pagou;EM CURSO"
+    assert leitura["alunos"][4] == 0  # exportação traz tudo, sem paginar
+
+
+def test_apagar_so_admin(cli, leitura, monkeypatch):
+    with cli.session_transaction() as s:
+        s.update(role="consultor", user_id=5)
+    monkeypatch.setattr(permissoes, "tem_alguma_pagina", lambda *p: bool(p))
+    assert cli.delete("/api/inadimplencia/historico/rodada/2").status_code == 403
+
+
+def test_apagar_nao_ultima_409(cli, leitura):
+    assert cli.delete("/api/inadimplencia/historico/rodada/1").status_code == 409
+    assert cli.delete("/api/inadimplencia/historico/rodada/2").get_json() == {"ok": True}
+
+
+def test_leitura_exige_pagina_inadimplencia(cli, leitura, monkeypatch):
+    with cli.session_transaction() as s:
+        s.update(role="consultor", user_id=5)
+    monkeypatch.setattr(permissoes, "tem_alguma_pagina", lambda *p: "update" in p)
+    for url in ("/api/inadimplencia/historico/rodadas", "/api/inadimplencia/historico/resumo",
+                "/api/inadimplencia/historico/alunos?rodada=2"):
+        assert cli.get(url).status_code == 403, url
