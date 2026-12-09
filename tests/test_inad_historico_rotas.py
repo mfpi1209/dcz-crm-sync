@@ -41,6 +41,11 @@ class Memoria:
     def __init__(self):
         self.rodadas: dict[int, date] = {}
         self.gravado: dict[tuple[int, str], dict] = {}
+        self.bases: dict[str, tuple[int, date, list[dict]]] = {}  # relatórios da aba Atual por competência
+
+    def base_da_atual(self, cur, competencia, antes_de):
+        b = self.bases.get(competencia)
+        return b if b and b[1] < antes_de else None
 
     def rodada_do_dia(self, cur, data, usuario):
         for rid, d in self.rodadas.items():
@@ -95,7 +100,7 @@ class _Conn:
 def mem(monkeypatch):
     m = Memoria()
     for nome in ("rodada_do_dia", "ultima_rodada", "alunos_da_rodada_anterior", "matriculados_do_momento",
-                 "gravar_competencia"):
+                 "gravar_competencia", "base_da_atual"):
         monkeypatch.setattr(dbh, nome, getattr(m, nome))
     monkeypatch.setattr(rota, "get_conn", lambda: _Conn())
     monkeypatch.setattr(rota, "_hoje", lambda: date(2026, 12, 9))
@@ -310,3 +315,40 @@ def test_arquivo_corrompido_nao_derruba_os_outros(cli, mem):
     assert sorted(mem.gravado) == [(1, "2026-08"), (1, "2026-09")]
     erro = next(a for a in d["arquivos"] if a["nome"] == "quebrado.xlsx")
     assert "não foi possível ler" in erro["erro"].lower()
+
+def _entry(rgm, valor):
+    return {"rgm_digits": rgm, "aluno": f"Aluno {rgm}", "polo": "Polo", "curso": "ADM", "vencimento": "10/08/2026",
+            "valor": str(valor)}
+
+
+def test_primeira_vez_da_competencia_usa_o_relatorio_da_aba_atual_como_base(cli, mem):
+    """09/12: sem rodada anterior no Histórico, a base é o último relatório da aba Atual daquele mês."""
+    mem.bases["2026-08"] = (331, date(2026, 10, 8), [_entry("1", 100), _entry("2", 50), _entry("9", 10)])
+    d = _envia(cli, [("ago.xlsx", _planilha([("2", AGO, 60.0)]))]).get_json()
+    item = d["arquivos"][0]
+    assert item["base"] == {"data": "2026-10-08", "origem": "Aba Atual (relatório #331)"}
+    assert item["pagaram"] == 1 and item["sem_matricula"] == 1 and item["alunos"] == 1  # 1 EM CURSO pagou; 9 sumiu
+    base = next(g for (rid, c), g in mem.gravado.items() if mem.rodadas[rid] == date(2026, 10, 8))
+    assert base["arquivo"] == "Aba Atual (relatório #331)" and base["titulos"] == 3
+    assert {a.situacao for a in base["alunos"]} == {"devendo"} and base["resumo"]["base_alunos"] == 3
+    hoje = mem.gravado[(next(r for r, dt in mem.rodadas.items() if dt == date(2026, 12, 9)), "2026-08")]
+    assert hoje["resumo"]["base_alunos"] == 3 and hoje["resumo"]["pct_recuperado_alunos"] == round(100 / 3, 2)
+
+
+def test_sem_relatorio_na_atual_a_primeira_rodada_e_a_base(cli, mem):
+    d = _envia(cli, [("ago.xlsx", _planilha([("1", AGO, 100.0)]))]).get_json()
+    assert d["arquivos"][0]["base"] is None and len(mem.rodadas) == 1
+
+
+def test_relatorio_da_atual_do_mesmo_dia_nao_vira_base(cli, mem):
+    mem.bases["2026-08"] = (482, date(2026, 12, 9), [_entry("1", 100)])
+    d = _envia(cli, [("ago.xlsx", _planilha([("1", AGO, 100.0)]))]).get_json()
+    assert d["arquivos"][0]["base"] is None and len(mem.rodadas) == 1
+
+
+def test_reenvio_no_mesmo_dia_nao_cria_outra_base(cli, mem):
+    mem.bases["2026-08"] = (331, date(2026, 10, 8), [_entry("1", 100), _entry("2", 50)])
+    _envia(cli, [("ago.xlsx", _planilha([("2", AGO, 60.0)]))])
+    d = _envia(cli, [("ago.xlsx", _planilha([("2", AGO, 60.0)]))]).get_json()
+    assert sorted(mem.rodadas.values()) == [date(2026, 10, 8), date(2026, 12, 9)]
+    assert d["arquivos"][0]["base"] is None and d["arquivos"][0]["pagaram"] == 1  # comparou com a base já gravada

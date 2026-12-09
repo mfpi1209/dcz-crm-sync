@@ -69,6 +69,9 @@ def _processar(caminho: str, nome: str, data: date, usuario: str | None) -> dict
     try:
         with conn.cursor() as cur:
             anterior = dbh.alunos_da_rodada_anterior(cur, competencia, data)
+            base = None
+            if anterior is None:
+                anterior, base = _base_da_atual(cur, competencia, data, usuario)
             mid, matriculados = dbh.matriculados_do_momento(cur)
             alunos = classificar(anterior, atual, matriculados)
             resumo = resumir(alunos)
@@ -83,7 +86,24 @@ def _processar(caminho: str, nome: str, data: date, usuario: str | None) -> dict
     return {"nome": nome, "competencia": competencia, "titulos": len(entries), "alunos": len(atual),
             "pagaram": resumo["pagaram_rodada"], "sairam": resumo["sairam_rodada"],
             "sem_matricula": resumo["sem_matricula_rodada"], "entraram": resumo["entraram_rodada"],
-            "_rodada_id": rid}
+            "base": base, "_rodada_id": rid}
+
+
+def _base_da_atual(cur, competencia: str, data: date, usuario: str | None):
+    """Competência nova no Histórico: o último relatório da aba Atual dela (antes da data) vira a rodada de base.
+
+    Grava essa base como rodada própria, na data do relatório, para o gráfico já ter o ponto de partida.
+    Devolve (alunos da base, {data, origem}) ou (None, None) se a Atual não tem relatório anterior.
+    """
+    achado = dbh.base_da_atual(cur, competencia, data)
+    if not achado:
+        return None, None
+    sid, quando, entries = achado
+    alunos = classificar(None, agregar_por_aluno(entries), {})
+    origem = f"Aba Atual (relatório #{sid})"
+    rid = dbh.rodada_do_dia(cur, quando, usuario)
+    dbh.gravar_competencia(cur, rid, competencia, origem, len(entries), usuario, None, alunos, resumir(alunos))
+    return alunos, {"data": quando.isoformat(), "origem": origem}
 
 
 @inad_historico_bp.route("/api/inadimplencia/historico/upload", methods=["POST"])

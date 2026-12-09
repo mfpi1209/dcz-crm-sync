@@ -113,6 +113,24 @@ def matriculados_do_momento(cur) -> tuple[int | None, dict[str, str]]:
     return row[0], situacao_por_rgm(cur.fetchall())
 
 
+def base_da_atual(cur, competencia: str, antes_de: date) -> tuple[int, date, list[dict]] | None:
+    """Último relatório da aba Atual (xl_snapshots tipo inadimplentes) da competência, com data (BRT) < antes_de.
+
+    Só leitura: vira a base da competência quando ela entra no Histórico pela primeira vez (09/12/2026).
+    """
+    cur.execute("""
+        SELECT id, (uploaded_at AT TIME ZONE 'America/Sao_Paulo')::date
+        FROM xl_snapshots
+        WHERE tipo = 'inadimplentes' AND nivel = %s
+          AND (uploaded_at AT TIME ZONE 'America/Sao_Paulo')::date < %s
+        ORDER BY uploaded_at DESC, id DESC LIMIT 1""", (competencia, antes_de))
+    row = cur.fetchone()
+    if not row:
+        return None
+    cur.execute("SELECT data FROM xl_rows WHERE snapshot_id = %s ORDER BY id", (row[0],))
+    return row[0], row[1], [r[0] for r in cur.fetchall()]
+
+
 def gravar_competencia(cur, rodada_id: int, competencia: str, arquivo: str, titulos: int, usuario: str | None,
                        matriculados_snapshot_id: int | None, alunos: list[AlunoRodada], resumo: dict) -> None:
     for t in ("inad_hist_aluno", "inad_hist_resumo", "inad_hist_arquivo"):

@@ -129,3 +129,18 @@ def test_alunos_pagina_filtra_situacao_e_conta_total(cur):
     assert set(alunos[0]) >= {"rgm", "nome", "polo", "curso", "competencia", "valor_aberto", "valor_anterior",
                               "situacao", "situacao_matriculado"}
     assert "cpf" not in alunos[0]
+
+def test_base_da_atual_pega_o_ultimo_relatorio_da_competencia_antes_da_data(cur):
+    import json
+    ids = {}
+    for nome, nivel, dias in (("velho", "2026-08", 3), ("novo", "2026-08", 1), ("hoje", "2026-08", 0), ("outro", "2026-09", 1)):
+        cur.execute("INSERT INTO xl_snapshots (tipo, filename, row_count, nivel, uploaded_at) "
+                    "VALUES ('inadimplentes', %s, 1, %s, NOW() - make_interval(days => %s)) RETURNING id", (nome, nivel, dias))
+        ids[nome] = cur.fetchone()[0]
+        cur.execute("INSERT INTO xl_rows (snapshot_id, data) VALUES (%s, %s::jsonb)",
+                    (ids[nome], json.dumps({"rgm_digits": nome, "valor": "10", "vencimento": "10/08/2026"})))
+    cur.execute("SELECT (NOW() AT TIME ZONE 'America/Sao_Paulo')::date")
+    hoje = cur.fetchone()[0]
+    sid, quando, entries = dbh.base_da_atual(cur, "2026-08", hoje)
+    assert sid == ids["novo"] and quando < hoje and [e["rgm_digits"] for e in entries] == ["novo"]
+    assert dbh.base_da_atual(cur, "2026-07", hoje) is None
