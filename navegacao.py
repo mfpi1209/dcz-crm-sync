@@ -61,7 +61,7 @@ TELAS_FRONT_NOVO = frozenset({
     "feedback", "ia_comercial", "inadimplencia", "info_cursos", "inscricao", "inscricao_automatica",
     "intelligence", "kommo_dispatcher", "kommo_sync", "leads_inscricao", "leads_parados",
     "leads_promotores", "localizacao_polos", "logs", "match_inadimplentes", "match_merge",
-    "materias_alunos", "mcp_conexoes", "mcp_gestao", "meta-campaigns", "meus_atendimentos", "meus_chamados_ti",
+    "materias_alunos", "mcp_conexoes", "mcp_gestao", "meta-campaigns", "campanhas_midia", "meus_atendimentos", "meus_chamados_ti",
     "minha_performance", "motor_ativacoes", "page_views", "pipeline", "precos_bwipo",
     "premiacao_admin", "premiacoes_internas", "profile", "recadastros", "recomendacao_cursos",
     "rematricula", "repasse", "schedule", "search", "siaa_consulta", "siaa_sessao", "simulador_comercial",
@@ -89,7 +89,7 @@ GRUPOS: dict[str, tuple[str, ...]] = {
         "leads_promotores", "premiacao_admin", "simulador_comercial",
     ),
     "vocacional": ("vocacional",),
-    "meta": ("meta-campaigns",),
+    "meta": ("meta-campaigns", "campanhas_midia"),
     "ti": (
         "ia_comercial", "page_views", "match_inadimplentes", "materias_alunos",
         "tracker_tarefas", "conexao_siaa",

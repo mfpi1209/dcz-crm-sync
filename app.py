@@ -186,6 +186,7 @@ from routes.ativacoes import ativacoes_bp
 from routes.avisos import avisos_bp
 from routes.kommo_dispatcher import kommo_dispatcher_bp
 from routes.leads_parados import leads_parados_bp
+from routes.campanhas_midia import campanhas_midia_bp
 from routes.minha_performance import minha_performance_bp
 from routes.repasse import repasse_bp
 from routes.supervisor_dashboard import supervisor_dashboard_bp
@@ -229,6 +230,7 @@ app.register_blueprint(ativacoes_bp)
 app.register_blueprint(avisos_bp)
 app.register_blueprint(kommo_dispatcher_bp)
 app.register_blueprint(leads_parados_bp)
+app.register_blueprint(campanhas_midia_bp)
 app.register_blueprint(minha_performance_bp)
 app.register_blueprint(repasse_bp)
 app.register_blueprint(supervisor_dashboard_bp)
@@ -422,6 +424,8 @@ register_funnel_cache_job(scheduler)
 register_bwipo_sync_job(scheduler)
 from services.bwipo_campanhas import register_bwipo_contact_ads_job
 register_bwipo_contact_ads_job(scheduler)
+from services.leads_midia import register_leads_midia_job
+register_leads_midia_job(scheduler)
 from services.kommo_leads_dia import register_job as register_kommo_leads_dia_job
 register_kommo_leads_dia_job(scheduler)
 from services.leads_rgm import register_job as register_leads_rgm_job

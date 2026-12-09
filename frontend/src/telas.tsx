@@ -40,6 +40,7 @@ const Feedback = lazy(() => import("./paginas/Feedback").then((m) => ({ default:
 const KommoSync = lazy(() => import("./paginas/KommoSync").then((m) => ({ default: m.KommoSync })));
 const MeusAtendimentos = lazy(() => import("./paginas/MeusAtendimentos").then((m) => ({ default: m.MeusAtendimentos })));
 const IaComercial = lazy(() => import("./paginas/IaComercial").then((m) => ({ default: m.IaComercial })));
+const CampanhasMidia = lazy(() => import("./paginas/CampanhasMidia").then((m) => ({ default: m.CampanhasMidia })));
 const CampanhasMeta = lazy(() => import("./paginas/CampanhasMeta").then((m) => ({ default: m.CampanhasMeta })));
 const PremiacoesInternas = lazy(() => import("./paginas/PremiacoesInternas").then((m) => ({ default: m.PremiacoesInternas })));
 const SiaaConsulta = lazy(() => import("./paginas/SiaaConsulta").then((m) => ({ default: m.SiaaConsulta })));
@@ -161,6 +162,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   meus_atendimentos: MeusAtendimentos, // 01/12: aguarda aprovação
   ia_comercial: IaComercial, // 01/12: aguarda aprovação
   "meta-campaigns": CampanhasMeta, // 01/12: aguarda aprovação
+  campanhas_midia: CampanhasMidia, // 08/12: tela nova (Hoje, Funil, Mídia sobre leads_midia no google_ads)
   premiacoes_internas: PremiacoesInternas, // 01/12: aguarda aprovação
   assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
   mcp_gestao: McpGestao, // 08/12: tela nova, só admin (Gerenciamento MCP)
