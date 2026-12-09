@@ -270,21 +270,23 @@ def reprocessar_comissoes(cur, usuario, motivo):
     """Recalcula a comissão apurada com as regras publicadas. A versão anterior fica (vigente = FALSE)."""
     retirados = retirar_instituicoes_fora(cur, usuario)
     regras = regras_publicadas(cur)
-    novas, pend, mudou = [], [], 0
+    novas, pend, mudou, trocar = [], [], 0, []
     for p in _pagamentos_para_regra(cur):
         res = rg.resolver(regras, p)
         v = rg.calcular(p["valor_recebido_centavos"], res.regra["percentual"]) if res.regra else None
         if v == p["apurada_atual"]:
             continue
         mudou += 1
-        cur.execute("UPDATE fin_lancamentos_comissao SET vigente = FALSE WHERE pagamento_id = %s AND tipo = 'apurada' AND vigente",
-                    (p["id"],))
+        trocar.append(p["id"])
         if res.regra:
             novas.append((p["id"], "apurada", v, res.regra["percentual"], res.regra["id"], p["competencia"], p["data_pagamento"],
                           "motor", MOTOR_VERSAO))
         else:
             pend.append((res.motivo if res.motivo != "conflito" else "conflito_regra", "pagamento", str(p["id"]), None,
                          Json({"candidatos": res.candidatos})))
+    if trocar:
+        cur.execute("UPDATE fin_lancamentos_comissao SET vigente = FALSE WHERE pagamento_id = ANY(%s) AND tipo = 'apurada' AND vigente",
+                    (trocar,))
     if novas:
         execute_values(cur, """INSERT INTO fin_lancamentos_comissao (pagamento_id, tipo, valor_centavos, percentual, regra_id,
                        competencia, data_referencia, fonte, calculo_versao) VALUES %s""", novas)
@@ -316,6 +318,42 @@ def criar_custo(cur, d, usuario):
     c = _rows(cur)[0]
     auditar(cur, usuario, "custo", c["id"], "criar", d.get("motivo"), None, c)
     return c
+
+
+MIDIA_MES = {"google": "midia_google", "meta": "midia_meta", "outros": "midia_outros"}
+
+
+def lancar_midia_mes(cur, competencia, valores: dict, usuario) -> dict:
+    """Gasto de mídia do mês lançado à mão (decisão de 09/12/2026): um valor por plataforma, total do mês.
+
+    Relançar o mesmo mês substitui o lançamento anterior (o antigo fica inativo, nada é apagado).
+    Plataforma em branco = não informada (não vira zero). Como o valor é o total do mês, a cobertura
+    `custos_midia` do mês é marcada como completa, com o registro de quem lançou.
+    """
+    informados = {k: v for k, v in valores.items() if k in MIDIA_MES and v is not None}
+    if not informados:
+        raise ValueError("Informe o gasto de ao menos uma plataforma.")
+    if any(v < 0 for v in informados.values()):
+        raise ValueError("Valor inválido.")
+    comp = mes(competencia)
+    cur.execute("""UPDATE fin_custos SET ativo = FALSE WHERE ativo AND fonte = 'midia_mensal' AND competencia = %s
+                   AND classe = ANY(%s) RETURNING id""", (comp, [MIDIA_MES[k] for k in informados]))
+    substituidos = [r[0] for r in cur.fetchall()]
+    criados = []
+    for plat, v in informados.items():
+        criados.append(criar_custo(cur, {"competencia": comp, "classe": MIDIA_MES[plat], "natureza": "aquisicao_direto",
+                                         "canal": None if plat == "outros" else plat, "valor_centavos": v,
+                                         "fonte": "midia_mensal", "rateio_metodo": "nenhum",
+                                         "descricao": "gasto do mês lançado à mão"}, usuario))
+    cur.execute("""SELECT DISTINCT classe FROM fin_custos WHERE ativo AND fonte = 'midia_mensal' AND competencia = %s""", (comp,))
+    no_mes = {r[0] for r in cur.fetchall()}
+    faltam = [k for k in ("google", "meta") if MIDIA_MES[k] not in no_mes]
+    nomes = ", ".join(sorted(informados))
+    # homologação 09/12/2026: só Google lançado não pode zerar o Meta. Completo exige as duas plataformas pagas;
+    # "outros" em branco = não houve outra mídia no mês.
+    marcar_cobertura(cur, "custos_midia", comp, "parcial" if faltam else "completo", usuario,
+                     f"gasto do mês lançado à mão ({nomes})" + (f"; falta: {', '.join(faltam)}" if faltam else ""))
+    return {"competencia": comp.isoformat(), "criados": len(criados), "substituidos": len(substituidos), "faltam": faltam}
 
 
 def desativar_custo(cur, custo_id, usuario, motivo):
@@ -362,6 +400,10 @@ def sincronizar_matriculas(cur, usuario):
                       AND (m.data_confirmacao, m.situacao, m.polo, m.nivel) IS DISTINCT FROM
                           (b.data_matricula, NULLIF(b.situacao, ''), NULLIF(b.polo, ''), NULLIF(b.nivel, ''))""")
     upd = cur.rowcount
+    # Homologação 09/12/2026: a situação é uma FOTO da data do sync (o SIAA não informa quando o aluno saiu).
+    # Data de corte anterior ao primeiro sync = situação desconhecida (indisponível), nunca "ativo": datar o
+    # 'ativa' na matrícula faria quem saiu em outubro aparecer ativo em outubro. Cada sync registra a mudança
+    # na data em que a detecta, e o histórico se forma a partir daí.
     cur.execute(f"""INSERT INTO fin_eventos_academicos (matricula_id, tipo, data_vigencia, fonte)
                     SELECT m.id, CASE WHEN b.sumiu THEN 'transferida' ELSE {_EVENTO_SITUACAO} END, b.built_at::date, 'bwipo_painel_base'
                     FROM fin_matriculas m JOIN bwipo_painel_base b ON b.rgm = m.rgm
@@ -803,6 +845,12 @@ def sugerir_alocacao(cur, rep_id, tipo=None):
 
 def alocar(cur, rep_id, itens, usuario, motivo):
     saldo, _, _ = _saldo_repasse(cur, rep_id)
+    tipo_ok = parametros(cur).get("repasse_aloca_em") or "reportada"
+    cur.execute("SELECT id FROM fin_lancamentos_comissao WHERE id = ANY(%s) AND (tipo <> %s OR NOT vigente)",
+                ([int(i["lancamento_id"]) for i in itens], tipo_ok))
+    errados = [r[0] for r in cur.fetchall()]
+    if errados:
+        raise ValueError(f"Repasse só quita comissão {tipo_ok} vigente (lançamentos {errados[:5]}).")
     saldos = _saldos_lanc(cur, [i["lancamento_id"] for i in itens])
     for it in itens:
         v = int(it["valor_centavos"])
@@ -900,119 +948,44 @@ def _where_matr(filtros, canal=None):
 
 
 def metricas_coorte(cur, coorte: date, data_corte: date, filtros: dict, meses_obs: int = 12):
-    """Coorte comercial M0 = mês da confirmação. Repasse por data efetiva do caixa (payback) e coorte de aquisição."""
+    """Aba Métricas = a mesma conta dos Dashboards (homologação 09/12/2026): delega a painel.carregar/coortes.
+
+    Antes havia um cálculo próprio aqui, que divergia do painel (CAC sem rateio com filtro, custo recorrente
+    sem rateio, corte não aplicado à confirmação, pagantes por competência) e levava ~14 s por uma
+    subconsulta correlacionada por cobrança. Só a inadimplência é calculada aqui (o painel não a usa).
+    """
+    from . import painel
     m0 = mes(coorte)
-    prox = soma_meses(m0, 1)
-    canal = filtros.get("canal")
-    w, p = _where_matr(filtros, canal)
-    cur.execute(f"SELECT m.id FROM fin_matriculas m WHERE {w}", [m0, prox, *p])
-    ids = [r[0] for r in cur.fetchall()]
-    n = len(ids)
-    cur.execute("""SELECT canal, COUNT(*) FROM fin_atribuicoes WHERE vigente AND matricula_id = ANY(%s) GROUP BY 1""", (ids,))
-    por_canal = dict(cur.fetchall())
-    n_midia = por_canal.get("google", 0) + por_canal.get("meta", 0)
-
-    def soma_custos(cond, params=()):
-        cur.execute(f"SELECT COUNT(*), COALESCE(SUM(valor_centavos), 0) FROM fin_custos WHERE ativo AND competencia = %s AND {cond}",
-                    (m0, *params))
-        q, v = cur.fetchone()
-        return v if q else None
-
-    cond_midia = "classe IN ('midia_google','midia_meta','midia_outros')"
-    if canal in ("google", "meta"):
-        cond_midia = f"classe = 'midia_{canal}'"
-    midia = soma_custos(cond_midia)
-    diretos = soma_custos(f"natureza = 'aquisicao_direto' AND NOT ({cond_midia}) AND classe NOT LIKE 'midia_%%'")
-    indiretos = soma_custos("natureza = 'aquisicao_indireto'")
-    cob_midia, cob_aq = _cobertura(cur, "custos_midia", [m0])[0], _cobertura(cur, "custos_aquisicao", [m0])[0]
-    if midia is None and cob_midia == "completo":
-        midia = 0            # conferido: zero conhecido
-    if cob_aq == "completo":   # conferido: ausência de lançamento = zero conhecido
-        diretos = 0 if diretos is None else diretos
-        indiretos = 0 if indiretos is None else indiretos
-
-    k = max(0, min(meses_obs, meses_entre(m0, mes(data_corte)) + 1))
-    meses_ = [soma_meses(m0, i) for i in range(k)]
-    cob_rep = _cobertura(cur, "repasses_eduit", meses_)
-    cur.execute("""SELECT date_trunc('month', r.data_recebimento)::date, SUM(c.valor_centavos)
-                   FROM fin_conciliacoes_repasse c JOIN fin_repasses_recebidos r ON r.id = c.repasse_id AND r.situacao = 'confirmado'
-                   JOIN fin_lancamentos_comissao l ON l.id = c.lancamento_id
-                   WHERE c.ativo AND l.matricula_id = ANY(%s) AND r.data_recebimento <= %s GROUP BY 1""", (ids, data_corte))
-    rep_mes = dict(cur.fetchall())
-    repasses = [(rep_mes.get(mm, 0) if cob in ("parcial", "completo") else None) for mm, cob in zip(meses_, cob_rep)]
-    # custos recorrentes do mês rateados pela participação da coorte nas matrículas válidas até o mês
-    cob_rec = _cobertura(cur, "custos_recorrentes", meses_)
-    rec = []
-    for mm, cob in zip(meses_, cob_rec):
-        cur.execute("SELECT COUNT(*), COALESCE(SUM(valor_centavos), 0) FROM fin_custos WHERE ativo AND natureza = 'recorrente' "
-                    "AND competencia = %s", (mm,))
-        q, v = cur.fetchone()
-        if not q and cob != "completo":
-            rec.append(None)
-            continue
-        cur.execute("SELECT COUNT(*) FROM fin_matriculas WHERE valida AND data_confirmacao < %s", (soma_meses(mm, 1),))
-        base = cur.fetchone()[0]
-        rec.append(int(v * n / base) if base else None)
-    # permanência acadêmica e pagantes observados
-    cur.execute("SELECT matricula_id, data_vigencia, tipo FROM fin_eventos_academicos WHERE matricula_id = ANY(%s)", (ids,))
-    ev = defaultdict(list)
-    for mid, d, t in cur.fetchall():
-        ev[mid].append((d, t))
-    cur.execute("""SELECT competencia, COUNT(DISTINCT matricula_id) FROM fin_pagamentos_aluno
-                   WHERE matricula_id = ANY(%s) AND natureza = 'pagamento' AND competencia IS NOT NULL GROUP BY 1""", (ids,))
-    pag_comp = dict(cur.fetchall())
-    cob_rel = _cobertura(cur, "relatorio_repasse", meses_)
-    cur.execute("""SELECT c.matricula_id, c.vencimento, c.valor_devido_centavos,
-                          (SELECT COALESCE(SUM(p.valor_recebido_centavos), 0) FROM fin_pagamentos_aluno p
-                           WHERE p.cobranca_id = c.id AND p.data_pagamento <= %s) FROM fin_cobrancas c WHERE c.matricula_id = ANY(%s)""",
-                (data_corte, ids))
-    # obrigação esperada por mês (base de cobrança) não existe nas fontes atuais → permanência financeira indisponível
-    cobs = [{"vencimento": v, "valor_devido": d, "pago": pg} for _, v, d, pg in cur.fetchall()]
-    # meses em que a matrícula gerou valor para a Eduit (comissão reportada > 0), até a data de corte
-    cur.execute("""SELECT l.matricula_id, COUNT(DISTINCT date_trunc('month', p.data_pagamento))
-                   FROM fin_lancamentos_comissao l JOIN fin_pagamentos_aluno p ON p.id = l.pagamento_id
-                   WHERE l.vigente AND l.tipo = 'reportada' AND l.valor_centavos > 0 AND l.matricula_id = ANY(%s)
-                     AND p.data_pagamento <= %s GROUP BY 1""", (ids, data_corte))
-    meses_pagos = dict(cur.fetchall())
-    estado_final = {mid: mt.estado_academico(ev.get(mid, []), data_corte) for mid in ids}
-
-    cov_custo = mt.confianca([cob_midia or ("parcial" if midia is not None else None)])
-    cac_m = mt.cac_midia(midia, n_midia if canal is None or canal in ("google", "meta") else None, cov_custo)
-    cac_c = mt.cac_completo(midia, diretos, indiretos, n, mt.confianca([cob_midia, cob_aq]) if midia is not None else "indisponivel")
-    cov_rep = mt.confianca(cob_rep)
-    ltv_b = mt.ltv_bruto(repasses, n, cov_rep)
-    ltv_c = mt.ltv_contribuicao(repasses, rec, n, mt.confianca(cob_rep + cob_rec))
-    custo_aq = None if midia is None or diretos is None or indiretos is None else midia + diretos + indiretos
-    serie = []
-    for i, mm in enumerate(meses_):
-        estados = [mt.estado_academico(ev.get(mid, []), mt.fim_do_mes(mm)) for mid in ids]
-        serie.append({"mes": f"M{i}", "competencia": mm.isoformat(),
-                      "repasse_centavos": repasses[i], "custo_recorrente_centavos": rec[i],
-                      "permanencia_academica": mt.permanencia_academica(estados, m0, i, data_corte),
-                      "pagantes_observados": mt.pagantes_observados(pag_comp.get(mm) if pag_comp else None, n, m0, i,
-                                                                    data_corte, cob_rel[i] if pag_comp else None),
-                      "permanencia_financeira": mt.permanencia_financeira([None], m0, i, data_corte)})
-    ctx = {"coorte": m0.isoformat(), "relogio": "coorte comercial (mês da confirmação)", "data_corte": data_corte.isoformat(),
-           "filtros": filtros, "motor_versao": MOTOR_VERSAO}
+    d = painel.carregar(cur, filtros, m0, m0, data_corte)
+    d["filtros_ativos"] = any(filtros.get(k) for k in painel.FILTROS)
+    cs = painel.coortes(d)
+    c = cs[0] if cs else None
+    ids = list(d["fatos"])
+    cobs = []
+    if ids:
+        cur.execute("""SELECT c.vencimento, c.valor_devido_centavos, COALESCE(pg.v, 0)
+                       FROM fin_cobrancas c
+                       LEFT JOIN (SELECT cobranca_id, SUM(valor_recebido_centavos) AS v FROM fin_pagamentos_aluno
+                                  WHERE cobranca_id IS NOT NULL AND data_pagamento <= %s GROUP BY 1) pg ON pg.cobranca_id = c.id
+                       WHERE c.matricula_id = ANY(%s)""", (data_corte, ids))
+        cobs = [{"vencimento": v, "valor_devido": dv, "pago": pg} for v, dv, pg in cur.fetchall()]
+    por_canal = defaultdict(int)
+    for fato in d["fatos"].values():
+        por_canal[fato.get("canal") or painel.SEM_ATRIB] += 1
+    indicadores = dict(c["indicadores"]) if c else {}
+    if c:
+        indicadores["payback_contribuicao_caixa"] = c["payback_contribuicao_caixa"]
+        indicadores["payback_bruto_caixa"] = c["payback_bruto_caixa"]
+    indicadores["inadimplencia"] = mt.inadimplencia(cobs, data_corte)
+    serie = [{**x, "repasse_centavos": x.get("repasse_caixa_centavos"),
+              "pagantes_observados": x.get("pagantes_por_mes_de_pagamento")} for x in (c["serie"] if c else [])][:meses_obs]
     return {
-        **ctx,
-        "matriculas_validas": n, "matriculas_por_canal": por_canal, "matriculas_midia": n_midia,
-        "avisos": ["CAC por competência do custo = aproximação do período (custo de mídia pode anteceder a confirmação).",
-                   "Atribuição = último toque do contato no Bwipo; confiança parcial até validar a janela."],
-        "indicadores": {
-            "cac_midia": cac_m, "custo_midia_por_matricula_total": mt.custo_midia_por_matricula(midia, n, cov_custo),
-            "cac_completo": cac_c, "ltv_bruto_realizado": ltv_b, "ltv_contribuicao_realizado": ltv_c,
-            "ltv_cac": mt.ltv_cac(ltv_c, cac_c),
-            "payback_contribuicao_caixa": mt.payback(repasses, custo_aq, rec, mt.confianca(cob_rep + cob_rec)),
-            "payback_bruto_caixa": mt.payback(repasses, custo_aq, None, cov_rep),
-            "inadimplencia": mt.inadimplencia(cobs, data_corte),
-            # mês sem relatório: o valor é o observado (cobertura parcial), não o total
-            **mt.meses_pagos(meses_pagos, estado_final, ids,
-                             "indisponivel" if not any(cob_rel) else
-                             ("validado" if all(c == "completo" for c in cob_rel) else "parcial")),
-            "resultado_apos_aquisicao": mt.resultado_apos_aquisicao(
-                None if ltv_c["numerador"] is None else ltv_c["numerador"], custo_aq),
-        },
+        "coorte": m0.isoformat(), "relogio": "coorte comercial (mês da confirmação)", "data_corte": data_corte.isoformat(),
+        "filtros": filtros, "motor_versao": MOTOR_VERSAO,
+        "matriculas_validas": c["matriculas_validas"] if c else 0, "matriculas_por_canal": dict(por_canal),
+        "matriculas_midia": c["matriculas_midia"] if c else 0,
+        "avisos": painel._avisos(d),
+        "indicadores": indicadores,
         "serie": serie,
     }
 

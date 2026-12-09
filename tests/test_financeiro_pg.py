@@ -105,6 +105,12 @@ def test_conciliacao_nao_excede_saldo_e_metricas(cur):
     assert repo.alocar(cur, rep["id"], [{"lancamento_id": lid, "valor_centavos": 4000}], "teste", "x")["saldo_restante"] == 0
     with pytest.raises(ValueError):
         repo.alocar(cur, rep["id"], [{"lancamento_id": lid, "valor_centavos": 1}], "teste", "x")
+    # homologação 09/12/2026: repasse não quita a comissão apurada do mesmo pagamento (caixa contado duas vezes)
+    cur.execute("SELECT id FROM fin_lancamentos_comissao WHERE tipo = 'apurada' AND vigente")
+    lid_ap = cur.fetchone()[0]
+    rep2 = repo.criar_repasse(cur, {"data_recebimento": date(2026, 9, 21), "valor_centavos": 100}, "teste")
+    with pytest.raises(ValueError, match="só quita"):
+        repo.alocar(cur, rep2["id"], [{"lancamento_id": lid_ap, "valor_centavos": 100}], "teste", "x")
     import psycopg2
     cur.execute("SAVEPOINT s")
     with pytest.raises(psycopg2.Error):   # trigger barra mesmo sem passar pelo serviço
@@ -193,3 +199,31 @@ def test_relatorio_real_duas_vezes(cur):
     n, soma = cur.fetchone()
     print("\nREAL:", {"linhas": len(linhas), "pagamentos": n, "recebido": soma, "pub1": p1, "pub2_novos": p2["pagamentos_novos"]})
     assert p2["pagamentos_novos"] == 0 and n == p1["pagamentos_novos"]
+
+
+def test_historico_de_matriculas_liga_veteranos(cur):
+    """Homologação 09/12/2026: histórico antigo acrescenta RGM novo, nunca sobrescreve, e religa pagamentos."""
+    from financeiro import historico
+    _regras(cur)
+    _importar(cur, CAB, [L1])                                   # pagamento sem matrícula na base
+    cur.execute("SELECT COUNT(*) FROM fin_pagamentos_aluno WHERE matricula_id IS NULL")
+    assert cur.fetchone()[0] == 1
+    cab = ["RGM", "Data Matrícula", "Instituição", "Situação"]
+    linhas = [["42410339", "01/03/2024", "18", "EM CURSO"], ["42410339", "01/03/2024", "18", "EM CURSO"],
+              ["", "01/03/2024", "18", ""], ["555", "31/02/2024", "18", ""]]
+    p = historico.previa(cur, cab, linhas)
+    assert p["novas"] == 1 and p["repetidas_no_arquivo"] == 1 and p["pagamentos_sem_matricula_que_ligam"] == 1
+    assert p["invalidas"] == {"rgm ausente": 1, "data de matrícula inválida": 1} and p["por_mes"] == {"2024-03": 1}
+    cur.execute("SELECT COUNT(*) FROM fin_matriculas")
+    assert cur.fetchone()[0] == 0                               # prévia não grava
+    with pytest.raises(ValueError):
+        historico.gravar(cur, cab, linhas, "teste", "")
+    g = historico.gravar(cur, cab, linhas, "teste", "carga do histórico")
+    assert g["gravadas"] == 1 and g["revinculo"]["religados"] == 1
+    cur.execute("SELECT COUNT(*) FROM fin_pagamentos_aluno WHERE matricula_id IS NULL")
+    assert cur.fetchone()[0] == 0
+    cur.execute("SELECT COUNT(*) FROM fin_eventos_academicos")
+    assert cur.fetchone()[0] == 0                               # situação do arquivo não vira evento sem data
+    assert historico.gravar(cur, cab, linhas, "teste", "de novo")["gravadas"] == 0
+    with pytest.raises(ValueError, match="obrigatórias"):
+        historico.previa(cur, ["NOME"], [["x"]])

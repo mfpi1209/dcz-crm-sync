@@ -3,7 +3,9 @@ import { type ReactNode, useState } from "react";
 import {
   Abas, Aviso, baixar, Cartao, DetalheMetrica, GraficoFin, Kpi, type Livre, mes, type Natureza, naturezaDe, nulo, numero, reais, req, SeloNatureza,
   Tabela, textoErro, valorDe, valorMetrica, ValorSinal,
+  ComoUsar,
 } from "./financeiro/comum";
+import { TUTORIAL_SIMULADOR } from "./financeiro/tutoriais";
 
 /**
  * Planejamento e Simulação (página `financeiro_simulador`, etapa 6). A tela só coleta premissas e
@@ -520,6 +522,7 @@ export function FinanceiroSimulador() {
       </Cartao>
 
       <Abas abas={ABAS} atual={aba} aoTrocar={setAba} rotulo="Visões do simulador" />
+      <ComoUsar pagina={TUTORIAL_SIMULADOR} aba={aba} nomeAba={ABAS.find(([k]) => k === aba)?.[1]} />
       {naProjecao && (ultimo!.avisos || []).length > 0 && <Aviso>{ultimo!.avisos.map((a: string) => <div key={a}>• {a}</div>)}</Aviso>}
       {visao()}
       {detalhe && <DetalheMetrica titulo={nome(String(detalhe.nome || "").replace(/_projetad[oa]$/, ""))} m={detalhe} aoFechar={() => setDetalhe(null)} />}

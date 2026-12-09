@@ -187,3 +187,65 @@ def test_instituicao_140_fora_da_base(cur):
                    JOIN fin_pagamentos_aluno p ON p.id = l.pagamento_id WHERE p.instituicao_codigo = '140'""")
     assert cur.fetchone() == (0, 1)
     assert repo.conciliacao_resumo(cur)[0]["comissao_reportada"] == 6000   # só a da instituição 18
+
+
+def test_gasto_de_midia_do_mes_libera_o_cac(cur):
+    """09/12/2026: gasto de mídia lançado à mão por mês; relançar substitui; branco ≠ zero; libera o CAC."""
+    _regras(cur)
+    _matr(cur, "42410339", "POLO X", "google", "camp-g")
+    _matr(cur, "22222222", "POLO Y", "meta", "camp-m")
+    _matr(cur, "33333333", "POLO X")
+    with pytest.raises(ValueError):
+        repo.lancar_midia_mes(cur, AGO, {"google": None, "meta": None}, "teste")
+    repo.lancar_midia_mes(cur, AGO, {"google": 10000, "meta": 50000, "outros": None}, "teste")
+    r = repo.lancar_midia_mes(cur, AGO, {"google": 10000, "meta": 20000}, "teste")   # corrige o Meta
+    assert r == {"competencia": "2026-08-01", "criados": 2, "substituidos": 2, "faltam": []}
+    cur.execute("SELECT classe, valor_centavos FROM fin_custos WHERE ativo ORDER BY classe")
+    assert cur.fetchall() == [("midia_google", 10000), ("midia_meta", 20000)]          # "outros" em branco: nada lançado
+    cur.execute("SELECT status FROM fin_cobertura WHERE fonte = 'custos_midia' AND competencia = %s", (AGO,))
+    assert cur.fetchone()[0] == "completo"
+    painel.limpar_cache()
+    i = painel.montar(cur, "executiva", {}, AGO, AGO, CORTE, None)["total"]["indicadores"]
+    assert i["cac_midia"]["valor"] == Decimal("150.00")                                  # (100 + 200) / 2 de mídia
+
+
+def test_sincronizar_matriculas_situacao_e_foto_do_sync(cur):
+    """Homologação 09/12/2026: a situação vem do sync (foto do dia). Corte anterior ao sync = desconhecido,
+    nunca 'ativo' (quem saiu antes apareceria ativo e a permanência sairia 100% 'validada')."""
+    cur.execute("DROP TABLE IF EXISTS bwipo_painel_base")
+    cur.execute("""CREATE TABLE bwipo_painel_base (rgm TEXT PRIMARY KEY, nome TEXT DEFAULT '', situacao TEXT DEFAULT '',
+                   data_matricula DATE, polo TEXT, nivel TEXT, ciclo TEXT, tipo_matricula TEXT, turma TEXT,
+                   sumiu BOOLEAN DEFAULT FALSE, built_at TIMESTAMPTZ)""")
+    try:
+        cur.execute("""INSERT INTO bwipo_painel_base (rgm, situacao, data_matricula, polo, sumiu, built_at) VALUES
+                       ('50000001', 'EM CURSO', '2026-08-10', 'POLO X', FALSE, '2026-12-08'),
+                       ('50000002', 'CANCELADO', '2026-08-12', 'POLO X', FALSE, '2026-12-08'),
+                       ('50000003', 'EM CURSO', '2026-08-15', 'POLO X', TRUE,  '2026-12-08')""")
+        r = repo.sincronizar_matriculas(cur, "teste")
+        assert r["inseridas"] == 3
+        painel.limpar_cache()
+        perm = painel.montar(cur, "executiva", {}, AGO, AGO, CORTE, None)["total"]["indicadores"]["permanencia_academica_atual"]
+        assert perm["valor"] is None and perm["contagens"]["desconhecido"] == 3      # antes da foto: indisponível
+        painel.limpar_cache()
+        perm = painel.montar(cur, "executiva", {}, AGO, AGO, date(2026, 12, 9), None)["total"]["indicadores"]["permanencia_academica_atual"]
+        assert perm["contagens"] == {"ativo": 1, "inativo": 2, "desconhecido": 0}
+        assert repo.sincronizar_matriculas(cur, "teste")["eventos"] == 0            # idempotente
+    finally:
+        cur.execute("DROP TABLE IF EXISTS bwipo_painel_base")
+
+
+def test_midia_so_google_fica_parcial(cur):
+    """Homologação 09/12/2026: só o Google lançado não pode zerar o Meta (cobertura parcial, CAC não validado)."""
+    _regras(cur)
+    _matr(cur, "42410339", "POLO X", "google", "camp-g")
+    _matr(cur, "22222222", "POLO Y", "meta", "camp-m")
+    r = repo.lancar_midia_mes(cur, AGO, {"google": 10000}, "teste")
+    assert r["faltam"] == ["meta"]
+    cur.execute("SELECT status FROM fin_cobertura WHERE fonte = 'custos_midia' AND competencia = %s", (AGO,))
+    assert cur.fetchone()[0] == "parcial"
+    painel.limpar_cache()
+    i = painel.montar(cur, "executiva", {}, AGO, AGO, CORTE, None)["total"]["indicadores"]
+    assert i["cac_midia"]["cobertura"] != "validado"
+    assert repo.lancar_midia_mes(cur, AGO, {"meta": 20000}, "teste")["faltam"] == []
+    cur.execute("SELECT status FROM fin_cobertura WHERE fonte = 'custos_midia' AND competencia = %s", (AGO,))
+    assert cur.fetchone()[0] == "completo"

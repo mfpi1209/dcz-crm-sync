@@ -48,6 +48,30 @@ describe("Financeiro (etapas 1 a 4)", () => {
   });
 });
 
+describe("Financeiro: tutorial", () => {
+  it("mostra o Como usar da aba aberta e troca junto com a aba", async () => {
+    servidor((url) => (url.endsWith("/status") ? STATUS(true) : { ok: true, data: [] }));
+    montar(<Financeiro />);
+    expect(await screen.findByText("Como usar — Configurações")).toBeTruthy();
+    fireEvent.click(screen.getByRole("tab", { name: "Importação" }));
+    expect(await screen.findByText("Como usar — Importação")).toBeTruthy();
+    expect(screen.getByText(/Clique em Gerar prévia/)).toBeTruthy();
+  });
+});
+
+it("toda aba das três páginas tem tutorial", async () => {
+  const t = await import("./financeiro/tutoriais");
+  const abas = {
+    financeiro: ["config", "importacao", "pendencias", "repasses", "cobertura", "metricas"],
+    dashboards: ["executiva", "cac", "permanencia", "ltv", "payback", "canal", "rentabilidade", "qualidade"],
+    simulador: ["resumo", "mensal", "caixa", "cacmax", "permanencia", "cenarios", "distribuicao", "metas", "salvos"],
+  };
+  const pags = { financeiro: t.TUTORIAL_FINANCEIRO, dashboards: t.TUTORIAL_DASHBOARDS, simulador: t.TUTORIAL_SIMULADOR };
+  for (const [p, ks] of Object.entries(abas)) {
+    for (const k of ks) expect(pags[p as keyof typeof pags].abas[k]?.passos.length, `${p}/${k}`).toBeGreaterThan(0);
+  }
+});
+
 describe("Financeiro: repasses", () => {
   it("só oferece Sugerir alocação quando ainda falta alocar", async () => {
     servidor((url) => {

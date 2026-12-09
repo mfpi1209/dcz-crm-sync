@@ -144,19 +144,19 @@ def payback(repasses_por_mes: list, custo_aquisicao, custos_rec_por_mes: list | 
                status="nao_alcancado", acumulado=serie)
 
 
-def margem_contribuicao(receita, custos_variaveis):
+def margem_contribuicao(receita, custos_variaveis, cobertura="validado"):
     if receita is None or custos_variaveis is None:
         return res("margem_contribuicao", None, motivo="receita ou custos variáveis indisponíveis")
     m = receita - custos_variaveis
     pct = _q(Decimal(m) * 100 / Decimal(receita), "0.01") if receita > 0 else None
-    return res("margem_contribuicao", _q(Decimal(m) / 100, "0.01"), UN_BRL, m, receita, percentual=pct)
+    return res("margem_contribuicao", _q(Decimal(m) / 100, "0.01"), UN_BRL, m, receita, cobertura=cobertura, percentual=pct)
 
 
-def resultado_apos_aquisicao(contribuicao, custo_aquisicao):
+def resultado_apos_aquisicao(contribuicao, custo_aquisicao, cobertura="validado"):
     if contribuicao is None or custo_aquisicao is None:
         return res("resultado_apos_aquisicao", None, motivo="contribuição ou custo indisponível")
     return res("resultado_apos_aquisicao", _q(Decimal(contribuicao - custo_aquisicao) / 100, "0.01"), UN_BRL,
-               contribuicao, custo_aquisicao, observacao="não é lucro líquido")
+               contribuicao, custo_aquisicao, cobertura=cobertura, observacao="não é lucro líquido")
 
 
 # ── Maturidade e permanência ────────────────────────────────────────────────

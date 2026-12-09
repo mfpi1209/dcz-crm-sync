@@ -2,7 +2,9 @@ import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import {
   Abas, Aviso, B, baixar, Cartao, centavos, DetalheMetrica, emReais, GraficoFin, type Livre, nulo, req, Tabela, textoErro, valorDe, valorMetrica,
+  nomeMetrica, ComoUsar,
 } from "./financeiro/comum";
+import { TUTORIAL_DASHBOARDS } from "./financeiro/tutoriais";
 
 /**
  * Dashboards Financeiros (página `financeiro_dashboards`, etapa 5). Só exibe o que o motor devolve
@@ -15,15 +17,7 @@ const VISOES: [Visao, string][] = [
   ["executiva", "Visão executiva"], ["cac", "CAC"], ["permanencia", "Permanência por coorte"], ["ltv", "LTV e margem"], ["payback", "Payback"],
   ["canal", "Canal, campanha e anúncio"], ["rentabilidade", "Rentabilidade por polo, curso e modalidade"], ["qualidade", "Qualidade e cobertura"],
 ];
-const NOMES: Record<string, string> = {
-  cac_midia: "CAC de mídia", custo_midia_por_matricula_total: "Custo de mídia por matrícula (total)", cac_completo: "CAC operacional completo",
-  receita_reconhecida_por_matricula: "Receita reconhecida por matrícula (comissão reportada)", ltv_bruto_realizado: "LTV realizado bruto (caixa)",
-  ltv_contribuicao_realizado: "LTV de contribuição (caixa)", ltv_cac: "LTV/CAC", margem_contribuicao: "Margem de contribuição",
-  resultado_apos_aquisicao: "Resultado após aquisição", permanencia_academica_atual: "Permanência acadêmica (na data de corte)",
-  meses_pagos_medio: "Meses pagos por matrícula", evasao_sem_pagamento: "Evasão sem pagamento", nunca_pagaram: "Nunca pagaram",
-  payback_contribuicao_caixa: "Payback de contribuição (caixa)", payback_bruto_caixa: "Payback bruto (caixa)",
-};
-const nome = (k: string) => NOMES[k] || String(k).replace(/_/g, " ");
+const nome = nomeMetrica;
 const mesLbl = (s: string) => (s ? String(s).slice(0, 7) : s);
 
 function mesesAtras(n: number) {
@@ -112,6 +106,7 @@ export function FinanceiroDashboards() {
       </Cartao>
 
       <Abas abas={VISOES} atual={visao} aoTrocar={(v) => { setVisao(v); setDim(null); }} rotulo="Visões" />
+      <ComoUsar pagina={TUTORIAL_DASHBOARDS} aba={visao} nomeAba={VISOES.find(([k]) => k === visao)?.[1]} />
       {(d?.avisos || []).length > 0 && <Aviso>{d!.avisos.map((a: string) => <div key={a}>• {a}</div>)}</Aviso>}
       {q.isLoading && <p className="text-sm" style={{ color: "var(--text-muted)" }}>Calculando…</p>}
       {q.isError && <Aviso tom="bad">{textoErro(q.error)}</Aviso>}

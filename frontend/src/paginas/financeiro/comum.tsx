@@ -79,6 +79,18 @@ export function Selo({ tom, children, titulo }: { tom: "ok" | "warn" | "bad" | "
   return <span className="selo" data-tom={tom} title={titulo}>{children}</span>;
 }
 
+export const NOMES_METRICA: Record<string, string> = {
+  cac_midia: "CAC de mídia", custo_midia_por_matricula_total: "Custo de mídia por matrícula (total)", cac_completo: "CAC operacional completo",
+  receita_reconhecida_por_matricula: "Receita reconhecida por matrícula (comissão reportada)", ltv_bruto_realizado: "LTV realizado bruto (caixa)",
+  ltv_contribuicao_realizado: "LTV de contribuição (caixa)", ltv_cac: "LTV/CAC", margem_contribuicao: "Margem de contribuição",
+  resultado_apos_aquisicao: "Resultado após aquisição", permanencia_academica_atual: "Permanência acadêmica (na data de corte)",
+  meses_pagos_medio: "Meses pagos por matrícula", evasao_sem_pagamento: "Evasão sem pagamento", nunca_pagaram: "Nunca pagaram",
+  inadimplencia: "Inadimplência", custo_midia_por_matricula: "Custo de mídia por matrícula",
+  payback_contribuicao_caixa: "Payback de contribuição (caixa)", payback_bruto_caixa: "Payback bruto (caixa)",
+};
+/** Nome em português do indicador (chave técnica → rótulo). */
+export const nomeMetrica = (k: string) => NOMES_METRICA[k] || String(k).replace(/_/g, " ");
+
 /** Natureza do número: realizado, estimativa, projeção, indisponível ou premissa manual. */
 export type Natureza = "realizado" | "estimativa" | "projecao" | "indisponivel" | "manual";
 const NATUREZAS: Record<Natureza, [string, string, "ok" | "warn" | "bad" | "neutral"]> = {
@@ -160,6 +172,10 @@ export type CampoForm = {
   dica?: string;
   padrao?: string;
   passo?: string;
+  /** Título de grupo: aparece em linha própria antes do primeiro campo do grupo. */
+  secao?: string;
+  /** Explicação curta embaixo do campo. */
+  ajuda?: string;
 };
 
 /** Formulário em grade; entrega os valores preenchidos (texto vazio sai do objeto). */
@@ -181,9 +197,15 @@ export function Formulario({ campos, botao, aoEnviar, ocupado, extra, comArquivo
     await aoEnviar(dados, f);
   }
   return (
-    <form onSubmit={enviar} className="grid gap-3 items-end" style={{ gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}
+    <form onSubmit={enviar} className={`grid gap-3 ${campos.some((c) => c.ajuda) ? "items-start" : "items-end"}`} style={{ gridTemplateColumns: "repeat(auto-fill, minmax(180px, 1fr))" }}
       encType={comArquivo ? "multipart/form-data" : undefined}>
-      {campos.map((c) => (
+      {campos.map((c, i) => [
+        c.secao && c.secao !== campos[i - 1]?.secao ? (
+          <h4 key={`s-${c.nome}`} className="text-sm font-semibold pt-2"
+            style={{ gridColumn: "1 / -1", borderTop: i ? "1px solid rgba(127,127,127,.25)" : undefined }}>
+            {c.secao}
+          </h4>
+        ) : null,
         <label key={c.nome} className="flex flex-col gap-1">
           <span className="rotulo">{c.rotulo}</span>
           {c.opcoes ? (
@@ -194,9 +216,10 @@ export function Formulario({ campos, botao, aoEnviar, ocupado, extra, comArquivo
             <input name={c.nome} className="controle" type={c.tipo || "text"} required={c.obrigatorio} placeholder={c.dica}
               defaultValue={c.padrao} step={c.passo} />
           )}
-        </label>
-      ))}
-      <div className="flex gap-2 flex-wrap">
+          {c.ajuda && <span className="text-xs" style={{ color: "var(--text-muted)" }}>{c.ajuda}</span>}
+        </label>,
+      ])}
+      <div className="flex gap-2 flex-wrap self-end">
         <button type="submit" className="controle controle-primario" disabled={ocupado}>{botao}</button>
         {extra}
       </div>
@@ -360,4 +383,38 @@ export function useEnvio(aviso: (t: string, tom?: "ok" | "bad" | "warn") => void
       return false;
     }
   };
+}
+
+/** Bloco recolhível "Como usar" (tutorial da página e da aba aberta; textos em ./tutoriais). */
+export function ComoUsar({ pagina, aba, nomeAba }: { pagina: import("./tutoriais").Pagina; aba: string; nomeAba?: string }) {
+  const t = pagina.abas[aba];
+  return (
+    <details className="cartao" style={{ padding: "12px 16px" }}>
+      <summary className="cursor-pointer font-semibold text-sm">Como usar{nomeAba ? ` — ${nomeAba}` : " esta página"}</summary>
+      <div className="mt-3 flex flex-col gap-3 text-sm">
+        <p style={{ color: "var(--text-muted)" }}>{pagina.intro}</p>
+        {t && (
+          <>
+            <p><b>Para que serve:</b> {t.serve}</p>
+            <div>
+              <b>Passo a passo</b>
+              <ol className="list-decimal pl-5 mt-1 flex flex-col gap-1">{t.passos.map((p) => <li key={p}>{p}</li>)}</ol>
+            </div>
+            {t.atencao && t.atencao.length > 0 && (
+              <div>
+                <b>Atenção</b>
+                <ul className="list-disc pl-5 mt-1 flex flex-col gap-1">{t.atencao.map((p) => <li key={p}>{p}</li>)}</ul>
+              </div>
+            )}
+          </>
+        )}
+        {pagina.rotina && (
+          <details>
+            <summary className="cursor-pointer font-semibold">Rotina recomendada da página</summary>
+            <ol className="list-decimal pl-5 mt-1 flex flex-col gap-1">{pagina.rotina.map((p) => <li key={p}>{p}</li>)}</ol>
+          </details>
+        )}
+      </div>
+    </details>
+  );
 }

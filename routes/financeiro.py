@@ -18,7 +18,7 @@ from financeiro import importador as imp
 from financeiro import painel
 from financeiro import repositorio as repo
 from financeiro.normaliza import mes_str, valor_centavos
-from permissoes import exige_pagina, so_admin
+from permissoes import exige_pagina, so_admin, tem_alguma_pagina
 
 logger = logging.getLogger(__name__)
 financeiro_bp = Blueprint("financeiro", __name__)
@@ -222,6 +222,20 @@ def fin_custo_criar():
     return _tx(f)
 
 
+@financeiro_bp.route("/api/financeiro/custos/midia-mes", methods=["POST"])
+@exige_pagina(P_REG)
+def fin_custo_midia_mes():
+    d = _corpo()
+
+    def f(cur):
+        comp = mes_str(d.get("competencia"))
+        if not comp:
+            raise ValueError("Informe o mês.")
+        vals = {k: valor_centavos(d.get(k)) for k in ("google", "meta", "outros")}   # texto inválido → ValueError → 400
+        return repo.lancar_midia_mes(cur, comp, vals, _usuario())
+    return _tx(f)
+
+
 @financeiro_bp.route("/api/financeiro/custos/<int:cid>/desativar", methods=["POST"])
 @exige_pagina(P_REG)
 def fin_custo_desativar(cid):
@@ -233,6 +247,31 @@ def fin_custo_desativar(cid):
 @exige_pagina(P_REP)
 def fin_sync_matriculas():
     return _tx(lambda cur: repo.sincronizar_matriculas(cur, _usuario()))
+
+
+@financeiro_bp.route("/api/financeiro/matriculas/historico", methods=["POST"])
+@exige_pagina(P_IMP)
+def fin_matriculas_historico():
+    """Histórico de matrículas antigas: confirmar=0 só confere (prévia); confirmar=1 grava as novas (nunca sobrescreve)."""
+    from financeiro import historico
+    f = request.files.get("arquivo")
+    if not f:
+        return jsonify({"ok": False, "error": "Envie o arquivo."}), 400
+    conteudo = f.read(MAX_ARQUIVO + 1)
+    if len(conteudo) > MAX_ARQUIVO:
+        return jsonify({"ok": False, "error": "Arquivo acima de 40 MB."}), 400
+    try:
+        cab, linhas = imp.ler_arquivo(conteudo, f.filename or "")
+    except Exception as e:  # noqa: BLE001 — arquivo ilegível vira 400 com a mensagem
+        return jsonify({"ok": False, "error": f"Não consegui ler o arquivo: {e}"}), 400
+    if request.form.get("confirmar") == "1":
+        return _tx(lambda cur: historico.gravar(cur, cab, linhas, _usuario(), request.form.get("motivo")))
+
+    def ver(cur):
+        p = historico.previa(cur, cab, linhas)
+        p.pop("_novos")
+        return p
+    return _tx(ver)
 
 
 @financeiro_bp.route("/api/financeiro/atribuicao/gerar", methods=["POST"])
@@ -303,7 +342,10 @@ def fin_importacao_previa():
 @financeiro_bp.route("/api/financeiro/importacoes/<int:iid>/linhas")
 @exige_pagina(P_IMP)
 def fin_importacao_linhas(iid):
-    return _tx(repo.linhas_importacao, iid, request.args.get("status") or None, min(int(request.args.get("limite", 200)), 1000))
+    lim = request.args.get("limite", "200")
+    if not lim.isdigit():
+        return jsonify({"ok": False, "error": "limite inválido"}), 400
+    return _tx(repo.linhas_importacao, iid, request.args.get("status") or None, min(int(lim), 1000))
 
 
 @financeiro_bp.route("/api/financeiro/importacoes/<int:iid>/conferencia")
@@ -426,6 +468,8 @@ def fin_cobertura():
 @exige_pagina(P_CONC, P_REG)
 def fin_cobertura_marcar():
     d = _corpo()
+    if str(d.get("fonte") or "").startswith("custos_") and not tem_alguma_pagina(P_REG):
+        return jsonify({"ok": False, "error": "Cobertura de custos exige a permissão de regras e custos."}), 403
     return _tx(lambda cur: repo.marcar_cobertura(cur, d.get("fonte"), mes_str(d.get("competencia")), d.get("status"),
                                                  _usuario(), (d.get("observacao") or "").strip() or None))
 
@@ -522,6 +566,7 @@ def fin_dash_exportar(visao):
     except ValueError as e:
         return jsonify({"ok": False, "error": str(e)}), 400
     cab, linhas = painel.linhas_exportacao(_seguro(dados))
+    linhas = [[_celula_segura(v) for v in l] for l in linhas]
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
     w.writerow([f"# visão={visao}", f"coortes={dados['coorte_de']}..{dados['coorte_ate']}", f"corte={dados['data_corte']}",
@@ -535,6 +580,14 @@ def fin_dash_exportar(visao):
                     headers={"Content-Disposition": f"attachment; filename={repo_log}"})
 
 
+def _celula_segura(v):
+    """Texto vindo de fora (UTM, anúncio, polo) que começa com = + - @ é executado pelo Excel: prefixa com '."""
+    if isinstance(v, str) and v[:1] in ("=", "+", "-", "@", "\t", "\r"):
+        if not v.replace(".", "", 1).replace(",", "", 1).lstrip("-").isdigit():
+            return "'" + v
+    return v
+
+
 # ── etapa 6: planejamento e simulação (projeções; fórmulas no motor/simulador) ──
 def _csv(linhas, nome):
     import csv
@@ -543,6 +596,7 @@ def _csv(linhas, nome):
     buf = io.StringIO()
     w = csv.writer(buf, delimiter=";")
     for l in _seguro(linhas):
+        l = [_celula_segura(v) for v in l]
         w.writerow(["" if v is None else (str(v).replace(".", ",") if isinstance(v, (int, float)) or
                     (isinstance(v, str) and v.replace(".", "", 1).replace("-", "", 1).isdigit()) else v) for v in l])
     return Response("﻿" + buf.getvalue(), mimetype="text/csv",
@@ -688,7 +742,10 @@ def fin_sim_cenario_exportar(cid):
         return jsonify({"ok": False, "error": str(e)}), 400
     finally:
         conn.close()
-    r = sim.simular(c["premissas"], c["distribuicao"])
+    try:
+        r = sim.simular(c["premissas"], c["distribuicao"])
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
     linhas = [[f"# cenario={c['nome']}", f"revisao={c['revisao']}", f"atualizado_por={c['atualizado_por']}"]]
     return _csv(linhas + plan.linhas_csv_simulacao(r), f"cenario_{cid}_rev{c['revisao']}.csv")
 

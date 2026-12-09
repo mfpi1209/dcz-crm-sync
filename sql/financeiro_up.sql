@@ -195,6 +195,7 @@ CREATE TABLE IF NOT EXISTS fin_pagamentos_aluno (
 );
 CREATE INDEX IF NOT EXISTS idx_fin_pag_matr ON fin_pagamentos_aluno (matricula_id, data_pagamento);
 CREATE INDEX IF NOT EXISTS idx_fin_pag_data ON fin_pagamentos_aluno (data_pagamento);
+CREATE INDEX IF NOT EXISTS idx_fin_pag_cobranca ON fin_pagamentos_aluno (cobranca_id) WHERE cobranca_id IS NOT NULL;
 
 CREATE TABLE IF NOT EXISTS fin_lancamentos_comissao (
     id             BIGSERIAL PRIMARY KEY,

@@ -1,9 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import {
   Abas, Aviso, B, Cartao, type CampoForm, centavos, Formulario, type Livre, pedirMotivo, req, Selo, Tabela, textoErro, useEnvio,
   valorMetrica,
+  nomeMetrica, ComoUsar,
 } from "./financeiro/comum";
+import { TUTORIAL_FINANCEIRO } from "./financeiro/tutoriais";
 
 /**
  * Financeiro (página `financeiro`, etapas 1 a 4): regras de comissão, calendário, custos,
@@ -48,6 +50,7 @@ export function Financeiro() {
       {status.data?.instalado && (
         <>
           <Abas abas={ABAS} atual={aba} aoTrocar={(a) => { setAba(a); setMsg(null); }} rotulo="Seções do financeiro" />
+          <ComoUsar pagina={TUTORIAL_FINANCEIRO} aba={aba} nomeAba={ABAS.find(([k]) => k === aba)?.[1]} />
           {aba === "config" && <Configuracoes perm={perm} parametros={status.data.parametros || {}} avisar={avisar} recarregarStatus={() => status.refetch()} />}
           {aba === "importacao" && <Importacao perm={perm} avisar={avisar} />}
           {aba === "pendencias" && <Pendencias perm={perm} avisar={avisar} />}
@@ -62,25 +65,54 @@ export function Financeiro() {
 
 type PropsAba = { perm: Perm; avisar: (t: string, tom?: "ok" | "bad" | "warn") => void };
 
+const S1 = "1. A regra", S2 = "2. Quando vale", S3 = "3. Para quais pagamentos (em branco = todos)", S4 = "4. Desempate e registro";
 const CAMPOS_REGRA: CampoForm[] = [
-  { nome: "chave", rotulo: "Chave (vazio = nova)" },
-  { nome: "nome", rotulo: "Nome", obrigatorio: true },
-  { nome: "percentual", rotulo: "Percentual (%)", tipo: "number", passo: "0.01", obrigatorio: true },
-  { nome: "rubricas", rotulo: "Rubricas (vírgula; * = todas)", dica: "*" },
-  { nome: "vigencia_inicio", rotulo: "Vigência início", tipo: "date" },
-  { nome: "vigencia_fim", rotulo: "Vigência fim", tipo: "date" },
-  { nome: "vigencia_desde_sempre", rotulo: "Desde sempre (sem início)", opcoes: [["", "não"], ["1", "sim"]] },
-  { nome: "prioridade", rotulo: "Prioridade", tipo: "number", padrao: "0" },
-  { nome: "criterio_temporal", rotulo: "Critério", opcoes: [["pagamento", "data do pagamento"], ["competencia", "competência"]] },
-  { nome: "excecao", rotulo: "Exceção", opcoes: [["", "não"], ["1", "sim"]] },
-  { nome: "e_instituicao_codigo", rotulo: "Instituição (código)" },
-  { nome: "e_nivel", rotulo: "Nível" },
-  { nome: "e_modalidade", rotulo: "Modalidade" },
-  { nome: "e_curso", rotulo: "Curso" },
-  { nome: "e_polo", rotulo: "Polo" },
-  { nome: "e_categoria_comissao", rotulo: "Categoria do relatório", dica: "Padrão; POLO DE OFERTA (vários com ;)" },
-  { nome: "motivo", rotulo: "Motivo" },
+  { secao: S1, nome: "nome", rotulo: "Nome", obrigatorio: true, dica: "ex.: EAD 30%" },
+  { secao: S1, nome: "percentual", rotulo: "Comissão da Eduit (%)", tipo: "number", passo: "0.01", obrigatorio: true, dica: "30" },
+  { secao: S1, nome: "chave", rotulo: "Chave da regra", dica: "vazio = regra nova",
+    ajuda: "Para nova versão de uma regra que já existe, use o botão Nova versão na tabela." },
+  { secao: S2, nome: "vigencia_desde_sempre", rotulo: "Vale desde sempre?", opcoes: [["", "não, a partir de uma data"], ["1", "sim, sem data de início"]] },
+  { secao: S2, nome: "vigencia_inicio", rotulo: "A partir de", tipo: "date" },
+  { secao: S2, nome: "vigencia_fim", rotulo: "Até (opcional)", tipo: "date", ajuda: "Em branco = sem data para acabar." },
+  { secao: S2, nome: "criterio_temporal", rotulo: "Qual data conta", opcoes: [["pagamento", "data do pagamento do aluno"], ["competencia", "mês de competência"]] },
+  { secao: S3, nome: "e_categoria_comissao", rotulo: "Categoria no relatório", dica: "Padrão; POLO DE OFERTA",
+    ajuda: "Como aparece na Descrição Comissão do relatório. Várias: separe com ;" },
+  { secao: S3, nome: "rubricas", rotulo: "Tipos de cobrança", dica: "* (todas)", ajuda: "ex.: MENSALIDADE, MATRICULA. * = todas." },
+  { secao: S3, nome: "e_instituicao_codigo", rotulo: "Instituição (código)", dica: "ex.: 18" },
+  { secao: S3, nome: "e_nivel", rotulo: "Nível" },
+  { secao: S3, nome: "e_modalidade", rotulo: "Modalidade" },
+  { secao: S3, nome: "e_curso", rotulo: "Curso" },
+  { secao: S3, nome: "e_polo", rotulo: "Polo" },
+  { secao: S4, nome: "excecao", rotulo: "É exceção?", opcoes: [["", "não"], ["1", "sim (passa na frente)"]] },
+  { secao: S4, nome: "prioridade", rotulo: "Prioridade", tipo: "number", padrao: "0", ajuda: "Maior ganha quando duas regras servem." },
+  { secao: S4, nome: "motivo", rotulo: "Motivo da mudança", ajuda: "Fica registrado no histórico." },
 ];
+const NOME_ESCOPO: Record<string, string> = {
+  categoria_comissao: "Categoria", instituicao_codigo: "Instituição", nivel: "Nível", modalidade: "Modalidade", curso: "Curso", polo: "Polo",
+};
+const dataBr = (s?: string | null) => (s ? String(s).slice(0, 10).split("-").reverse().join("/") : "");
+const pct = (v: unknown) => `${Number(v).toLocaleString("pt-BR", { maximumFractionDigits: 2 })}%`;
+
+function EscopoRegra({ r }: { r: Livre }) {
+  const itens = Object.entries((r.escopo || {}) as Record<string, string | string[]>);
+  const rub = (r.rubricas || []) as string[];
+  return (
+    <div className="flex flex-col gap-1">
+      {itens.length === 0 && <span style={{ color: "var(--text-muted)" }}>todos os pagamentos</span>}
+      {itens.map(([k, v]) => (
+        <div key={k} className="flex flex-wrap items-center gap-1">
+          <span className="text-xs" style={{ color: "var(--text-muted)" }}>{NOME_ESCOPO[k] || k}:</span>
+          {(Array.isArray(v) ? v : [v]).map((x) => <Selo key={x} tom="neutral">{x}</Selo>)}
+        </div>
+      ))}
+      <span className="text-xs" style={{ color: "var(--text-muted)" }}>
+        Cobranças: {rub.length === 0 ? "não configurado" : rub.includes("*") ? "todas" : rub.join(", ")}
+        {r.criterio_temporal === "competencia" ? " · conta o mês de competência" : ""}
+        {r.excecao ? " · exceção" : ""}{Number(r.prioridade) ? ` · prioridade ${r.prioridade}` : ""}
+      </span>
+    </div>
+  );
+}
 const CAMPOS_TURMA: CampoForm[] = [
   { nome: "chave", rotulo: "Chave (vazio = nova)" },
   { nome: "instituicao_codigo", rotulo: "Instituição" },
@@ -133,6 +165,17 @@ function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba 
     rodar(() => fn(m), ok);
   };
 
+  const formRegra = useRef<HTMLDetailsElement>(null);
+  /** Abre o formulário já com a chave da regra: o rascunho salvo vira a próxima versão dela. */
+  function novaVersao(chave: string) {
+    const el = formRegra.current;
+    if (!el) return;
+    el.open = true;
+    const campo = el.querySelector<HTMLInputElement>('input[name="chave"]');
+    if (campo) campo.value = chave;
+    el.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+
   async function simular(id: number) {
     try {
       const s = (await req(`${B}/regras/${id}/simular`, undefined, "POST")).data;
@@ -146,8 +189,38 @@ function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba 
   const d = q.data;
   return (
     <div className="flex flex-col gap-5">
-      <Cartao titulo="Regras de comissão" nota="Toda regra nasce como rascunho. Publicar exige vigência e rubricas; simule antes. Ordem: exceção > prioridade > escopo mais específico.">
+      <Cartao titulo="Regras de comissão" nota="Quanto a Eduit ganha de cada pagamento. Toda regra nasce como rascunho: Simule para ver o impacto e só então Publique.">
+        <Tabela linhas={d?.regras || []} vazio={q.isLoading ? "Carregando…" : "Nenhuma regra."} colunas={[
+          ["Regra", (r) => (
+            <div className="flex flex-col">
+              <b>{r.nome}</b>
+              <span className="text-xs" style={{ color: "var(--text-muted)" }}>{r.chave} · versão {r.revisao}</span>
+            </div>)],
+          ["Comissão", (r) => <b className="text-base">{pct(r.percentual)}</b>],
+          ["Vale para", (r) => <EscopoRegra r={r} />],
+          ["Período", (r) => (r.vigencia_inicio || r.vigencia_desde_sempre)
+            ? (r.vigencia_desde_sempre ? (r.vigencia_fim ? `até ${dataBr(r.vigencia_fim)}` : "sempre")
+              : `${dataBr(r.vigencia_inicio)} ${r.vigencia_fim ? `a ${dataBr(r.vigencia_fim)}` : "em diante"}`)
+            : <Selo tom="warn">sem período</Selo>],
+          ["Status", (r) => <Selo tom={tomStatus(r.status)}>{r.status}</Selo>],
+          ["", (r) => !perm.financeiro_regras ? null : (
+            <div className="flex flex-wrap gap-1 justify-end">
+              {r.status === "rascunho" && <>
+                <button type="button" className="controle" onClick={() => simular(r.id)}>Simular</button>
+                <button type="button" className="controle controle-primario" onClick={() => comMotivo((m) => req(`${B}/regras/${r.id}/publicar`, { motivo: m }),
+                  "Regra publicada. Reprocesse as comissões para aplicar ao histórico.")}>Publicar</button>
+              </>}
+              {r.status === "publicada" && <>
+                <button type="button" className="controle" onClick={() => novaVersao(r.chave)}>Nova versão</button>
+                <button type="button" className="controle" onClick={() => comMotivo((m) => req(`${B}/regras/${r.id}/arquivar`, { motivo: m }), "Regra arquivada.")}>Arquivar</button>
+              </>}
+            </div>
+          )],
+        ]} />
         {perm.financeiro_regras && (
+          <details ref={formRegra} className="mt-2">
+            <summary className="cursor-pointer controle inline-flex">+ Nova regra</summary>
+            <div className="mt-3">
           <Formulario campos={CAMPOS_REGRA} botao="Salvar rascunho" ocupado={ocupado} aoEnviar={async (v, f) => {
             const escopo: Livre = {};
             const corpo: Livre = {};
@@ -163,25 +236,9 @@ function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba 
             }), "Rascunho salvo.");
             if (ok) f.reset();
           }} />
-        )}
-        <Tabela linhas={d?.regras || []} vazio={q.isLoading ? "Carregando…" : "Nenhuma regra."} colunas={[
-          ["Chave/rev.", (r) => `${r.chave} · r${r.revisao}`], ["Nome", (r) => r.nome], ["%", (r) => r.percentual],
-          ["Escopo", (r) => <code className="text-xs">{JSON.stringify(r.escopo)}</code>],
-          ["Rubricas", (r) => (r.rubricas || []).join(", ") || <Selo tom="warn">não configurada</Selo>],
-          ["Vigência", (r) => (r.vigencia_inicio || r.vigencia_desde_sempre)
-            ? `${r.vigencia_desde_sempre ? "desde sempre" : r.vigencia_inicio} → ${r.vigencia_fim || "aberta"}` : <Selo tom="warn">não configurada</Selo>],
-          ["Prior./exc.", (r) => `${r.prioridade}${r.excecao ? " · exceção" : ""}`], ["Critério", (r) => r.criterio_temporal],
-          ["Status", (r) => <Selo tom={tomStatus(r.status)}>{r.status}</Selo>],
-          ["", (r) => !perm.financeiro_regras ? null : r.status === "rascunho" ? (
-            <div className="flex gap-1">
-              <button type="button" className="controle" onClick={() => simular(r.id)}>Simular</button>
-              <button type="button" className="controle controle-primario" onClick={() => comMotivo((m) => req(`${B}/regras/${r.id}/publicar`, { motivo: m }),
-                "Regra publicada. Reprocesse as comissões para aplicar ao histórico.")}>Publicar</button>
             </div>
-          ) : r.status === "publicada" ? (
-            <button type="button" className="controle" onClick={() => comMotivo((m) => req(`${B}/regras/${r.id}/arquivar`, { motivo: m }), "Regra arquivada.")}>Arquivar</button>
-          ) : null],
-        ]} />
+          </details>
+        )}
       </Cartao>
 
       <Cartao titulo="Calendário acadêmico (turmas)" nota='Alterar uma turma cria nova revisão; a anterior fica preservada. Matrícula sem turma válida fica como "turma não definida".'>
@@ -201,6 +258,20 @@ function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba 
           ["Turma", (t) => t.codigo_turma], ["Aulas", (t) => `${t.inicio_aulas} → ${t.fim_previsto || "?"}`],
           ["1ª competência", (t) => t.primeira_competencia ? String(t.primeira_competencia).slice(0, 7) : <Selo tom="warn">desconhecida</Selo>],
         ]} />
+      </Cartao>
+
+      <Cartao titulo="Gasto de mídia do mês"
+        nota="O total gasto no mês em cada plataforma, como aparece no Google Ads e no Gerenciador de Anúncios do Meta. Deixe em branco a plataforma que não souber (não vira zero). Lançar o mesmo mês de novo substitui o anterior. É isso que libera o CAC de mídia do mês.">
+        {perm.financeiro_regras ? (
+          <Formulario botao="Lançar gasto do mês" ocupado={ocupado} campos={[
+            { nome: "competencia", rotulo: "Mês", tipo: "month", obrigatorio: true },
+            { nome: "google", rotulo: "Google Ads (R$)" },
+            { nome: "meta", rotulo: "Meta (R$)" },
+            { nome: "outros", rotulo: "Outras mídias (R$)" },
+          ]} aoEnviar={async (v, f) => {
+            if (await rodar(() => req(`${B}/custos/midia-mes`, v), "Gasto de mídia lançado.")) f.reset();
+          }} />
+        ) : <Aviso tom="warn">Lançar custos exige a permissão de regras do financeiro.</Aviso>}
       </Cartao>
 
       <Cartao titulo="Custos de aquisição e manutenção">
@@ -269,6 +340,7 @@ function Importacao({ perm, avisar }: PropsAba) {
   const enviar = useEnvio(avisar);
 
   return (
+    <div className="grid gap-4">
     <Cartao titulo="Relatório de repasse da instituição"
       nota="Envie o .zip exportado do portal (lê a aba Comissão Detalhado de cada planilha) ou um .xlsx/.csv. A prévia mostra linhas válidas, duplicadas, já importadas e inválidas. Nada é somado antes de publicar; arquivo repetido não altera saldos.">
       {perm.financeiro_importar && (
@@ -305,6 +377,54 @@ function Importacao({ perm, avisar }: PropsAba) {
           </div>
         ) : null],
       ]} />
+    </Cartao>
+    {perm.financeiro_importar && <HistoricoMatriculas avisar={avisar} />}
+    </div>
+  );
+}
+
+/** Histórico de matrículas antigas: confere primeiro (nada gravado) e só grava com confirmação e motivo. */
+function HistoricoMatriculas({ avisar }: { avisar: PropsAba["avisar"] }) {
+  const enviar = useEnvio(avisar);
+  const [previa, setPrevia] = useState<Livre | null>(null);
+  const form = useRef<HTMLFormElement>(null);
+  const mandar = async (confirmar: boolean) => {
+    if (!form.current) return;
+    const fd = new FormData(form.current);
+    if (confirmar) {
+      const m = pedirMotivo();
+      if (!m) return avisar("Operação cancelada: motivo obrigatório.", "warn");
+      fd.set("confirmar", "1");
+      fd.set("motivo", m);
+    }
+    let r: Livre | null = null;
+    const ok = await enviar(async () => { r = (await req(`${B}/matriculas/historico`, fd)).data as Livre; },
+      confirmar ? "Histórico gravado." : undefined);
+    if (ok) setPrevia(r);
+  };
+  return (
+    <Cartao titulo="Histórico de matrículas antigas"
+      nota="Para ligar os pagamentos de veteranos (RGM fora do painel do SIAA). Aceita o período que você tiver; não precisa de seis meses completos. Colunas obrigatórias: RGM e DATA MATRICULA; opcionais: INSTITUICAO, SITUACAO, POLO, CURSO, NIVEL, MODALIDADE. Só acrescenta RGM novo: nunca altera matrícula que já está na base.">
+      <form ref={form} className="flex flex-wrap items-end gap-3" onSubmit={(e) => { e.preventDefault(); mandar(false); }}>
+        <label className="flex flex-col gap-1"><span className="rotulo">Arquivo (.xlsx ou .csv)</span>
+          <input type="file" name="arquivo" accept=".xlsx,.csv" required className="text-sm" onChange={() => setPrevia(null)} /></label>
+        <button type="submit" className="controle">Conferir</button>
+        {previa && previa.gravadas === undefined && Number(previa.novas) > 0 && (
+          <button type="button" className="controle controle-primario" onClick={() => mandar(true)}>
+            Gravar {n(previa.novas)} matrículas</button>
+        )}
+      </form>
+      {previa && (
+        <ul className="mt-3 grid gap-1 text-sm">
+          <li>Linhas no arquivo: <strong>{n(previa.linhas)}</strong> · válidas {n(previa.validas)} · repetidas no arquivo {n(previa.repetidas_no_arquivo)}</li>
+          <li>Já na base (ficam como estão): {n(previa.ja_na_base)} · <strong>novas: {n(previa.novas)}</strong></li>
+          <li>Pagamentos sem matrícula que passam a ter: <strong>{n(previa.pagamentos_sem_matricula_que_ligam)}</strong></li>
+          {Object.keys(previa.invalidas || {}).length > 0 && (
+            <li style={{ color: "var(--danger)" }}>Inválidas: {Object.entries(previa.invalidas).map(([k, v]) => `${k}: ${n(v)}`).join(" · ")}</li>
+          )}
+          {previa.gravadas !== undefined && <li><Selo tom="ok">gravadas {n(previa.gravadas)}</Selo> · religados {n(previa.revinculo?.religados)}</li>}
+        </ul>
+      )}
     </Cartao>
   );
 }
@@ -549,12 +669,14 @@ function Metricas({ perm, avisar }: PropsAba) {
           <p className="text-xs" style={{ color: "var(--text-muted)" }}>
             Relógio: {r.relogio} · corte {r.data_corte} · motor {r.motor_versao}{r.calculo_id ? ` · versão gravada #${r.calculo_id}` : ""}
           </p>
-          <p className="text-sm">Matrículas válidas: <b>{r.matriculas_validas}</b> · por canal: <code className="text-xs">{JSON.stringify(r.matriculas_por_canal)}</code></p>
+          <p className="text-sm">Matrículas válidas: <b>{r.matriculas_validas}</b> {Object.keys(r.matriculas_por_canal || {}).length
+            ? <> · por canal: {Object.entries(r.matriculas_por_canal as Record<string, number>).map(([c, q]) => `${c} ${q}`).join(" · ")}</>
+            : <span style={{ color: "var(--text-muted)" }}> · sem canal (rode "Gerar atribuição" em Configurações)</span>}</p>
           {(r.avisos || []).map((a: string) => <p key={a} className="text-xs" style={{ color: "var(--text-muted)" }}>• {a}</p>)}
-          <Tabela linhas={Object.entries(r.indicadores as Livre)} colunas={[["Indicador", (e) => e[0]], ["Valor", (e) => fmt(e[1])]]} />
+          <Tabela linhas={Object.entries(r.indicadores as Livre)} colunas={[["Indicador", (e) => nomeMetrica(e[0])], ["Valor", (e) => fmt(e[1])]]} />
           <h3 className="font-semibold">Série da coorte</h3>
           <Tabela linhas={(r.serie || []) as Livre[]} colunas={[
-            ["Mês", (s) => s.mes], ["Repasse (caixa)", (s) => centavos(s.repasse_centavos)], ["Custo recorrente", (s) => centavos(s.custo_recorrente_centavos)],
+            ["Mês", (s) => s.mes], ["Entrada (caixa ou comissão reportada)", (s) => centavos(s.repasse_centavos)], ["Custo recorrente", (s) => centavos(s.custo_recorrente_centavos)],
             ["Permanência acadêmica", (s) => fmt(s.permanencia_academica)], ["Pagantes observados", (s) => fmt(s.pagantes_observados)],
             ["Permanência financeira", (s) => fmt(s.permanencia_financeira)],
           ]} />

@@ -4,6 +4,30 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-09 — Financeiro: homologação etapa 7 (auditoria, correções, histórico de matrículas)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** homologação final do módulo (etapas 1–6), sem deploy e sem tocar produção. Relatório em `docs/financeiro_etapa7_homologacao.md`.
+- **Aba Métricas = Dashboards:** `repo.metricas_coorte` delega a `painel.carregar/coortes` (rateio, corte, pagantes e custo recorrente iguais). Só a inadimplência é calculada à parte. De 13,6 s para 0,2 s.
+- **Mídia lançada à mão:** cobertura `custos_midia` só fica **completa** com Google **e** Meta no mês; um só = parcial (o outro não vira zero). "Outros" em branco = não houve.
+- **Permanência:** a situação acadêmica é **foto do dia do sync** (o SIAA não dá data de saída). Corte anterior ao primeiro sync = desconhecido, nunca "ativo". Não datar o evento na matrícula.
+- **Repasse** só pode ser alocado na comissão do tipo `repasse_aloca_em` vigente (antes dava para alocar na apurada e na reportada do mesmo pagamento).
+- **Importação:** comissão negativa vira erro da linha na prévia. Reprocessar desativa as versões antigas num UPDATE só. Índice `idx_fin_pag_cobranca`.
+- **Segurança:** marcar cobertura de `custos_*` exige `financeiro_regras`; CSV prefixa `'` em texto que começa com `= + - @`; parâmetros inválidos dão 400.
+- **Histórico de matrículas** (`financeiro/historico.py`, `POST /api/financeiro/matriculas/historico`, card na aba Importação): prévia sem gravar; gravar exige motivo; só acrescenta RGM novo (fonte `historico`), nunca altera o que está na base; situação do arquivo não gera evento acadêmico; religa os pagamentos sem matrícula. Aceita qualquer período.
+- **Não muda:** chave de idempotência dos pagamentos (inclui o valor da comissão), estimativa por mês de pagamento e lote preso em `publicando` ficam como pendências no relatório.
+
+### 2026-12-09 — Financeiro: tutorial "Como usar" em cada página e aba; aba Métricas igual aos dashboards
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** tutorial bem explicado em cada página para quem for operar.
+- **Regra:** bloco recolhível `ComoUsar` (`frontend/src/paginas/financeiro/comum.tsx`) logo abaixo das abas das três páginas; muda com a aba aberta (para que serve, passo a passo, atenção, rotina da página). Os textos ficam só em `frontend/src/paginas/financeiro/tutoriais.tsx`: para corrigir uma explicação, edite ali. Teste garante que toda aba tem tutorial; aba nova precisa de texto novo.
+- **Aba Métricas:** `repo.metricas_coorte` passou a usar a mesma entrada dos dashboards (caixa conferido > comissão reportada como estimativa > lacuna) e mostra os nomes dos indicadores em português (`NOMES_METRICA`, agora no `comum.tsx`).
+
+### 2026-12-09 — Financeiro: gasto de mídia lançado à mão, por mês
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o painel não guarda gasto de mídia (conferido na produção, só leitura: nenhuma tabela com gasto no banco principal; `meta_campaigns` do webhook nunca foi criada; o banco `google_ads` só tem leads/matrículas). O usuário escolheu lançar à mão, por mês.
+- **Regra:** bloco "Gasto de mídia do mês" em Configurações → `POST /api/financeiro/custos/midia-mes` (`repo.lancar_midia_mes`, permissão `financeiro_regras`): um valor por plataforma (Google, Meta, outras), total do mês. Cria custos `midia_google|midia_meta|midia_outros`, natureza `aquisicao_direto`, fonte `midia_mensal`, sem rateio, e marca a cobertura `custos_midia` do mês como completa com quem lançou. Relançar o mesmo mês substitui (o anterior fica inativo). Plataforma em branco não é lançada (desconhecido ≠ zero).
+- **O que não muda:** o CAC de mídia continua dependendo da atribuição de cada matrícula ("Gerar atribuição", último toque no Bwipo). Importar o relatório das plataformas ou ligar nas APIs fica para depois, se for pedido.
+
 ### 2026-12-09 — Financeiro: comissão reportada vale como entrada estimada; instituição 140 fora da base
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** não registrar repasse em caixa todo mês; usar a comissão do relatório da instituição como o que a Eduit recebe. E: "Instituição 140 a gente não recebe nada".

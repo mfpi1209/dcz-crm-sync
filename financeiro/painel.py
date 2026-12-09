@@ -248,8 +248,9 @@ def indicadores(d: dict, membros: list[dict], total: bool = False) -> dict:
             "ltv_bruto_realizado": ltv_b,
             "ltv_contribuicao_realizado": ltv_c,
             "ltv_cac": mt.ltv_cac(ltv_c, cac_c),
-            "margem_contribuicao": _marca(mt.margem_contribuicao(receita_caixa, _soma_opcional(rec)), estimado),
-            "resultado_apos_aquisicao": _marca(mt.resultado_apos_aquisicao(contrib, custo_aq), estimado),
+            "margem_contribuicao": _marca(mt.margem_contribuicao(receita_caixa, _soma_opcional(rec), ltv_c["cobertura"]), estimado),
+            "resultado_apos_aquisicao": _marca(mt.resultado_apos_aquisicao(contrib, custo_aq, mt.confianca(
+                cob_rep + _cob_lista(d, "custos_recorrentes", meses_obs) + [cob_aq])), estimado),
             "permanencia_academica_atual": perm,
             **mt.meses_pagos(meses_pagos, estado, [f["id"] for f in membros], _cob_obs(cob_rel)),
         },

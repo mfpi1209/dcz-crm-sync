@@ -262,6 +262,8 @@ def normalizar(bruto: dict) -> tuple[dict, list[str]]:
         erros.append("valor_pago ausente")
     elif n["valor_pago"] < 0:
         erros.append("valor_pago negativo (estorno sem regra de tratamento)")
+    if n.get("valor_comissao") is not None and n["valor_comissao"] < 0:
+        erros.append("valor_comissao negativo (estorno sem regra de tratamento)")
     pct, cat = ler_descricao_comissao(n["descricao_comissao"])
     n["percentual_reportado"] = pct
     n["categoria_comissao"] = cat

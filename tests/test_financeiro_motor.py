@@ -255,3 +255,19 @@ def test_vigencia_desde_sempre():
     assert rg.validar_publicacao({**r, "chave": "x", "vigencia_inicio": date(2026, 1, 1)}, [])   # os dois: bloqueia
     outra = {**r, "id": 2, "chave": "y", "vigencia_desde_sempre": False, "vigencia_inicio": date(2026, 1, 1)}
     assert any("Conflito" in e for e in rg.validar_publicacao(outra, [r]))                        # sobrepõe "sempre"
+
+
+def test_comissao_negativa_e_erro_de_linha():
+    """Homologação 09/12/2026: estorno de comissão vira erro na prévia (antes derrubava a publicação do lote)."""
+    bruto = {"instituicao_codigo": "18", "rgm": "42410339", "titulo": "1", "tipo_titulo": "MENSALIDADE",
+             "data_pagamento": "05/09/2026", "tipo_pagamento": "BOLETO", "valor_pago": "100,00", "valor_comissao": "-30,00",
+             "descricao_comissao": "EAD 30%"}
+    _, erros = imp.normalizar(bruto)
+    assert any("valor_comissao negativo" in e for e in erros)
+
+
+def test_csv_nao_executa_formula():
+    from routes.financeiro import _celula_segura
+    assert _celula_segura("=HYPERLINK(1)") == "'=HYPERLINK(1)"
+    assert _celula_segura("@SOMA(A1)") == "'@SOMA(A1)"
+    assert _celula_segura("-12,50") == "-12,50" and _celula_segura("-3") == "-3" and _celula_segura(5) == 5
