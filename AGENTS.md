@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-09 — MCP e Assistente IA: polos vêm do painel Bwipo
+- **Modelo usado:** Claude Opus 5.5.
+- **Problema:** no primeiro teste real pelo ChatGPT, `polos_niveis_ciclos` devolveu níveis e ciclos, mas nenhum polo. A ferramenta (a mesma do Assistente IA, `assistente_ia.t_polos_filtros`) chama `/api/comercial-rgm/filters`, que lê os polos de `comercial_rgm_atual`, a tabela do Dashboard Comercial antigo (Kommo), que deixou de ser alimentada com a troca para o Bwipo.
+- **Regra:** a ferramenta continua chamando a rota (níveis e ciclos), mas os polos vêm de `bwipo_painel_base` (tabela pronta do dashboard atual, `SELECT DISTINCT polo`, mesma `normalize_polo_display`). Se essa leitura falhar, fica o que a rota trouxe. Vale para o MCP e para o Assistente IA.
+- **O que não muda:** a rota `/api/comercial-rgm/filters` e as telas antigas que a usam.
+- **Testes:** `tests/test_mcp_externo.py::test_polos_vem_do_painel_bwipo`.
+
 ### 2026-12-08 — eduit.com.br Pós: ofertas com as mesmas durações da planilha e curso abre na menor mensalidade
 - **Modelo usado:** Claude Opus 5.5.
 - **Problema:** Terapia Cognitivo Comportamental (e outras 240 ofertas) não atualizava o preço: o site tinha só a oferta "12 Meses" e a planilha só 6 e 9 meses. Como a atualização casa nome **e** duração (decisão de 02/12), a oferta ia para "Fora da planilha".
