@@ -376,6 +376,22 @@ def _ensure_xl_snapshots_table():
         logger.warning("Could not ensure xl_snapshots table: %s", e)
 
 
+def _ensure_inad_hist_tables():
+    """Tabelas do Histórico de inadimplência (recuperação das mensalidades antigas, 09/12/2026)."""
+    try:
+        from services.inad_historico_db import criar_tabelas
+
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                criar_tabelas(cur)
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.warning("Could not ensure inad_hist tables: %s", e)
+
+
 def _ensure_users_table():
     """Create app_users + user_permissions tables and seed admin from env."""
     try:
