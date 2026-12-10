@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Todas as telas ocupam a largura toda (zoom reduzido)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** com zoom reduzido, as telas ficavam presas à esquerda com espaço vazio ao lado (Dashboard, Campanhas e as outras).
+- **Regra:** a largura é da estrutura, não de cada página. Uma regra em `estilo.css` (`.tela-entra :is(.max-w-4xl … .max-w-7xl):not([role="dialog"])`) tira esses limites dentro da área de conteúdo, inclusive nas sub-telas. Modais (`role="dialog"`) e limites pequenos (campos, colunas, avisos `max-w-xl`) ficam como estão.
+- **Página nova:** não precisa de `max-w-*` no container; se puser 4xl a 7xl, a regra anula.
+
 ### 2026-12-10 — Campanhas: orgânico só sem NENHUM rastro
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** validar os números com a regra do comercial: sem nada de rastro = orgânico; qualquer informação de rastro = pago.
