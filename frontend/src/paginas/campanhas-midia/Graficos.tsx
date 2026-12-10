@@ -57,8 +57,8 @@ export function Rosca({ rotulos, valores, cores, descricao }: { rotulos: string[
 export interface PilhaDia { rotulo: string; valores: Record<string, number> }
 
 /** Entradas por dia empilhadas por canal (ordem fixa, cor fixa por canal); 1px da cor do cartão separa as pilhas. */
-export function BarrasEmpilhadas({ dias, canais, descricao }: {
-  dias: PilhaDia[]; canais: { chave: string; rotulo: string; cor: string }[]; descricao: string;
+export function BarrasEmpilhadas({ dias, canais, descricao, horizontal = false }: {
+  dias: PilhaDia[]; canais: { chave: string; rotulo: string; cor: string }[]; descricao: string; horizontal?: boolean;
 }) {
   const tela = useRef<HTMLCanvasElement>(null);
   const tema = useTema();
@@ -77,6 +77,7 @@ export function BarrasEmpilhadas({ dias, canais, descricao }: {
           borderColor: fundo,
           borderWidth: 1,
           maxBarThickness: 28,
+          borderRadius: horizontal ? 3 : 0,
           stack: "entradas",
         })),
       },
@@ -84,7 +85,8 @@ export function BarrasEmpilhadas({ dias, canais, descricao }: {
         responsive: true,
         maintainAspectRatio: false,
         animation: false,
-        interaction: { mode: "index", intersect: false },
+        indexAxis: horizontal ? "y" : "x",
+        interaction: { mode: "index", axis: horizontal ? "y" : "x", intersect: false },
         plugins: {
           legend: { display: false },
           tooltip: {
@@ -94,11 +96,14 @@ export function BarrasEmpilhadas({ dias, canais, descricao }: {
             },
           },
         },
-        scales: { x: { ...ax.x, stacked: true }, y: { ...ax.y, stacked: true } },
+        // Horizontal: categoria (período) no eixo y, valores no x com a grade.
+        scales: horizontal
+          ? { x: { ...ax.y, stacked: true }, y: { ...ax.x, stacked: true } }
+          : { x: { ...ax.x, stacked: true }, y: { ...ax.y, stacked: true } },
       },
     });
     return () => g.destroy();
-  }, [dias, canais, tema]);
+  }, [dias, canais, tema, horizontal]);
   return <canvas ref={tela} role="img" aria-label={descricao} />;
 }
 

@@ -13,8 +13,8 @@ export interface Hoje {
   por_dia?: { dia: string; total: number; por_origem: Record<string, number> }[];
   por_origem: Record<string, Serie>;
   por_curso: Record<string, Serie>;
-  /** Leads do mesmo dia um ano antes, até a mesma hora. Antes de 01/10/2027 não há dados. */
-  ano_anterior?: Indisponivel | { disponivel: true; dia: string; total: number };
+  /** Leads do mesmo dia do mês anterior (31 → último dia do mês), até a mesma hora quando é hoje. */
+  mes_anterior?: Indisponivel | { disponivel: true; dia: string; total: number };
   /** Leads (dia de entrada, BRT) e matrículas (dia da matrícula) por dia, desde 01/10/2026 até o dia mostrado. */
   evolucao?: { dia: string; leads: number; matriculas: number }[];
   /** Matrículas do dia por origem (último toque; sem toque, a origem do lead). */

@@ -165,9 +165,9 @@ function Entradas({ d, grao }: { d: Rastreio; grao: Grao }) {
           </>
         ) : c ? <Indisponivel rotulo="Cliques no WhatsApp" motivo={c.motivo} testid="rastreio-whats-indisponivel" /> : null}
       </div>
-      <div className="h-64">
+      <div style={{ height: Math.max(pilhas.length * 34 + 40, 140) }} data-testid="rastreio-entradas-grafico">
         {pilhas.length
-          ? <BarrasEmpilhadas dias={pilhas} canais={series.map((s) => ({ ...s }))} descricao={`Formulários e cliques no WhatsApp por ${grao === "mes" ? "mês" : "semana"}, campanha × orgânico`} />
+          ? <BarrasEmpilhadas horizontal dias={pilhas} canais={series.map((s) => ({ ...s }))} descricao={`Formulários e cliques no WhatsApp por ${grao === "mes" ? "mês" : "semana"}, campanha × orgânico`} />
           : <p className="text-xs" style={corTexto2}>Nenhuma entrada no período.</p>}
       </div>
       {c?.disponivel && (
@@ -179,7 +179,7 @@ function Entradas({ d, grao }: { d: Rastreio; grao: Grao }) {
         </div>
       )}
       <p className="text-xs" style={corTexto2} data-testid="rastreio-whats-nota">
-        {grao === "semana" ? "Cada barra é uma semana (a data é a segunda-feira); a primeira e a última podem estar incompletas. " : "A primeira e a última barra podem ser meses incompletos. "}
+        {grao === "semana" ? "Cada barra é uma semana (a data é a segunda-feira); a primeira e a última podem estar incompletas. Passe o mouse para ver os números. " : "A primeira e a última barra podem ser meses incompletos. "}
         Campanha = tem qualquer rastro (utm, gclid/gbraid, fbclid/fbc). Clique no WhatsApp sem utm nem ref conta como orgânico.
         {c?.disponivel && c.desde ? ` Cliques registrados desde ${fmtData(c.desde.slice(0, 10))}.` : ""}
       </p>

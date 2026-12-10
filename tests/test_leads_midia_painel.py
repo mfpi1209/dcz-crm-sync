@@ -404,14 +404,26 @@ def test_indicacao_de_consultor_nao_e_site():
     assert "LIKE 'comercial%%' THEN 'Indicação de consultor'" in lp._site_por("contact_source")
 
 
-def test_hoje_traz_ano_anterior_e_matriculas_por_origem():
-    cur = _Cur([("matricula_em = %s", [("google", 3), ("organico", 1)])])
-    r = lp.hoje(cur, datetime(2026, 12, 10, 9, 30, tzinfo=lp.BRT))
-    assert r["ano_anterior"]["disponivel"] is False and r["ano_anterior"]["dia"] == "2025-12-10"
+def test_hoje_traz_mes_anterior_e_matriculas_por_origem():
+    cur = _Cur([("AND matricula_em = %s", [("google", 3), ("organico", 1)])])
+    r = lp.hoje(cur, datetime(2026, 10, 10, 9, 30, tzinfo=lp.BRT))
+    assert r["mes_anterior"]["disponivel"] is False and r["mes_anterior"]["dia"] == "2026-09-10"
     assert r["matriculas_por_origem"] == [{"origem": "google", "matriculas": 3}, {"origem": "organico", "matriculas": 1}]
-    cur = _Cur([("EXTRACT(HOUR FROM", [])])
-    r = lp.hoje(cur, datetime(2027, 12, 10, 9, 30, tzinfo=lp.BRT))
-    assert r["ano_anterior"]["disponivel"] is True and r["ano_anterior"]["dia"] == "2026-12-10"
+    cur = _Cur([(") <= %s", [(42,)])])
+    r = lp.hoje(cur, datetime(2026, 12, 10, 9, 30, tzinfo=lp.BRT))
+    assert r["mes_anterior"] == {"disponivel": True, "dia": "2026-11-10", "total": 42}
+    r = lp.hoje(_Cur([]), datetime(2027, 3, 31, 9, 30, tzinfo=lp.BRT))
+    assert r["mes_anterior"]["dia"] == "2027-02-28"
+    r = lp.hoje(_Cur([]), datetime(2027, 1, 15, 9, 30, tzinfo=lp.BRT))
+    assert r["mes_anterior"]["dia"] == "2026-12-15"
+
+
+def test_indicacao_so_sem_campanha():
+    """Comercial com campanha (Google, Meta, Outras) não é indicação: o site sai do utm_source/referrer."""
+    assert "origem_lead IN ('google', 'meta', 'outras')" in lp._SITE
+    com = lp._SITE.split(" ELSE ")[0]
+    assert "NULLIF(trim(contact_source)" not in com and "form-cruzeiro" not in com.split("THEN", 1)[0]
+    assert "Indicação de consultor" in lp._SITE.split(" ELSE ")[1]
 
 
 def test_hoje_traz_evolucao_diaria_desde_o_inicio():

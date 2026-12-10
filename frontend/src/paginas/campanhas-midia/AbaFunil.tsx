@@ -3,14 +3,12 @@ import { useMemo, useState } from "react";
 import { api } from "../../api";
 import { fmtData, fmtNum, fmtPct, infoOrigem } from "./calculo";
 import type { Atribuicao, Funil, Semana } from "./tipos";
-import { BarraRanking, Cartao, corTexto2, Erro, EsqueletoAba, Icone, type Intervalo, Kpi, qsIntervalo, SEM_INTERVALO, SeletorIntervalo } from "./ui";
+import { BarraRanking, Cartao, corTexto2, Erro, EsqueletoAba, type Intervalo, Kpi, qsIntervalo, SEM_INTERVALO, SeletorIntervalo } from "./ui";
 
-const ROTULO_ETAPA: Record<string, string> = {
-  criado: "Lead criado", primeiro_contato: "Primeiro contato", atendimento: "Em atendimento", matricula: "Matrícula",
-};
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
+const domingo = (iso: string) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() + 6); return d.toISOString().slice(0, 10); };
 
-interface BarraSemana { rotulo: string; taxa: number | null; leads: number; matriculas: number; provisoria: boolean }
+interface BarraSemana { rotulo: string; ate: string; taxa: number | null; leads: number; matriculas: number; provisoria: boolean }
 
 /** Semanas em linhas: a barra é o total de leads (mesma escala para todas) e o trecho verde, os que já se matricularam. Mouseover destaca a linha. */
 function SemanasLinhas({ semanas }: { semanas: BarraSemana[] }) {
@@ -19,30 +17,34 @@ function SemanasLinhas({ semanas }: { semanas: BarraSemana[] }) {
   if (!semanas.length) return <p className="text-sm" style={corTexto2}>Nenhuma semana no período.</p>;
   return (
     <div className="flex flex-col gap-1" data-testid="semanas-linhas" onMouseLeave={() => setFoco(null)}>
+      <div className="grid grid-cols-[7.5rem_1fr_4.5rem] gap-3 px-2 text-xs font-medium" style={corTexto2}>
+        <span>Semana</span><span>Leads que entraram na semana · em verde, os que já se matricularam</span><span className="text-right">Conversão</span>
+      </div>
       {semanas.map((s, i) => {
         const ativo = foco === i;
         const apagado = foco != null && !ativo;
         const alfa = s.provisoria ? 0.45 : 1;
         return (
           <div key={s.rotulo} data-testid="semana-linha" onMouseEnter={() => setFoco(i)} onFocus={() => setFoco(i)} tabIndex={0}
-            className="relative grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-3 text-sm rounded-md px-2 py-2 transition-opacity outline-none"
+            className="relative grid grid-cols-[7.5rem_1fr_4.5rem] items-center gap-3 text-sm rounded-md px-2 py-2 transition-opacity outline-none"
             style={{ background: ativo ? "var(--surface-variant)" : undefined, opacity: apagado ? 0.55 : 1 }}
-            aria-label={`Semana de ${s.rotulo}: ${s.leads} leads, ${s.matriculas} matrículas, conversão ${fmtPct(s.taxa)}`}>
-            <span className="tabular-nums" style={s.provisoria ? corTexto2 : undefined}>{s.rotulo}</span>
+            aria-label={`Semana de ${s.rotulo} a ${s.ate}: ${s.leads} leads na semana, ${s.matriculas} matrículas, conversão ${fmtPct(s.taxa)}`}>
+            <span className="tabular-nums whitespace-nowrap" style={s.provisoria ? corTexto2 : undefined}>{s.rotulo} a {s.ate}</span>
             <div className="flex items-center gap-3 min-w-0">
               <div className="h-5 rounded-md overflow-hidden flex" style={{ width: `${(s.leads / maxLeads) * 100}%`, minWidth: s.leads ? 6 : 0, background: "var(--grafico-novos)", opacity: alfa }}
                 data-testid="semana-barra">
                 <div className="h-full" style={{ width: `${s.leads ? (s.matriculas / s.leads) * 100 : 0}%`, minWidth: s.matriculas ? 3 : 0, background: "var(--positivo)", borderRight: s.matriculas ? "2px solid var(--bg-card)" : undefined }}
                   data-testid="semana-barra-matriculas" />
               </div>
-              <span className="text-xs tabular-nums whitespace-nowrap" style={corTexto2}>{fmtNum(s.leads)} leads · <b style={{ color: "var(--text-primary)" }}>{fmtNum(s.matriculas)}</b> matrículas</span>
+              <span className="text-xs tabular-nums whitespace-nowrap" style={corTexto2}><b style={{ color: "var(--text-primary)" }}>{fmtNum(s.leads)}</b> leads na semana · {fmtNum(s.matriculas)} matrículas</span>
             </div>
             <span className="text-right font-semibold tabular-nums">{fmtPct(s.taxa)}</span>
             {ativo && (
               <div role="tooltip" data-testid="semana-dica" className="absolute z-10 right-24 top-1/2 -translate-y-1/2 rounded-lg px-3 py-2 text-xs shadow-lg pointer-events-none"
                 style={{ background: "var(--bg-card)", border: "1px solid var(--border)", color: "var(--text-primary)" }}>
-                <div className="font-semibold mb-0.5">Semana de {s.rotulo}{s.provisoria ? " · provisório" : ""}</div>
-                <div>{fmtNum(s.leads)} leads · {fmtNum(s.matriculas)} matrículas</div>
+                <div className="font-semibold mb-0.5">Semana de {s.rotulo} a {s.ate}{s.provisoria ? " · provisório" : ""}</div>
+                <div>{fmtNum(s.leads)} leads entraram nesta semana</div>
+                <div>{fmtNum(s.matriculas)} deles já se matricularam</div>
                 <div>Conversão {fmtPct(s.taxa)}</div>
               </div>
             )}
@@ -86,7 +88,7 @@ function QuadroAtribuicao({ a, leads }: { a: Atribuicao; leads: Record<string, n
   const faixas: [keyof Atribuicao["canais"], string][] = [["1", "1 canal"], ["2", "2 canais"], ["3+", "3 ou mais"], ["sem_origem", "Sem origem registrada"]];
   return (
     <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-      <Cartao titulo="Matrículas por canal que converteu" icone="ads_click" className="lg:col-span-3">
+      <Cartao titulo="Matrículas por canal" icone="ads_click" className="lg:col-span-3">
         <p className="text-xs -mt-2" style={corTexto2}>
           Canal que converteu = último canal por onde a pessoa entrou antes de se matricular. {fmtNum(a.total)} matrículas de {fmtNum(totalLeads)} leads gerados no período.
           Leads gerados contam pela origem do lead; a conversão é matrículas ÷ leads da mesma origem.
@@ -167,8 +169,8 @@ export function AbaFunil() {
     return [...soma.entries()].map(([motivo, total]) => ({ motivo, total })).sort((a, b) => b.total - a.total);
   }, [d]);
   const barras = useMemo<BarraSemana[]>(() => (d ? [
-    ...d.semanas.maduras.map((s) => ({ rotulo: ddmm(s.semana), taxa: s.taxa, leads: s.leads, matriculas: s.matriculas, provisoria: false })),
-    ...d.semanas.maturando.map((s) => ({ rotulo: ddmm(s.semana), taxa: s.taxa, leads: s.leads, matriculas: s.matriculas, provisoria: true })),
+    ...d.semanas.maduras.map((s) => ({ rotulo: ddmm(s.semana), ate: ddmm(domingo(s.semana)), taxa: s.taxa, leads: s.leads, matriculas: s.matriculas, provisoria: false })),
+    ...d.semanas.maturando.map((s) => ({ rotulo: ddmm(s.semana), ate: ddmm(domingo(s.semana)), taxa: s.taxa, leads: s.leads, matriculas: s.matriculas, provisoria: true })),
   ] : []), [d]);
 
   const seletor = (
@@ -198,33 +200,7 @@ export function AbaFunil() {
 
       {d.atribuicao && <QuadroAtribuicao a={d.atribuicao} leads={d.leads_por_origem ?? {}} />}
 
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <Cartao titulo="Funil" icone="filter_alt" className="lg:col-span-3">
-          <div className="flex flex-col gap-2">
-            {d.etapas.map((e) => {
-              const largura = leads ? Math.max((e.total / leads) * 100, e.total ? 3 : 0) : 0;
-              return (
-                <div key={e.etapa} data-testid={`etapa-${e.etapa}`} className="grid grid-cols-[9rem_1fr_5rem] items-center gap-3 text-sm">
-                  <span className="truncate">{ROTULO_ETAPA[e.etapa] ?? e.etapa}</span>
-                  {e.disponivel ? (
-                    <div className="h-8 rounded-md flex items-center px-2 text-xs font-semibold text-white tabular-nums" style={{ width: `${largura}%`, minWidth: 40, background: e.etapa === "matricula" ? "var(--positivo)" : "var(--grafico-novos)" }}>
-                      {fmtNum(e.total)}
-                    </div>
-                  ) : (
-                    <div className="h-8 rounded-md border border-dashed flex items-center gap-1.5 px-2 text-xs" style={{ borderColor: "var(--border)", ...corTexto2 }} title="O CRM não entrega a data desta etapa">
-                      <Icone nome="block" tamanho={14} /><span>Indisponível</span>
-                    </div>
-                  )}
-                  <span className="text-right text-xs tabular-nums" style={corTexto2}>
-                    {e.disponivel && e.taxa_desde_anterior != null ? <>↓ {fmtPct(e.taxa_desde_anterior)}</> : ""}
-                  </span>
-                </div>
-              );
-            })}
-            <p className="text-xs pt-1" style={corTexto2}>Primeiro contato e atendimento aparecem quando o CRM passar a entregar essas datas. A taxa da matrícula é sobre a última etapa disponível.</p>
-          </div>
-        </Cartao>
-        <Cartao titulo="Por que perdemos leads" icone="trending_down" className="lg:col-span-2">
+      <Cartao titulo="Por que perdemos leads" icone="trending_down">
           {!motivos.length ? <p className="text-sm" style={corTexto2}>Nenhum lead perdido no período.</p> : (
             <div className="flex flex-col gap-3">
               {motivos.slice(0, 8).map((m) => (
@@ -246,11 +222,10 @@ export function AbaFunil() {
             </div>
           )}
         </Cartao>
-      </div>
 
-      <Cartao titulo="Leads × matrículas de cada semana" icone="bar_chart">
+      <Cartao titulo="Leads por semana × matrículas" icone="bar_chart">
         <p className="text-xs -mt-2" style={corTexto2} data-testid="semanas-explica">
-          Uma linha por semana de entrada do lead (a data é a segunda-feira). A barra inteira são os leads que entraram; o trecho verde, quantos deles já se matricularam; à direita, a conversão.
+          Cada barra é UMA semana (segunda a domingo): o tamanho é quantos leads entraram naquela semana, e o trecho verde, quantos desses leads já se matricularam. À direita, a conversão da semana.
           Passe o mouse para ver os números. Linhas claras são semanas recentes: ainda tem lead se decidindo, então a matrícula vai subir.
         </p>
         <SemanasLinhas semanas={barras} />

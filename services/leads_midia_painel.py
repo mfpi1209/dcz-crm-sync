@@ -8,6 +8,7 @@ todo agrupamento por dia/hora usa America/Sao_Paulo. Métrica que depende de `pr
 
 from __future__ import annotations
 
+import calendar
 from collections import defaultdict
 from datetime import date, datetime, timedelta, timezone
 
@@ -135,13 +136,11 @@ def hoje(cur, agora: datetime, dia: date | None = None) -> dict:
             por_dia_map[dia][origem] = por_dia_map[dia].get(origem, 0) + int(n)
     por_dia = [{"dia": d.isoformat(), "total": sum(v.values()), "por_origem": v} for d, v in sorted(por_dia_map.items())]
 
-    # Mesmo dia do ano anterior, até a mesma hora (só existe a partir de 01/10/2027: leads_midia começa em 01/10/2026).
-    try:
-        dia_ano = dia_hoje.replace(year=dia_hoje.year - 1)
-    except ValueError:  # 29/02
-        dia_ano = dia_hoje.replace(year=dia_hoje.year - 1, day=28)
-    if dia_ano < INICIO_DADOS:
-        ano_anterior = {"disponivel": False, "dia": dia_ano.isoformat(),
+    # Mesmo dia do mês anterior (31/03 → 28 ou 29/02), até a mesma hora quando o dia mostrado é hoje.
+    ano, mes = (dia_hoje.year, dia_hoje.month - 1) if dia_hoje.month > 1 else (dia_hoje.year - 1, 12)
+    dia_mes = date(ano, mes, min(dia_hoje.day, calendar.monthrange(ano, mes)[1]))
+    if dia_mes < INICIO_DADOS:
+        mes_anterior = {"disponivel": False, "dia": dia_mes.isoformat(),
                         "motivo": f"os leads começam em {INICIO_DADOS:%d/%m/%Y}"}
     else:
         cur.execute(
@@ -149,10 +148,10 @@ def hoje(cur, agora: datetime, dia: date | None = None) -> dict:
             SELECT count(*) FROM leads_midia
             WHERE NOT cancelado AND {_LOCAL}::date = %s AND EXTRACT(HOUR FROM {_LOCAL}) <= %s
             """,
-            (dia_ano, hora),
+            (dia_mes, hora),
         )
         r = cur.fetchone()
-        ano_anterior = {"disponivel": True, "dia": dia_ano.isoformat(), "total": int((r or (0,))[0] or 0)}
+        mes_anterior = {"disponivel": True, "dia": dia_mes.isoformat(), "total": int((r or (0,))[0] or 0)}
 
     # Matrículas do dia (data da matrícula) por canal que converteu: último toque, senão a origem do lead.
     cur.execute(
@@ -195,7 +194,7 @@ def hoje(cur, agora: datetime, dia: date | None = None) -> dict:
 
     return {
         "dia": dia_hoje.isoformat(),
-        "ano_anterior": ano_anterior,
+        "mes_anterior": mes_anterior,
         "matriculas_por_origem": mat_origem,
         "evolucao": evolucao,
         "e_hoje": e_hoje,
@@ -423,7 +422,8 @@ def _site_por(col: str) -> str:
     """Nome do site a partir de uma coluna (origem do formulário ou utm_source); NULL se não reconhecer."""
     v = f"lower(trim(COALESCE({col}, '')))"
     return (
-        # Comercial, Comercial 2, Comercial Cruzeiro: indicação entre consultores, não é site (10/12/2026)
+        # Comercial, Comercial 2, Comercial Cruzeiro: indicação entre consultores, não é site (10/12/2026).
+        # Em negócio com campanha o _SITE nem chega aqui (ver _COMERCIAL_COM_CAMPANHA).
         f"CASE WHEN {v} LIKE 'comercial%%' THEN '{INDICACAO}' "
         f"WHEN {v} IN ('form-cruzeiro') OR {v} LIKE '%%cruzeiroead%%' THEN 'Cruzeiro EAD' "
         f"WHEN {v} IN ('form-eadeduit', 'form-ead-eduit') OR {v} LIKE '%%eadeduit%%' THEN 'ead.eduit' "
@@ -434,11 +434,20 @@ def _site_por(col: str) -> str:
 
 # Site = origem do formulário (contact_source, gravada pelo n8n); sem ela, a conta do Google Ads no utm_source
 # (google_cruzeiroead, google_eduit); sem as duas, o domínio do referrer (sem esquema e sem "www").
-_SITE = (
-    f"COALESCE({_site_por('contact_source')}, NULLIF(trim(contact_source), ''), {_site_por('utm_source')}, "
+# Indicação de consultor = negócio criado pelo Comercial/Comercial 2 SEM campanha (origem não paga). Se o negócio
+# tem campanha (Google, Meta, Outras), o contact_source "Comercial..." é ignorado e o site sai do utm/referrer.
+_REFERRER = (
     "NULLIF(substring(lower(trim(referrer)) from "
-    "'^(?:[a-z][a-z0-9+.-]*://)?(?:www\\.)?([a-z0-9-]+(?:\\.[a-z0-9-]+)+)'), ''), "
-    f"'{_SEM_SITE}')"
+    "'^(?:[a-z][a-z0-9+.-]*://)?(?:www\\.)?([a-z0-9-]+(?:\\.[a-z0-9-]+)+)'), '')"
+)
+_COMERCIAL_COM_CAMPANHA = (
+    "lower(trim(COALESCE(contact_source, ''))) LIKE 'comercial%%' AND origem_lead IN ('google', 'meta', 'outras')"
+)
+_SITE = (
+    f"CASE WHEN {_COMERCIAL_COM_CAMPANHA} "
+    f"THEN COALESCE({_site_por('utm_source')}, {_REFERRER}, '{_SEM_SITE}') "
+    f"ELSE COALESCE({_site_por('contact_source')}, NULLIF(trim(contact_source), ''), {_site_por('utm_source')}, "
+    f"{_REFERRER}, '{_SEM_SITE}') END"
 )
 # leads_midia só tem negócios desde 01/10/2026 (services.leads_midia.CORTE).
 INICIO_DADOS = date(2026, 10, 1)

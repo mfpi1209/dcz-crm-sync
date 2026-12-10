@@ -4,6 +4,15 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: mês anterior, indicação só sem campanha e ajustes de leitura
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** Dashboard com "Mês anterior" no lugar de "Ano anterior". No Detalhamento: renomear "Matrículas por canal que converteu" para "Matrículas por canal", tirar o quadro "Funil" e deixar claro que cada barra é de leads POR semana. Na aba Campanhas, só a seta na conversão, sem o texto "acima/perto/abaixo da média". No Rastreio, o gráfico de formulários e WhatsApp em barras horizontais. "Indicação de consultor" aparecia em campanhas do Meta.
+- **Regra (indicação):** é indicação só o negócio criado pelo Comercial/Comercial 2 (contact_source `comercial%`) **sem campanha**. Se a origem é google, meta ou outras, o contact_source é ignorado e o site sai do utm_source ou do referrer (senão "(sem site)"). Ver `_COMERCIAL_COM_CAMPANHA` em `_SITE`.
+- **Mês anterior:** `/hoje` devolve `mes_anterior` (mesmo dia do mês anterior; dia 31 cai no último dia do mês; até a mesma hora quando é hoje), no lugar de `ano_anterior`. Antes de 01/10/2026 vem `disponivel: false`.
+- **Detalhamento:** cada semana aparece como "28/09 a 04/10", com o cabeçalho "Leads que entraram na semana · em verde, os que já se matricularam" e o texto "N leads na semana · M matrículas".
+- **Campanhas:** a seta ↑/–/↓ continua e o significado ficou no `title` e no `aria-label`.
+- **Rastreio:** `BarrasEmpilhadas` ganhou `horizontal` (`indexAxis: "y"`). A altura cresce com o número de semanas ou meses.
+
 ### 2026-12-10 — Campanhas: abas renomeadas
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** Hoje vira **Dashboard**, Funil vira **Detalhamento** e Mídia vira **Campanhas**.

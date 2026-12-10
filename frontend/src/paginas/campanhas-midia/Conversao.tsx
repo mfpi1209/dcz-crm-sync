@@ -83,7 +83,7 @@ export function CartoesConversao({ d }: { d: Midia }) {
       <Cartao titulo="Google Ads por site" icone="language">
         <TabelaConversao linhas={sites} rotulo="Site" testid="google-sites"
           corDe={() => "--canal-google"} nomeDe={rotuloSite} />
-        <p className="text-xs" style={corTexto2}>Leads do Google Ads pelo site do formulário (ou utm_source). Indicação de consultor (Comercial, Comercial 2, Comercial Cruzeiro) não é site e aparece separada.</p>
+        <p className="text-xs" style={corTexto2}>Leads do Google Ads pelo site do formulário (ou utm_source). Negócio criado pelo Comercial com campanha conta pelo site da campanha; indicação de consultor é só o que não tem campanha.</p>
       </Cartao>
     </div>
   );

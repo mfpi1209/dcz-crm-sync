@@ -42,7 +42,7 @@ export function AbaHoje() {
   if (!d || !resumo) return <EsqueletoAba />;
 
   const hora = Math.max((d.por_hora.hoje?.length ?? 1) - 1, 0);
-  const ano = d.ano_anterior;
+  const mes = d.mes_anterior;
   const totalMat = matriculas.reduce((a, m) => a + m.matriculas, 0) || 1;
 
   const seletorDia = (
@@ -71,11 +71,11 @@ export function AbaHoje() {
           sub={<span className="flex items-center gap-1.5"><Variacao pct={resumo.variacaoPct} compacta testid="hoje-variacao" /><span>{passado ? "contra o dia inteiro" : `contra ontem até as ${hora}h`}</span></span>} />
         <Kpi rotulo="Leads no mês (D-30)" icone="calendar_month" valor={fmtNum(totalDias)} testid="hoje-mes"
           sub={passado ? `30 dias até ${nomeDia}` : "últimos 30 dias, hoje incluído"} />
-        <Kpi rotulo="Ano anterior" icone="event_repeat" testid="hoje-ano-anterior"
-          valor={ano?.disponivel ? fmtNum(ano.total) : "—"}
-          sub={ano?.disponivel
-            ? <span className="flex items-center gap-1.5"><Variacao pct={ano.total ? ((resumo.hoje - ano.total) / ano.total) * 100 : null} compacta /><span>{`${ddmm(ano.dia)}/${ano.dia.slice(0, 4)}${passado ? "" : ` até as ${hora}h`}`}</span></span>
-            : (ano?.motivo ?? "sem dados do ano anterior")} />
+        <Kpi rotulo="Mês anterior" icone="event_repeat" testid="hoje-mes-anterior"
+          valor={mes?.disponivel ? fmtNum(mes.total) : "—"}
+          sub={mes?.disponivel
+            ? <span className="flex items-center gap-1.5"><Variacao pct={mes.total ? ((resumo.hoje - mes.total) / mes.total) * 100 : null} compacta /><span>{`mesmo dia, ${ddmm(mes.dia)}${passado ? "" : ` até as ${hora}h`}`}</span></span>
+            : (mes?.motivo ?? "sem dados do mês anterior")} />
       </div>
 
       <Evolucao dias={d.evolucao ?? []} acao={!passado && <span className="text-xs" style={corTexto2}>Atualizado às {hhmm(q.dataUpdatedAt)} · a cada 15 min</span>} />

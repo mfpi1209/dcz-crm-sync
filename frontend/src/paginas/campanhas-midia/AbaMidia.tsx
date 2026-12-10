@@ -154,8 +154,8 @@ export function AbaMidia() {
                       <span className="inline-flex items-center justify-end gap-1.5">
                         <span className="font-medium">{fmtPct(l.maduras.taxa)}</span>
                         {tom && (
-                          <span className="inline-flex items-center gap-0.5 text-xs" style={{ color: TOM[tom].cor }}>
-                            <Icone nome={TOM[tom].icone} tamanho={14} cor={TOM[tom].cor} />{TOM[tom].rotulo}
+                          <span className="inline-flex items-center" style={{ color: TOM[tom].cor }} title={TOM[tom].rotulo} aria-label={TOM[tom].rotulo} data-testid="tom-conversao">
+                            <Icone nome={TOM[tom].icone} tamanho={16} cor={TOM[tom].cor} />
                           </span>
                         )}
                       </span>
@@ -176,7 +176,7 @@ export function AbaMidia() {
         <p className="text-xs" style={corTexto2}>
           {whatsapp
             ? "Leads, matrículas e taxa das semanas maduras. A taxa fica sem cor porque não mede conversão."
-            : "Leads, matrículas e conversão do período indicado no topo (semanas já maduras). Cor da conversão: comparada à média ponderada do canal."}
+            : "Leads, matrículas e conversão do período indicado no topo (semanas já maduras). Seta ao lado da conversão: ↑ acima da média ponderada do canal, – perto dela, ↓ abaixo."}
         </p>
       </Cartao>
     </div>

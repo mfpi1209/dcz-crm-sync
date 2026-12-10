@@ -45,7 +45,7 @@ const HOJE = {
   recebidos_por_atendente: [{ atendente: "Ana", recebidos: 5, tocados: null }, { atendente: "Bia", recebidos: 2, tocados: null }],
   fila: { disponivel: false, motivo: "primeiro contato não é entregue pelo Bwipo" },
   mediana_primeiro_contato: { disponivel: false, motivo: "primeiro contato não é entregue pelo Bwipo" },
-  ano_anterior: { disponivel: false, dia: "2025-12-10", motivo: "os leads começam em 01/10/2026" },
+  mes_anterior: { disponivel: true, dia: "2026-11-10", total: 4 },
   evolucao: Array.from({ length: 70 }, (_, i) => {
     const d = new Date(Date.UTC(2026, 9, 1 + i));
     return { dia: d.toISOString().slice(0, 10), leads: 10 + (i % 7), matriculas: i % 3 };
@@ -168,23 +168,24 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     expect(GRUPOS_DO_MENU.find((g) => g.nome === "meta")?.titulo).toBe("Campanhas");
   });
 
-  it("Hoje: ontem com a variação dentro, leads no mês (D-30) e ano anterior indisponível", async () => {
+  it("Hoje: ontem com a variação dentro, leads no mês (D-30) e mês anterior", async () => {
     const chamadas = abrir();
     expect((await screen.findByTestId("hoje-total")).textContent).toBe("5");
     expect(chamadas.some((c) => c.url === "/api/campanhas-midia/hoje")).toBe(true);
     expect(screen.getByTestId("hoje-ontem").textContent).toBe("4");
     expect(screen.getByTestId("hoje-variacao").textContent).toContain("+25,0%");
     expect(screen.getByTestId("hoje-mes").textContent).toBe("14");
-    expect(screen.getByTestId("hoje-ano-anterior").textContent).toBe("—");
-    expect(screen.getByText(/os leads começam em 01\/10\/2026/)).toBeTruthy();
+    expect(screen.getByTestId("hoje-mes-anterior").textContent).toBe("4");
+    expect(screen.getByText(/mesmo dia, 10\/11/)).toBeTruthy();
+    expect(screen.queryByText("Ano anterior")).toBeNull();
     expect(screen.queryByTestId("hoje-diferenca")).toBeNull();
   });
 
-  it("Hoje: ano anterior com dados mostra o total e a variação", async () => {
+  it("Hoje: mês anterior antes do início dos dados fica indisponível, sem zero", async () => {
     abrirTela("campanhas_midia", (c: Chamada) =>
-      c.url.startsWith("/api/campanhas-midia/hoje") ? json({ ...HOJE, dia: "2027-12-10", e_hoje: true, ano_anterior: { disponivel: true, dia: "2026-12-10", total: 4 } }) : undefined);
-    expect((await screen.findByTestId("hoje-ano-anterior")).textContent).toBe("4");
-    expect(screen.getByText("10/12/2026 até as 2h")).toBeTruthy();
+      c.url.startsWith("/api/campanhas-midia/hoje") ? json({ ...HOJE, mes_anterior: { disponivel: false, dia: "2026-09-10", motivo: "os leads começam em 01/10/2026" } }) : undefined);
+    expect((await screen.findByTestId("hoje-mes-anterior")).textContent).toBe("—");
+    expect(screen.getByText("os leads começam em 01/10/2026")).toBeTruthy();
   });
 
   it("Hoje: leads por dia em barras empilhadas por origem, em ordem fixa", async () => {
@@ -265,7 +266,9 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     expect(screen.getByTestId("funil-matriculas").textContent).toBe("3");
     expect(screen.getByTestId("funil-taxa").textContent).toBe("12,0%");
     expect(screen.getByTestId("funil-mediana").textContent).toBe("6,5 dias");
-    expect(within(screen.getByTestId("etapa-primeiro_contato")).getByText("Indisponível")).toBeTruthy();
+    expect(screen.queryByTestId("etapa-primeiro_contato")).toBeNull();
+    expect(screen.queryByText("Matrículas por canal que converteu")).toBeNull();
+    expect(screen.getByText("Matrículas por canal")).toBeTruthy();
     expect(within(screen.getByTestId("semanas-maturando")).getByText("2026-12-07")).toBeTruthy();
     expect(within(screen.getByTestId("semanas-maduras")).getByText("2026-11-23")).toBeTruthy();
     expect(screen.getByText("Ainda maturando")).toBeTruthy();
@@ -286,8 +289,9 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     expect(screen.getByTestId("canal-leads").textContent).toBe("150");
     expect(screen.getByTestId("canal-matriculas").textContent).toBe("11");
     expect(screen.getByTestId("canal-maturando").textContent).toBe("7");
-    expect(within(linhas[0]).getByText(/acima da média/)).toBeTruthy();
-    expect(within(linhas[1]).getByText(/abaixo da média/)).toBeTruthy();
+    expect(within(linhas[0]).getByTestId("tom-conversao").getAttribute("title")).toBe("acima da média");
+    expect(within(linhas[1]).getByTestId("tom-conversao").getAttribute("title")).toBe("abaixo da média");
+    expect(within(linhas[0]).queryByText(/da média/)).toBeNull();
   });
 
   it("Mídia: campanha com coluna Site (o de mais leads, +N quando veio de mais de um)", async () => {
@@ -351,7 +355,8 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     expect(within(barra).getByTestId("semana-barra-matriculas").style.width).toBe("10%");
     expect(within(semanas[1]).getByTestId("semana-barra").style.width).toBe("25%");
     fireEvent.mouseEnter(semanas[1]);
-    expect(screen.getByTestId("semana-dica").textContent).toContain("5 leads · 1 matrículas");
+    expect(semanas[1].textContent).toContain("07/12 a 13/12");
+    expect(screen.getByTestId("semana-dica").textContent).toContain("5 leads entraram nesta semana");
     expect(screen.getByTestId("semana-dica").textContent).toContain("provisório");
     fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2026-11-01" } });
     fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2026-11-15" } });
@@ -471,6 +476,7 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     const ultimo = () => [...graficos].reverse().find((x) => x.config.data.datasets[0]?.stack === "entradas")!;
     await waitFor(() => expect(ultimo()).toBeTruthy());
     expect(ultimo().config.data.labels).toEqual(["07/12"]);
+    expect(ultimo().config.options.indexAxis).toBe("y");
     expect(ultimo().config.data.datasets.map((d: any) => d.label)).toEqual(["Formulário · campanha", "Formulário · orgânico", "WhatsApp · campanha", "WhatsApp · orgânico"]);
     expect(ultimo().config.data.datasets.map((d: any) => d.data[0])).toEqual([90, 10, 30, 10]);
     fireEvent.click(screen.getByRole("button", { name: "Mês" }));
