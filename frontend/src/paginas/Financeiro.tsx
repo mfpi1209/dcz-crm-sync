@@ -120,6 +120,29 @@ const camposTurma = (turmas: Livre[]): CampoForm[] => [
   { nome: "periodicidade", rotulo: "Periodicidade", opcoes: [["mensal", "mensal"], ["semestral", "semestral"]] },
   { nome: "motivo", rotulo: "Motivo (obrigatório)", obrigatorio: true },
 ];
+/** 1º pagamento da turma, com edição na própria linha. */
+function PrimeiroPagamento({ t, pode, ocupado, salvar }: {
+  t: Livre; pode: boolean; ocupado: boolean; salvar: (data: string) => void;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [valor, setValor] = useState("");
+  const atual = t.primeiro_pagamento ? dataBr(t.primeiro_pagamento)
+    : t.primeira_competencia ? `mês ${String(t.primeira_competencia).slice(5, 7)}/${String(t.primeira_competencia).slice(0, 4)}` : null;
+  if (editando) return (
+    <span className="flex items-center gap-2">
+      <input type="date" aria-label={`Data do 1º pagamento de ${t.codigo_turma}`} value={valor} onChange={(e) => setValor(e.target.value)} />
+      <button type="button" className="controle" disabled={ocupado || !valor} onClick={() => { salvar(valor); setEditando(false); }}>Salvar</button>
+      <button type="button" className="controle" onClick={() => setEditando(false)}>Cancelar</button>
+    </span>
+  );
+  return (
+    <span className="flex items-center gap-2">
+      {atual ?? <Selo tom="warn">não informado</Selo>}
+      {pode && <button type="button" className="controle" disabled={ocupado} aria-label={`Editar 1º pagamento de ${t.codigo_turma}`}
+        onClick={() => { setValor(t.primeiro_pagamento ? String(t.primeiro_pagamento).slice(0, 10) : ""); setEditando(true); }}>Editar</button>}
+    </span>
+  );
+}
 const CAMPOS_CUSTO: CampoForm[] = [
   { nome: "competencia", rotulo: "Competência", tipo: "month", obrigatorio: true },
   { nome: "data", rotulo: "Data", tipo: "date" },
@@ -266,12 +289,12 @@ export function Configuracoes({ perm, parametros, avisar, recarregarStatus, so }
             )}
           </div>
         )}
-        <Tabela linhas={d?.turmas || []} vazio={q.isLoading ? "Carregando…" : "Nenhuma turma. Clique em Atualizar turmas do Dashboard Comercial."} colunas={[
+        <Tabela linhas={d?.turmas || []} chave={(t) => String(t.chave)} vazio={q.isLoading ? "Carregando…" : "Nenhuma turma. Clique em Atualizar turmas do Dashboard Comercial."} colunas={[
           ["Ciclo · turma", (t) => t.codigo_turma], ["Nível", (t) => t.nivel],
           ["Entrada", (t) => `${t.inicio_aulas} → ${t.fim_previsto || "?"}`], ["Revisão", (t) => `r${t.revisao}`],
-          ["1º pagamento", (t) => t.primeiro_pagamento ? String(t.primeiro_pagamento).slice(0, 10).split("-").reverse().join("/")
-            : t.primeira_competencia ? `mês ${String(t.primeira_competencia).slice(5, 7)}/${String(t.primeira_competencia).slice(0, 4)}`
-            : <Selo tom="warn">não informado</Selo>],
+          ["1º pagamento", (t) => <PrimeiroPagamento t={t} pode={!!perm.financeiro_regras} ocupado={ocupado}
+            salvar={(data) => comMotivo((motivo) => req(`${B}/turmas`, { chave: t.chave, primeiro_pagamento: data, motivo }),
+              "Data do 1º pagamento salva. Reprocesse para aplicar às cobranças.", "Motivo da alteração do 1º pagamento:")} />],
         ]} />
       </Cartao>
 
