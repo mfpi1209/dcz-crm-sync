@@ -27,6 +27,7 @@ def _cliente(monkeypatch, paginas_da_pessoa, senha="segredo"):
     else:
         monkeypatch.setenv("SIMULADOR_SUPERVISOR_PASSWORD", senha)
     app = Flask("t")
+    app.secret_key = "t"
     app.config["SIMULADOR_URL"] = "https://treino.example/"
     app.register_blueprint(simulador.simulador_bp)
     return app.test_client()
@@ -42,8 +43,16 @@ def test_quem_tem_a_pagina_recebe_o_endereco_da_avaliacao_03(monkeypatch):
     assert r.get_json() == {
         "url": "https://treino.example",
         "avaliacao": "https://treino.example/03_simulacoes_completas.html?painel=1",
+        "trilha": "https://treino.example/trilha/?painel=1",
         "resultados": False,
     }
+
+
+def test_trilha_leva_o_nome_do_login(monkeypatch):
+    c = _cliente(monkeypatch, {"simulador_comercial"})
+    with c.session_transaction() as s:
+        s["username"] = "ana.silva@eduit.com.br"
+    assert c.get("/api/simulador/url").get_json()["trilha"] == "https://treino.example/trilha/?painel=1&nome=Ana%20Silva"
 
 
 def test_supervisor_ve_o_atalho_de_resultados(monkeypatch):
@@ -68,7 +77,7 @@ def test_resultados_abre_a_central_com_a_senha_do_servidor(monkeypatch):
     def get(url, headers=None, timeout=None):
         chamadas.append((url, headers))
         html = ("<a href=\"index.html\">Voltar à central</a><script>fetch('/api/supervisor/results');"
-                "fetch('/api/supervisor/release',{method:'POST'})</script>").encode()
+                "fetch('/api/supervisor/release',{method:'POST'})</script><script src=\"/trilha/data.js\"></script>").encode()
         return _Resp(200, html, "text/html; charset=utf-8")
 
     monkeypatch.setattr(simulador.requests, "get", get)
@@ -77,6 +86,7 @@ def test_resultados_abre_a_central_com_a_senha_do_servidor(monkeypatch):
     corpo = r.get_data(as_text=True)
     assert "'/simulador/api/supervisor/results'" in corpo and "'/simulador/api/supervisor/release'" in corpo
     assert "'/api/supervisor/" not in corpo and "Voltar à central" not in corpo
+    assert 'src="https://treino.example/trilha/data.js"' in corpo
     assert chamadas == [("https://treino.example/supervisor.html", {"Authorization": _basic()})]
 
 
@@ -91,11 +101,16 @@ def test_repasse_das_chamadas_da_central(monkeypatch):
     assert c.get("/simulador/api/supervisor/results").get_json() == []
     assert c.post("/simulador/api/supervisor/release", data=b'{"attemptId":"a"}').get_json() == {"ok": True}
     assert c.post("/simulador/api/supervisor/import", data=b'{"x":1}').status_code == 200
+    assert c.get("/simulador/api/supervisor/trilha").get_json() == []
+    assert c.post("/simulador/api/supervisor/trilha-release", data=b'{"day":0}').get_json() == {"ok": True}
     assert c.post("/simulador/api/supervisor/outra", data=b"{}").status_code == 404
+    assert c.get("/simulador/api/supervisor/outra").status_code == 404
     assert feitas == [
         ("GET", "https://treino.example/api/supervisor/results", {"Authorization": _basic()}),
         ("POST", "https://treino.example/api/supervisor/release", _basic(), b'{"attemptId":"a"}'),
         ("POST", "https://treino.example/api/supervisor/import", _basic(), b'{"x":1}'),
+        ("GET", "https://treino.example/api/supervisor/trilha", {"Authorization": _basic()}),
+        ("POST", "https://treino.example/api/supervisor/trilha-release", _basic(), b'{"day":0}'),
     ]
 
 

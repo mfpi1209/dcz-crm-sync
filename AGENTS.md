@@ -4,6 +4,16 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Avaliação Comercial: Trilha comercial, Simulações completas e Supervisão numa aba só
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** juntar na aba Avaliação Comercial a trilha de 5 dias ("Academia Comercial", que estava num site do ChatGPT) e o simulador do Treinamento, como o portal "Academia de Polos" montado na conversa com o GPT (Trilha comercial, Simulações completas e Supervisão com progresso da trilha + resultados).
+- **Decisão (com o usuário):** a trilha passa a morar no **repo Treinamento** (serviço `treinmento`), não no painel. O painel continua só mostrando o serviço em iframe, como na decisão de 03/12. O servidor da trilha no ChatGPT não era acessível, então foi refeito no Treinamento (`trilha/`, `trilha.py`): progresso por nome + navegador no SQLite, liberação dos dias pelo supervisor e "Atendimento com IA" usando a mesma `OPENAI_API_KEY` da AV03 (o painel **não** ganhou chave da OpenAI). Branch `trilha-comercial` no Treinamento.
+- **Tela (`frontend/src/paginas/Simulador.tsx`):** três abas, **Trilha comercial** (padrão), **Simulações completas** (AV03) e **Supervisão** (só com `simulador_comercial_supervisor`; iframe de `/simulador/resultados`). A aba escolhida fica no `localStorage` (`avaliacao_comercial_aba`). Uma aba guardada sem permissão volta para a trilha. "Abrir em nova aba" abre a aba atual. Saiu o link "Resultados" do topo, que virou a aba Supervisão.
+- **Rota (`routes/simulador.py`):** `GET /api/simulador/url` devolve também `trilha` = `<SIMULADOR_URL>/trilha/?painel=1&nome=<nome do login>`. O nome só preenche o campo quando ele está vazio: não é identificação segura, e o consultor pode trocar. A central repassa também `GET /api/supervisor/trilha` e `POST /api/supervisor/trilha-release`, e troca `src="/trilha/` pelo endereço do serviço (o `data.js` da trilha calcula acertos e requisitos na central).
+- **O que não muda:** permissões, `SIMULADOR_URL`, `SIMULADOR_SUPERVISOR_PASSWORD` e a AV03. O progresso feito no site do ChatGPT **não** foi migrado, porque estava no servidor de lá.
+- **Deploy:** primeiro o merge da `trilha-comercial` na `main` do Treinamento (rebuild do `treinmento`), depois o painel. Com o painel publicado antes, a aba Trilha mostra 404 do serviço.
+- **Testes:** `tests/test_simulador_url.py` (nome na URL, repasse da trilha, `data.js`) e `Simulador.test.tsx` (abas, permissão, aba lembrada). No Treinamento: `tests/test_trilha.py`.
+
 ### 2026-12-10 — Consultor interno: consultor que só existe no Bwipo ganha um número no lugar do Kommo ID
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** criar logins para consultores novos. Quem não tem conta no Kommo não tinha o que pôr no campo "Kommo user ID", e sem ele a Minha Performance, as metas, as equipes e o PIX não enxergam a pessoa. Em 10/12, 7 consultoras do Bwipo com vendas estavam sem vínculo (Thalyta 53 negócios, Marina 45, Ariadne 38, Luana 38, Jaqueline 37, Dayane 35, Karolaine 35).
