@@ -51,6 +51,17 @@ const FUNIL = {
     { etapa: "matricula", total: 3, taxa_desde_anterior: 0.12, disponivel: true },
   ],
   mediana_dias_entre_etapas: { criado_para_matricula: 6.5 },
+  atribuicao: {
+    total: 4,
+    por_origem: [
+      { origem: "google", matriculas: 2, participacao: 0.5, primeiro_toque: 2 },
+      { origem: "meta", matriculas: 1, participacao: 0.25, primeiro_toque: 0 },
+      { origem: "pendente", matriculas: 1, participacao: 0.25, primeiro_toque: 0 },
+      { origem: "organico", matriculas: 0, participacao: 0, primeiro_toque: 1 },
+    ],
+    canais: { "1": 2, "2": 0, "3+": 1, sem_origem: 1 },
+    caminhos: [{ caminho: ["organico", "google", "meta"], matriculas: 1 }],
+  },
   motivos_perda: [
     { etapa: "Novo", origem: "google", motivo: "Sem interesse", total: 4 },
     { etapa: "Contato", origem: "meta", motivo: "Sem interesse", total: 2 },
@@ -193,6 +204,28 @@ describe("Campanhas (Hoje, Funil, Mídia, Conferência)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Google Ads" }));
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "CAMP-A" } });
     expect(screen.getAllByTestId("ranking-linha")).toHaveLength(1);
+  });
+
+  it("Funil: matrículas por canal que converteu (último toque), com primeiro toque e caminhos", async () => {
+    abrir();
+    await aba("Funil");
+    const linhas = await screen.findAllByTestId("atrib-linha");
+    expect(linhas[0].textContent).toContain("Google Ads");
+    expect(linhas[0].textContent).toContain("50,0%");
+    expect(within(linhas[1]).getByText("Meta Ads")).toBeTruthy();
+    const organico = linhas.find((l) => l.textContent?.includes("Orgânico"))!;
+    expect(within(organico).getByTestId("atrib-primeiro").textContent).toBe("1");
+    expect(screen.getByTestId("atrib-canais-3+").textContent).toBe("1");
+    expect(screen.getByTestId("atrib-caminho").textContent).toContain("Orgânico → Google Ads → Meta Ads");
+  });
+
+  it("Funil: mediana de 1 dia no singular", async () => {
+    abrirTela("campanhas_midia", (c: Chamada) =>
+      c.url.startsWith("/api/campanhas-midia/funil") ? json({ ...FUNIL, desde: "2026-10-01", mediana_dias_entre_etapas: { criado_para_matricula: 1 } })
+        : c.url.startsWith("/api/campanhas-midia/hoje") ? json(HOJE) : undefined);
+    await aba("Funil");
+    expect((await screen.findByTestId("funil-mediana")).textContent).toBe("1 dia");
+    expect(screen.getByText(/entraram desde 01\/10\/2026/)).toBeTruthy();
   });
 
   it("Mídia: mostra o período considerado (data de entrada do lead)", async () => {

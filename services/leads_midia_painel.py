@@ -217,6 +217,81 @@ def funil(cur, hoje: date, semanas: int = 12) -> dict:
         "mediana_dias_entre_etapas": medianas,
         "motivos_perda": motivos,
         "semanas": {"maduras": maduras, "maturando": maturando},
+        "atribuicao": atribuicao(cur, ini),
+        "desde": max(ini.date(), INICIO_DADOS).isoformat(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Atribuição da matrícula: último canal antes de matricular (10/12/2026)
+# ---------------------------------------------------------------------------
+
+_SEM_ORIGEM = {"pendente", "", None}
+
+
+def jornada(origens_negocios, canais_vistos) -> list[str]:
+    """Canais da pessoa em ordem: a origem de cada negócio dela, depois os toques vistos no negócio da
+    matrícula. Sem `pendente` e sem repetir o mesmo canal em seguida."""
+    seq = [o for o in (origens_negocios or []) if o not in _SEM_ORIGEM]
+    seq += [c for c in (canais_vistos or "").split(">") if c not in _SEM_ORIGEM]
+    out: list[str] = []
+    for c in seq:
+        if not out or out[-1] != c:
+            out.append(c)
+    return out
+
+
+def atribuicao(cur, ini) -> dict:
+    """Matrículas (RGM distinto, lead criado na janela) por canal que converteu (último toque) e por primeiro
+    toque, quantos canais a pessoa passou e os caminhos mais comuns."""
+    cur.execute(
+        """
+        WITH mat AS (
+            SELECT DISTINCT ON (rgm) rgm, contact_id, criado_em, canais_vistos,
+                   COALESCE(NULLIF(origem_ultima, ''), origem_lead) AS ultima
+            FROM leads_midia
+            WHERE NOT cancelado AND matricula_em IS NOT NULL AND COALESCE(rgm, '') <> '' AND criado_em >= %s
+            ORDER BY rgm, criado_em DESC
+        )
+        SELECT m.rgm, m.ultima, m.canais_vistos,
+               ARRAY(SELECT l.origem_lead FROM leads_midia l
+                     WHERE l.contact_id = m.contact_id AND NOT l.cancelado AND l.criado_em <= m.criado_em
+                     ORDER BY l.criado_em) AS jornada
+        FROM mat m
+        """,
+        (ini,),
+    )
+    ultimo: dict = defaultdict(int)
+    primeiro: dict = defaultdict(int)
+    canais = {"1": 0, "2": 0, "3+": 0, "sem_origem": 0}
+    caminhos: dict = defaultdict(int)
+    rows = cur.fetchall()
+    for _rgm, ultima, vistos, negocios in rows:
+        seq = jornada(negocios, vistos)
+        fim = ultima if ultima not in _SEM_ORIGEM else (seq[-1] if seq else "pendente")
+        if seq and seq[-1] != fim:
+            seq.append(fim)
+        ultimo[fim] += 1
+        if seq:
+            primeiro[seq[0]] += 1
+            n = len(set(seq))
+            canais["1" if n == 1 else "2" if n == 2 else "3+"] += 1
+            if len(seq) > 1:
+                caminhos[tuple(seq)] += 1
+        else:
+            canais["sem_origem"] += 1
+    total = len(rows)
+    origens = sorted(set(ultimo) | set(primeiro), key=lambda o: (-ultimo.get(o, 0), -primeiro.get(o, 0), o))
+    return {
+        "total": total,
+        "por_origem": [
+            {"origem": o, "matriculas": ultimo.get(o, 0), "participacao": _taxa(ultimo.get(o, 0), total),
+             "primeiro_toque": primeiro.get(o, 0)}
+            for o in origens
+        ],
+        "canais": canais,
+        "caminhos": [{"caminho": list(c), "matriculas": n}
+                     for c, n in sorted(caminhos.items(), key=lambda x: (-x[1], x[0]))[:8]],
     }
 
 

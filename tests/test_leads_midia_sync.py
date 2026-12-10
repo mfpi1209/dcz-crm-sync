@@ -190,3 +190,50 @@ def test_gravar_deixa_o_banco_descancelar_so_o_que_foi_excluido_no_bwipo(monkeyp
     monkeypatch.setattr(lm, "execute_values", lambda cur, sql, valores, page_size=0: capturado.update(sql=sql))
     lm.gravar(object(), [lm.montar_linha(_fonte(), None, None)])
     assert "leads_midia.cancelado_motivo = 'negocio_excluido_no_bwipo'" in capturado["sql"]
+
+
+# ---------------------------------------------------------------- Último toque (10/12/2026)
+
+
+def test_ultimo_toque_novo_lead_igual_a_origem():
+    l = lm.montar_linha(_fonte(gclid="g1"), None, None)
+    assert l["origem_lead"] == "google"
+    assert l["origem_ultima"] == "google"
+    assert l["canais_vistos"] == "google"
+
+
+def test_ultimo_toque_muda_e_a_primeira_origem_fica():
+    existente = {"origem_lead": "google", "gclid": "g1", "origem_ultima": "google", "canais_vistos": "google"}
+    l = lm.montar_linha(_fonte(gclid="g1", ctwa_clid="w1"), existente, None)
+    assert l["origem_lead"] == "google"
+    assert l["origem_ultima"] == "meta"
+    assert l["canais_vistos"] == "google>meta"
+    assert l["ultimo_toque_em"] is not None
+
+
+def test_ultimo_toque_repetido_nao_duplica_o_canal():
+    existente = {"origem_lead": "google", "origem_ultima": "meta", "canais_vistos": "google>meta", "ultimo_toque_em": T1}
+    l = lm.montar_linha(_fonte(ctwa_clid="w1"), existente, None)
+    assert l["canais_vistos"] == "google>meta"
+    assert l["ultimo_toque_em"] == T1
+
+
+def test_ultimo_toque_congela_depois_da_matricula():
+    existente = {"origem_lead": "google", "origem_ultima": "meta", "canais_vistos": "google>meta",
+                 "ultimo_toque_em": T1, "matricula_em": T1.date()}
+    l = lm.montar_linha(_fonte(gclid="g9", matricula_data=T1.date()), existente, None)
+    assert l["origem_ultima"] == "meta"
+    assert l["canais_vistos"] == "google>meta"
+
+
+def test_ultimo_toque_ignora_contato_nao_coletado():
+    l = lm.montar_linha(_fonte(coletado=False), None, None)
+    assert l["origem_lead"] == "pendente"
+    assert l["origem_ultima"] == "pendente"
+    assert not l["canais_vistos"]
+
+
+def test_colunas_de_ultimo_toque_existem_na_tabela():
+    for c in ("origem_ultima TEXT", "ultimo_toque_em TIMESTAMPTZ", "canais_vistos TEXT"):
+        assert f"ADD COLUMN IF NOT EXISTS {c}" in lm.DDL
+    assert {"origem_ultima", "ultimo_toque_em", "canais_vistos"} <= set(lm._COLS_GRAVAR)

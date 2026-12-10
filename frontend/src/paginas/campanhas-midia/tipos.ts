@@ -14,7 +14,17 @@ export interface Hoje {
 
 export interface Etapa { etapa: string; total: number; taxa_desde_anterior: number | null; disponivel: boolean }
 export interface Semana { semana: string; leads: number; matriculas: number; taxa: number | null }
+/** Matrículas por canal que converteu (último toque antes da matrícula) e por primeiro toque. */
+export interface Atribuicao {
+  total: number;
+  por_origem: { origem: string; matriculas: number; participacao: number | null; primeiro_toque: number }[];
+  canais: { "1": number; "2": number; "3+": number; sem_origem: number };
+  caminhos: { caminho: string[]; matriculas: number }[];
+}
 export interface Funil {
+  atribuicao?: Atribuicao;
+  /** Primeiro dia (AAAA-MM-DD) dos leads contados: início da janela de 12 semanas ou 01/10/2026. */
+  desde?: string;
   etapas: Etapa[];
   mediana_dias_entre_etapas: Record<string, number>;
   motivos_perda: { etapa: string; origem: string; motivo: string; total: number }[];

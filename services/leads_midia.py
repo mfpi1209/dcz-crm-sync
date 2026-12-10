@@ -73,6 +73,10 @@ CREATE INDEX IF NOT EXISTS idx_leads_midia_utm_campaign ON leads_midia (utm_camp
 CREATE INDEX IF NOT EXISTS idx_leads_midia_meta_ad ON leads_midia (meta_ad_id);
 CREATE INDEX IF NOT EXISTS idx_leads_midia_rgm ON leads_midia (rgm);
 ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS referrer TEXT;
+ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS origem_ultima TEXT;
+ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS ultimo_toque_em TIMESTAMPTZ;
+ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS canais_vistos TEXT;
+CREATE INDEX IF NOT EXISTS idx_leads_midia_contact ON leads_midia (contact_id);
 """
 
 
@@ -236,6 +240,26 @@ def montar_linha(fonte, existente, extra):
         linha["origem_lead"] = classificar_origem({k: linha.get(k) for k in CHAVES_MIDIA} | {
             c: fonte.get(c) for c in bc._COLS}, fonte.get("origem"))
 
+    # último toque: canal atual do contato (bwipo_contact_ads é regravado a cada negócio novo). A origem acima
+    # continua sendo a da entrada; aqui fica o canal mais recente e a sequência de canais (sem repetir em
+    # seguida). Congela quando o negócio já tem matrícula: é o canal que converteu.
+    if existente.get("matricula_em") and existente.get("origem_ultima"):
+        for k in ("origem_ultima", "canais_vistos", "ultimo_toque_em"):
+            linha[k] = existente.get(k)
+    else:
+        atual = classificar_origem({c: fonte.get(c) for c in bc._COLS}, fonte.get("origem")) if fonte.get("coletado") else None
+        anterior_u = existente.get("origem_ultima")
+        ultima = atual or (anterior_u if anterior_u and anterior_u != "pendente" else None) or linha["origem_lead"]
+        canais = [c for c in (existente.get("canais_vistos") or "").split(">") if c]
+        if not canais and linha["origem_lead"] != "pendente":
+            canais = [linha["origem_lead"]]
+        if ultima != "pendente" and (not canais or canais[-1] != ultima):
+            canais.append(ultima)
+        linha["origem_ultima"] = ultima
+        linha["canais_vistos"] = ">".join(canais) or None
+        mudou_canal = anterior_u is not None and anterior_u != ultima
+        linha["ultimo_toque_em"] = agora if mudou_canal else existente.get("ultimo_toque_em")
+
     # cancelado: nada é apagado. Cancelamento manual é pegajoso; o de "excluído no Bwipo" desfaz se o negócio voltar.
     cancelado = bool(existente.get("cancelado"))
     if fonte.get("is_deleted") and not cancelado:
@@ -254,6 +278,7 @@ _COLS_GRAVAR = [
     "ganho_em", "perdido_em", "motivo_perda", "rgm", "matricula_em", "matricula_situacao",
     *_EXTRAS, *CHAVES_MIDIA, *(f"{c}_2" for c in CHAVES_SEGUNDO_TOQUE), "segundo_toque_em",
     "cancelado", "cancelado_motivo", "cancelado_em",
+    "origem_ultima", "canais_vistos", "ultimo_toque_em",
 ]
 # colunas de origem: o que já está gravado nunca é trocado
 _PRESERVAR = {*_EXTRAS, *CHAVES_MIDIA, "segundo_toque_em"}
@@ -287,7 +312,7 @@ def gravar(cur, linhas):
     )
 
 
-_IGNORAR_NA_COMPARACAO = {"cancelado_em", "segundo_toque_em"}  # carimbos de hora: mudam sozinhos
+_IGNORAR_NA_COMPARACAO = {"cancelado_em", "segundo_toque_em", "ultimo_toque_em"}  # carimbos de hora: mudam sozinhos
 
 
 def mudou(linha: dict, existente: dict | None) -> bool:

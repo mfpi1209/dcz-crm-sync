@@ -283,3 +283,40 @@ def test_periodo_comeca_na_janela_quando_ela_passa_do_corte():
 
 def test_midia_devolve_o_periodo():
     assert lp.midia(_Cur([]), HOJE_M)["periodo"] == lp.periodo(HOJE_M)
+
+
+# ---------------------------------------------------------------- Atribuição por último toque (10/12/2026)
+
+
+def test_jornada_junta_negocios_e_toques_sem_repetir_em_sequencia():
+    assert lp.jornada(["organico", "google", "pendente"], "google>meta") == ["organico", "google", "meta"]
+    assert lp.jornada([], None) == []
+    assert lp.jornada(["meta"], "meta") == ["meta"]
+
+
+def test_atribuicao_credita_o_ultimo_canal():
+    # (rgm, ultima, canais_vistos, jornada dos negócios do contato)
+    rows = [
+        ("1", "meta", "google>meta", ["organico", "google"]),  # site -> google -> meta: Meta converteu
+        ("2", "google", "google", ["google"]),
+        ("3", "google", "google", ["google"]),
+        ("4", "pendente", None, ["pendente"]),
+    ]
+    r = lp.atribuicao(_Cur([("AS jornada", rows)]), date(2026, 10, 1))
+    por = {i["origem"]: i for i in r["por_origem"]}
+    assert por["google"]["matriculas"] == 2 and por["meta"]["matriculas"] == 1
+    assert por["google"]["participacao"] == 0.5
+    assert por["organico"]["primeiro_toque"] == 1 and por["organico"]["matriculas"] == 0
+    assert r["total"] == 4
+    assert r["canais"] == {"1": 2, "2": 0, "3+": 1, "sem_origem": 1}
+    assert r["caminhos"][0] == {"caminho": ["organico", "google", "meta"], "matriculas": 1}
+
+
+def test_funil_traz_a_atribuicao():
+    r = lp.funil(_Cur([]), date(2026, 12, 8))
+    assert r["atribuicao"]["total"] == 0
+
+
+def test_funil_diz_desde_quando_conta():
+    assert lp.funil(_Cur([]), date(2026, 12, 8))["desde"] == "2026-10-01"
+    assert lp.funil(_Cur([]), date(2027, 3, 3))["desde"] == "2026-12-14"

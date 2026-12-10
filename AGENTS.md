@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: matrícula creditada ao último canal (último toque) e jornada de canais
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido (Mikami):** a matrícula tem que ser do canal que converteu, o último por onde a pessoa entrou, e não da primeira entrada; mostrar % de matrículas por origem e por quantos canais a pessoa passou.
+- **Regra:** a origem da entrada (`origem_lead`, `utm_*`) continua gravada na criação e nunca sobrescrita. Novas colunas em `leads_midia`: `origem_ultima` (canal atual do contato, recalculado a cada sync), `canais_vistos` (sequência `google>meta`, sem repetir em seguida) e `ultimo_toque_em`. As três **congelam quando o negócio já tem matrícula**.
+- **Atribuição** (`leads_midia_painel.atribuicao`, dentro de `funil`): por RGM, pega o negócio mais recente com matrícula; a jornada é a origem de cada negócio do mesmo `contact_id` até ele, mais `canais_vistos`. O último canal leva a matrícula; a tela mostra também quantas iriam para cada canal pelo primeiro toque, faixas 1 / 2 / 3+ canais e os caminhos mais comuns.
+- **Limite:** `bwipo_contact_ads` guarda uma linha por contato, regravada a cada negócio novo. Entradas que viram negócio novo contam desde 01/10/2026; nova entrada no mesmo negócio só é vista a partir de 10/12/2026 (antes não havia histórico). Se o CRM não atualizar as UTMs do contato numa nova entrada, o último toque fica igual ao primeiro.
+- **Não muda:** aba Mídia continua creditando a campanha do negócio que tem o RGM; regra dos 10 dias. Funil passa a dizer desde quando conta (`desde`) e "1 dia" no singular.
+
 ### 2026-12-10 — Campanhas, aba Mídia: período na tela e dimensão Site
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** dizer na tela qual prazo entra na conta e de qual site são as campanhas.
