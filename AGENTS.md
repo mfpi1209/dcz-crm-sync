@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: rastro do formulário que chega depois da criação do lead
+- **Modelo usado:** Claude Opus 5.5.
+- **Contexto:** o n8n da Cruzeiro cria o lead do formulário em "Sem resposta", manda a ativação e só depois grava campanha/gclid nas informações rastreadas do contato. O coletor (`bwipo_contact_ads`, a cada 5 min) lia o contato uma vez só: se passasse antes do n8n, o lead virava "orgânico" para sempre.
+- **Regra:** `_pendentes` relê contato coletado **sem nenhum rastro** (utm_source, utm_campaign, gclid, fbclid, ctwa_clid, ad_source_id vazios) a cada `RELER_SEM_RASTRO_MIN` (20) min, até `_MAX_TENTATIVAS`, enquanto o negócio tem menos de `JANELA_RASTRO_HORAS` (48) h. Em `leads_midia`, `origem_lead = 'organico'` pode virar a campanha se o rastro chegar dentro dessas 48 h (a jornada recomeça com o canal certo). Depois da janela, a origem fica e o canal novo vai só para o último toque.
+- **Não muda:** origem de campanha (google, meta, outras, siaa) nunca é trocada; leads antigos já classificados como orgânico fora da janela não são reclassificados.
+
 ### 2026-12-10 — Campanhas: matrícula creditada ao último canal (último toque) e jornada de canais
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido (Mikami):** a matrícula tem que ser do canal que converteu, o último por onde a pessoa entrou, e não da primeira entrada; mostrar % de matrículas por origem e por quantos canais a pessoa passou.

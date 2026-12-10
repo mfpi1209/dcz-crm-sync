@@ -199,6 +199,10 @@ def enriquecer_google_ads(cur, rgms):
     return {r[0]: {"gbraid": r[1], "wbraid": r[2], "fbc": r[3], "ref": r[4], "nivel": r[5]} for r in cur.fetchall()}
 
 
+def _na_janela_do_rastro(criado_em, agora) -> bool:
+    return bool(criado_em) and agora - criado_em <= timedelta(hours=bc.JANELA_RASTRO_HORAS)
+
+
 def montar_linha(fonte, existente, extra):
     """Linha final de leads_midia para um negócio (já com a regra de nunca sobrescrever a origem)."""
     existente = existente or {}
@@ -232,13 +236,16 @@ def montar_linha(fonte, existente, extra):
 
     # origem do lead: só é (re)calculada enquanto não houver origem definida (pendente = contato ainda não coletado)
     anterior = existente.get("origem_lead")
-    if anterior and anterior != "pendente":
+    calculada = classificar_origem({k: linha.get(k) for k in CHAVES_MIDIA} | {
+        c: fonte.get(c) for c in bc._COLS}, fonte.get("origem")) if fonte.get("coletado") else "pendente"
+    # "organico" quer dizer "sem rastro ainda": o n8n grava a campanha depois de criar o lead. Se o rastro
+    # chega nas primeiras JANELA_RASTRO_HORAS, ele é a origem da entrada; depois disso a origem fica.
+    trocou_organico = (anterior == "organico" and calculada not in ("organico", "pendente")
+                       and _na_janela_do_rastro(fonte.get("created_at"), agora))
+    if anterior and anterior != "pendente" and not trocou_organico:
         linha["origem_lead"] = anterior
-    elif not fonte.get("coletado"):
-        linha["origem_lead"] = "pendente"
     else:
-        linha["origem_lead"] = classificar_origem({k: linha.get(k) for k in CHAVES_MIDIA} | {
-            c: fonte.get(c) for c in bc._COLS}, fonte.get("origem"))
+        linha["origem_lead"] = calculada
 
     # último toque: canal atual do contato (bwipo_contact_ads é regravado a cada negócio novo). A origem acima
     # continua sendo a da entrada; aqui fica o canal mais recente e a sequência de canais (sem repetir em
@@ -250,14 +257,14 @@ def montar_linha(fonte, existente, extra):
         atual = classificar_origem({c: fonte.get(c) for c in bc._COLS}, fonte.get("origem")) if fonte.get("coletado") else None
         anterior_u = existente.get("origem_ultima")
         ultima = atual or (anterior_u if anterior_u and anterior_u != "pendente" else None) or linha["origem_lead"]
-        canais = [c for c in (existente.get("canais_vistos") or "").split(">") if c]
+        canais = [] if trocou_organico else [c for c in (existente.get("canais_vistos") or "").split(">") if c]
         if not canais and linha["origem_lead"] != "pendente":
             canais = [linha["origem_lead"]]
         if ultima != "pendente" and (not canais or canais[-1] != ultima):
             canais.append(ultima)
         linha["origem_ultima"] = ultima
         linha["canais_vistos"] = ">".join(canais) or None
-        mudou_canal = anterior_u is not None and anterior_u != ultima
+        mudou_canal = anterior_u is not None and anterior_u != ultima and not trocou_organico
         linha["ultimo_toque_em"] = agora if mudou_canal else existente.get("ultimo_toque_em")
 
     # cancelado: nada é apagado. Cancelamento manual é pegajoso; o de "excluído no Bwipo" desfaz se o negócio voltar.
@@ -298,7 +305,7 @@ def gravar(cur, linhas):
             sets.append(f"{c} = CASE WHEN leads_midia.cancelado_motivo = '{MOTIVO_EXCLUIDO}' "
                         f"THEN EXCLUDED.{c} ELSE COALESCE(leads_midia.{c}, EXCLUDED.{c}) END")
         elif c == "origem_lead":
-            sets.append("origem_lead = CASE WHEN leads_midia.origem_lead IS NULL OR leads_midia.origem_lead = 'pendente'"
+            sets.append("origem_lead = CASE WHEN leads_midia.origem_lead IS NULL OR leads_midia.origem_lead IN ('pendente', 'organico')"
                         " THEN EXCLUDED.origem_lead ELSE leads_midia.origem_lead END")
         else:
             sets.append(f"{c} = EXCLUDED.{c}")

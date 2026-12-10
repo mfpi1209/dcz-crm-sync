@@ -237,3 +237,56 @@ def test_colunas_de_ultimo_toque_existem_na_tabela():
     for c in ("origem_ultima TEXT", "ultimo_toque_em TIMESTAMPTZ", "canais_vistos TEXT"):
         assert f"ADD COLUMN IF NOT EXISTS {c}" in lm.DDL
     assert {"origem_ultima", "ultimo_toque_em", "canais_vistos"} <= set(lm._COLS_GRAVAR)
+
+
+# ---------------------------------------------------------------- Rastro que chega depois (10/12/2026)
+
+
+def _agora_menos(horas):
+    from datetime import timedelta
+    return datetime.now(timezone.utc) - timedelta(hours=horas)
+
+
+def test_organico_sem_rastro_vira_campanha_se_o_rastro_chega_na_janela():
+    existente = {"origem_lead": "organico", "origem_ultima": "organico", "canais_vistos": "organico"}
+    l = lm.montar_linha(_fonte(created_at=_agora_menos(1), gclid="g1"), existente, None)
+    assert l["origem_lead"] == "google"
+    assert l["gclid"] == "g1"
+    assert l["canais_vistos"] == "google"
+    assert l["origem_ultima"] == "google"
+
+
+def test_organico_antigo_continua_organico_e_o_canal_novo_vai_para_o_ultimo_toque():
+    existente = {"origem_lead": "organico", "origem_ultima": "organico", "canais_vistos": "organico"}
+    l = lm.montar_linha(_fonte(created_at=_agora_menos(72), gclid="g1"), existente, None)
+    assert l["origem_lead"] == "organico"
+    assert l["origem_ultima"] == "google"
+    assert l["canais_vistos"] == "organico>google"
+
+
+def test_origem_de_campanha_nunca_e_trocada_mesmo_na_janela():
+    existente = {"origem_lead": "meta", "ctwa_clid": "w1", "origem_ultima": "meta", "canais_vistos": "meta"}
+    l = lm.montar_linha(_fonte(created_at=_agora_menos(1), ctwa_clid="w1", gclid="g1"), existente, None)
+    assert l["origem_lead"] == "meta"
+
+
+def test_gravar_deixa_trocar_organico():
+    sql = []
+
+    class C:
+        def execute(self, s, p=None):
+            sql.append(s)
+
+        def mogrify(self, s, p=None):
+            return b"(1)"
+
+    import psycopg2.extras as ex
+    orig = ex.execute_values
+    try:
+        ex.execute_values = lambda cur, s, rows, page_size=100: sql.append(s)
+        lm.execute_values = ex.execute_values
+        lm.gravar(C(), [{"numero_negocio": 1}])
+    finally:
+        ex.execute_values = orig
+        lm.execute_values = orig
+    assert "leads_midia.origem_lead IN ('pendente', 'organico')" in sql[0]
