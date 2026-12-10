@@ -180,10 +180,11 @@ def sincronizar_turmas_comerciais(cur, usuario) -> dict:
         if ant:
             cur.execute("UPDATE fin_turmas_calendario SET vigente = FALSE WHERE id = %s", (ant["id"],))
         cur.execute("""INSERT INTO fin_turmas_calendario (chave, revisao, nivel, modalidade, codigo_turma, inicio_aulas,
-                       fim_previsto, primeira_competencia, periodicidade, criado_por, motivo)
-                       VALUES (%s,%s,%s,'todos',%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+                       fim_previsto, primeira_competencia, primeiro_pagamento, periodicidade, criado_por, motivo)
+                       VALUES (%s,%s,%s,'todos',%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
                     (chave, (ant["revisao"] + 1) if ant else 1, nivel, codigo, ini, fim,
-                     ant["primeira_competencia"] if ant else None, ant["periodicidade"] if ant else "mensal",
+                     ant["primeira_competencia"] if ant else None, ant.get("primeiro_pagamento") if ant else None,
+                     ant["periodicidade"] if ant else "mensal",
                      usuario, "turma do Dashboard Comercial"))
         nova = _rows(cur)[0]
         auditar(cur, usuario, "turma", chave, "revisar" if ant else "criar", "turma do Dashboard Comercial", ant, nova)
@@ -217,6 +218,9 @@ def salvar_turma(cur, d: dict, usuario, motivo):
         base = _rows(cur)
         if base:
             d = {**base[0], **{k: v for k, v in d.items() if v not in (None, "")}}
+    if d.get("primeiro_pagamento"):
+        # a data do 1º pagamento define a 1ª competência (mês da parcela 1)
+        d = {**d, "primeira_competencia": mes(d["primeiro_pagamento"])}
     chave = chave or f"{d.get('instituicao_codigo') or 'x'}-{d['nivel']}-{d['modalidade']}-{d['codigo_turma']}".lower()
     cur.execute("SELECT * FROM fin_turmas_calendario WHERE chave = %s AND vigente FOR UPDATE", (chave,))
     ant = _rows(cur)
@@ -226,12 +230,13 @@ def salvar_turma(cur, d: dict, usuario, motivo):
     if ant:
         cur.execute("UPDATE fin_turmas_calendario SET vigente = FALSE WHERE id = %s", (ant["id"],))
     cur.execute("""INSERT INTO fin_turmas_calendario (chave, revisao, instituicao_codigo, nivel, modalidade, curso, polo,
-                   codigo_turma, inicio_aulas, fim_previsto, primeira_competencia, periodicidade, criado_por, motivo)
-                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+                   codigo_turma, inicio_aulas, fim_previsto, primeira_competencia, primeiro_pagamento, periodicidade,
+                   criado_por, motivo)
+                   VALUES (%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
                 (chave, (ant["revisao"] + 1) if ant else 1, d.get("instituicao_codigo") or None, d["nivel"], d["modalidade"],
                  d.get("curso") or None, d.get("polo") or None, d["codigo_turma"], d["inicio_aulas"], d.get("fim_previsto") or None,
                  mes(d.get("primeira_competencia")) if d.get("primeira_competencia") else None,
-                 d.get("periodicidade") or "mensal", usuario, motivo))
+                 d.get("primeiro_pagamento") or None, d.get("periodicidade") or "mensal", usuario, motivo))
     nova = _rows(cur)[0]
     cur.execute("SELECT COUNT(*) FROM fin_matriculas WHERE turma_chave = %s", (chave,))
     impacto = {"matriculas_vinculadas": cur.fetchone()[0], "requer_reprocessamento": bool(ant)}

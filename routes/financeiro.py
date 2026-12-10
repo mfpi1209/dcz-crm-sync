@@ -153,7 +153,8 @@ def fin_turma_salvar():
             if not d.get(c):
                 raise ValueError(f"Campo obrigatório: {c}")
         dd = {**d, "inicio_aulas": _data(d.get("inicio_aulas")), "fim_previsto": _data(d.get("fim_previsto")),
-              "primeira_competencia": mes_str(d.get("primeira_competencia"))}
+              "primeira_competencia": mes_str(d.get("primeira_competencia")),
+              "primeiro_pagamento": _data(d.get("primeiro_pagamento"))}
         nova, impacto = repo.salvar_turma(cur, dd, _usuario(), _motivo(d, obrigatorio=bool(d.get("chave"))))
         return {"turma": nova, "impacto": impacto}
     return _tx(f)

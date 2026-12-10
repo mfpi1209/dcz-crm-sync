@@ -416,3 +416,6 @@ CREATE TABLE IF NOT EXISTS fin_metas (
     CHECK (periodo_fim >= periodo_inicio)
 );
 CREATE INDEX IF NOT EXISTS idx_fin_metas_ativas ON fin_metas (ativo, periodo_inicio);
+
+-- Data do 1º pagamento da turma (a 1ª competência passa a ser o mês dela).
+ALTER TABLE fin_turmas_calendario ADD COLUMN IF NOT EXISTS primeiro_pagamento DATE;

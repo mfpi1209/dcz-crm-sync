@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Financeiro: data do 1º pagamento de cada turma
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** informar a data completa do 1º pagamento de cada turma, no lugar do mês ("1ª competência").
+- **Regra:** nova coluna `fin_turmas_calendario.primeiro_pagamento DATE` (`ALTER ... ADD COLUMN IF NOT EXISTS` em `sql/financeiro_up.sql`). Em `salvar_turma`, quando ela vem, a `primeira_competencia` passa a ser o mês dela (o cálculo da competência de cada parcela continua igual: 1ª competência + parcela − 1). A data é carregada nas revisões feitas por "Atualizar turmas do Dashboard Comercial". Na tela, o campo é "Data do 1º pagamento" (obrigatório no formulário) e a coluna "1º pagamento" mostra dd/mm/aaaa com um botão Editar em cada linha (abre a data na própria linha e pede o motivo ao salvar); uma turma antiga que só tem o mês aparece como "mês MM/AAAA".
+- **O que não muda:** revisão com motivo e auditoria; `primeira_competencia` continua no banco e na API.
+- **Testes:** `tests/test_financeiro_pg.py::test_turma_vem_do_dashboard_comercial`.
 ### 2026-12-10 — Financeiro / Visão geral: filtro principal = mês do repasse
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** o filtro que importa é o mês do repasse ("repasse de novembro → o resultado"); o filtro de coorte de matrículas fica em segundo plano.
