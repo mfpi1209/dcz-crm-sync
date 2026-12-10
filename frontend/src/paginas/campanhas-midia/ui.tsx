@@ -145,3 +145,48 @@ export function Segmentos<T extends string>({ opcoes, valor, aoMudar, rotulo }: 
     </div>
   );
 }
+
+/** Primeiro dia com dados de leads (services.leads_midia.CORTE). */
+export const INICIO_DADOS = "2026-10-01";
+/** Hoje em Brasília, AAAA-MM-DD. */
+export const hojeISO = () => new Date().toLocaleDateString("sv-SE", { timeZone: "America/Sao_Paulo" });
+const dataValida = (v: string) => /^\d{4}-\d{2}-\d{2}$/.test(v);
+
+export interface Intervalo { ini: string; fim: string }
+export const SEM_INTERVALO: Intervalo = { ini: "", fim: "" };
+/** Query string das datas escolhidas ("" quando nenhuma). */
+export function qsIntervalo(i: Intervalo, sep = "?") {
+  const p = new URLSearchParams();
+  if (i.ini) p.set("ini", i.ini);
+  if (i.fim) p.set("fim", i.fim);
+  const s = p.toString();
+  return s ? `${sep}${s}` : "";
+}
+
+/** "De … até …" com dois campos de data (01/10/2026 a hoje). Qualquer um pode ficar vazio; Limpar volta ao padrão. */
+export function SeletorIntervalo({ valor, aoMudar, rotuloPadrao, testid = "seletor-datas" }: {
+  valor: Intervalo; aoMudar: (v: Intervalo) => void; rotuloPadrao: string; testid?: string;
+}) {
+  const max = hojeISO();
+  const escolhido = !!(valor.ini || valor.fim);
+  const mudar = (campo: keyof Intervalo, v: string) => {
+    if (v && !dataValida(v)) return;
+    aoMudar({ ...valor, [campo]: v });
+  };
+  return (
+    <div className="inline-flex flex-wrap items-center gap-2 text-sm" data-testid={testid}>
+      <Icone nome="date_range" tamanho={18} />
+      <label className="flex items-center gap-1.5"><span style={corTexto2}>De</span>
+        <input type="date" className="controle text-sm" min={INICIO_DADOS} max={valor.fim || max} value={valor.ini}
+          onChange={(e) => mudar("ini", e.target.value)} aria-label="Data inicial" />
+      </label>
+      <label className="flex items-center gap-1.5"><span style={corTexto2}>até</span>
+        <input type="date" className="controle text-sm" min={valor.ini || INICIO_DADOS} max={max} value={valor.fim}
+          onChange={(e) => mudar("fim", e.target.value)} aria-label="Data final" />
+      </label>
+      {escolhido
+        ? <button type="button" className="text-xs font-semibold" style={{ color: "var(--grafico-novos)" }} onClick={() => aoMudar(SEM_INTERVALO)}>Limpar ({rotuloPadrao})</button>
+        : <span className="text-xs" style={corTexto2}>{rotuloPadrao}</span>}
+    </div>
+  );
+}

@@ -1,10 +1,10 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { api } from "../../api";
 import { fmtData, fmtNum, fmtPct, infoOrigem } from "./calculo";
 import { BarrasSemanas, type BarraSemana } from "./Graficos";
 import type { Atribuicao, Funil, Semana } from "./tipos";
-import { BarraRanking, Cartao, corTexto2, Erro, EsqueletoAba, Icone, Kpi } from "./ui";
+import { BarraRanking, Cartao, corTexto2, Erro, EsqueletoAba, Icone, type Intervalo, Kpi, qsIntervalo, SEM_INTERVALO, SeletorIntervalo } from "./ui";
 
 const ROTULO_ETAPA: Record<string, string> = {
   criado: "Lead criado", primeiro_contato: "Primeiro contato", atendimento: "Em atendimento", matricula: "Matrícula",
@@ -105,7 +105,8 @@ function QuadroAtribuicao({ a }: { a: Atribuicao }) {
 }
 
 export function AbaFunil() {
-  const q = useQuery({ queryKey: ["camp-midia", "funil"], queryFn: () => api<Funil>("/api/campanhas-midia/funil") });
+  const [datas, setDatas] = useState<Intervalo>(SEM_INTERVALO);
+  const q = useQuery({ queryKey: ["camp-midia", "funil", datas.ini, datas.fim], queryFn: () => api<Funil>(`/api/campanhas-midia/funil${qsIntervalo(datas)}`) });
   const d = q.data;
   const motivos = useMemo(() => {
     const soma = new Map<string, number>();
@@ -117,8 +118,14 @@ export function AbaFunil() {
     ...d.semanas.maturando.map((s) => ({ rotulo: ddmm(s.semana), taxa: s.taxa, leads: s.leads, matriculas: s.matriculas, provisoria: true })),
   ] : []), [d]);
 
-  if (q.isError) return <Erro e={q.error} />;
-  if (!d) return <EsqueletoAba />;
+  const seletor = (
+    <div className="flex flex-wrap items-center justify-between gap-3">
+      <SeletorIntervalo valor={datas} aoMudar={setDatas} rotuloPadrao="últimas 12 semanas" />
+      {d && <span className="text-xs" style={corTexto2} data-testid="funil-periodo">Leads que entraram de {fmtData(d.desde ?? "")}{d.ate ? ` a ${fmtData(d.ate)}` : " até hoje"}, com as matrículas até hoje</span>}
+    </div>
+  );
+  if (q.isError) return <div className="flex flex-col gap-4">{seletor}<Erro e={q.error} /></div>;
+  if (!d) return <div className="flex flex-col gap-4">{seletor}<EsqueletoAba /></div>;
 
   const por = Object.fromEntries(d.etapas.map((e) => [e.etapa, e]));
   const leads = por.criado?.total ?? 0;
@@ -128,8 +135,9 @@ export function AbaFunil() {
 
   return (
     <div className="flex flex-col gap-4">
+      {seletor}
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Kpi rotulo="Leads" icone="group" destaque="var(--grafico-novos)" valor={fmtNum(leads)} testid="funil-leads" sub={d.desde ? `entraram desde ${fmtData(d.desde)} · com perdidos` : "últimas 12 semanas, perdidos inclusive"} />
+        <Kpi rotulo="Leads" icone="group" destaque="var(--grafico-novos)" valor={fmtNum(leads)} testid="funil-leads" sub="no período escolhido · com perdidos" />
         <Kpi rotulo="Matrículas" icone="how_to_reg" destaque="var(--positivo)" valor={fmtNum(matriculas)} testid="funil-matriculas" sub="RGMs distintos" />
         <Kpi rotulo="Conversão" icone="percent" valor={fmtPct(leads ? matriculas / leads : null)} testid="funil-taxa" sub="lead → matrícula" />
         <Kpi rotulo="Tempo até a matrícula" icone="schedule" valor={mediana == null ? "—" : `${fmtNum(mediana, mediana % 1 ? 1 : 0)} ${mediana === 1 ? "dia" : "dias"}`} testid="funil-mediana" sub="mediana" />
@@ -187,7 +195,11 @@ export function AbaFunil() {
         </Cartao>
       </div>
 
-      <Cartao titulo="Conversão por semana de entrada do lead" icone="bar_chart">
+      <Cartao titulo="Conversão dos leads de cada semana" icone="bar_chart">
+        <p className="text-xs -mt-2" style={corTexto2} data-testid="semanas-explica">
+          Cada barra é uma semana (a data é a segunda-feira). A altura é quanto % dos leads que entraram naquela semana já se matricularam.
+          Passe o mouse para ver quantos leads e matrículas. As barras claras são semanas recentes: ainda tem lead se decidindo, então o número vai subir.
+        </p>
         <div className="flex flex-wrap gap-4 text-xs" style={corTexto2}>
           <span className="flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded-sm" style={{ background: "var(--grafico-novos)" }} />Semana madura</span>
           <span className="flex items-center gap-1.5"><span className="inline-block w-3 h-3 rounded-sm border" style={{ borderColor: "var(--grafico-novos)", background: "color-mix(in srgb, var(--grafico-novos) 28%, transparent)" }} />Maturando: resultado provisório (fechou há menos de 10 dias)</span>

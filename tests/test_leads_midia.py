@@ -35,6 +35,11 @@ def test_classificar_origem():
     assert classificar_origem({}, "SIAA") == "siaa"
     assert classificar_origem({}, None) == "organico"
     assert classificar_origem({"utm_source": "newsletter"}, None) == "outras"
+    # qualquer rastro é pago, inclusive no negócio do SIAA; referrer e nome do formulário não são rastro
+    assert classificar_origem({"utm_medium": "cpc"}, None) == "outras"
+    assert classificar_origem({"ad_campaign_name": "camp"}, None) == "outras"
+    assert classificar_origem({"utm_source": "newsletter"}, "SIAA") == "outras"
+    assert classificar_origem({"referrer": "https://x.com", "contact_source": "form-cruzeiro"}, None) == "organico"
 
 
 def test_ddl_tem_chave_e_cancelado():

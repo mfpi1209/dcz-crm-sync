@@ -293,6 +293,8 @@ def test_gravar_deixa_trocar_organico():
         ex.execute_values = orig
         lm.execute_values = orig
     assert "leads_midia.origem_lead IN ('pendente', 'organico')" in sql[0]
+    # SIAA só vira canal pago (rastro chegou depois), nunca orgânico
+    assert "leads_midia.origem_lead = 'siaa' AND EXCLUDED.origem_lead IN ('google', 'meta', 'outras')" in sql[0]
 
 
 

@@ -60,6 +60,7 @@ interface Op {
   caminho?: string;
   semRegua?: boolean;
   semChaveSupabase?: boolean;
+  config?: typeof CONFIG;
 }
 let chamadas: { metodo: string; url: string; corpo?: Record<string, unknown> }[];
 let logs: string[];
@@ -81,10 +82,10 @@ function abrir(o: Op = {}) {
     if (rota === "orq/automacao") return json({ ok: true, automacao: { ligada: true } });
     if (rota === "orq/health") return json({ ok: true, modo: "real", simulacao: false });
     if (rota === "orq/config" && metodo === "PUT") {
-      const novo = { ...CONFIG, ...corpo };
+      const novo = { ...(o.config ?? CONFIG), ...corpo };
       return json({ ok: true, config: novo, mudancas: Object.keys(corpo ?? {}).map((k) => ({ campo: k })) });
     }
-    if (rota === "orq/config") return json({ ok: true, config: CONFIG, segredos: { crm1Token: true, webhookSegredo: false, alertaGestores: false } });
+    if (rota === "orq/config") return json({ ok: true, config: o.config ?? CONFIG, segredos: { crm1Token: true, webhookSegredo: false, alertaGestores: false } });
     if (rota === "orq/regua") return o.semRegua ? json({ error: "CRM Bwipo fora" }, 424) : json(REGUA);
     if (rota.startsWith("orq/config/historico")) return json({ ok: true, historico: [{ em: "2026-11-30T10:00:00Z", por: "ana", mudancas: [{ campo: "fila.concorrencia", de: 1, para: 2 }] }] });
     if (rota === "campanha") return json({ ok: true, cupom: "EAD2027", obrigatorio: true, origem: "painel" });
@@ -221,6 +222,49 @@ describe("Configuração: alterações não salvas", () => {
   it("o histórico de alterações fica visível na seção", async () => {
     abrir({ admin: true });
     expect(await screen.findByText(/alterou fila.concorrencia \(1 para 2\)/)).toBeTruthy();
+  });
+});
+
+const vazioPorDesfecho = () => ({ inscrito: "", pendencia: "", manual: "", revisao: "", naoIniciou: "" });
+const COM_POR_FORMA = {
+  ...CONFIG,
+  crm1: {
+    ...CONFIG.crm1,
+    retorno: {
+      ...CONFIG.crm1.retorno,
+      porForma: Object.fromEntries(["multipla", "redacao", "enem", "enemSemNota", "pos", "segunda", "transferencia"].map((f) => [f, { etapas: vazioPorDesfecho(), tags: vazioPorDesfecho() }])),
+    },
+  },
+} as typeof CONFIG;
+
+describe("Configuração: fase e tags por forma de ingresso", () => {
+  const INTEGRACAO = "/inscricao_automatica/configuracao/automacao/integracao";
+
+  it("sem a versão nova do serviço (sem porForma), o bloco não aparece", async () => {
+    abrir({ admin: true, caminho: INTEGRACAO });
+    await screen.findByLabelText('Etapa para "Pendência"');
+    expect(screen.queryByText("Fase e tags por forma de ingresso")).toBeNull();
+  });
+
+  it("Segunda Graduação: fase de erro e tag próprias gravam em porForma.segunda; vazio mostra o padrão", async () => {
+    abrir({ admin: true, caminho: INTEGRACAO, config: COM_POR_FORMA });
+    expect(await screen.findByText("Fase e tags por forma de ingresso")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Segunda Graduação" }));
+    const fase = screen.getByLabelText('"Pendência"') as HTMLSelectElement;
+    expect(within(fase).getByRole("option", { name: "— padrão: não move —" })).toBeTruthy();
+    expect(within(screen.getByLabelText('"Inscrito"') as HTMLSelectElement).getByRole("option", { name: "— padrão: Inscrito (funil A) —" })).toBeTruthy();
+    fireEvent.change(fase, { target: { value: "f2" } });
+    const tag = screen.getByLabelText('Tag em "Pendência"') as HTMLInputElement;
+    expect(tag.placeholder).toBe("vazio = padrão (nenhuma)");
+    expect((screen.getByLabelText('Tag em "Inscrito"') as HTMLInputElement).placeholder).toBe("vazio = padrão (Inscrição Feita)");
+    fireEvent.change(tag, { target: { value: "2ª Grad - Erro" } });
+    expect(screen.getByRole("button", { name: /Segunda Graduação · 2/ })).toBeTruthy();
+    fireEvent.click(await screen.findByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(puts()).toHaveLength(1));
+    const ret = (puts()[0].corpo?.crm1 as { retorno: { porForma: Record<string, { etapas: Record<string, string>; tags: Record<string, string> }> } }).retorno;
+    expect(ret.porForma.segunda.etapas.pendencia).toBe("f2");
+    expect(ret.porForma.segunda.tags.pendencia).toBe("2ª Grad - Erro");
+    expect(ret.porForma.enem.etapas.pendencia).toBe("");
   });
 });
 

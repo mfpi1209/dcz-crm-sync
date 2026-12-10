@@ -4,7 +4,7 @@ import { api } from "../../api";
 import { CANAIS_RASTREIO, filtrarPorTexto, fmtData, fmtDataHora, fmtNum, fmtPct, infoOrigem, PERIODOS_RASTREIO } from "./calculo";
 import { BarrasEmpilhadas, type PilhaDia } from "./Graficos";
 import type { CliquesWhatsapp, Rastreio } from "./tipos";
-import { Cartao, corTexto2, Erro, EsqueletoAba, Icone, Indisponivel, Kpi } from "./ui";
+import { Cartao, corTexto2, Erro, EsqueletoAba, Icone, Indisponivel, type Intervalo, Kpi, qsIntervalo, SEM_INTERVALO, SeletorIntervalo } from "./ui";
 
 /**
  * Aba Rastreio: cada formulário enviado nos sites (Supabase campanhas_google, copiado a cada 5 min) e o que
@@ -323,7 +323,12 @@ function CliquesWhatsappCartao({ c, canais }: { c: CliquesWhatsapp; canais: { ch
 
 export function AbaRastreio() {
   const [dias, setDias] = useState(30);
-  const q = useQuery({ queryKey: ["camp-midia", "rastreio", dias], queryFn: () => api<Rastreio>(`/api/campanhas-midia/rastreio?dias=${dias}`) });
+  const [datas, setDatas] = useState<Intervalo>(SEM_INTERVALO);
+  const escolhido = !!(datas.ini || datas.fim);
+  const q = useQuery({
+    queryKey: ["camp-midia", "rastreio", dias, datas.ini, datas.fim],
+    queryFn: () => api<Rastreio>(`/api/campanhas-midia/rastreio?dias=${dias}${qsIntervalo(datas, "&")}`),
+  });
   const d = q.data;
   const canais = useMemo(() => CANAIS_RASTREIO.map((c) => ({ chave: c, ...infoOrigem(c) })), []);
   const pilhas = useMemo<PilhaDia[]>(() => (d?.por_dia ?? []).map((p) => ({ rotulo: ddmm(p.dia), valores: { google: p.google, meta: p.meta, outras: p.outras, organico: p.organico } })), [d]);
@@ -333,15 +338,16 @@ export function AbaRastreio() {
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div className="inline-flex gap-1 p-1 rounded-lg" role="group" aria-label="Período" style={{ background: "var(--surface-variant)" }}>
           {PERIODOS_RASTREIO.map(([n, rotulo]) => (
-            <button key={n} type="button" aria-pressed={dias === n} onClick={() => setDias(n)}
+            <button key={n} type="button" aria-pressed={!escolhido && dias === n} onClick={() => { setDias(n); setDatas(SEM_INTERVALO); }}
               className="px-3 py-1 rounded-md text-xs font-semibold"
-              style={dias === n ? { background: "var(--bg-card)", color: "var(--text-primary)" } : corTexto2}>
+              style={!escolhido && dias === n ? { background: "var(--bg-card)", color: "var(--text-primary)" } : corTexto2}>
               {rotulo}
             </button>
           ))}
         </div>
+        <SeletorIntervalo valor={datas} aoMudar={setDatas} rotuloPadrao={PERIODOS_RASTREIO.find(([n]) => n === dias)?.[1] ?? "30 dias"} />
         {d && (
-          <p className="text-xs" style={corTexto2} data-testid="rastreio-periodo">
+          <p className="text-xs ml-auto" style={corTexto2} data-testid="rastreio-periodo">
             Formulários enviados de {fmtData(d.periodo.ini)} a {fmtData(d.periodo.fim)} · último recebido {fmtDataHora(d.atualizado.ultima_entrada)}
           </p>
         )}

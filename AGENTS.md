@@ -16,6 +16,29 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Conferido:** o SQL rodou no Postgres de produção dentro de uma transação desfeita (ROLLBACK): a Thalyta recebeu 900000000, a segunda chamada devolveu o mesmo número e a Rahi (ligada ao Kommo 15352480) foi recusada; nada ficou gravado.
 - **Testes:** `tests/test_consultor_interno.py` (18) e `tests/test_consultor_interno_js.py` (harness `tests/js/consultor_interno_harness.js`).
 
+### 2026-12-10 — Campanhas: orgânico só sem NENHUM rastro
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** validar os números com a regra do comercial: sem nada de rastro = orgânico; qualquer informação de rastro = pago.
+- **Validação:** Rastreio de 04/12 a 10/12 (13:06) bateu exato com o Supabase `campanhas_google` (3.370 formulários, 765 recadastros, 2.917 pessoas, 3.089 com campanha). Nenhum formulário orgânico desde 01/10 tinha outro campo de rastro. O fluxo `tracking-whatsapp` copia utm/gclid do clique para o contato, então WhatsApp com ref segue o clique e sem ref fica orgânico.
+- **Regra:** além de utm_source, utm_campaign, gclid, fbclid e ctwa, contam como rastro utm_medium, utm_content, utm_term e os nomes de anúncio resolvidos (lead) e pt_utm_medium (clique). Com rastro que não é Google nem Meta = Outras (pago), inclusive no negócio do SIAA (SIAA salvo vira o canal pago quando o rastro aparece). Referrer e o nome do formulário (contact_source) não são rastro. `chatgpt.com` e `ig` continuam pagos (Outras/Meta).
+- **O que não muda:** Google/Meta como antes; pendente continua "Aguardando origem" até o contato ser lido.
+
+### 2026-12-10 — Campanhas: escolher a data, gráficos explicados e tela na largura toda
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido (Mikami):** escolher a data que quer ver; não entendeu "Leads acumulados por hora" nem "Conversão por semana de entrada do lead"; com zoom reduzido sobrava espaço vazio ao lado.
+- **Datas:** Hoje aceita `?dia=` (dia passado = dia inteiro contra o dia anterior; sem fila nem atualização automática). Funil, Mídia e Rastreio aceitam `?ini=&fim=` (cada um opcional; presos entre 01/10/2026 e hoje; invertidos, trocam). Sem datas, o padrão de antes (12 semanas / 30 dias). Cache por combinação de datas. Matrículas continuam contadas até hoje.
+- **Mídia com datas:** o corte maduras × maturando continua o mesmo (10 dias após o fim da semana); com datas escolhidas, um dos lados pode vir `null` e a tela avisa.
+- **Gráficos:** o de Hoje virou "Leads acumulados ao longo do dia" com explicação e a opção "Por hora" (leads de cada hora, derivado do acumulado no front). O do Funil virou "Conversão dos leads de cada semana" com explicação do que é a barra e por que as recentes ficam claras.
+- **Largura:** a página Campanhas usa a largura toda (saiu o `max-w-7xl`, que deixava a tela presa à esquerda).
+
+### 2026-12-10 — Campanhas: Hoje compara com ontem, leads por dia, conversão por canal e Google por site
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido (Mikami):** trocar "Média das 2 semanas" pela comparação com o dia anterior; gráfico de leads por dia; separar o Google Ads por site; mostrar lead × matrícula × % de cada canal ("o volume do Google sempre vai ser maior, precisamos da taxa de conversão de cada canal").
+- **Hoje:** base de comparação = **ontem no mesmo horário** (série acumulada `ontem`). As linhas do gráfico são Hoje, Ontem e Há 7 dias (`semana_-1`, tracejada); `semana_-2` saiu. KPI "Ontem", variação e diferença contra ontem; origens e cursos também. Novo `por_dia` (30 dias, hoje até agora, por `origem_lead`, cancelados fora) em barras empilhadas com a ordem e a cor fixas das origens.
+- **Mídia:** `midia()` devolve `por_canal` (todas as origens, mesmas semanas maduras do topo). Dois cartões acima do seletor de canal: "Conversão por canal" e "Google Ads por site", com leads, matrículas, conversão e total. A barra mostra a conversão, não o volume.
+- **Site:** nomes amigáveis (Cruzeiro EAD, Eduit, ead.eduit, soead) pelo `contact_source`, depois `utm_source`, depois domínio do referrer; `ead.eduit` é testado antes de Eduit.
+- **O que não muda:** período maduro de 10 dias, atribuição e cache de 3 min das rotas.
+
 ### 2026-12-10 — Financeiro / Visão geral: filtro de ciclo no resultado do mês do repasse
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** filtro de ciclo; no ciclo 2026/2 aparecem os meses de repasse dele, no 2026/1 os dele, e assim por diante.
