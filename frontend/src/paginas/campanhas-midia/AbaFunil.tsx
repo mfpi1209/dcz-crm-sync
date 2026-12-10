@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo } from "react";
 import { api } from "../../api";
-import { fmtNum, fmtPct, infoOrigem } from "./calculo";
+import { fmtData, fmtNum, fmtPct, infoOrigem } from "./calculo";
 import { BarrasSemanas, type BarraSemana } from "./Graficos";
-import type { Funil, Semana } from "./tipos";
+import type { Atribuicao, Funil, Semana } from "./tipos";
 import { BarraRanking, Cartao, corTexto2, Erro, EsqueletoAba, Icone, Kpi } from "./ui";
 
 const ROTULO_ETAPA: Record<string, string> = {
@@ -33,6 +33,77 @@ function TabelaSemanas({ itens, testid }: { itens: Semana[]; testid: string }) {
   );
 }
 
+function QuadroAtribuicao({ a }: { a: Atribuicao }) {
+  const max = Math.max(...a.por_origem.map((o) => o.matriculas), 1);
+  const faixas: [keyof Atribuicao["canais"], string][] = [["1", "1 canal"], ["2", "2 canais"], ["3+", "3 ou mais"], ["sem_origem", "Sem origem registrada"]];
+  return (
+    <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
+      <Cartao titulo="Matrículas por canal que converteu" icone="ads_click" className="lg:col-span-3">
+        <p className="text-xs -mt-2" style={corTexto2}>
+          Canal que converteu = último canal por onde a pessoa entrou antes de se matricular. {fmtNum(a.total)} matrículas de leads da janela.
+        </p>
+        <table className="w-full text-sm">
+          <thead>
+            <tr className="text-xs" style={corTexto2}>
+              <th className="text-left font-medium py-1">Origem</th>
+              <th className="text-right font-medium">Matrículas</th>
+              <th className="text-left font-medium pl-4 w-[38%]">% das matrículas</th>
+              <th className="text-right font-medium" title="Quantas matrículas teriam ido para este canal se valesse a primeira entrada">Pelo 1º toque</th>
+            </tr>
+          </thead>
+          <tbody>
+            {a.por_origem.map((o) => {
+              const info = infoOrigem(o.origem);
+              return (
+                <tr key={o.origem} data-testid="atrib-linha" className="border-t" style={{ borderColor: "var(--border)" }}>
+                  <td className="py-2"><span className="flex items-center gap-2"><span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: `var(${info.cor})` }} />{info.rotulo}</span></td>
+                  <td className="text-right font-semibold tabular-nums">{fmtNum(o.matriculas)}</td>
+                  <td className="pl-4">
+                    <div className="flex items-center gap-2">
+                      <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--surface-variant)" }}>
+                        <div className="h-full rounded-full" style={{ width: `${(o.matriculas / max) * 100}%`, background: `var(${info.cor})` }} />
+                      </div>
+                      <span className="tabular-nums w-14 text-right">{fmtPct(o.participacao)}</span>
+                    </div>
+                  </td>
+                  <td className="text-right tabular-nums" style={corTexto2} data-testid="atrib-primeiro">{fmtNum(o.primeiro_toque)}</td>
+                </tr>
+              );
+            })}
+            {!a.por_origem.length && <tr><td colSpan={4} className="py-3 text-xs" style={corTexto2}>Nenhuma matrícula no período.</td></tr>}
+          </tbody>
+        </table>
+        <p className="text-xs" style={corTexto2}>
+          Cada nova entrada da pessoa (negócio novo no CRM) conta desde 01/10/2026. Uma nova entrada no mesmo negócio passou a ser registrada em 10/12/2026.
+        </p>
+      </Cartao>
+      <Cartao titulo="Por quantos canais a pessoa passou" icone="alt_route" className="lg:col-span-2">
+        <div className="flex flex-col gap-3">
+          {faixas.map(([k, rotulo]) => (
+            <div key={k} className="flex flex-col gap-1">
+              <div className="flex justify-between text-sm"><span>{rotulo}</span><span className="font-semibold tabular-nums" data-testid={`atrib-canais-${k}`}>{fmtNum(a.canais[k])}</span></div>
+              <div className="h-1.5 rounded-full overflow-hidden" style={{ background: "var(--surface-variant)" }}>
+                <div className="h-full rounded-full" style={{ width: `${a.total ? (a.canais[k] / a.total) * 100 : 0}%`, background: k === "sem_origem" ? "var(--canal-pendente)" : "var(--grafico-novos)" }} />
+              </div>
+            </div>
+          ))}
+        </div>
+        {a.caminhos.length > 0 && (
+          <div className="flex flex-col gap-2">
+            <h4 className="text-xs font-semibold" style={corTexto2}>Caminhos mais comuns até a matrícula</h4>
+            {a.caminhos.map((c) => (
+              <div key={c.caminho.join(">")} data-testid="atrib-caminho" className="flex justify-between gap-3 text-sm">
+                <span className="truncate" title={c.caminho.map((o) => infoOrigem(o).rotulo).join(" → ")}>{c.caminho.map((o) => infoOrigem(o).rotulo).join(" → ")}</span>
+                <span className="font-semibold tabular-nums shrink-0">{fmtNum(c.matriculas)}</span>
+              </div>
+            ))}
+          </div>
+        )}
+      </Cartao>
+    </div>
+  );
+}
+
 export function AbaFunil() {
   const q = useQuery({ queryKey: ["camp-midia", "funil"], queryFn: () => api<Funil>("/api/campanhas-midia/funil") });
   const d = q.data;
@@ -58,11 +129,13 @@ export function AbaFunil() {
   return (
     <div className="flex flex-col gap-4">
       <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
-        <Kpi rotulo="Leads" icone="group" destaque="var(--grafico-novos)" valor={fmtNum(leads)} testid="funil-leads" sub="últimas 12 semanas, perdidos inclusive" />
+        <Kpi rotulo="Leads" icone="group" destaque="var(--grafico-novos)" valor={fmtNum(leads)} testid="funil-leads" sub={d.desde ? `entraram desde ${fmtData(d.desde)} · com perdidos` : "últimas 12 semanas, perdidos inclusive"} />
         <Kpi rotulo="Matrículas" icone="how_to_reg" destaque="var(--positivo)" valor={fmtNum(matriculas)} testid="funil-matriculas" sub="RGMs distintos" />
         <Kpi rotulo="Conversão" icone="percent" valor={fmtPct(leads ? matriculas / leads : null)} testid="funil-taxa" sub="lead → matrícula" />
-        <Kpi rotulo="Tempo até a matrícula" icone="schedule" valor={mediana == null ? "—" : `${fmtNum(mediana, mediana % 1 ? 1 : 0)} dias`} testid="funil-mediana" sub="mediana" />
+        <Kpi rotulo="Tempo até a matrícula" icone="schedule" valor={mediana == null ? "—" : `${fmtNum(mediana, mediana % 1 ? 1 : 0)} ${mediana === 1 ? "dia" : "dias"}`} testid="funil-mediana" sub="mediana" />
       </div>
+
+      {d.atribuicao && <QuadroAtribuicao a={d.atribuicao} />}
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
         <Cartao titulo="Funil" icone="filter_alt" className="lg:col-span-3">

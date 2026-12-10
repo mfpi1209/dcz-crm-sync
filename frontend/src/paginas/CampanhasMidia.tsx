@@ -4,11 +4,12 @@ import { AbaConferencia } from "./campanhas-midia/AbaConferencia";
 import { AbaFunil } from "./campanhas-midia/AbaFunil";
 import { AbaHoje } from "./campanhas-midia/AbaHoje";
 import { AbaMidia } from "./campanhas-midia/AbaMidia";
+import { AbaRastreio } from "./campanhas-midia/AbaRastreio";
 import { Icone } from "./campanhas-midia/ui";
 
 /**
  * Campanhas (página `campanhas_midia`): Hoje, Funil e Mídia sobre `leads_midia` (banco google_ads).
- * Rotas: GET /api/campanhas-midia/{hoje,funil,midia} e /aceite?data=AAAA-MM-DD (aba Conferência, só admin).
+ * Rotas: GET /api/campanhas-midia/{hoje,funil,midia,rastreio} e /aceite?data=AAAA-MM-DD (aba Conferência, só admin).
  * Hoje consulta de novo a cada 15 min; as outras abas só ao abrir. Só leitura.
  * Bloco com `disponivel: false` mostra "Indisponível: <motivo>", nunca um zero inventado.
  */
@@ -17,6 +18,7 @@ const ABAS = [
   { nome: "Hoje", icone: "today" },
   { nome: "Funil", icone: "filter_alt" },
   { nome: "Mídia", icone: "campaign" },
+  { nome: "Rastreio", icone: "route" },
   { nome: "Conferência", icone: "fact_check" },
 ] as const;
 type Aba = (typeof ABAS)[number]["nome"];
@@ -54,6 +56,7 @@ export function CampanhasMidia() {
         {aba === "Hoje" && <AbaHoje />}
         {aba === "Funil" && <AbaFunil />}
         {aba === "Mídia" && <AbaMidia />}
+        {aba === "Rastreio" && <AbaRastreio />}
         {aba === "Conferência" && admin && <AbaConferencia />}
       </div>
     </div>

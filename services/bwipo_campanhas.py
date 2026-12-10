@@ -60,6 +60,10 @@ _CAMPOS = {
 }
 _COLS = list(_CAMPOS.values())
 _MAX_TENTATIVAS = 5
+# O n8n cria o lead do formulário e só depois grava campanha/gclid no contato: contato coletado sem rastro
+# é relido a cada RELER_SEM_RASTRO_MIN minutos enquanto o negócio tem menos de JANELA_RASTRO_HORAS horas.
+RELER_SEM_RASTRO_MIN = 20
+JANELA_RASTRO_HORAS = 48
 
 
 # ---------------------------------------------------------------------------
@@ -87,9 +91,14 @@ def _pendentes(cur, limite: int) -> list[str]:
         WHERE NOT d.is_deleted AND {_PRINCIPAL}
           AND d.contact_id IS NOT NULL
           AND d.created_at >= %s
-        GROUP BY d.contact_id, a.contact_id, a.erro, a.tentativas, a.fetched_at, a.ad_source_id, a.resolve_status
+        GROUP BY d.contact_id, a.contact_id, a.erro, a.tentativas, a.fetched_at, a.ad_source_id, a.resolve_status,
+                 a.utm_source, a.utm_campaign, a.gclid, a.fbclid, a.ctwa_clid
         HAVING a.contact_id IS NULL
             OR (a.tentativas < %s AND a.erro IS NOT NULL AND a.fetched_at < NOW() - INTERVAL '30 minutes')
+            OR (a.tentativas < %s AND a.erro IS NULL
+                AND COALESCE(a.utm_source, a.utm_campaign, a.gclid, a.fbclid, a.ctwa_clid, a.ad_source_id) IS NULL
+                AND a.fetched_at < NOW() - INTERVAL '{RELER_SEM_RASTRO_MIN} minutes'
+                AND max(d.created_at) > NOW() - INTERVAL '{JANELA_RASTRO_HORAS} hours')
             OR (a.tentativas < %s AND a.ad_source_id IS NOT NULL
                 AND COALESCE(a.resolve_status, '') <> 'ok' AND a.fetched_at < NOW() - INTERVAL '1 hour')
             OR max(d.created_at) > a.fetched_at + INTERVAL '10 minutes'
@@ -97,7 +106,7 @@ def _pendentes(cur, limite: int) -> list[str]:
         LIMIT %s
         """,
         (datetime(CORTE_BWIPO.year, CORTE_BWIPO.month, CORTE_BWIPO.day, 3, tzinfo=timezone.utc),
-         _MAX_TENTATIVAS, _MAX_TENTATIVAS, limite),
+         _MAX_TENTATIVAS, _MAX_TENTATIVAS, _MAX_TENTATIVAS, limite),
     )
     return [r[0] for r in cur.fetchall()]
 

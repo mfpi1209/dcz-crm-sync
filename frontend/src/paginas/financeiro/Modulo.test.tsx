@@ -43,6 +43,7 @@ describe("Módulo financeiro redesenhado", () => {
     let resp: unknown = vazio;
     servidor((url) => (url.endsWith("/status") ? STATUS({ financeiro_dashboards: true }) : url.includes("/dash/executiva") ? resp : { ok: true, data: {} }));
     const r = montar(<ModuloFinanceiro area="visao" />);
+    fireEvent.click(await screen.findByText("Análise por coorte de matrículas (CAC, LTV, permanência, payback)"));
     expect(await screen.findByText(/Nenhuma matrícula confirmada/)).toBeTruthy();
     r.unmount();
     resp = { ok: true, data: {
@@ -53,11 +54,35 @@ describe("Módulo financeiro redesenhado", () => {
       evolucao: [], por_mes_pagamento: [], cascata: [], avisos: [],
     } };
     montar(<ModuloFinanceiro area="visao" />);
+    fireEvent.click(await screen.findByText("Análise por coorte de matrículas (CAC, LTV, permanência, payback)"));
     expect((await screen.findAllByText("Matrículas")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("sem dados").length).toBeGreaterThan(0);
     expect(screen.getAllByText("custo do mês não lançado").length).toBeGreaterThan(0);
     expect(screen.queryByText("R$ 0,00")).toBeNull();
     expect(screen.getByText("não conciliado")).toBeTruthy();
+  });
+
+  it("visão geral abre no resultado do mês do repasse; sem despesas o resultado é desconhecido, nunca zero", async () => {
+    const pedidos: string[] = [];
+    const bloco = (mes: string, extra: object = {}) => ({ mes, tem_relatorio: true, repasse_centavos: 150000, alunos_pagantes: 10,
+      repasse_medio_centavos: 15000, pago_alunos_centavos: 500000, despesas_centavos: null, resultado_centavos: null, matriculas_novas: 3, ...extra });
+    servidor((url) => {
+      pedidos.push(url);
+      if (url.endsWith("/status")) return STATUS({ financeiro_dashboards: true });
+      if (url.includes("/mes")) return { ok: true, data: { mes: "2026-11", ultimo_mes_com_repasse: "2026-11", atual: bloco("2026-11"),
+        anterior: bloco("2026-10", { despesas_centavos: 50000, resultado_centavos: 100000 }), serie: [bloco("2026-10"), bloco("2026-11")],
+        despesas_por_classe: [], avisos: ["Nenhuma despesa lançada com competência neste mês: o resultado fica desconhecido (Receitas e despesas)."] } };
+      return { ok: true, data: {} };
+    });
+    montar(<ModuloFinanceiro area="visao" />);
+    expect(await screen.findByText("Resultado do repasse de novembro de 2026")).toBeTruthy();
+    expect(screen.getByText("desconhecido")).toBeTruthy();
+    expect(screen.getAllByText("não lançadas").length).toBeGreaterThan(0);
+    expect(screen.queryByText("R$ 0,00")).toBeNull();
+    // a análise por coorte fica recolhida: não calcula até abrir
+    expect(pedidos.some((u) => u.includes("/dash/executiva"))).toBe(false);
+    fireEvent.click(screen.getByRole("button", { name: "Mês anterior" }));
+    await waitFor(() => expect(pedidos.some((u) => u.includes("/mes?mes=2026-10"))).toBe(true));
   });
 
   it("trocar de área atualiza a URL", async () => {

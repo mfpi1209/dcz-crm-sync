@@ -147,3 +147,51 @@ export function BarrasSemanas({ semanas, cor, descricao }: { semanas: BarraSeman
   }, [semanas, cor, tema]);
   return <canvas ref={tela} role="img" aria-label={descricao} />;
 }
+
+export interface PilhaDia { rotulo: string; valores: Record<string, number> }
+
+/** Entradas por dia empilhadas por canal (ordem fixa, cor fixa por canal); 1px da cor do cartão separa as pilhas. */
+export function BarrasEmpilhadas({ dias, canais, descricao }: {
+  dias: PilhaDia[]; canais: { chave: string; rotulo: string; cor: string }[]; descricao: string;
+}) {
+  const tela = useRef<HTMLCanvasElement>(null);
+  const tema = useTema();
+  useEffect(() => {
+    if (!tela.current) return;
+    const ax = eixos();
+    const fundo = lerCor("--bg-card");
+    const g = new Chart(tela.current, {
+      type: "bar",
+      data: {
+        labels: dias.map((d) => d.rotulo),
+        datasets: canais.map((c) => ({
+          label: c.rotulo,
+          data: dias.map((d) => d.valores[c.chave] ?? 0),
+          backgroundColor: lerCor(c.cor),
+          borderColor: fundo,
+          borderWidth: 1,
+          maxBarThickness: 28,
+          stack: "entradas",
+        })),
+      },
+      options: {
+        responsive: true,
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: "index", intersect: false },
+        plugins: {
+          legend: { display: false },
+          tooltip: {
+            callbacks: {
+              label: (i) => ` ${i.dataset.label}: ${fmtNum(Number(i.raw))}`,
+              footer: (itens) => `Total: ${fmtNum(itens.reduce((a, i) => a + Number(i.raw), 0))}`,
+            },
+          },
+        },
+        scales: { x: { ...ax.x, stacked: true }, y: { ...ax.y, stacked: true } },
+      },
+    });
+    return () => g.destroy();
+  }, [dias, canais, tema]);
+  return <canvas ref={tela} role="img" aria-label={descricao} />;
+}

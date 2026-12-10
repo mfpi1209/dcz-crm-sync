@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { api } from "../../api";
-import { CANAIS, DIMENSOES, filtrar, fmtNum, fmtPct, ordenar, tomConversao, totaisCanal, type Canal, type Coluna, type Tom } from "./calculo";
+import { CANAIS, DIMENSOES, filtrar, fmtData, fmtNum, fmtPct, rotuloSite, ordenar, tomConversao, totaisCanal, type Canal, type Coluna, type Tom } from "./calculo";
 import type { ItemMidia, Midia } from "./tipos";
 import { Cartao, corTexto2, Erro, EsqueletoAba, Icone, Kpi, Segmentos } from "./ui";
 
@@ -69,6 +69,19 @@ export function AbaMidia() {
           opcoes={DIMENSOES[canal].map(([valor, rotulo]) => ({ valor, rotulo }))} />
       </div>
 
+      {d.periodo && (
+        <div data-testid="midia-periodo" className="cartao px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
+          <span className="flex items-center gap-2">
+            <Icone nome="date_range" />
+            <span><strong>Leads que entraram de {fmtData(d.periodo.maduras_ini)} a {fmtData(d.periodo.maduras_fim)}</strong>, com as matrículas até hoje</span>
+          </span>
+          <span className="flex items-center gap-2" style={corTexto2}>
+            <Icone nome="hourglass_top" cor="var(--aviso)" />
+            <span>Ainda maturando: entraram de {fmtData(d.periodo.maturando_ini)} a {fmtData(d.periodo.maturando_fim)} (menos de {d.periodo.dias_maturacao} dias desde o fim da semana)</span>
+          </span>
+        </div>
+      )}
+
       {whatsapp && (
         <div className="cartao p-3 flex items-start gap-2 text-sm" style={{ borderLeft: `3px solid var(--aviso)` }}>
           <Icone nome="info" cor="var(--aviso)" />
@@ -112,7 +125,7 @@ export function AbaMidia() {
                 const tom = whatsapp ? null : tomConversao(l.maduras.taxa, totais.taxa);
                 return (
                   <tr key={l.chave} data-testid="ranking-linha" className="border-b last:border-0" style={{ borderColor: "var(--border)" }}>
-                    <td className="py-2.5 pr-3 max-w-[18rem] truncate" title={l.chave}>{l.chave}</td>
+                    <td className="py-2.5 pr-3 max-w-[18rem] truncate" title={l.chave}>{dim === "por_site" ? rotuloSite(l.chave) : l.chave}</td>
                     <td className="py-2.5 pr-3 w-[30%]">
                       <div className="flex items-center gap-2">
                         <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--surface-variant)" }}>
@@ -148,7 +161,7 @@ export function AbaMidia() {
         <p className="text-xs" style={corTexto2}>
           {whatsapp
             ? "Leads, matrículas e taxa das semanas maduras. A taxa fica sem cor porque não mede conversão."
-            : "Leads, matrículas e conversão das semanas maduras (lead com 10 dias ou mais). Cor da conversão: comparada à média ponderada do canal."}
+            : "Leads, matrículas e conversão do período indicado no topo (semanas já maduras). Cor da conversão: comparada à média ponderada do canal."}
         </p>
       </Cartao>
     </div>

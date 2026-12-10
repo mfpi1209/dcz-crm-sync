@@ -297,3 +297,27 @@ def test_turma_vem_do_dashboard_comercial(cur):
     assert repo.sincronizar_turmas_comerciais(cur, "teste")["removidas"] == 1
     cur.execute("SELECT turma_chave FROM fin_matriculas WHERE id = %s", (ids["903"],))
     assert cur.fetchone()[0] is None
+
+
+def test_resultado_do_mes_do_repasse(cur):
+    from financeiro import painel
+    _regras(cur)
+    _matricula(cur, "42410339", "18")
+    _importar(cur, CAB, [L1, L2])
+    m = painel.ultimo_mes_repasse(cur)
+    assert m is not None
+    r = painel.resultado_mes(cur, m)
+    a = r["atual"]
+    # repasse = comissão reportada dos pagamentos do mês; sem despesa lançada o resultado é desconhecido, não zero
+    assert a["tem_relatorio"] and a["repasse_centavos"] == 6000 and a["alunos_pagantes"] == 1
+    assert a["despesas_centavos"] is None and a["resultado_centavos"] is None
+    assert any("Nenhuma despesa" in x for x in r["avisos"])
+    cur.execute("""INSERT INTO fin_custos (competencia, classe, natureza, valor_centavos, criado_por)
+                   VALUES (%s, 'equipe_comercial', 'recorrente', 2500, 'teste')""", (m,))
+    r = painel.resultado_mes(cur, m)
+    assert (r["atual"]["despesas_centavos"], r["atual"]["resultado_centavos"]) == (2500, 3500)
+    assert any("mídia" in x for x in r["avisos"])                 # sem mídia lançada: despesas incompletas
+    assert r["despesas_por_classe"][0]["rotulo"] == "Equipe comercial"
+    # mês sem relatório fica sem repasse (não zero)
+    vazio = painel.resultado_mes(cur, date(2020, 1, 1))["atual"]
+    assert not vazio["tem_relatorio"] and vazio["repasse_centavos"] is None

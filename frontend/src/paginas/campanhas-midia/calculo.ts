@@ -10,6 +10,7 @@ export const ORIGENS: Record<string, { rotulo: string; cor: string }> = {
   organico: { rotulo: "Orgânico", cor: "--canal-organico" },
   outras: { rotulo: "Outras", cor: "--canal-outras" },
   pendente: { rotulo: "Aguardando origem", cor: "--canal-pendente" },
+  sem_rastro: { rotulo: "Sem rastro", cor: "--canal-pendente" },
 };
 
 export function infoOrigem(chave: string) {
@@ -120,7 +121,37 @@ export const CANAIS = {
 export type Canal = keyof typeof CANAIS;
 
 export const DIMENSOES: Record<Canal, [string, string][]> = {
-  google: [["por_campanha", "Campanha"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
-  meta: [["por_campanha", "Campanha"], ["por_conjunto", "Conjunto"], ["por_anuncio", "Anúncio"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
+  google: [["por_campanha", "Campanha"], ["por_site", "Site"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
+  meta: [["por_campanha", "Campanha"], ["por_conjunto", "Conjunto"], ["por_anuncio", "Anúncio"], ["por_site", "Site"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
   whatsapp: [["por_ref", "Referência"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
 };
+
+/** AAAA-MM-DD -> DD/MM/AAAA (sem fuso: a data já vem no dia de São Paulo). */
+export const fmtData = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/** Nome da origem do formulário (campo `origem` que o n8n grava no contato). O que não está aqui aparece como veio. */
+const SITES: Record<string, string> = {
+  "form-cruzeiro": "Cruzeiro EAD (formulário)",
+  "form-eduit": "Eduit (formulário)",
+};
+export const rotuloSite = (chave: string) => SITES[chave] ?? chave;
+
+/** Canais da aba Rastreio, na ordem fixa das pilhas e da legenda. */
+export const CANAIS_RASTREIO = ["google", "meta", "outras", "organico"] as const;
+
+/** Períodos da aba Rastreio (dias; 0 = desde 01/10/2026). */
+export const PERIODOS_RASTREIO: [number, string][] = [[7, "7 dias"], [30, "30 dias"], [90, "90 dias"], [0, "Desde 01/10"]];
+
+/** Linhas cujo texto (campanha ou site) contém a busca, sem acento e sem caixa. */
+export function filtrarPorTexto<T>(itens: T[], busca: string, texto: (i: T) => string): T[] {
+  const b = semAcento(busca.trim());
+  return b ? itens.filter((i) => semAcento(texto(i)).includes(b)) : itens;
+}
+
+/** Data e hora ISO -> "dd/mm hh:mm" no fuso de São Paulo. */
+export function fmtDataHora(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}

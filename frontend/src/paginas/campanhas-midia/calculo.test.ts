@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  filtrar, fmtPct, ordenar, ordenarConferencia, origensHoje, rankingCursos, resumoConferencia, resumoHoje, tomConversao, totaisCanal,
+  filtrar, filtrarPorTexto, fmtDataHora, fmtPct, infoOrigem, ordenar, ordenarConferencia, origensHoje, rankingCursos, resumoConferencia, resumoHoje, tomConversao, totaisCanal,
 } from "./calculo";
 
 const item = (chave: string, leads: number, matriculas: number, mat = 0) => ({
@@ -64,5 +64,30 @@ describe("Campanhas: cálculos", () => {
   it("porcentagem em pt-BR com 1 casa; vazio vira travessão", () => {
     expect(fmtPct(0.12)).toBe("12,0%");
     expect(fmtPct(null)).toBe("—");
+  });
+});
+
+describe("rotuloSite", () => {
+  it("nomeia a origem do formulário e mantém o resto como veio", async () => {
+    const { rotuloSite } = await import("./calculo");
+    expect(rotuloSite("form-cruzeiro")).toBe("Cruzeiro EAD (formulário)");
+    expect(rotuloSite("form-eduit")).toBe("Eduit (formulário)");
+    expect(rotuloSite("soead.com.br")).toBe("soead.com.br");
+  });
+});
+
+describe("Rastreio", () => {
+  it("filtrarPorTexto ignora acento e caixa", () => {
+    const itens = [{ c: "Pós Graduação" }, { c: "grad" }];
+    expect(filtrarPorTexto(itens, "pos", (i) => i.c)).toEqual([{ c: "Pós Graduação" }]);
+    expect(filtrarPorTexto(itens, "  ", (i) => i.c)).toHaveLength(2);
+  });
+  it("fmtDataHora mostra dia e hora de São Paulo", () => {
+    expect(fmtDataHora("2026-12-10T15:11:02+00:00")).toBe("10/12, 12:11");
+    expect(fmtDataHora(null)).toBe("—");
+    expect(fmtDataHora("x")).toBe("—");
+  });
+  it("Sem rastro tem rótulo próprio", () => {
+    expect(infoOrigem("sem_rastro").rotulo).toBe("Sem rastro");
   });
 });

@@ -723,6 +723,73 @@ _EM_CURSO: set = set()
 TTL = 300
 
 
+# ── resultado do mês do repasse (revisão 10/12/2026) ───────────────────────
+CLASSES_CUSTO = {"midia_google": "Mídia Google", "midia_meta": "Mídia Meta", "midia_outros": "Mídia outros",
+                 "equipe_comercial": "Equipe comercial", "comissao_captacao": "Comissão interna de captação",
+                 "ferramentas": "Ferramentas", "atendimento_pos_venda": "Atendimento pós-venda", "outros": "Outros"}
+
+
+def ultimo_mes_repasse(cur) -> date | None:
+    cur.execute("""SELECT max(date_trunc('month', p.data_pagamento))::date
+                   FROM fin_lancamentos_comissao l JOIN fin_pagamentos_aluno p ON p.id = l.pagamento_id
+                   WHERE l.vigente AND l.tipo = 'reportada' AND p.data_pagamento IS NOT NULL""")
+    return cur.fetchone()[0]
+
+
+def resultado_mes(cur, mes_: date, meses: int = 6) -> dict:
+    """Mês do repasse = mês do pagamento do aluno (como vem o relatório da instituição).
+    Resultado = comissão reportada dos pagamentos do mês − despesas lançadas com competência no mês.
+    Escopo: empresa toda. Mês sem relatório ou sem despesas lançadas fica desconhecido (nunca zero)."""
+    ini = soma_meses(mes_, -(meses - 1))
+    fim = soma_meses(mes_, 1)
+    cur.execute("""SELECT date_trunc('month', p.data_pagamento)::date, SUM(l.valor_centavos),
+                          COUNT(DISTINCT COALESCE(p.rgm, 'm' || l.matricula_id::text))
+                   FROM fin_lancamentos_comissao l JOIN fin_pagamentos_aluno p ON p.id = l.pagamento_id
+                   WHERE l.vigente AND l.tipo = 'reportada' AND p.data_pagamento >= %s AND p.data_pagamento < %s
+                   GROUP BY 1""", (ini, fim))
+    rep = {m: (v, n) for m, v, n in cur.fetchall()}
+    cur.execute("""SELECT date_trunc('month', data_pagamento)::date, SUM(valor_recebido_centavos) FROM fin_pagamentos_aluno
+                   WHERE natureza = 'pagamento' AND data_pagamento >= %s AND data_pagamento < %s GROUP BY 1""", (ini, fim))
+    pago = dict(cur.fetchall())
+    cur.execute("""SELECT competencia, classe, SUM(valor_centavos) FROM fin_custos
+                   WHERE ativo AND competencia >= %s AND competencia < %s GROUP BY 1, 2""", (ini, fim))
+    custos = defaultdict(dict)
+    for m, cl, v in cur.fetchall():
+        custos[m][cl] = v
+    cur.execute("""SELECT date_trunc('month', data_confirmacao)::date, COUNT(*) FROM fin_matriculas
+                   WHERE valida AND data_confirmacao >= %s AND data_confirmacao < %s GROUP BY 1""", (ini, fim))
+    novas = dict(cur.fetchall())
+    serie = []
+    for k in range(meses):
+        m = soma_meses(ini, k)
+        r = rep.get(m)
+        desp = sum(custos[m].values()) if custos.get(m) else None
+        repasse = r[0] if r else None
+        serie.append({
+            "mes": m.strftime("%Y-%m"),
+            "tem_relatorio": bool(r),
+            "repasse_centavos": repasse,
+            "alunos_pagantes": r[1] if r else None,
+            "repasse_medio_centavos": round(repasse / r[1]) if r and r[1] else None,
+            "pago_alunos_centavos": pago.get(m),
+            "despesas_centavos": desp,
+            "resultado_centavos": repasse - desp if repasse is not None and desp is not None else None,
+            "matriculas_novas": novas.get(m, 0),
+        })
+    atual, anterior = serie[-1], (serie[-2] if len(serie) > 1 else None)
+    avisos = []
+    if not atual["tem_relatorio"]:
+        avisos.append("O relatório de repasse deste mês ainda não foi importado (Administração → Importação).")
+    if atual["despesas_centavos"] is None:
+        avisos.append("Nenhuma despesa lançada com competência neste mês: o resultado fica desconhecido (Receitas e despesas).")
+    elif not any(c.startswith("midia_") for c in custos[mes_]):
+        avisos.append("O gasto de mídia deste mês não foi lançado: as despesas estão incompletas.")
+    return {"mes": mes_.strftime("%Y-%m"), "atual": atual, "anterior": anterior, "serie": serie,
+            "despesas_por_classe": [{"classe": c, "rotulo": CLASSES_CUSTO.get(c, c), "valor_centavos": v}
+                                    for c, v in sorted(custos[mes_].items(), key=lambda x: -x[1])],
+            "avisos": avisos}
+
+
 def chave_cache(*partes) -> str:
     return json.dumps(partes, default=str, sort_keys=True)
 

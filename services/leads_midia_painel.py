@@ -217,6 +217,81 @@ def funil(cur, hoje: date, semanas: int = 12) -> dict:
         "mediana_dias_entre_etapas": medianas,
         "motivos_perda": motivos,
         "semanas": {"maduras": maduras, "maturando": maturando},
+        "atribuicao": atribuicao(cur, ini),
+        "desde": max(ini.date(), INICIO_DADOS).isoformat(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Atribuição da matrícula: último canal antes de matricular (10/12/2026)
+# ---------------------------------------------------------------------------
+
+_SEM_ORIGEM = {"pendente", "", None}
+
+
+def jornada(origens_negocios, canais_vistos) -> list[str]:
+    """Canais da pessoa em ordem: a origem de cada negócio dela, depois os toques vistos no negócio da
+    matrícula. Sem `pendente` e sem repetir o mesmo canal em seguida."""
+    seq = [o for o in (origens_negocios or []) if o not in _SEM_ORIGEM]
+    seq += [c for c in (canais_vistos or "").split(">") if c not in _SEM_ORIGEM]
+    out: list[str] = []
+    for c in seq:
+        if not out or out[-1] != c:
+            out.append(c)
+    return out
+
+
+def atribuicao(cur, ini) -> dict:
+    """Matrículas (RGM distinto, lead criado na janela) por canal que converteu (último toque) e por primeiro
+    toque, quantos canais a pessoa passou e os caminhos mais comuns."""
+    cur.execute(
+        """
+        WITH mat AS (
+            SELECT DISTINCT ON (rgm) rgm, contact_id, criado_em, canais_vistos,
+                   COALESCE(NULLIF(origem_ultima, ''), origem_lead) AS ultima
+            FROM leads_midia
+            WHERE NOT cancelado AND matricula_em IS NOT NULL AND COALESCE(rgm, '') <> '' AND criado_em >= %s
+            ORDER BY rgm, criado_em DESC
+        )
+        SELECT m.rgm, m.ultima, m.canais_vistos,
+               ARRAY(SELECT l.origem_lead FROM leads_midia l
+                     WHERE l.contact_id = m.contact_id AND NOT l.cancelado AND l.criado_em <= m.criado_em
+                     ORDER BY l.criado_em) AS jornada
+        FROM mat m
+        """,
+        (ini,),
+    )
+    ultimo: dict = defaultdict(int)
+    primeiro: dict = defaultdict(int)
+    canais = {"1": 0, "2": 0, "3+": 0, "sem_origem": 0}
+    caminhos: dict = defaultdict(int)
+    rows = cur.fetchall()
+    for _rgm, ultima, vistos, negocios in rows:
+        seq = jornada(negocios, vistos)
+        fim = ultima if ultima not in _SEM_ORIGEM else (seq[-1] if seq else "pendente")
+        if seq and seq[-1] != fim:
+            seq.append(fim)
+        ultimo[fim] += 1
+        if seq:
+            primeiro[seq[0]] += 1
+            n = len(set(seq))
+            canais["1" if n == 1 else "2" if n == 2 else "3+"] += 1
+            if len(seq) > 1:
+                caminhos[tuple(seq)] += 1
+        else:
+            canais["sem_origem"] += 1
+    total = len(rows)
+    origens = sorted(set(ultimo) | set(primeiro), key=lambda o: (-ultimo.get(o, 0), -primeiro.get(o, 0), o))
+    return {
+        "total": total,
+        "por_origem": [
+            {"origem": o, "matriculas": ultimo.get(o, 0), "participacao": _taxa(ultimo.get(o, 0), total),
+             "primeiro_toque": primeiro.get(o, 0)}
+            for o in origens
+        ],
+        "canais": canais,
+        "caminhos": [{"caminho": list(c), "matriculas": n}
+                     for c, n in sorted(caminhos.items(), key=lambda x: (-x[1], x[0]))[:8]],
     }
 
 
@@ -227,6 +302,32 @@ def funil(cur, hoje: date, semanas: int = 12) -> dict:
 _SEM_CURSO = "(sem curso)"
 _SEM_MODALIDADE = "(sem modalidade)"
 _SEM_UTM = "(sem utm_campaign)"
+_SEM_SITE = "(sem site)"
+# Site = origem do formulário (contact_source: form-cruzeiro, form-eduit..., gravada pelo n8n); sem ela, o domínio do
+# referrer sem esquema e sem "www" (precisa ter ponto). O resto vira "(sem site)".
+_SITE = (
+    "COALESCE(NULLIF(lower(trim(contact_source)), ''), NULLIF(substring(lower(trim(referrer)) from "
+    "'^(?:[a-z][a-z0-9+.-]*://)?(?:www\\.)?([a-z0-9-]+(?:\\.[a-z0-9-]+)+)'), ''), "
+    f"'{_SEM_SITE}')"
+)
+# leads_midia só tem negócios desde 01/10/2026 (services.leads_midia.CORTE).
+INICIO_DADOS = date(2026, 10, 1)
+
+
+def periodo(hoje: date, semanas: int = 12) -> dict:
+    """Datas que a aba Mídia considera, pela data de entrada do lead.
+
+    Maduras: do início da janela (ou de 01/10/2026, o que vier depois) até o domingo da última semana
+    que já fechou há DIAS_MATURACAO dias. Maturando: do dia seguinte até hoje.
+    """
+    ini = max(_inicio_janela(hoje, semanas).date(), INICIO_DADOS)
+    limite = hoje - timedelta(days=DIAS_MATURACAO)
+    fim = limite - timedelta(days=(limite.weekday() + 1) % 7)  # domingo em ou antes do limite
+    return {
+        "maduras_ini": ini.isoformat(), "maduras_fim": fim.isoformat(),
+        "maturando_ini": (fim + timedelta(days=1)).isoformat(), "maturando_fim": hoje.isoformat(),
+        "dias_maturacao": DIAS_MATURACAO,
+    }
 _VAZIO = {"leads": 0, "matriculas": 0, "taxa": None}
 
 
@@ -271,18 +372,19 @@ def midia(cur, hoje: date, semanas: int = 12) -> dict:
     curso = f"COALESCE(NULLIF(curso, ''), '{_SEM_CURSO}')"
     modal = f"COALESCE(NULLIF(modalidade, ''), '{_SEM_MODALIDADE}')"
 
-    g = _consulta(cur, "origem_lead = 'google'", (f"COALESCE(NULLIF(utm_campaign, ''), '{_SEM_UTM}')", curso, modal), ini)
+    g = _consulta(cur, "origem_lead = 'google'", (f"COALESCE(NULLIF(utm_campaign, ''), '{_SEM_UTM}')", curso, modal, _SITE), ini)
     google = {
         "por_campanha": _agregar(g, 1, hoje),
         "por_curso": _agregar(g, 2, hoje, _SEM_CURSO),
         "por_modalidade": _agregar(g, 3, hoje, _SEM_MODALIDADE),
+        "por_site": _agregar(g, 4, hoje, _SEM_SITE),
     }
 
     m = _consulta(
         cur, "origem_lead = 'meta'",
         ("COALESCE(meta_ad_id, '(sem anúncio)')", "ad_nome",
          "COALESCE(NULLIF(ad_conjunto_nome, ''), '(sem conjunto)')",
-         "COALESCE(NULLIF(ad_campanha_nome, ''), '(sem campanha)')", curso, modal),
+         "COALESCE(NULLIF(ad_campanha_nome, ''), '(sem campanha)')", curso, modal, _SITE),
         ini,
     )
     meta = {
@@ -291,6 +393,7 @@ def midia(cur, hoje: date, semanas: int = 12) -> dict:
         "por_campanha": _agregar(m, 4, hoje),
         "por_curso": _agregar(m, 5, hoje, _SEM_CURSO),
         "por_modalidade": _agregar(m, 6, hoje, _SEM_MODALIDADE),
+        "por_site": _agregar(m, 7, hoje, _SEM_SITE),
     }
 
     w = _consulta(cur, "ref IS NOT NULL AND ref <> ''", ("ref", curso, modal), ini)
@@ -303,4 +406,4 @@ def midia(cur, hoje: date, semanas: int = 12) -> dict:
         "por_curso": _agregar(w, 2, hoje, _SEM_CURSO),
         "por_modalidade": _agregar(w, 3, hoje, _SEM_MODALIDADE),
     }
-    return {"google": google, "meta": meta, "whatsapp_site": whatsapp}
+    return {"google": google, "meta": meta, "whatsapp_site": whatsapp, "periodo": periodo(hoje, semanas)}

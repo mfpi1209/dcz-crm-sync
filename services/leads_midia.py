@@ -18,6 +18,8 @@ CHAVES_MIDIA: tuple[str, ...] = (
     "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term",
     "gclid", "ctwa_clid", "meta_ad_id",
     "ad_campanha_nome", "ad_conjunto_nome", "ad_nome",
+    "referrer",  # página de onde o lead veio (bwipo_contact_ads.referrer); o n8n do formulário não envia
+    "contact_source",  # origem do formulário (form-cruzeiro, form-eduit...): o n8n grava em contact.source
 )
 
 # Chaves que têm coluna de segundo toque (`<chave>_2`).
@@ -71,6 +73,13 @@ CREATE INDEX IF NOT EXISTS idx_leads_midia_origem ON leads_midia (origem_lead);
 CREATE INDEX IF NOT EXISTS idx_leads_midia_utm_campaign ON leads_midia (utm_campaign);
 CREATE INDEX IF NOT EXISTS idx_leads_midia_meta_ad ON leads_midia (meta_ad_id);
 CREATE INDEX IF NOT EXISTS idx_leads_midia_rgm ON leads_midia (rgm);
+ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS referrer TEXT;
+ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS contact_source TEXT;
+ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS origem_ultima TEXT;
+ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS ultimo_toque_em TIMESTAMPTZ;
+ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS canais_vistos TEXT;
+CREATE INDEX IF NOT EXISTS idx_leads_midia_contact ON leads_midia (contact_id);
+CREATE INDEX IF NOT EXISTS idx_leads_midia_tel ON leads_midia (telefone_norm);
 """
 
 
@@ -144,7 +153,10 @@ _SEL_ADS = ", ".join(f"a.{c} AS {c}" for c in bc._COLS)
 
 
 def ler_fonte(cur):
-    """Todos os negócios do Principal desde 01/10/2026, com origem de anúncio e matrícula do painel.
+    """Todos os negócios desde 01/10/2026, com origem de anúncio, matrícula do painel e `principal`.
+
+    Lê todos os pipelines: a reativação (n8n) move o negócio do Principal para outra fila, e a linha já
+    gravada precisa continuar recebendo matrícula e status. Linha nova só nasce do Principal (`sincronizar`).
 
     Sem filtro incremental: exclusão no Bwipo (is_deleted), matrícula do SIAA (bwipo_painel_base) e origem
     coletada depois (bwipo_contact_ads) não mudam `bwipo_deals.synced_at`. O conjunto é pequeno e só as
@@ -156,11 +168,11 @@ def ler_fonte(cur):
                upper(COALESCE(d.status, '')) AS status, d.pipeline_name, d.stage_name,
                d.owner_id, d.owner_name, d.lost_reason, d.rgm_norm, d.created_at, d.closed_at,
                d.is_deleted, b.data_matricula AS matricula_data, b.situacao AS matricula_situacao,
-               (a.contact_id IS NOT NULL) AS coletado, {_SEL_ADS}
+               (a.contact_id IS NOT NULL) AS coletado, ({bc._PRINCIPAL}) AS principal, {_SEL_ADS}
         FROM bwipo_deals d
         LEFT JOIN bwipo_contact_ads a ON a.contact_id = d.contact_id
         LEFT JOIN bwipo_painel_base b ON b.rgm = d.rgm_norm
-        WHERE {bc._PRINCIPAL} AND d.number IS NOT NULL AND d.created_at >= %s
+        WHERE d.number IS NOT NULL AND d.created_at >= %s
         ORDER BY d.created_at
         """,
         (CORTE,),
@@ -191,6 +203,10 @@ def enriquecer_google_ads(cur, rgms):
         (rgms,),
     )
     return {r[0]: {"gbraid": r[1], "wbraid": r[2], "fbc": r[3], "ref": r[4], "nivel": r[5]} for r in cur.fetchall()}
+
+
+def _na_janela_do_rastro(criado_em, agora) -> bool:
+    return bool(criado_em) and agora - criado_em <= timedelta(hours=bc.JANELA_RASTRO_HORAS)
 
 
 def montar_linha(fonte, existente, extra):
@@ -226,13 +242,36 @@ def montar_linha(fonte, existente, extra):
 
     # origem do lead: só é (re)calculada enquanto não houver origem definida (pendente = contato ainda não coletado)
     anterior = existente.get("origem_lead")
-    if anterior and anterior != "pendente":
+    calculada = classificar_origem({k: linha.get(k) for k in CHAVES_MIDIA} | {
+        c: fonte.get(c) for c in bc._COLS}, fonte.get("origem")) if fonte.get("coletado") else "pendente"
+    # "organico" quer dizer "sem rastro ainda": o n8n grava a campanha depois de criar o lead. Se o rastro
+    # chega nas primeiras JANELA_RASTRO_HORAS, ele é a origem da entrada; depois disso a origem fica.
+    trocou_organico = (anterior == "organico" and calculada not in ("organico", "pendente")
+                       and _na_janela_do_rastro(fonte.get("created_at"), agora))
+    if anterior and anterior != "pendente" and not trocou_organico:
         linha["origem_lead"] = anterior
-    elif not fonte.get("coletado"):
-        linha["origem_lead"] = "pendente"
     else:
-        linha["origem_lead"] = classificar_origem({k: linha.get(k) for k in CHAVES_MIDIA} | {
-            c: fonte.get(c) for c in bc._COLS}, fonte.get("origem"))
+        linha["origem_lead"] = calculada
+
+    # último toque: canal atual do contato (bwipo_contact_ads é regravado a cada negócio novo). A origem acima
+    # continua sendo a da entrada; aqui fica o canal mais recente e a sequência de canais (sem repetir em
+    # seguida). Congela quando o negócio já tem matrícula: é o canal que converteu.
+    if existente.get("matricula_em") and existente.get("origem_ultima"):
+        for k in ("origem_ultima", "canais_vistos", "ultimo_toque_em"):
+            linha[k] = existente.get(k)
+    else:
+        atual = classificar_origem({c: fonte.get(c) for c in bc._COLS}, fonte.get("origem")) if fonte.get("coletado") else None
+        anterior_u = existente.get("origem_ultima")
+        ultima = atual or (anterior_u if anterior_u and anterior_u != "pendente" else None) or linha["origem_lead"]
+        canais = [] if trocou_organico else [c for c in (existente.get("canais_vistos") or "").split(">") if c]
+        if not canais and linha["origem_lead"] != "pendente":
+            canais = [linha["origem_lead"]]
+        if ultima != "pendente" and (not canais or canais[-1] != ultima):
+            canais.append(ultima)
+        linha["origem_ultima"] = ultima
+        linha["canais_vistos"] = ">".join(canais) or None
+        mudou_canal = anterior_u is not None and anterior_u != ultima and not trocou_organico
+        linha["ultimo_toque_em"] = agora if mudou_canal else existente.get("ultimo_toque_em")
 
     # cancelado: nada é apagado. Cancelamento manual é pegajoso; o de "excluído no Bwipo" desfaz se o negócio voltar.
     cancelado = bool(existente.get("cancelado"))
@@ -252,6 +291,7 @@ _COLS_GRAVAR = [
     "ganho_em", "perdido_em", "motivo_perda", "rgm", "matricula_em", "matricula_situacao",
     *_EXTRAS, *CHAVES_MIDIA, *(f"{c}_2" for c in CHAVES_SEGUNDO_TOQUE), "segundo_toque_em",
     "cancelado", "cancelado_motivo", "cancelado_em",
+    "origem_ultima", "canais_vistos", "ultimo_toque_em",
 ]
 # colunas de origem: o que já está gravado nunca é trocado
 _PRESERVAR = {*_EXTRAS, *CHAVES_MIDIA, "segundo_toque_em"}
@@ -271,7 +311,7 @@ def gravar(cur, linhas):
             sets.append(f"{c} = CASE WHEN leads_midia.cancelado_motivo = '{MOTIVO_EXCLUIDO}' "
                         f"THEN EXCLUDED.{c} ELSE COALESCE(leads_midia.{c}, EXCLUDED.{c}) END")
         elif c == "origem_lead":
-            sets.append("origem_lead = CASE WHEN leads_midia.origem_lead IS NULL OR leads_midia.origem_lead = 'pendente'"
+            sets.append("origem_lead = CASE WHEN leads_midia.origem_lead IS NULL OR leads_midia.origem_lead IN ('pendente', 'organico')"
                         " THEN EXCLUDED.origem_lead ELSE leads_midia.origem_lead END")
         else:
             sets.append(f"{c} = EXCLUDED.{c}")
@@ -285,7 +325,7 @@ def gravar(cur, linhas):
     )
 
 
-_IGNORAR_NA_COMPARACAO = {"cancelado_em", "segundo_toque_em"}  # carimbos de hora: mudam sozinhos
+_IGNORAR_NA_COMPARACAO = {"cancelado_em", "segundo_toque_em", "ultimo_toque_em"}  # carimbos de hora: mudam sozinhos
 
 
 def mudou(linha: dict, existente: dict | None) -> bool:
@@ -310,6 +350,9 @@ def sincronizar():
             existentes = {}
             for i in range(0, len(numeros), 5000):
                 existentes.update(ler_existentes(cur_ads, numeros[i:i + 5000]))
+            # fora do Principal só atualiza o que já nasceu nele (negócio reativado em outra fila)
+            por_numero = {n: f for n, f in por_numero.items() if f.get("principal", True) or n in existentes}
+            fontes = list(por_numero.values())
             extras = enriquecer_google_ads(cur_ads, [f.get("rgm_norm") for f in por_numero.values()])
             linhas = [
                 montar_linha(f, existentes.get(n), extras.get(f.get("rgm_norm")))
