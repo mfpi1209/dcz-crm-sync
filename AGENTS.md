@@ -10,6 +10,44 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Regra:** `db.CAMPANHAS_MIDIA_ALLOWLIST` + `_ensure_campanhas_midia_page()` no boot (`app.py`): grava `campanhas_midia` em `user_permissions` para quem tem o login na lista (`username` ou `email_cruzeiro`). **Só concede, nunca revoga**: tirar alguém da lista não remove o acesso, e isso se faz na tela de Configurações.
 - **Não muda:** a aba Conferência (`/api/campanhas-midia/aceite`) continua só admin. Para outros usuários, a tela de Permissões segue sendo o caminho.
 
+### 2026-12-10 — Financeiro: turma = ciclo (calendário igual para graduação e pós)
+- **Pedido:** o calendário acadêmico não deve ter curso nem polo (são só filtros). A turma é por data, pelo ciclo, com a mesma regra para todos de graduação e pós.
+- **Regra:** `salvar_turma` com `ciclo` (AAAA/1 ou AAAA/2) grava a chave fixa `ciclo-AAAA/N` com nível/modalidade `todos` e sem curso/polo. Salvar o mesmo ciclo de novo = revisão (exige motivo).
+- **Vínculo automático:** `vincular_turmas_por_ciclo` liga `fin_matriculas.turma_chave` pela coluna `ciclo` para nível que contém "gradua" (Graduação e Pós-Graduação). Roda ao salvar o ciclo e no fim de `sincronizar_matriculas`. Vínculo manual (`vincular_turma`) nunca é sobrescrito.
+- **Não muda:** tabela `fin_turmas_calendario` (sem migração), turmas antigas por curso/nível continuam valendo, `_competencia` e a permanência financeira leem a turma como antes.
+
+### 2026-12-10 — Financeiro: revisão pós-#267 (executivo, três relógios, central de preparação)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** evoluir o módulo aprovado (sem reconstruir): visão executiva enxuta, vida útil por semestre e mesma maturidade, simuladores com cenários, central de preparação, marketing por 6 dimensões, correções de datas do caixa. Relatório em `docs/financeiro_v2.md`.
+- **Caixa pela data do recebimento:** `fatos.caixa` é somado por `date_trunc(fin_repasses_recebidos.data_recebimento)`, não mais pelo mês do pagamento do aluno. Payback e LTV realizado usam esse relógio.
+- **Duplicidade pela conciliação:** mês só com relatório (estimado) soma o caixa recebido nele + a comissão reportada **ainda não conciliada** (`fatos.pendente`, pelo mês do pagamento). Baixa conciliada até o corte sai da estimativa. Mês com extrato conferido = só caixa. Mês sem nada, mas com caixa conciliado, = caixa parcial. Nada é puxado para trás.
+- **Três relógios na tela:** `painel.relogios` (global) separa comissão por mês de pagamento, por competência (`l.competencia`, hoje vazia nos relatórios) e caixa por data de recebimento (conciliado e total).
+- **Semestre:** `painel.semestre_de` = jan–jun .1, jul–dez .2 pelo mês da confirmação. `semestres()` só tem Mi quando todas as coortes do semestre chegaram em Mi.
+- **Central de preparação:** `GET /api/financeiro/preparacao` (só leitura). Repasses (extrato) são **opcionais**: sem eles LTV e payback ficam "estimado". `GET /api/financeiro/custos/midia-sugestao` (P_REG) lê `meta_campaigns` e **não grava**. Google não tem gasto integrado.
+- **Simulação rápida:** `rapida(orc, cac, ltv, horizonte_meses=24, meta_ltv_cac=3)` devolve os cenários conservador (CAC +20%, LTV −15%), base e otimista (CAC −15%, LTV +15%). As respostas do front usam número de sequência (resposta velha é ignorada).
+- **Front:** padrão dos filtros = último mês fechado. CSV leva `dim`. Filtro ativo aparece como etiqueta removível. Selo novo "reportado".
+- **Não muda:** rotas, permissões, regras versionadas, `FINANCEIRO_USUARIOS`, o caso obrigatório da rápida.
+
+### 2026-12-10 — Financeiro: redesenho em 7 áreas (Inteligência Financeira)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** redesenho completo do módulo (navegação, visual claro/escuro, simuladores) e correção dos itens da auditoria. Sem merge e sem deploy até aprovação visual. Relatório em `docs/financeiro_redesenho.md`.
+- **Uma página só:** `frontend/src/paginas/financeiro/Modulo.tsx`. As rotas `financeiro`, `financeiro_dashboards` e `financeiro_simulador` continuam (permissões iguais) e abrem o módulo na área certa. No menu viram **um item só**, "Inteligência Financeira", que aponta para a primeira das três que a pessoa tem (`GRUPOS_FUNDIDOS` em `frontend/src/menu.ts`); `?area=` guarda a área. Área sem permissão some da barra.
+- **Caixa por mês de pagamento:** o gráfico "por mês de pagamento" soma o repasse pelo mês em que **o aluno pagou** (antes misturava reportada estimada com caixa conciliado de outro mês). Com filtro de segmento ele ignora o filtro e mostra o selo "todos os segmentos" (`escopo_por_mes_pagamento`).
+- **Comissão revisada:** `fin_pagamentos_aluno.chave_base` = chave do evento **sem** o valor da comissão. Linha nova com a mesma base e outro valor não entra como pagamento novo: vira `ja_importada` + pendência `comissao_revisada`. A chave de idempotência antiga não muda.
+- **Simulação rápida:** `POST /api/financeiro/simulador/rapida` (P_SIM), `simulador.rapida`: matrículas = orçamento ÷ CAC (para baixo), contribuição = matrículas × LTV. Caso obrigatório: 75.000 / 120 / 430 → 625, 268.750, 193.750, 3,58x.
+- **Simulador avançado:** mudar premissa marca o resultado como desatualizado e recalcula em 800 ms (AbortController; resposta velha descartada). "Usar histórico" limpa premissa que veio de histórico anterior e ficou sem base (o que foi digitado à mão fica).
+- **Lote preso:** no boot, lote em `processando`/`publicando` vira `erro` com nota (só no boot: não há job concorrente com 1 worker).
+- **Front sem fórmula continua:** cascata (`de`/`ate`), comparação (`variacao_pct`), payback de referência e acumulados vêm prontos de `painel.py`. Desconhecido = "sem dados" com o motivo, nunca zero; gráfico todo nulo mostra aviso em vez de eixo vazio.
+- **Não muda:** regras de comissão, versionamento, auditoria, permissões e a trava `FINANCEIRO_USUARIOS`.
+
+### 2026-12-09 — Inadimplência / Histórico: repasse em aberto (especulação) e repasse recuperado (planilha de comissão)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** na aba Histórico, os valores passam a ser de repasse da faculdade para a empresa. "Valor em aberto" vira **Repasse em aberto** = valor em aberto × 30% (fixo, com aviso de especulação; `PCT_REPASSE_ESPECULADO` em `routes/inad_historico.py`). "Valor recuperado" vira **Repasse recuperado**, com o valor real da planilha "Comissão Detalhado" (colunas RGM Aluno, Nr. Titulo, Tipo Titulo, Data Pgto, Tipo Pgto., Descrição Comissão, Valor Pago, Valor Comissão).
+- **Regra do repasse recuperado (`services/inad_historico.repasse_recuperado`):** só alunos `pagou` (evasão fora). A planilha não diz qual mensalidade foi paga, então: quem saiu de uma lista pagou aquele mês; quem saiu de várias pagou todas. Cada pagamento (Valor Comissão > 0, até a data da rodada) só se divide entre os meses cujo **corte da inadimplência** é anterior à data dele, na proporção da dívida. Corte = dia 25 da competência, ou a segunda-feira seguinte se o 25 cai no fim de semana (`corte_inadimplencia`; regra da empresa: passou do dia 25, está inadimplente). Não é a data do relatório de base: quem pagou entre o dia 25 e a base ainda aparece no relatório por causa da compensação, mas já pagava em atraso (em nov/2026 isso trouxe ~235 alunos e ~R\$ 18 mil). Teto por mês = dívida × % real do aluno (coluna J), para a mensalidade corrente paga junto não virar recuperado. Quem pagou sem comissão na planilha conta em `pagou_sem_comissao`.
+- **Dados:** card "Comissão (repasse)" no Upload Acadêmico (`POST /api/inadimplencia/historico/comissao`, página `update`); tabela `inad_hist_comissao` (sem nome do aluno; chave única evita duplicar no reenvio). O repasse é recalculado no upload da comissão e no de cada rodada (`inad_hist_resumo.repasse_recuperado`/`pagou_sem_comissao`), nunca na leitura. A planilha é mensal (fim do mês, com os pagamentos do mês); com a primeira (pagamentos de nov/2026) o repasse recuperado ficou em R$ 160.005,36 e novembro zerado (base 30/11).
+- **O que não muda:** aba Atual, contagens de alunos e % do Histórico.
+- **Testes:** `tests/test_inad_historico_nucleo.py` (repasse), `test_inad_historico_db.py` (comissão e recálculo), `test_inad_historico_rotas.py` (upload e resumo), `frontend/src/paginas/Inadimplencia.test.tsx` e `Update.test.tsx`.
+
 ### 2026-12-09 — Financeiro: piloto liberado só por login (FINANCEIRO_USUARIOS)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** liberar o módulo financeiro só para uma conta.

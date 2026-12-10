@@ -18,12 +18,13 @@ export const B = "/api/financeiro";
 export type Livre = Record<string, any>;
 
 /** GET/POST com a regra das rotas do financeiro: {ok: false, error} também é erro. */
-export async function req<T = Livre>(caminho: string, corpo?: unknown, metodo?: string): Promise<T> {
+export async function req<T = Livre>(caminho: string, corpo?: unknown, metodo?: string, sinal?: AbortSignal): Promise<T> {
   const init: RequestInit = corpo === undefined
     ? { method: metodo || "GET" }
     : corpo instanceof FormData
       ? { method: metodo || "POST", body: corpo }
       : { method: metodo || "POST", body: JSON.stringify(corpo), headers: { "Content-Type": "application/json" } };
+  if (sinal) init.signal = sinal;
   const j = await api<Livre>(caminho, init);
   if (j && j.ok === false) throw new Error(j.error || "Falha na operação");
   return j as T;
@@ -92,9 +93,10 @@ export const NOMES_METRICA: Record<string, string> = {
 export const nomeMetrica = (k: string) => NOMES_METRICA[k] || String(k).replace(/_/g, " ");
 
 /** Natureza do número: realizado, estimativa, projeção, indisponível ou premissa manual. */
-export type Natureza = "realizado" | "estimativa" | "projecao" | "indisponivel" | "manual";
+export type Natureza = "realizado" | "reportado" | "estimativa" | "projecao" | "indisponivel" | "manual";
 const NATUREZAS: Record<Natureza, [string, string, "ok" | "warn" | "bad" | "neutral"]> = {
   realizado: ["✓", "realizado", "ok"],
+  reportado: ["▤", "reportado", "neutral"],
   estimativa: ["◐", "estimativa", "warn"],
   projecao: ["◆", "projeção", "neutral"],
   indisponivel: ["⊘", "indisponível", "neutral"],
@@ -110,6 +112,25 @@ export function SeloNatureza({ natureza, titulo }: { natureza: Natureza; titulo?
   );
 }
 
+/** Legenda única dos selos (revisão 10/12/2026): o que cada natureza de valor quer dizer. */
+export const SIGNIFICADO_NATUREZA: Record<Natureza, string> = {
+  realizado: "caixa conferido ou fato comprovado",
+  reportado: "informado pela instituição no relatório, ainda não é caixa",
+  estimativa: "calculado com premissa (ex.: a instituição paga o que reporta)",
+  projecao: "futuro simulado a partir de premissas",
+  indisponivel: "falta dado: nunca é tratado como zero",
+  manual: "premissa digitada por você",
+};
+export function LegendaNaturezas({ so }: { so?: Natureza[] }) {
+  const lista = so || (["realizado", "reportado", "estimativa", "projecao", "indisponivel"] as Natureza[]);
+  return (
+    <details className="text-xs" style={{ color: "var(--text-muted)" }}>
+      <summary className="cursor-pointer inline-flex flex-wrap items-center gap-2">Como ler os valores: {lista.map((x) => <SeloNatureza key={x} natureza={x} />)}</summary>
+      <ul className="mt-2 grid gap-1 sm:grid-cols-2">{lista.map((x) => <li key={x}><SeloNatureza natureza={x} /> {SIGNIFICADO_NATUREZA[x]}</li>)}</ul>
+    </details>
+  );
+}
+
 /** Natureza de uma métrica: indisponível sem valor (exceto "não alcançado", que é resultado calculado). */
 export function naturezaDe(m: Livre | null | undefined): Natureza {
   if (!m || (nulo(m.valor) && m.status !== "nao_alcancado")) return "indisponivel";
@@ -117,7 +138,7 @@ export function naturezaDe(m: Livre | null | undefined): Natureza {
   return m.cobertura === "validado" ? "realizado" : "estimativa";
 }
 
-export function Cartao({ titulo, nota, children, acoes }: { titulo?: string; nota?: ReactNode; children: ReactNode; acoes?: ReactNode }) {
+export function Cartao({ titulo, nota, children, acoes }: { titulo?: ReactNode; nota?: ReactNode; children: ReactNode; acoes?: ReactNode }) {
   return (
     <section className="cartao p-5 flex flex-col gap-3">
       {(titulo || acoes) && (
@@ -358,6 +379,11 @@ export function GraficoFin({ tipo = "line", rotulos, series, formato = "brl", de
     });
     return () => g.destroy();
   }, [tipo, rotulos, series, formato, tema]);
+  if (!series.some((x) => x.dados.some((v) => !nulo(v)))) return (
+    <p className="text-sm py-6 text-center" role="status" style={{ color: "var(--text-muted)" }}>
+      Sem dados para este gráfico no período (valores desconhecidos não são desenhados como zero).
+    </p>
+  );
   return (
     <div style={{ height: altura }}>
       <canvas ref={tela} role="img" aria-label={descricao} />

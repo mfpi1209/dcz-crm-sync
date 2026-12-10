@@ -92,6 +92,7 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
   };
 
   const resumo = resumoQ.data;
+  const pctEsp = resumo?.pct_repasse_especulado ?? 30;
   const pos = resumo?.posicao ?? null;
   const opcoesLista = (pos?.tabela ?? []).flatMap((t) => {
     const pontos = resumo?.series.find((s) => s.competencia === t.competencia)?.pontos ?? [];
@@ -172,24 +173,28 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
         <>
           <p className="text-xs -mb-3" style={{ color: "var(--text-muted)" }}>Posição em {fmtData(pos.data)}</p>
           <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-            <Indicador rotulo="Devendo" valor={fmt(pos.cartoes.alunos_devendo)} rodape={`${reais(pos.cartoes.valor_aberto)} em aberto`} />
+            <Indicador rotulo="Devendo" valor={fmt(pos.cartoes.alunos_devendo)} rodape={`${reais(pos.cartoes.repasse_aberto)} de repasse em aberto`} />
             <Indicador rotulo="Pagaram" valor={fmt(pos.cartoes.pagaram)} rodape="desde a rodada anterior" />
             <Indicador rotulo="Saíram do curso" valor={fmt(pos.cartoes.sairam)} rodape="desde a rodada anterior" />
             <Indicador rotulo="Sem matrícula encontrada" valor={fmt(pos.cartoes.sem_matricula)} rodape="fora do Matriculados" />
-            {pos.cartoes.valor_recuperado >= 1_000_000 ? (
+            {pos.cartoes.repasse_recuperado >= 1_000_000 ? (
               <Indicador
-                rotulo="Valor recuperado"
-                valor={`R$ ${(pos.cartoes.valor_recuperado / 1_000_000).toFixed(2).replace(".", ",")} mi`}
-                rodape={`${reais(pos.cartoes.valor_recuperado)} acumulado`}
+                rotulo="Repasse recuperado"
+                valor={`R$ ${(pos.cartoes.repasse_recuperado / 1_000_000).toFixed(2).replace(".", ",")} mi`}
+                rodape={`${reais(pos.cartoes.repasse_recuperado)} · planilha de comissão`}
               />
             ) : (
-              <Indicador rotulo="Valor recuperado" valor={reais(pos.cartoes.valor_recuperado)} rodape="acumulado" />
+              <Indicador rotulo="Repasse recuperado" valor={reais(pos.cartoes.repasse_recuperado)} rodape="planilha de comissão" />
             )}
           </div>
 
           <div className="text-xs flex flex-col gap-1" style={{ color: "var(--text-muted)" }}>
             <p>“Pagou” inclui acordos e renegociações: a planilha não diferencia.</p>
-            <p>O valor em aberto inclui juros e pode subir mesmo com alunos pagando.</p>
+            <p>{`Repasse em aberto é especulação: ${pctEsp}% de repasse sobre o valor em aberto (que inclui juros).`}</p>
+            <p>
+              Repasse recuperado é o valor real da planilha de comissão, só de quem saiu da inadimplência pagando (quem
+              saiu de vários meses tem o repasse dividido entre eles). O teto por mês é a dívida × % real de repasse do aluno.
+            </p>
           </div>
 
           <QuadrosPorMes
@@ -199,16 +204,17 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
             metrica={{ campo: "alunos_devendo", formatar: fmt, melhorQuando: "cai", variacao: "pct" }}
           />
           <QuadrosPorMes
-            titulo="Valor em aberto (R$)"
+            titulo="Repasse em aberto (R$)"
             icone="payments"
             resumo={resumo}
+            nota={`Especulação: ${pctEsp}% de repasse sobre o valor em aberto.`}
             metrica={{
-              campo: "valor_aberto",
+              campo: "repasse_aberto",
               formatar: reais,
               formatarEixo: (v) => (Math.abs(v) >= 1000 ? `R$ ${fmt(Math.round(v / 1000))} mil` : reais(v)),
               melhorQuando: "cai",
               variacao: "pct",
-              extra: (p) => `Média por aluno: ${reais(Number(p.media_por_aluno))}`,
+              extra: (p) => `Por aluno: ${reais((Number(p.media_por_aluno) * pctEsp) / 100)}`,
             }}
           />
           <QuadrosPorMes
@@ -231,11 +237,11 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
                   <tr>
                     <th className="text-left">Competência</th>
                     <th className="text-right">Alunos (1ª rodada → agora)</th>
-                    <th className="text-right">Valor em aberto</th>
+                    <th className="text-right">Repasse em aberto</th>
                     <th className="text-right">Pagaram</th>
                     <th className="text-right">Saíram</th>
                     <th className="text-right">Sem matrícula</th>
-                    <th className="text-right">Valor recuperado</th>
+                    <th className="text-right">Repasse recuperado</th>
                     <th className="text-right">% alunos</th>
                     <th className="text-right">% valor</th>
                   </tr>
@@ -245,11 +251,18 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
                     <tr key={t.competencia}>
                       <td>{t.label}</td>
                       <td className="text-right tabular-nums">{`${fmt(t.base_alunos)} → ${fmt(t.alunos_devendo)}`}</td>
-                      <td className="text-right tabular-nums whitespace-nowrap">{reais(t.valor_aberto)}</td>
+                      <td className="text-right tabular-nums whitespace-nowrap">{reais(t.repasse_aberto)}</td>
                       <td className="text-right tabular-nums">{fmt(t.pagaram_total)}</td>
                       <td className="text-right tabular-nums">{fmt(t.sairam_total)}</td>
                       <td className="text-right tabular-nums">{fmt(t.sem_matricula_total)}</td>
-                      <td className="text-right tabular-nums whitespace-nowrap">{reais(t.valor_recuperado)}</td>
+                      <td className="text-right tabular-nums whitespace-nowrap">
+                        {reais(t.repasse_recuperado)}
+                        {t.pagou_sem_comissao > 0 && (
+                          <span className="block text-[11px]" style={{ color: "var(--text-muted)" }}>
+                            {`${fmt(t.pagou_sem_comissao)} sem comissão`}
+                          </span>
+                        )}
+                      </td>
                       <td className="text-right tabular-nums">{fmtPct(t.pct_recuperado_alunos)}</td>
                       <td className="text-right tabular-nums">{fmtPct(t.pct_recuperado_valor)}</td>
                     </tr>

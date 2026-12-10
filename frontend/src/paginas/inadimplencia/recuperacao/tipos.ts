@@ -14,6 +14,8 @@ export interface PontoResumo {
   competencia: string;
   alunos_devendo: number;
   valor_aberto: number;
+  /** Especulação: valor em aberto × pct_repasse_especulado (30%). */
+  repasse_aberto: number;
   media_por_aluno: number;
   pct_recuperado_alunos: number;
   pct_recuperado_valor: number;
@@ -33,6 +35,10 @@ export interface LinhaTabela {
   valor_recuperado: number;
   pct_recuperado_alunos: number;
   pct_recuperado_valor: number;
+  repasse_aberto: number;
+  /** Real: planilha de comissão, só de quem pagou a dívida. */
+  repasse_recuperado: number;
+  pagou_sem_comissao: number;
 }
 
 export interface Resumo {
@@ -50,9 +56,13 @@ export interface Resumo {
       sem_matricula: number;
       entraram: number;
       valor_recuperado: number;
+      repasse_aberto: number;
+      repasse_recuperado: number;
+      pagou_sem_comissao: number;
     };
     tabela: LinhaTabela[];
   };
+  pct_repasse_especulado: number;
 }
 
 export interface AlunoHistorico {

@@ -2,6 +2,7 @@
 (transação controlada por quem chama) e não fazem commit."""
 from __future__ import annotations
 
+import re
 import json
 import os
 from collections import defaultdict
@@ -129,8 +130,35 @@ def listar_turmas(cur, historico=False):
     return _rows(cur)
 
 
+CICLO_RE = re.compile(r"^\d{4}/[12]$")
+NIVEIS_CICLO_SQL = "m.nivel ILIKE '%%gradua%%'"     # Graduação e Pós-Graduação
+
+
+def chave_ciclo(ciclo: str) -> str:
+    return f"ciclo-{ciclo}"
+
+
+def vincular_turmas_por_ciclo(cur) -> int:
+    """Turma = ciclo (10/12/2026): a mesma data vale para todos os cursos e polos de graduação e pós.
+    Preenche a turma de quem está sem turma (ou numa turma de ciclo que mudou). Vínculo manual não é tocado."""
+    cur.execute(f"""UPDATE fin_matriculas m SET turma_chave = t.chave, atualizado_em = NOW()
+                    FROM fin_turmas_calendario t
+                    WHERE t.vigente AND t.chave LIKE 'ciclo-%%' AND m.ciclo = t.codigo_turma AND {NIVEIS_CICLO_SQL}
+                      AND (m.turma_chave IS NULL OR (m.turma_chave LIKE 'ciclo-%%' AND m.turma_chave <> t.chave))""")
+    return cur.rowcount
+
+
 def salvar_turma(cur, d: dict, usuario, motivo):
-    """Nova turma ou nova revisão (a anterior é preservada, não vigente). Retorna (nova, impacto)."""
+    """Nova turma ou nova revisão (a anterior é preservada, não vigente). Retorna (nova, impacto).
+
+    Com `ciclo` (ex.: '2026/2'), a turma vale para toda graduação e pós daquele ciclo: sem curso, polo,
+    nível ou modalidade. A chave é fixa por ciclo, então salvar o mesmo ciclo de novo é uma revisão."""
+    ciclo = (d.get("ciclo") or "").strip()
+    if ciclo:
+        if not CICLO_RE.match(ciclo):
+            raise ValueError("Ciclo no formato AAAA/1 ou AAAA/2 (ex.: 2026/2).")
+        d = {**d, "chave": chave_ciclo(ciclo), "instituicao_codigo": None, "nivel": "todos", "modalidade": "todos",
+             "curso": None, "polo": None, "codigo_turma": ciclo}
     chave = d.get("chave") or f"{d.get('instituicao_codigo') or 'x'}-{d['nivel']}-{d['modalidade']}-{d['codigo_turma']}".lower()
     cur.execute("SELECT * FROM fin_turmas_calendario WHERE chave = %s AND vigente FOR UPDATE", (chave,))
     ant = _rows(cur)
@@ -147,8 +175,9 @@ def salvar_turma(cur, d: dict, usuario, motivo):
                  mes(d.get("primeira_competencia")) if d.get("primeira_competencia") else None,
                  d.get("periodicidade") or "mensal", usuario, motivo))
     nova = _rows(cur)[0]
+    novas = vincular_turmas_por_ciclo(cur) if ciclo else 0
     cur.execute("SELECT COUNT(*) FROM fin_matriculas WHERE turma_chave = %s", (chave,))
-    impacto = {"matriculas_vinculadas": cur.fetchone()[0], "requer_reprocessamento": bool(ant)}
+    impacto = {"matriculas_vinculadas": cur.fetchone()[0], "vinculadas_agora": novas, "requer_reprocessamento": bool(ant)}
     auditar(cur, usuario, "turma", chave, "revisar" if ant else "criar", motivo, ant, nova)
     return nova, impacto
 
@@ -414,8 +443,9 @@ def sincronizar_matriculas(cur, usuario):
     ev = cur.rowcount
     rev = revincular_pagamentos(cur, usuario)
     cursos = preencher_cursos(cur)
+    turmas_ciclo = vincular_turmas_por_ciclo(cur)
     out = {"inseridas": ins, "atualizadas": upd, "eventos": ev, "pagamentos_religados": rev["religados"],
-           "cursos_preenchidos": cursos}
+           "cursos_preenchidos": cursos, "turmas_por_ciclo": turmas_ciclo}
     auditar(cur, usuario, "matriculas", None, "sincronizar", None, None, out)
     return out
 
@@ -526,6 +556,27 @@ def chaves_existentes(cur, chaves):
     return {r[0] for r in cur.fetchall()}
 
 
+def preencher_chave_base(cur) -> int:
+    """Pagamentos gravados antes da chave_base (10/12/2026): calcula a partir da linha normalizada."""
+    cur.execute("""SELECT p.id, l.normalizado FROM fin_pagamentos_aluno p JOIN fin_linhas_importadas l ON l.id = p.linha_id
+                   WHERE p.chave_base IS NULL""")
+    linhas = [(imp.chave_base(n), pid) for pid, n in cur.fetchall()]
+    if linhas:
+        execute_values(cur, "UPDATE fin_pagamentos_aluno p SET chave_base = v.b FROM (VALUES %s) v(b, id) WHERE p.id = v.id",
+                       linhas, page_size=5000)
+    return len(linhas)
+
+
+def bases_existentes(cur, bases) -> dict:
+    """chave_base → comissão reportada vigente (centavos) dos pagamentos já gravados."""
+    if not bases:
+        return {}
+    cur.execute("""SELECT p.chave_base, l.valor_centavos FROM fin_pagamentos_aluno p
+                   LEFT JOIN fin_lancamentos_comissao l ON l.pagamento_id = p.id AND l.tipo = 'reportada' AND l.vigente
+                   WHERE p.chave_base = ANY(%s)""", (list(bases),))
+    return {b: v for b, v in cur.fetchall()}
+
+
 def gravar_previa(cur, imp_id, previa, ja_publicado_id=None):
     if not previa.get("ok"):
         cur.execute("UPDATE fin_importacoes SET status = 'erro', erros = %s WHERE id = %s",
@@ -569,7 +620,7 @@ def publicar_importacao(cur, imp_id, usuario):
     if not imp_ or imp_[0]["status"] != "previa":
         raise ValueError("Só uma prévia pode ser publicada.")
     imp_ = imp_[0]
-    cur.execute("SELECT id, n_linha, chave_evento, status, normalizado FROM fin_linhas_importadas WHERE importacao_id = %s",
+    cur.execute("SELECT id, n_linha, chave_evento, status, normalizado, erro FROM fin_linhas_importadas WHERE importacao_id = %s",
                 (imp_id,))
     linhas = _rows(cur)
     validas = [l for l in linhas if l["status"] == "valida"]
@@ -612,13 +663,14 @@ def publicar_importacao(cur, imp_id, usuario):
             cob_id[r[1]] = r[0]
 
     # 2) pagamentos (idempotentes pela chave do evento)
-    pags = [(l["chave_evento"], imp.FONTE_REPASSE, imp_id, l["id"], l["mid"], l["vinc"] if l["mid"] else None, cob_id.get(l["idf"]),
+    pags = [(l["chave_evento"], imp.chave_base(l["normalizado"]), imp.FONTE_REPASSE, imp_id, l["id"], l["mid"],
+             l["vinc"] if l["mid"] else None, cob_id.get(l["idf"]),
              l["normalizado"]["instituicao_codigo"], l["normalizado"]["rgm"], l["normalizado"]["data_pagamento"],
              l["normalizado"]["valor_pago"], l["comp"], l["normalizado"]["rubrica"], l["normalizado"]["tipo_pagamento"],
              l["normalizado"]["natureza"], l["normalizado"]["categoria_comissao"]) for l in validas]
     pag_id = {}
     if pags:
-        for r in execute_values(cur, """INSERT INTO fin_pagamentos_aluno (chave_evento, fonte, importacao_id, linha_id, matricula_id,
+        for r in execute_values(cur, """INSERT INTO fin_pagamentos_aluno (chave_evento, chave_base, fonte, importacao_id, linha_id, matricula_id,
                                 vinculo, cobranca_id, instituicao_codigo, rgm, data_pagamento, valor_recebido_centavos, competencia,
                                 rubrica, tipo_pagamento, natureza, categoria_comissao) VALUES %s
                                 ON CONFLICT (chave_evento) DO NOTHING RETURNING id, chave_evento""", pags, page_size=2000, fetch=True):
@@ -678,6 +730,16 @@ def publicar_importacao(cur, imp_id, usuario):
     if lancs:
         execute_values(cur, """INSERT INTO fin_lancamentos_comissao (pagamento_id, matricula_id, tipo, valor_centavos, percentual,
                        regra_id, competencia, data_referencia, fonte, importacao_id, calculo_versao) VALUES %s""", lancs, page_size=2000)
+    revisadas = {imp.chave_base(l["normalizado"]): l for l in linhas
+                 if l["status"] == "ja_importada" and (l.get("erro") or "").startswith(imp.REVISADA)}
+    if revisadas:
+        cur.execute("SELECT chave_base, id FROM fin_pagamentos_aluno WHERE chave_base = ANY(%s)", (list(revisadas),))
+        for base, pid_ in cur.fetchall():
+            l = revisadas[base]
+            pend.append(("comissao_revisada", "pagamento", str(pid_), imp_id,
+                         Json({"n_linha": l["n_linha"], "nova_comissao_centavos": l["normalizado"].get("valor_comissao"),
+                               "detalhe": l["erro"]})))
+        resumo["comissao_revisada"] = len(revisadas)
     for l in linhas:
         if l["status"] == "duplicada_arquivo":
             pend.append(("duplicidade_suspeita", "linha_importada", str(l["id"]), imp_id, Json({"n_linha": l["n_linha"]})))

@@ -19,6 +19,8 @@ export interface GrupoMenu {
   titulo: string;
   icone: string;
   itens: ItemMenu[];
+  /** Grupo fundido num item só: todas as telas que ele representa (para achar o grupo da tela aberta). */
+  inclui?: string[];
 }
 
 /** Seção do topo do menu: as fixadas do usuário ou, sem elas, as mais usadas. */
@@ -46,6 +48,10 @@ export const GRUPOS_DO_MENU: { nome: string; titulo: string; icone: string }[] =
   { nome: "ti", titulo: "TI", icone: "memory" },
   { nome: "sistema", titulo: "Sistema", icone: "settings" },
 ];
+
+/** Grupos cujas telas abrem a mesma página: viram um item só, que aponta para a primeira tela permitida.
+ * 10/12/2026: as três telas do Financeiro abrem o mesmo módulo (Inteligência Financeira). */
+const GRUPOS_FUNDIDOS: Record<string, string> = { financeiro: "Inteligência Financeira" };
 
 /** Telas que saíram do menu mas seguem com permissão e título (ex.: "Inscrições", substituída pela Inscrição - Automática em 30/11/2026). */
 const RETIRADAS_DO_MENU: ReadonlySet<string> = new Set(["inscricao"]);
@@ -87,7 +93,9 @@ export function montarMenu(
     const unicas = paginas.filter((p) => !usadas.has(p));
     unicas.forEach((p) => usadas.add(p));
     if (unicas.length) {
-      grupos.push({ nome: g.nome, titulo: g.titulo, icone: g.icone, itens: unicas.map((p) => item(p, telasNovas)) });
+      const fundido = GRUPOS_FUNDIDOS[g.nome];
+      const itens = fundido ? [{ ...item(unicas[0], telasNovas), titulo: fundido }] : unicas.map((p) => item(p, telasNovas));
+      grupos.push({ nome: g.nome, titulo: g.titulo, icone: g.icone, itens, ...(fundido ? { inclui: unicas } : {}) });
     }
   }
 
@@ -124,5 +132,5 @@ function secaoFixadas(
 
 /** Grupo do menu que contém a tela, ou null (tela avulsa). */
 export function grupoDaTela(menu: Menu, pagina: string): GrupoMenu | null {
-  return menu.grupos.find((g) => g.itens.some((i) => i.pagina === pagina)) ?? null;
+  return menu.grupos.find((g) => g.itens.some((i) => i.pagina === pagina) || !!g.inclui?.includes(pagina)) ?? null;
 }

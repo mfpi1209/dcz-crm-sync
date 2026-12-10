@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Abas, Aviso, baixar, Cartao, DetalheMetrica, GraficoFin, Kpi, type Livre, mes, type Natureza, naturezaDe, nulo, numero, reais, req, SeloNatureza,
   Tabela, textoErro, valorDe, valorMetrica, ValorSinal,
@@ -72,7 +72,7 @@ const DIST_PADRAO = (): Dist => ({
 const natOrigem = (o: Livre | string | undefined): [Natureza, string] =>
   typeof o === "string" ? [o as Natureza, ""] : [(o?.natureza || "manual") as Natureza, o?.base || ""];
 
-export function FinanceiroSimulador() {
+export function FinanceiroSimulador({ embutido }: { embutido?: boolean } = {}) {
   const status = useQuery({ queryKey: ["financeiro", "status"], queryFn: () => req("/api/financeiro/status") });
   const podeSalvar = !!status.data?.permissoes?.financeiro_simulador;
   const semPerm = podeSalvar ? undefined : "Precisa da permissão Planejamento e Simulação";
@@ -93,6 +93,12 @@ export function FinanceiroSimulador() {
   const [aba, setAba] = useState<Aba>("resumo");
   const [detalhe, setDetalhe] = useState<Livre | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // auditoria item 3: mudar premissa marca o resultado como desatualizado e recalcula (300 ms de espera,
+  // a requisição anterior é cancelada); resposta velha nunca sobrescreve a nova.
+  const [desatualizado, setDesatualizado] = useState(false);
+  const emVoo = useRef<AbortController | null>(null);
+  const seq = useRef(0);   // só a resposta da última chamada vale, mesmo se o cancelamento chegar tarde
+  const primeira = useRef(true);
 
   const salvos = useQuery({
     queryKey: ["financeiro", "cenarios"], enabled: aba === "salvos" || aba === "metas",
@@ -135,20 +141,36 @@ export function FinanceiroSimulador() {
   }
 
   async function simular(c = corpo()) {
+    emVoo.current?.abort();
+    const ctl = new AbortController();
+    emVoo.current = ctl;
+    const meu = ++seq.current;
     setOcupado(true);
     setMsg({ t: "Simulando…" });
     try {
-      const u = (await req(`${S}/simular`, c)).data;
+      const u = (await req(`${S}/simular`, c, "POST", ctl.signal)).data;
+      if (ctl.signal.aborted || meu !== seq.current) return false;
       setUltimo(u);
+      setDesatualizado(false);
       setMsg({ t: `Simulado: ${u.inicio}, ${u.horizonte_meses} meses · simulador ${u.simulador_versao} · motor ${u.motor_versao}` });
       return true;
     } catch (e) {
-      setMsg({ t: textoErro(e), erro: true });
+      if (ctl.signal.aborted || meu !== seq.current) return false;
+      setMsg({ t: `${textoErro(e)} O resultado abaixo é das premissas anteriores.`, erro: true });
       return false;
     } finally {
-      setOcupado(false);
+      if (emVoo.current === ctl) setOcupado(false);
     }
   }
+
+  useEffect(() => {
+    if (primeira.current) { primeira.current = false; return; }
+    if (!ultimo) return;          // ainda não simulou: nada a recalcular
+    setDesatualizado(true);
+    const t = window.setTimeout(() => { simular(); }, 800);
+    return () => window.clearTimeout(t);
+  }, [p, segs, saz, cen, dist]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => emVoo.current?.abort(), []);
 
   async function usarHistorico(filtros: Record<string, string>) {
     setHistMsg("Calculando…");
@@ -158,12 +180,23 @@ export function FinanceiroSimulador() {
       const novoP = { ...p };
       const novaOrigem = { ...origem };
       let n = 0;
+      // auditoria item 4: premissa que veio de um histórico anterior e agora não tem base é limpa
+      // (não fica o número velho como se fosse do novo recorte); o que foi digitado à mão fica.
+      const doHistorico = (k: string) => origem[k] && typeof origem[k] === "object" && origem[k].natureza !== "manual";
       Object.entries(s).forEach(([k, x]) => {
-        if (k === "segmentos" || k === "curva_pagantes_pct" || nulo(x?.valor)) return;
+        if (k === "segmentos" || k === "curva_pagantes_pct") return;
+        if (nulo(x?.valor)) {
+          if (doHistorico(k)) { novoP[k] = ""; novaOrigem[k] = { natureza: "indisponivel", base: x?.motivo || "sem base no histórico" }; }
+          return;
+        }
         novoP[k] = String(x.valor);
         novaOrigem[k] = { natureza: x.natureza, base: x.base };
         n++;
       });
+      if (!s.curva_pagantes_pct?.valor && doHistorico("curva_pagantes_pct")) {
+        novoP.curva_pagantes_pct = "";
+        novaOrigem.curva_pagantes_pct = { natureza: "indisponivel", base: s.curva_pagantes_pct?.motivo || "sem base no histórico" };
+      }
       if (s.curva_pagantes_pct?.valor) {
         novoP.curva_pagantes_pct = s.curva_pagantes_pct.valor.join("; ");
         novaOrigem.curva_pagantes_pct = { natureza: s.curva_pagantes_pct.natureza, base: s.curva_pagantes_pct.base, pontos: s.curva_pagantes_pct.pontos };
@@ -175,6 +208,9 @@ export function FinanceiroSimulador() {
         })));
         novaOrigem.segmentos = { natureza: "estimativa", base: "participação realizada; mensalidade e comissão estimadas do histórico" };
         n++;
+      } else if (doHistorico("segmentos")) {
+        setSegs([{ nome: "", participacao_pct: "", mensalidade: "", comissao_pct: "" }]);
+        novaOrigem.segmentos = { natureza: "indisponivel", base: "sem base no histórico deste recorte" };
       }
       setP(novoP);
       setOrigem(novaOrigem);
@@ -384,12 +420,12 @@ export function FinanceiroSimulador() {
 
   return (
     <div className="max-w-7xl mx-auto flex flex-col gap-5">
-      <header>
+      {!embutido && <header>
         <h1 className="text-2xl font-bold">Planejamento e Simulação</h1>
         <p className="text-sm" style={{ color: "var(--text-muted)" }}>
           Projeções a partir de premissas. Os cálculos vêm do mesmo motor dos dashboards; nada aqui é resultado realizado.
         </p>
-      </header>
+      </header>}
 
       <Cartao>
         <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: "var(--text-muted)" }}>
@@ -397,13 +433,14 @@ export function FinanceiroSimulador() {
           {(["realizado", "estimativa", "projecao", "indisponivel", "manual"] as Natureza[]).map((n) => <SeloNatureza key={n} natureza={n} />)}
         </div>
 
+        <p className="text-sm">Comece pelos grupos <b>2</b> e <b>3</b>. Os demais refinam a projeção e começam fechados: abra só o que quiser ajustar.</p>
         <form onSubmit={(e) => {
           e.preventDefault();
           const v: Record<string, string> = {};
           new FormData(e.currentTarget).forEach((x, k) => { if (typeof x === "string" && x.trim()) v[k] = x.trim(); });
           usarHistorico(v);
         }}>
-          <Grupo titulo="1 · Partir do histórico (opcional)" largo>
+          <Grupo titulo="1 · Partir do histórico (opcional)" largo fechado>
             <div style={grade}>
               {([["de", "Coorte de", "month", ym(-5)], ["ate", "Coorte até", "month", ym(0)], ["data_corte", "Data de corte", "date", ""],
                 ["polo", "Polo", "text", ""], ["modalidade", "Modalidade", "text", ""]] as string[][]).map(([n, r, t, d]) => (
@@ -423,7 +460,7 @@ export function FinanceiroSimulador() {
 
         <form autoComplete="off" className="flex flex-col gap-3" onSubmit={(e) => { e.preventDefault(); simular(); }}>
           <div className="grid gap-3 lg:grid-cols-2">
-            <Grupo titulo="2 · Calendário e horizonte">
+            <Grupo titulo="2 · Calendário e horizonte (essencial)">
               <div style={grade}>
                 {campo({ k: "inicio", rotulo: "Início", tipo: "month" })}
                 {campo({ k: "horizonte_meses", rotulo: "Horizonte (meses)", tipo: "number" })}
@@ -441,7 +478,7 @@ export function FinanceiroSimulador() {
                 </div>
               </details>
             </Grupo>
-            <Grupo titulo="3 · Aquisição">
+            <Grupo titulo="3 · Aquisição (essencial)">
               <div style={grade}>
                 <label className="flex flex-col gap-1"><span className="rotulo">Informar</span>
                   <select className="controle" value={p.modo_aquisicao || "investimento"} onChange={(e) => mudarP("modo_aquisicao", e.target.value)}>
@@ -453,7 +490,7 @@ export function FinanceiroSimulador() {
                 {campo({ k: "custos_aquisicao_fixos_mensal", rotulo: "Custos fixos de aquisição/mês (R$)", titulo: "equipe comercial, ferramentas, comissões de captação" })}
               </div>
             </Grupo>
-            <Grupo largo titulo={<>4 · Mix, mensalidade e comissão {origem.segmentos && <SeloNatureza natureza={nSeg} titulo={bSeg} />}</>}>
+            <Grupo largo fechado titulo={<>4 · Mix, mensalidade e comissão {origem.segmentos && <SeloNatureza natureza={nSeg} titulo={bSeg} />}</>}>
               <div className="overflow-x-auto">
                 <table className="tabela-cartao w-full text-sm">
                   <thead><tr><th className="text-left">Segmento</th><th className="text-left">Participação %</th><th className="text-left">Mensalidade (R$)</th><th className="text-left">Comissão Eduit %</th><th /></tr></thead>
@@ -477,7 +514,7 @@ export function FinanceiroSimulador() {
                 <span className="text-xs" style={{ color: "var(--text-muted)" }}>Comissão padrão das regras publicadas: 30% no EAD e 25% nos demais.</span>
               </div>
             </Grupo>
-            <Grupo titulo="5 · Permanência e custos">
+            <Grupo fechado titulo="5 · Permanência e custos">
               <div style={grade}>
                 {campo({ k: "curva_pagantes_pct", rotulo: "Curva de pagantes % (M0; M1; M2…)", dica: "100; 92; 88; 85", largo: true })}
                 {campo({ k: "retencao_mensal_apos_pct", rotulo: "Retenção mensal após a curva %" })}
@@ -485,14 +522,14 @@ export function FinanceiroSimulador() {
                 {campo({ k: "custos_recorrentes_fixos_mes", rotulo: "Custos recorrentes fixos/mês (R$)" })}
               </div>
             </Grupo>
-            <Grupo titulo="6 · Metas de rentabilidade e payback">
+            <Grupo fechado titulo="6 · Metas de rentabilidade e payback">
               <div style={grade}>
                 {campo({ k: "meta_ltv_cac_min", rotulo: "LTV/CAC mínimo" })}
                 {campo({ k: "meta_payback_max_meses", rotulo: "Payback máximo (meses)", tipo: "number" })}
                 {campo({ k: "meta_margem_min_pct", rotulo: "Margem mínima após aquisição %" })}
               </div>
             </Grupo>
-            <Grupo largo titulo="7 · Ajustes dos cenários">
+            <Grupo largo fechado titulo="7 · Ajustes dos cenários">
               <div className="overflow-x-auto">
                 <table className="tabela-cartao w-full text-sm">
                   <thead><tr><th className="text-left">Cenário</th>{COLS_AJ.map((a) => <th key={a} className="text-left">{AJ[a]}{a === "permanencia_pp" ? "" : " %"}</th>)}</tr></thead>
@@ -521,21 +558,28 @@ export function FinanceiroSimulador() {
         </form>
       </Cartao>
 
+      {desatualizado && ultimo && (
+        <div className="caixa-aviso" data-tom="warn" role="status">
+          {ocupado ? "Recalculando com as premissas novas…" : "As premissas mudaram: o resultado abaixo é da simulação anterior."}
+          {!ocupado && <button type="button" className="controle ml-2" onClick={() => simular()}>Simular agora</button>}
+        </div>
+      )}
       <Abas abas={ABAS} atual={aba} aoTrocar={setAba} rotulo="Visões do simulador" />
       <ComoUsar pagina={TUTORIAL_SIMULADOR} aba={aba} nomeAba={ABAS.find(([k]) => k === aba)?.[1]} />
       {naProjecao && (ultimo!.avisos || []).length > 0 && <Aviso>{ultimo!.avisos.map((a: string) => <div key={a}>• {a}</div>)}</Aviso>}
-      {visao()}
+      <div className={desatualizado ? "fin-recalc" : undefined}>{visao()}</div>
       {detalhe && <DetalheMetrica titulo={nome(String(detalhe.nome || "").replace(/_projetad[oa]$/, ""))} m={detalhe} aoFechar={() => setDetalhe(null)} />}
     </div>
   );
 }
 
-function Grupo({ titulo, children, largo }: { titulo: ReactNode; children: ReactNode; largo?: boolean }) {
+/** Grupos progressivos (revisão 10/12/2026): 2 e 3 abertos (o essencial); os demais refinam e começam fechados. */
+function Grupo({ titulo, children, largo, fechado }: { titulo: ReactNode; children: ReactNode; largo?: boolean; fechado?: boolean }) {
   return (
-  <fieldset className="flex flex-col gap-2 p-3 rounded-xl" style={{ border: "1px solid var(--border-subtle)", gridColumn: largo ? "1 / -1" : undefined }}>
-    <legend className="text-sm font-semibold px-1">{titulo}</legend>
-    {children}
-  </fieldset>
+  <details open={!fechado} className="flex flex-col gap-2 p-3 rounded-xl" style={{ border: "1px solid var(--border-subtle)", gridColumn: largo ? "1 / -1" : undefined }}>
+    <summary className="text-sm font-semibold px-1 cursor-pointer">{titulo}</summary>
+    <div className="flex flex-col gap-2 mt-2">{children}</div>
+  </details>
   );
 }
 

@@ -196,6 +196,9 @@ CREATE TABLE IF NOT EXISTS fin_pagamentos_aluno (
 CREATE INDEX IF NOT EXISTS idx_fin_pag_matr ON fin_pagamentos_aluno (matricula_id, data_pagamento);
 CREATE INDEX IF NOT EXISTS idx_fin_pag_data ON fin_pagamentos_aluno (data_pagamento);
 CREATE INDEX IF NOT EXISTS idx_fin_pag_cobranca ON fin_pagamentos_aluno (cobranca_id) WHERE cobranca_id IS NOT NULL;
+-- 10/12/2026: a mesma baixa sem o valor da comissão (comissão revisada num relatório posterior não entra de novo)
+ALTER TABLE fin_pagamentos_aluno ADD COLUMN IF NOT EXISTS chave_base TEXT;
+CREATE INDEX IF NOT EXISTS idx_fin_pag_chave_base ON fin_pagamentos_aluno (chave_base);
 
 CREATE TABLE IF NOT EXISTS fin_lancamentos_comissao (
     id             BIGSERIAL PRIMARY KEY,

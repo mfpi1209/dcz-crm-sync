@@ -2,17 +2,37 @@ import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { type ReactNode, useState } from "react";
 import { chaves } from "../chaves";
 import type { Aviso } from "../../../fixadas";
-import type { Job } from "../tipos";
+import type { EstadoTratativa, Job } from "../tipos";
 import { postar } from "./chamarOk";
 import { Confirmar } from "./Confirmar";
-import { textoErro } from "./formato";
+import { TRATATIVA, textoErro } from "./formato";
 import { useAdmin } from "./papel";
 import { type AcaoJob, pedidoDaLoja } from "./TabelaJobs";
 
-interface Pedido { acao: AcaoJob; job: Job; motivo?: string }
+interface Pedido { acao: AcaoJob; job: Job; motivo?: string; estado?: EstadoTratativa | "" }
+
+const OPCOES_TRATATIVA: { valor: EstadoTratativa | ""; nome: string; ajuda: string }[] = [
+  { valor: "em_analise", nome: "Em análise", ajuda: "alguém está olhando" },
+  { valor: "revisado", nome: "Revisado", ajuda: "conferido, falta concluir" },
+  { valor: "resolvido", nome: "Resolvido", ajuda: "nada mais a fazer" },
+  { valor: "", nome: "Pendente", ajuda: "tira a marcação" },
+];
+
+/** Estado sugerido ao abrir: o atual, ou "Resolvido". */
+const estadoInicial = (j: Job): EstadoTratativa | "" =>
+  j.tratativa && j.tratativa.estado !== "pendente" ? j.tratativa.estado : "resolvido";
 
 function textosDoPedido({ acao, job }: Pedido) {
   const id = job.id;
+  if (acao === "tratar") {
+    return {
+      titulo: `Tratativa de ${id}`,
+      texto: "Marca para a equipe como esta inscrição está sendo tratada. Não mexe na loja, no SIAA nem no CRM Bwipo. Se a inscrição rodar de novo, volta a pendente.",
+      acao: "Salvar tratativa",
+      perigo: false,
+      alertaTexto: false,
+    };
+  }
   if (acao === "devolver") {
     return {
       titulo: `Devolver ${id} ao CRM Bwipo?`,
@@ -95,7 +115,8 @@ export function useAcoesJob(mostrar: (tipo: Aviso["tipo"], texto: string) => voi
   const cliente = useQueryClient();
   const [pedido, setPedido] = useState<Pedido | null>(null);
   const executar = useMutation({
-    mutationFn: ({ acao, job, motivo }: Pedido): Promise<{ jaDevolvido?: boolean }> => {
+    mutationFn: ({ acao, job, motivo, estado }: Pedido): Promise<{ jaDevolvido?: boolean }> => {
+      if (acao === "tratar") return postar(`orq/fila/${job.id}/tratativa`, { estado: estado ?? "", ...(motivo ? { nota: motivo } : {}) });
       if (acao === "ignorarBloqueio") return postar(`orq/fila/${job.id}/reprocessar-ignorando-bloqueio`, motivo ? { motivo } : {});
       if (acao === "naoVinculou") return postar(`orq/fila/${job.id}/nao-vinculou`, motivo ? { motivo } : {});
       if (acao === "desfazerNaoVinculou") return postar(`orq/fila/${job.id}/nao-vinculou`, { desfazer: true });
@@ -104,12 +125,14 @@ export function useAcoesJob(mostrar: (tipo: Aviso["tipo"], texto: string) => voi
       if (acao === "devolver") return postar<{ jaDevolvido?: boolean }>(`orq/crm1/retorno/devolver/${job.id}`);
       return postar(`orq/fila/${job.id}/${acao}${acao === "reprocessar" && job.status === "revisao" ? "?force=true" : ""}`);
     },
-    onSuccess: (r, { acao, job }) => {
+    onSuccess: (r, { acao, job, estado }) => {
       setPedido(null);
       const id = job.id;
       mostrar(
         "sucesso",
-        acao === "cancelar"
+        acao === "tratar"
+          ? estado ? `${id} marcada como ${TRATATIVA[estado]?.rotulo ?? estado}.` : `${id} voltou a pendente.`
+          : acao === "cancelar"
           ? `${id} cancelada.`
           : acao === "naoVinculou"
             ? `${id} marcada como não vinculada ao SIAA. Reescrever na loja liberado.`
@@ -136,7 +159,7 @@ export function useAcoesJob(mostrar: (tipo: Aviso["tipo"], texto: string) => voi
   const t = pedido ? textosDoPedido(pedido) : null;
 
   return {
-    acoes: { admin, onAcao: (acao, job) => { executar.reset(); setPedido({ acao, job }); } },
+    acoes: { admin, onAcao: (acao, job) => { executar.reset(); setPedido({ acao, job, ...(acao === "tratar" ? { estado: estadoInicial(job) } : {}) }); } },
     confirmacao:
       pedido && t ? (
         <Confirmar
@@ -145,7 +168,28 @@ export function useAcoesJob(mostrar: (tipo: Aviso["tipo"], texto: string) => voi
           acao={t.acao}
           perigo={t.perigo}
           alertaTexto={t.alertaTexto}
-          campoMotivo={["ignorarBloqueio", "naoVinculou", "reescrever"].includes(pedido.acao) ? "Motivo (opcional)" : undefined}
+          campoMotivo={pedido.acao === "tratar" ? "Nota (opcional)" : ["ignorarBloqueio", "naoVinculou", "reescrever"].includes(pedido.acao) ? "Motivo (opcional)" : undefined}
+          extra={
+            pedido.acao === "tratar" ? (
+              <fieldset className="flex flex-col gap-1.5">
+                <legend className="text-xs font-semibold mb-1" style={{ color: "var(--text-secondary)" }}>Situação da tratativa</legend>
+                {OPCOES_TRATATIVA.map((o) => (
+                  <label key={o.valor || "pendente"} className="flex items-center gap-2 text-sm cursor-pointer" style={{ color: "var(--text-primary)" }}>
+                    <input
+                      type="radio"
+                      name="tratativa"
+                      value={o.valor}
+                      checked={(pedido.estado ?? "") === o.valor}
+                      disabled={executar.isPending}
+                      onChange={() => setPedido({ ...pedido, estado: o.valor })}
+                    />
+                    <span className="font-semibold">{o.nome}</span>
+                    <span className="text-xs" style={{ color: "var(--text-muted)" }}>{o.ajuda}</span>
+                  </label>
+                ))}
+              </fieldset>
+            ) : undefined
+          }
           ocupado={executar.isPending}
           erro={executar.error ? textoErro(executar.error) : null}
           onConfirmar={(motivo) => executar.mutate({ ...pedido, motivo })}

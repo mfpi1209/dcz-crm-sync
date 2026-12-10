@@ -1665,6 +1665,13 @@ def _ensure_financeiro_tables():
         try:
             with conn.cursor() as cur:
                 _fin_repo.instalar(cur)
+                # boot (10/12/2026): a thread da prévia/publicação morreu com o processo antigo. A publicação é
+                # uma transação só, então nada ficou pela metade: o lote vira 'erro' e pode ser descartado.
+                cur.execute("""UPDATE fin_importacoes SET status = 'erro',
+                               erros = erros || '["interrompido por reinício do servidor; descarte e envie de novo"]'::jsonb
+                               WHERE status IN ('processando', 'publicando')""")
+                if cur.rowcount:
+                    logger.warning("Financeiro: %s lote(s) interrompido(s) pelo reinício marcados como erro", cur.rowcount)
             conn.commit()
         finally:
             conn.close()

@@ -148,7 +148,8 @@ def fin_turma_salvar():
     d = _corpo()
 
     def f(cur):
-        for c in ("nivel", "modalidade", "codigo_turma", "inicio_aulas"):
+        obrig = ("ciclo", "inicio_aulas") if d.get("ciclo") or "nivel" not in d else ("nivel", "modalidade", "codigo_turma", "inicio_aulas")
+        for c in obrig:
             if not d.get(c):
                 raise ValueError(f"Campo obrigatório: {c}")
         dd = {**d, "inicio_aulas": _data(d["inicio_aulas"]), "fim_previsto": _data(d.get("fim_previsto")),
@@ -343,8 +344,11 @@ def fin_importacao_previa():
         prev = imp.preparar(cab, linhas, set())
         if prev.get("ok"):
             chaves = repo.chaves_existentes(cur, [l["chave_evento"] for l in prev["linhas"] if l["chave_evento"]])
-            if chaves:
-                prev = imp.preparar(cab, linhas, chaves)
+            repo.preencher_chave_base(cur)
+            bases = repo.bases_existentes(cur, [imp.chave_base(l["normalizado"]) for l in prev["linhas"]
+                                                if l["chave_evento"] and l["chave_evento"] not in chaves])
+            if chaves or bases:
+                prev = imp.preparar(cab, linhas, chaves, bases)
         imp.anexar_conferencia(prev, conferencia)
         repo.gravar_previa(cur, imp_id, prev, ja)
     threading.Thread(target=_rodar, args=(processar, imp_id), daemon=True).start()
@@ -552,6 +556,58 @@ def _dash_dados(visao):
         finally:
             conn.close()
     return painel.com_cache(chave, calcular, forcar=request.args.get("fresh") == "1")
+
+
+@financeiro_bp.route("/api/financeiro/opcoes")
+@exige_pagina(P_DASH, P_CONS, P_SIM)
+def fin_opcoes():
+    """Valores existentes para os filtros (polo, curso, modalidade, nível, instituição, campanha)."""
+    def f(cur):
+        out = {}
+        for col in ("polo", "curso", "modalidade", "nivel", "instituicao_codigo"):
+            cur.execute(f"""SELECT DISTINCT {col} FROM fin_matriculas WHERE valida AND COALESCE({col}, '') <> ''
+                            ORDER BY 1 LIMIT 2000""")
+            out[col] = [r[0] for r in cur.fetchall()]
+        cur.execute("""SELECT DISTINCT campanha FROM fin_atribuicoes WHERE vigente AND COALESCE(campanha, '') <> ''
+                       ORDER BY 1 LIMIT 2000""")
+        out["campanha"] = [r[0] for r in cur.fetchall()]
+        return out
+    return _tx(f)
+
+
+@financeiro_bp.route("/api/financeiro/preparacao")
+@exige_pagina(*TODAS, P_DASH, P_SIM)
+def fin_preparacao():
+    """Central de preparação: fontes, configurações, pendências e indicadores habilitados (só leitura)."""
+    try:
+        corte = date.fromisoformat(request.args.get("data_corte") or date.today().isoformat())
+    except ValueError:
+        return jsonify({"ok": False, "error": "Data de corte inválida."}), 400
+    return _tx(lambda cur: painel.preparacao(cur, corte))
+
+
+@financeiro_bp.route("/api/financeiro/custos/midia-sugestao")
+@exige_pagina(P_REG)
+def fin_midia_sugestao():
+    """Gasto de mídia que as integrações já trazem no mês (Meta), para conferir antes de lançar. Não grava."""
+    def f(cur):
+        comp = mes_str(request.args.get("competencia"))
+        if not comp:
+            raise ValueError("Informe o mês.")
+        return painel.sugestao_midia(cur, comp)
+    return _tx(f)
+
+
+@financeiro_bp.route("/api/financeiro/simulador/rapida", methods=["POST"])
+@exige_pagina(P_SIM)
+def fin_sim_rapida():
+    """Hipótese simplificada (orçamento, CAC, LTV); sem banco e sem gravar nada."""
+    from financeiro import simulador as sim_
+    d = _corpo()
+    try:
+        return jsonify({"ok": True, "data": _seguro(sim_.rapida(d.get("orcamento"), d.get("cac"), d.get("ltv"), d.get("horizonte_meses"), d.get("meta_ltv_cac")))})
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
 
 
 @financeiro_bp.route("/api/financeiro/dash/<visao>")

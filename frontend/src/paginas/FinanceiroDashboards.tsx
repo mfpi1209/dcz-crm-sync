@@ -128,7 +128,7 @@ export function FinanceiroDashboards() {
   );
 }
 
-type CelT = (p: { m: Livre | null | undefined }) => ReactNode;
+export type CelT = (p: { m: Livre | null | undefined }) => ReactNode;
 const Grade2 = ({ children }: { children: ReactNode }) => <div className="grid gap-5 lg:grid-cols-2">{children}</div>;
 
 function Executiva({ d, abrir }: { d: Livre; abrir: (m: Livre) => void }) {
@@ -329,7 +329,7 @@ function Segmento({ d, Cel, titulo, dims, aoDim }: { d: Livre; Cel: CelT; titulo
   );
 }
 
-function Qualidade({ d, Cel }: { d: Livre; Cel: CelT }) {
+export function Qualidade({ d, Cel }: { d: Livre; Cel: CelT }) {
   const fontes: string[] = d.fontes_esperadas;
   const meses = [...new Set((d.cobertura as Livre[]).map((c) => c.competencia as string))].sort();
   const st = (f: string, m: string) => {

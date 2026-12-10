@@ -63,7 +63,7 @@ export function Financeiro() {
   );
 }
 
-type PropsAba = { perm: Perm; avisar: (t: string, tom?: "ok" | "bad" | "warn") => void };
+export type PropsAba = { perm: Perm; avisar: (t: string, tom?: "ok" | "bad" | "warn") => void };
 
 const S1 = "1. A regra", S2 = "2. Quando vale", S3 = "3. Para quais pagamentos (em branco = todos)", S4 = "4. Desempate e registro";
 const CAMPOS_REGRA: CampoForm[] = [
@@ -114,13 +114,7 @@ function EscopoRegra({ r }: { r: Livre }) {
   );
 }
 const CAMPOS_TURMA: CampoForm[] = [
-  { nome: "chave", rotulo: "Chave (vazio = nova)" },
-  { nome: "instituicao_codigo", rotulo: "Instituição" },
-  { nome: "nivel", rotulo: "Nível", obrigatorio: true },
-  { nome: "modalidade", rotulo: "Modalidade", obrigatorio: true },
-  { nome: "codigo_turma", rotulo: "Código da turma", obrigatorio: true },
-  { nome: "curso", rotulo: "Curso (opcional)" },
-  { nome: "polo", rotulo: "Polo (opcional)" },
+  { nome: "ciclo", rotulo: "Ciclo", obrigatorio: true, dica: "2026/2", ajuda: "vale para toda graduação e pós deste ciclo" },
   { nome: "inicio_aulas", rotulo: "Início das aulas", tipo: "date", obrigatorio: true },
   { nome: "fim_previsto", rotulo: "Fim previsto", tipo: "date" },
   { nome: "primeira_competencia", rotulo: "1ª competência de cobrança", tipo: "month" },
@@ -142,7 +136,9 @@ const CAMPOS_CUSTO: CampoForm[] = [
   { nome: "descricao", rotulo: "Descrição" },
 ];
 
-function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba & { parametros: Livre; recarregarStatus: () => void }) {
+/** so: "custos" = só gasto de mídia e custos (área Receitas e despesas); "config" = o resto (Administração). */
+export function Configuracoes({ perm, parametros, avisar, recarregarStatus, so }: PropsAba & { parametros: Livre; recarregarStatus: () => void; so?: "custos" | "config" }) {
+  const formMidia = useRef<HTMLDivElement | null>(null);
   const q = useQuery({
     queryKey: ["financeiro", "config"],
     queryFn: async () => {
@@ -189,6 +185,7 @@ function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba 
   const d = q.data;
   return (
     <div className="flex flex-col gap-5">
+      {so !== "custos" && <>
       <Cartao titulo="Regras de comissão" nota="Quanto a Eduit ganha de cada pagamento. Toda regra nasce como rascunho: Simule para ver o impacto e só então Publique.">
         <Tabela linhas={d?.regras || []} vazio={q.isLoading ? "Carregando…" : "Nenhuma regra."} colunas={[
           ["Regra", (r) => (
@@ -241,28 +238,35 @@ function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba 
         )}
       </Cartao>
 
-      <Cartao titulo="Calendário acadêmico (turmas)" nota='Alterar uma turma cria nova revisão; a anterior fica preservada. Matrícula sem turma válida fica como "turma não definida".'>
+      <Cartao titulo="Calendário acadêmico (ciclos)" nota='A turma é o ciclo da matrícula (ex.: 2026/2): a mesma data vale para todos os cursos e polos de graduação e pós. Salvar um ciclo que já existe cria nova revisão (a anterior fica preservada). Curso e polo ficam nos filtros.'>
         {perm.financeiro_regras && (
-          <Formulario campos={CAMPOS_TURMA} botao="Salvar turma" ocupado={ocupado} aoEnviar={async (v, f) => {
+          <Formulario campos={CAMPOS_TURMA} botao="Salvar ciclo" ocupado={ocupado} aoEnviar={async (v, f) => {
             let impacto: Livre | null = null;
             const ok = await rodar(async () => { impacto = (await req(`${B}/turmas`, v)).data?.impacto; });
             if (ok) {
               f.reset();
               const i = impacto as Livre | null;
-              avisar(i?.requer_reprocessamento ? `Nova revisão. ${i.matriculas_vinculadas} matrículas vinculadas: reprocesse para aplicar.` : "Turma salva.", "ok");
+              avisar(i?.requer_reprocessamento ? `Nova revisão. ${i.matriculas_vinculadas} matrículas vinculadas: reprocesse para aplicar.`
+                : `Ciclo salvo. ${i?.matriculas_vinculadas ?? 0} matrículas de graduação e pós vinculadas.`, "ok");
             }
           }} />
         )}
-        <Tabela linhas={d?.turmas || []} vazio={q.isLoading ? "Carregando…" : "Nenhuma turma."} colunas={[
-          ["Chave", (t) => `${t.chave} · r${t.revisao}`], ["Inst.", (t) => t.instituicao_codigo], ["Nível/mod.", (t) => `${t.nivel} / ${t.modalidade}`],
-          ["Turma", (t) => t.codigo_turma], ["Aulas", (t) => `${t.inicio_aulas} → ${t.fim_previsto || "?"}`],
+        <Tabela linhas={d?.turmas || []} vazio={q.isLoading ? "Carregando…" : "Nenhum ciclo cadastrado."} colunas={[
+          ["Ciclo", (t) => String(t.chave).startsWith("ciclo-") ? t.codigo_turma : `${t.codigo_turma} (${t.nivel} / ${t.modalidade}, antiga)`],
+          ["Revisão", (t) => `r${t.revisao}`], ["Aulas", (t) => `${t.inicio_aulas} → ${t.fim_previsto || "?"}`],
           ["1ª competência", (t) => t.primeira_competencia ? String(t.primeira_competencia).slice(0, 7) : <Selo tom="warn">desconhecida</Selo>],
         ]} />
       </Cartao>
 
+      </>}
+      {so !== "config" && <>
       <Cartao titulo="Gasto de mídia do mês"
         nota="O total gasto no mês em cada plataforma, como aparece no Google Ads e no Gerenciador de Anúncios do Meta. Deixe em branco a plataforma que não souber (não vira zero). Lançar o mesmo mês de novo substitui o anterior. É isso que libera o CAC de mídia do mês.">
-        {perm.financeiro_regras ? (
+        {perm.financeiro_regras ? (<div ref={formMidia} className="flex flex-col gap-3">
+          <SugestaoMidia aoUsar={(mesV, meta) => {
+            const set = (n: string, x: string) => { const el = formMidia.current?.querySelector<HTMLInputElement>(`input[name="${n}"]`); if (el) el.value = x; };
+            set("competencia", mesV); if (meta) set("meta", meta.replace(".", ","));
+          }} />
           <Formulario botao="Lançar gasto do mês" ocupado={ocupado} campos={[
             { nome: "competencia", rotulo: "Mês", tipo: "month", obrigatorio: true },
             { nome: "google", rotulo: "Google Ads (R$)" },
@@ -270,7 +274,7 @@ function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba 
             { nome: "outros", rotulo: "Outras mídias (R$)" },
           ]} aoEnviar={async (v, f) => {
             if (await rodar(() => req(`${B}/custos/midia-mes`, v), "Gasto de mídia lançado.")) f.reset();
-          }} />
+          }} /></div>
         ) : <Aviso tom="warn">Lançar custos exige a permissão de regras do financeiro.</Aviso>}
       </Cartao>
 
@@ -290,6 +294,8 @@ function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba 
         ]} />
       </Cartao>
 
+      </>}
+      {so !== "custos" && <>
       <Cartao titulo="Parâmetros e bases">
         <ul className="text-sm flex flex-col gap-1">
           {Object.entries(parametros).map(([k, v]) => (
@@ -324,11 +330,12 @@ function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba 
           )}
         </div>
       </Cartao>
+      </>}
     </div>
   );
 }
 
-function Importacao({ perm, avisar }: PropsAba) {
+export function Importacao({ perm, avisar }: PropsAba) {
   const q = useQuery({ queryKey: ["financeiro", "importacoes"], queryFn: async () => (await req(`${B}/importacoes`)).data as Livre[] });
   const andando = (q.data || []).some((i) => ["processando", "publicando"].includes(i.status));
   // Enquanto a prévia/publicação roda em thread no servidor, atualiza a cada 4 s (como a antiga).
@@ -483,7 +490,7 @@ function ResumoLote({ t, erros }: { t: Livre; erros: string[] }) {
   );
 }
 
-function Pendencias({ perm, avisar }: PropsAba) {
+export function Pendencias({ perm, avisar }: PropsAba) {
   const [tipo, setTipo] = useState("");
   const q = useQuery({
     queryKey: ["financeiro", "pendencias", tipo],
@@ -525,7 +532,7 @@ function Pendencias({ perm, avisar }: PropsAba) {
   );
 }
 
-function Repasses({ perm, avisar }: PropsAba) {
+export function Repasses({ perm, avisar }: PropsAba) {
   const q = useQuery({
     queryKey: ["financeiro", "repasses"],
     queryFn: async () => {
@@ -609,7 +616,7 @@ function Repasses({ perm, avisar }: PropsAba) {
   );
 }
 
-function Cobertura({ perm, avisar }: PropsAba) {
+export function Cobertura({ perm, avisar }: PropsAba) {
   const q = useQuery({ queryKey: ["financeiro", "cobertura"], queryFn: async () => (await req(`${B}/cobertura`)).data as Livre[] });
   const enviar = useEnvio(avisar);
   return (
@@ -632,7 +639,7 @@ function Cobertura({ perm, avisar }: PropsAba) {
   );
 }
 
-function Metricas({ perm, avisar }: PropsAba) {
+export function Metricas({ perm, avisar }: PropsAba) {
   const [r, setR] = useState<Livre | null>(null);
   const [ocupado, setOcupado] = useState(false);
   async function calcular(v: Record<string, string>, gravar: boolean) {
@@ -692,4 +699,35 @@ function nuloOuValor(m: Livre | null | undefined) {
     return <Selo tom="warn">{m.status === "nao_atingiu" ? "não atingiu" : m.status === "indisponivel" ? "indisponível" : m.status}</Selo>;
   }
   return valorMetrica(m);
+}
+
+
+/** Consulta o gasto de mídia que as integrações já trazem (hoje: Meta, via webhook de campanhas) para conferir
+ * e copiar para o lançamento. Não grava nada: quem lança confere com a fatura. Google traz leads, não gasto. */
+function SugestaoMidia({ aoUsar }: { aoUsar: (mes: string, meta: string | null) => void }) {
+  const [mesV, setMes] = useState("");
+  const [r, setR] = useState<Livre | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer">Buscar o gasto nas integrações do painel</summary>
+      <div className="flex flex-wrap items-end gap-2 mt-2">
+        <label className="flex flex-col gap-1"><span className="rotulo">Mês</span>
+          <input type="month" className="controle" value={mesV} onChange={(e) => setMes(e.target.value)} /></label>
+        <button type="button" className="controle" disabled={!mesV} onClick={async () => {
+          setErro(null); setR(null);
+          try { setR((await req(`${B}/custos/midia-sugestao?competencia=${mesV}`)).data); } catch (e) { setErro(textoErro(e)); }
+        }}>Consultar</button>
+        {r && <button type="button" className="controle" disabled={!r.meta} onClick={() => aoUsar(mesV, r.meta)}>Usar no formulário</button>}
+      </div>
+      {erro && <p role="alert" style={{ color: "var(--negativo)" }}>{erro}</p>}
+      {r && (
+        <ul className="mt-2 text-xs list-disc pl-5" role="status">
+          <li>Meta: {r.meta ? `R$ ${String(r.meta).replace(".", ",")} (${r.fontes?.meta})` : "sem valor nas integrações"}</li>
+          <li>Google: informe pela fatura do Google Ads.</li>
+          {(r.observacoes || []).map((o: string) => <li key={o}>{o}</li>)}
+        </ul>
+      )}
+    </details>
+  );
 }

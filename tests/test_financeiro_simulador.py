@@ -188,3 +188,35 @@ def test_reutiliza_as_funcoes_do_motor(monkeypatch):
     monkeypatch.setattr(mt, "payback", lambda *a, **k: chamadas.append(a) or original(*a, **k))
     sim.simular(BASE)
     assert chamadas, "payback do simulador deve vir de metricas.payback"
+
+
+def test_simulacao_rapida_caso_obrigatorio():
+    """Redesenho 10/12/2026: R$ 75.000, CAC R$ 120, LTV R$ 430 → 625 mat., R$ 268.750, R$ 193.750, 3,58x."""
+    from decimal import Decimal
+    from financeiro import simulador as s
+    r = s.rapida(75000, 120, 430)
+    assert (r["matriculas"], r["contribuicao"], r["resultado_apos_aquisicao"], r["ltv_cac"]) == (
+        625, Decimal("268750.00"), Decimal("193750.00"), Decimal("3.58"))
+    assert r["natureza"] == "hipotese_simplificada"
+    assert s.rapida(1000, 300, 100)["matriculas"] == 3                     # não existe meia matrícula
+    import pytest
+    for args in ((None, 120, 430), (75000, 0, 430), (-1, 120, 430)):
+        with pytest.raises(ValueError):
+            s.rapida(*args)
+
+
+def test_simulacao_rapida_cenarios_meta_e_horizonte():
+    from financeiro import simulador as s
+    r = s.rapida(75000, 120, 430, 36, "4")
+    assert r["horizonte_ltv_meses"] == 36 and "36 meses" in r["observacao"]
+    assert r["atinge_meta"] is False and r["cac_maximo_para_meta"] == Decimal("107.50")   # 430 / 4
+    c = {x["cenario"]: x for x in r["cenarios"]}
+    assert c["base"]["matriculas"] == 625 and c["base"]["premissa"] == "valores informados"
+    assert c["conservador"]["cac"] == Decimal("144.00") and c["conservador"]["ltv"] == Decimal("365.50")
+    assert c["conservador"]["matriculas"] == 520                                              # 75000 / 144
+    assert c["otimista"]["cac"] == Decimal("102.00") and c["otimista"]["ltv"] == Decimal("494.50")
+    assert c["conservador"]["resultado_apos_aquisicao"] < c["base"]["resultado_apos_aquisicao"] < c["otimista"]["resultado_apos_aquisicao"]
+    assert s.rapida(75000, 120, 430)["meta_ltv_cac"] == Decimal("3") and s.rapida(75000, 120, 430)["atinge_meta"] is True
+    for h, m in ((0, 3), (24, 0), ("x", 3)):
+        with pytest.raises(ValueError):
+            s.rapida(75000, 120, 430, h, m)

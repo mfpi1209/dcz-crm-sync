@@ -539,3 +539,56 @@ def simular(premissas: dict, distribuicao: dict | None = None) -> dict:
         "cac_maximo": cac_maximo(P, u), "sensibilidade": sensibilidade(P), "cenarios": cenarios(P),
         "distribuicao": distribuir(P, distribuicao), "resumo": resumo(P),
     }
+
+
+CENARIOS_RAPIDA = (   # premissas identificadas (revisão 10/12/2026); base = valores informados
+    ("conservador", "CAC 20% maior e LTV 15% menor", Decimal("1.20"), Decimal("0.85")),
+    ("base", "valores informados", Decimal("1"), Decimal("1")),
+    ("otimista", "CAC 15% menor e LTV 15% maior", Decimal("0.85"), Decimal("1.15")),
+)
+
+
+def _rapida_conta(o: Decimal, c: Decimal, l_: Decimal) -> dict:
+    n = (o / c).to_integral_value(rounding="ROUND_DOWN")          # valores em centavos (_brl)
+    contrib = n * l_
+    return {"matriculas": int(n), "contribuicao": _reais(contrib), "resultado_apos_aquisicao": _reais(contrib - o),
+            "ltv_cac": (l_ / c).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP), "investimento_usado": _reais(n * c),
+            "cac": _reais(c), "ltv": _reais(l_), "orcamento": _reais(o)}
+
+
+def rapida(orcamento, cac, ltv, horizonte_meses=None, meta_ltv_cac=None) -> dict:
+    """Simulação rápida (redesenho 10/12/2026): hipótese simplificada, não é a projeção mensal.
+
+    matrículas = orçamento ÷ CAC operacional (inteiro, para baixo: não existe meia matrícula);
+    contribuição = matrículas × LTV de contribuição; resultado = contribuição − orçamento; LTV/CAC = LTV ÷ CAC.
+    Ex.: R$ 75.000, CAC R$ 120, LTV R$ 430 → 625 matrículas, R$ 268.750, R$ 193.750, 3,58x.
+    horizonte_meses: em quantos meses o LTV informado é realizado (só rótulo; padrão 24).
+    meta_ltv_cac: meta de LTV/CAC (padrão 3); devolve se a base atinge e o CAC máximo para atingir.
+    """
+    o, c, l_ = _brl(orcamento, "orçamento"), _brl(cac, "CAC operacional"), _brl(ltv, "LTV de contribuição")
+    if o is None or c is None or l_ is None:
+        raise ValueError("Informe orçamento, CAC e LTV.")
+    if o < 0 or l_ < 0:
+        raise ValueError("Orçamento e LTV não podem ser negativos.")
+    if c <= 0:
+        raise ValueError("CAC precisa ser maior que zero.")
+    try:
+        h = 24 if horizonte_meses in (None, "") else int(str(horizonte_meses))
+        meta = Decimal("3") if meta_ltv_cac in (None, "") else Decimal(str(meta_ltv_cac).replace(",", "."))
+    except (ValueError, ArithmeticError) as e:
+        raise ValueError("Horizonte e meta precisam ser números.") from e
+    if not 1 <= h <= 120:
+        raise ValueError("Horizonte do LTV entre 1 e 120 meses.")
+    if meta <= 0:
+        raise ValueError("A meta de LTV/CAC precisa ser maior que zero.")
+    base = _rapida_conta(o, c, l_)
+    cen = []
+    for nome, premissa, fc, fl in CENARIOS_RAPIDA:
+        r = base if nome == "base" else _rapida_conta(o, (c * fc).quantize(Decimal("1")), (l_ * fl).quantize(Decimal("1")))
+        cen.append({"cenario": nome, "premissa": premissa, **r, "atinge_meta": r["ltv_cac"] >= meta})
+    return {"natureza": "hipotese_simplificada", **base,
+            "horizonte_ltv_meses": h, "meta_ltv_cac": meta, "atinge_meta": base["ltv_cac"] >= meta,
+            "cac_maximo_para_meta": _reais((l_ / meta).quantize(Decimal("1"), rounding="ROUND_DOWN")),
+            "cenarios": cen,
+            "observacao": f"hipótese simplificada: todo o orçamento vira matrícula ao CAC informado e cada uma gera o LTV "
+                          f"informado em até {h} meses"}

@@ -280,7 +280,18 @@ def chave_evento(n: dict) -> str:
     return hashlib.sha256("|".join("" if p is None else str(p) for p in partes).encode()).hexdigest()
 
 
-def preparar(cabecalho: list, linhas: list[list], chaves_existentes: set[str]) -> dict:
+def chave_base(n: dict) -> str:
+    """A mesma baixa sem o valor da comissão (auditoria 10/12/2026): se a instituição corrigir a comissão
+    num relatório posterior, a chave do evento muda, mas a base não — a linha não entra de novo."""
+    partes = [FONTE_REPASSE, n.get("instituicao_codigo"), n.get("rgm"), n.get("titulo"), chave_texto(n.get("rubrica")),
+              n.get("data_pagamento"), chave_texto(n.get("tipo_pagamento")), n.get("valor_pago")]
+    return hashlib.sha256("|".join("" if p is None else str(p) for p in partes).encode()).hexdigest()
+
+
+REVISADA = "comissão revisada pela instituição"
+
+
+def preparar(cabecalho: list, linhas: list[list], chaves_existentes: set[str], bases_existentes: dict | None = None) -> dict:
     """Prévia sem gravar: status por linha e totais. Nada ausente vira zero."""
     mapa, faltando = detectar_colunas(cabecalho)
     if faltando:
@@ -303,6 +314,12 @@ def preparar(cabecalho: list, linhas: list[list], chaves_existentes: set[str]) -
                 status = "duplicada_arquivo"
             elif ch in chaves_existentes:
                 status = "ja_importada"
+            elif bases_existentes and chave_base(n) in bases_existentes:
+                # mesma baixa, comissão diferente: não soma de novo; vira pendência na publicação
+                status = "ja_importada"
+                tot["comissao_revisada"] += 1
+                erros.append(f"{REVISADA}: antes {bases_existentes[chave_base(n)]}, agora {n.get('valor_comissao')} "
+                             "(centavos); não somado, vira pendência")
             else:
                 status = "valida"
             vistas.add(ch)
@@ -324,6 +341,7 @@ def preparar(cabecalho: list, linhas: list[list], chaves_existentes: set[str]) -
             "validas": tot["valida"],
             "duplicadas_arquivo": tot["duplicada_arquivo"],
             "ja_importadas": tot["ja_importada"],
+            "comissao_revisada": tot["comissao_revisada"],
             "invalidas": tot["invalida"],
             # somas das linhas válidas (centavos): o que o aluno pagou e a comissão do relatório
             "valor_pago": sum(v["valor_pago"] for v in por_nat.values()),
