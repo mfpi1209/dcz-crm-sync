@@ -1,4 +1,4 @@
-import { cleanup, screen } from "@testing-library/react";
+import { cleanup, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { abrirTela, json } from "../testeTela";
 
@@ -60,10 +60,22 @@ describe("Avaliação Acadêmica", () => {
   it("chama a URL acadêmica e mostra o iframe", async () => {
     const ch = abrirAc();
     const quadro = (await screen.findByTitle("Avaliação Acadêmica")) as HTMLIFrameElement;
-    expect(quadro.getAttribute("src")).toBe(AC);
+    expect(quadro.getAttribute("src")).toBe(`${AC}&tema=claro`);
     expect(ch.some((c) => c.url === "/api/simulador/academico/url")).toBe(true);
     expect(ch.some((c) => c.url === "/api/simulador/url")).toBe(false);
     expect(screen.getByText("Acadêmico · Avaliação Acadêmica")).toBeTruthy();
+  });
+
+  it("segue o tema do painel: escuro na abertura e aviso por postMessage ao trocar", async () => {
+    document.documentElement.classList.add("dark");
+    abrirAc();
+    const quadro = (await screen.findByTitle("Avaliação Acadêmica")) as HTMLIFrameElement;
+    expect(quadro.getAttribute("src")).toBe(`${AC}&tema=escuro`);
+    const enviar = vi.fn();
+    Object.defineProperty(quadro, "contentWindow", { value: { postMessage: enviar }, configurable: true });
+    document.documentElement.classList.remove("dark");
+    await waitFor(() => expect(enviar).toHaveBeenCalledWith({ tipo: "tema", tema: "claro" }, new URL(BASE).origin));
+    expect(quadro.getAttribute("src")).toBe(`${AC}&tema=escuro`);
   });
 
   it("Resultados abre a central do serviço acadêmico", async () => {

@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { type Ref, useEffect, useState } from "react";
 
 interface Props {
   /** Nome da ferramenta: vira o `title` do iframe (leitores de tela). */
@@ -8,6 +8,10 @@ interface Props {
   /** Atributo `allow` do iframe (ex.: área de transferência e downloads). */
   allow?: string;
   referrerPolicy?: React.HTMLAttributeReferrerPolicy;
+  /** Referência ao iframe (ex.: para avisar a ferramenta da troca de tema). */
+  iframeRef?: Ref<HTMLIFrameElement>;
+  /** Chamado quando o iframe termina de carregar. */
+  onCarregar?: () => void;
 }
 
 /**
@@ -15,7 +19,7 @@ interface Props {
  * padding e dá a altura: viewport menos a barra de cima). Mostra uma
  * sobreposição discreta até o `load` do iframe.
  */
-export function FerramentaIframe({ titulo, url, allow, referrerPolicy }: Props) {
+export function FerramentaIframe({ titulo, url, allow, referrerPolicy, iframeRef, onCarregar }: Props) {
   const [carregado, setCarregado] = useState(false);
   // Trocou o endereço: volta a carregar.
   useEffect(() => setCarregado(false), [url]);
@@ -36,11 +40,15 @@ export function FerramentaIframe({ titulo, url, allow, referrerPolicy }: Props) 
   return (
     <div className="relative h-full w-full overflow-hidden" style={{ background: "var(--bg-main)" }}>
       <iframe
+        ref={iframeRef}
         title={titulo}
         src={url}
         allow={allow}
         referrerPolicy={referrerPolicy}
-        onLoad={() => setCarregado(true)}
+        onLoad={() => {
+          setCarregado(true);
+          onCarregar?.();
+        }}
         className="block w-full h-full border-0"
         style={{ background: "var(--bg-main)" }}
       />

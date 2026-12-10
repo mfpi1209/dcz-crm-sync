@@ -1,6 +1,25 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect, useMemo, useRef, useState } from "react";
 import { api } from "../api";
 import { FerramentaIframe } from "./ferramentas/FerramentaIframe";
+
+/** Tema do painel ("claro" | "escuro"), acompanhando a classe do <html>. */
+function useTemaPainel(): "claro" | "escuro" {
+  const ler = (): "claro" | "escuro" => (document.documentElement.classList.contains("dark") ? "escuro" : "claro");
+  const [tema, setTema] = useState(ler);
+  useEffect(() => {
+    const obs = new MutationObserver(() => setTema(ler()));
+    obs.observe(document.documentElement, { attributes: true, attributeFilter: ["class"] });
+    return () => obs.disconnect();
+  }, []);
+  return tema;
+}
+
+/** Acrescenta `tema=` ao endereço (a Avaliação Acadêmica segue o tema do painel). */
+export function comTema(url: string, tema: "claro" | "escuro"): string {
+  if (!url) return url;
+  return url + (url.includes("?") ? "&" : "?") + "tema=" + tema;
+}
 
 /**
  * Avaliação Comercial (página `simulador_comercial`; até 07/12 "Simulador comercial"). O simulador é
@@ -25,7 +44,22 @@ export function Simulador({ area = "comercial" }: { area?: Area } = {}) {
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   });
-  const avaliacao = dados.data?.avaliacao ?? "";
+  const base = dados.data?.avaliacao ?? "";
+  // A acadêmica segue o tema do painel: o tema entra no endereço só na abertura (trocar não recarrega
+  // o treino) e, depois, cada troca é avisada por postMessage ({tipo:"tema", tema}).
+  const tema = useTemaPainel();
+  const temaInicial = useRef(tema);
+  const avaliacao = useMemo(() => (area === "academico" ? comTema(base, temaInicial.current) : base), [area, base]);
+  const quadro = useRef<HTMLIFrameElement>(null);
+  const avisarTema = () => {
+    if (area !== "academico" || !base) return;
+    try {
+      quadro.current?.contentWindow?.postMessage({ tipo: "tema", tema }, new URL(base).origin);
+    } catch {
+      /* endereço inválido: o tema fica o da abertura */
+    }
+  };
+  useEffect(avisarTema, [tema]); // eslint-disable-line react-hooks/exhaustive-deps
 
   return (
     <div className="flex flex-col h-full w-full">
@@ -63,7 +97,7 @@ export function Simulador({ area = "comercial" }: { area?: Area } = {}) {
             {dados.error.message}
           </p>
         )}
-        {dados.data && <FerramentaIframe titulo={a.titulo} url={avaliacao} />}
+        {dados.data && <FerramentaIframe titulo={a.titulo} url={avaliacao} iframeRef={quadro} onCarregar={avisarTema} />}
       </div>
     </div>
   );
