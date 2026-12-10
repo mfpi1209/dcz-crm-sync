@@ -240,9 +240,11 @@ const mesExtenso = (m: string) => `${NOME_MES[Number(m.slice(5, 7)) - 1]} de ${m
 
 function ResultadoDoMes({ fresh, irPara, aoRecalcular }: { fresh: number; irPara: IrPara; aoRecalcular: () => void }) {
   const [mes, setMes] = useState("");
+  const [ciclo, setCiclo] = useState("");
   const q = useQuery({
-    queryKey: ["financeiro", "mes", mes, fresh],
-    queryFn: () => req(`${B}/mes?${new URLSearchParams({ ...(mes ? { mes } : {}), ...(fresh ? { fresh: "1" } : {}) })}`).then((j) => j.data as Livre),
+    queryKey: ["financeiro", "mes", ciclo, mes, fresh],
+    queryFn: () => req(`${B}/mes?${new URLSearchParams({ ...(ciclo ? { ciclo } : {}), ...(mes ? { mes } : {}), ...(fresh ? { fresh: "1" } : {}) })}`)
+      .then((j) => j.data as Livre),
   });
   const d = q.data;
   const atual: string = mes || d?.mes || "";
@@ -255,16 +257,27 @@ function ResultadoDoMes({ fresh, irPara, aoRecalcular }: { fresh: number; irPara
   const reais = (v: unknown, vazio: string) => (nulo(v) ? vazio : centavos(v));
   const serie: Livre[] = d?.serie || [];
   const ultimo = d?.ultimo_mes_com_repasse as string | undefined;
+  const cic: Livre | null = d?.ciclo || null;
+  const ciclos: Livre[] = d?.ciclos || [];
+  const tot: Livre = d?.total || {};
+  const piso = cic ? String(cic.inicio) : "";
+  const teto = cic ? String(cic.fim) : ultimo || "";
   return (
     <Cartao titulo={atual ? `Resultado do repasse de ${mesExtenso(atual)}` : "Resultado do mês do repasse"}
       nota="Repasse do mês = comissão dos pagamentos que os alunos fizeram no mês, como vem no relatório da instituição. Resultado = repasse − despesas lançadas com competência no mês (mídia, equipe, ferramentas…). Empresa toda; as setas comparam com o mês anterior."
       acoes={
         <div className="flex flex-wrap items-end gap-2">
-          <button type="button" className="controle" aria-label="Mês anterior" disabled={!atual} onClick={() => setMes(somaMes(atual, -1))}>◀</button>
+          <label><span className="rotulo">Ciclo</span>
+            <select className="controle" value={ciclo} onChange={(e) => { setCiclo(e.target.value); setMes(""); }}>
+              <option value="">últimos 6 meses</option>
+              {ciclos.map((c) => <option key={String(c.nome)} value={String(c.nome)}>{String(c.nome)}</option>)}
+            </select></label>
+          <button type="button" className="controle" aria-label="Mês anterior" disabled={!atual || (!!piso && atual <= piso)} onClick={() => setMes(somaMes(atual, -1))}>◀</button>
           <label><span className="rotulo">Repasse de</span>
-            <input type="month" className="controle" value={atual} onChange={(e) => e.target.value && setMes(e.target.value)} /></label>
-          <button type="button" className="controle" aria-label="Próximo mês" disabled={!atual || (!!ultimo && atual >= ultimo)} onClick={() => setMes(somaMes(atual, 1))}>▶</button>
-          {ultimo && atual !== ultimo && <button type="button" className="controle" onClick={() => setMes(ultimo)}>Último repasse</button>}
+            <input type="month" className="controle" value={atual} min={piso || undefined} max={cic ? teto : undefined}
+              onChange={(e) => e.target.value && setMes(e.target.value)} /></label>
+          <button type="button" className="controle" aria-label="Próximo mês" disabled={!atual || (!!teto && atual >= teto)} onClick={() => setMes(somaMes(atual, 1))}>▶</button>
+          {!cic && ultimo && atual !== ultimo && <button type="button" className="controle" onClick={() => setMes(ultimo)}>Último repasse</button>}
           <button type="button" className="controle" title="Calcula de novo agora, sem esperar o cache de 5 minutos" onClick={aoRecalcular}>Recalcular</button>
         </div>
       }>
@@ -276,6 +289,18 @@ function ResultadoDoMes({ fresh, irPara, aoRecalcular }: { fresh: number; irPara
               {(t.includes("despesa") || t.includes("mídia")) && <button type="button" className="underline" onClick={() => irPara("receitas")}>lançar despesas</button>}
             </div>
           ))}
+          {cic && (
+            <div className="caixa-aviso" data-tom="neutral" role="status" aria-label="Total do ciclo">
+              <b>Ciclo {String(cic.nome)}</b> ({mesExtenso(String(cic.inicio))} a {mesExtenso(String(cic.fim))}):
+              {" "}repasse <b>{reais(tot.repasse_centavos, "sem relatório")}</b>
+              {" "}· despesas <b>{reais(tot.despesas_centavos, "não lançadas")}</b>
+              {" "}· resultado <b>{reais(tot.resultado_centavos, "desconhecido")}</b>
+              {" "}· {Number(tot.matriculas_novas || 0).toLocaleString("pt-BR")} matrículas novas.
+              {Number(tot.meses_completos) < Number(tot.meses) && (
+                <span style={{ color: "var(--text-muted)" }}> O resultado soma só os {tot.meses_completos} de {tot.meses} meses com repasse e despesas lançados.</span>
+              )}
+            </div>
+          )}
           <div className="fin-kpis-exec">
             <KpiDestaque destaque titulo="Repasse do mês" texto={reais(a.repasse_centavos, "sem relatório")} variacao={variacao("repasse_centavos")}
               sub={nulo(a.pago_alunos_centavos) ? undefined : <>alunos pagaram {centavos(a.pago_alunos_centavos)}</>} />
@@ -289,8 +314,8 @@ function ResultadoDoMes({ fresh, irPara, aoRecalcular }: { fresh: number; irPara
           </div>
           <div className="grid gap-5 xl:grid-cols-2">
             <div>
-              <p className="rotulo mb-2">Últimos 6 meses</p>
-              <GraficoFin tipo="bar" descricao="Repasse, despesas e resultado dos últimos 6 meses" rotulos={serie.map((x) => String(x.mes))} series={[
+              <p className="rotulo mb-2">{cic ? `Meses do ciclo ${cic.nome}` : "Últimos 6 meses"}</p>
+              <GraficoFin tipo="bar" descricao={cic ? `Repasse, despesas e resultado dos meses do ciclo ${cic.nome}` : "Repasse, despesas e resultado dos últimos 6 meses"} rotulos={serie.map((x) => String(x.mes))} series={[
                 { rotulo: "Repasse", dados: serie.map((x) => emReais(x.repasse_centavos)) },
                 { rotulo: "Despesas", dados: serie.map((x) => emReais(x.despesas_centavos)) },
                 { rotulo: "Resultado", dados: serie.map((x) => emReais(x.resultado_centavos)) },

@@ -321,3 +321,21 @@ def test_resultado_do_mes_do_repasse(cur):
     # mês sem relatório fica sem repasse (não zero)
     vazio = painel.resultado_mes(cur, date(2020, 1, 1))["atual"]
     assert not vazio["tem_relatorio"] and vazio["repasse_centavos"] is None
+
+
+def test_resultado_por_ciclo_soma_os_meses_do_ciclo(cur):
+    from financeiro import painel
+    _regras(cur)
+    _matricula(cur, "42410339", "18")
+    _importar(cur, CAB, [L1, L2])
+    m = painel.ultimo_mes_repasse(cur)
+    ini, fim = painel.soma_meses(m, -2), painel.soma_meses(m, 3)
+    cur.execute("""INSERT INTO fin_custos (competencia, classe, natureza, valor_centavos, criado_por)
+                   VALUES (%s, 'midia_google', 'aquisicao_direto', 1000, 'teste'), (%s, 'ferramentas', 'recorrente', 700, 'teste')""",
+                (m, ini))
+    r = painel.resultado_mes(cur, m, ini, fim)
+    assert [x["mes"] for x in r["serie"]][0] == ini.strftime("%Y-%m") and len(r["serie"]) == 6
+    t = r["total"]
+    # repasse e despesas somam o que existe; resultado só com os meses completos (repasse e despesa)
+    assert (t["repasse_centavos"], t["despesas_centavos"], t["resultado_centavos"]) == (6000, 1700, 5000)
+    assert (t["meses"], t["meses_com_relatorio"], t["meses_completos"]) == (6, 1, 1)

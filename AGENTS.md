@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Financeiro / Visão geral: filtro de ciclo no resultado do mês do repasse
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** filtro de ciclo; no ciclo 2026/2 aparecem os meses de repasse dele, no 2026/1 os dele, e assim por diante.
+- **Regra:** os ciclos são os do Dashboard Comercial (`ciclos_comercial`, `dt_inicio`/`dt_fim`; `painel.ciclos_comerciais`). O ciclo é uma **janela de meses do repasse** (mês do pagamento do aluno dentro do ciclo); **não** filtra alunos que entraram naquele ciclo. `GET /api/financeiro/mes?ciclo=<nome>&mes=` devolve a série com os meses do ciclo, o `total` (repasse e despesas somam o que existe; resultado soma só os meses completos, com repasse e despesa; `meses_completos` diz quantos) e `ciclos`. Sem `mes` (ou mês fora do ciclo), abre no último mês do ciclo que já tem relatório. Sem ciclo, continua com os 6 meses até o mês.
+- **Tela:** select "Ciclo" (padrão "últimos 6 meses") antes de "Repasse de"; com ciclo, ◀ ▶ e o campo de mês ficam presos ao ciclo, aparece a faixa "Total do ciclo" e o gráfico vira "Meses do ciclo <nome>".
+- **Testes:** `tests/test_financeiro_pg.py::test_resultado_por_ciclo_soma_os_meses_do_ciclo`, `frontend/src/paginas/financeiro/Modulo.test.tsx` ("filtro de ciclo pede os meses do ciclo e mostra o total dele").
 ### 2026-12-10 — Financeiro: data do 1º pagamento de cada turma
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** informar a data completa do 1º pagamento de cada turma, no lugar do mês ("1ª competência").

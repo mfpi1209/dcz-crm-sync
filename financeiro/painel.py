@@ -736,36 +736,43 @@ def ultimo_mes_repasse(cur) -> date | None:
     return cur.fetchone()[0]
 
 
-def resultado_mes(cur, mes_: date, meses: int = 6) -> dict:
-    """Mês do repasse = mês do pagamento do aluno (como vem o relatório da instituição).
-    Resultado = comissão reportada dos pagamentos do mês − despesas lançadas com competência no mês.
-    Escopo: empresa toda. Mês sem relatório ou sem despesas lançadas fica desconhecido (nunca zero)."""
-    ini = soma_meses(mes_, -(meses - 1))
-    fim = soma_meses(mes_, 1)
+def ciclos_comerciais(cur) -> list[dict]:
+    """Ciclos do Dashboard Comercial (mesma tabela), do mais recente ao mais antigo."""
+    cur.execute("SELECT to_regclass('ciclos_comercial') IS NOT NULL")
+    if not cur.fetchone()[0]:
+        return []
+    cur.execute("""SELECT nome, dt_inicio, dt_fim FROM ciclos_comercial
+                   WHERE dt_inicio IS NOT NULL AND dt_fim IS NOT NULL ORDER BY dt_inicio DESC, nome DESC""")
+    return [{"nome": n, "inicio": mes(i).strftime("%Y-%m"), "fim": mes(max(i, fi)).strftime("%Y-%m")}
+            for n, i, fi in cur.fetchall()]
+
+
+def _blocos(cur, ini: date, fim: date) -> tuple[dict, dict]:
+    """Um bloco por mês em [ini, fim] (1º dia do mês) + despesas por classe de cada mês."""
+    ate = soma_meses(fim, 1)
     cur.execute("""SELECT date_trunc('month', p.data_pagamento)::date, SUM(l.valor_centavos),
                           COUNT(DISTINCT COALESCE(p.rgm, 'm' || l.matricula_id::text))
                    FROM fin_lancamentos_comissao l JOIN fin_pagamentos_aluno p ON p.id = l.pagamento_id
                    WHERE l.vigente AND l.tipo = 'reportada' AND p.data_pagamento >= %s AND p.data_pagamento < %s
-                   GROUP BY 1""", (ini, fim))
+                   GROUP BY 1""", (ini, ate))
     rep = {m: (v, n) for m, v, n in cur.fetchall()}
     cur.execute("""SELECT date_trunc('month', data_pagamento)::date, SUM(valor_recebido_centavos) FROM fin_pagamentos_aluno
-                   WHERE natureza = 'pagamento' AND data_pagamento >= %s AND data_pagamento < %s GROUP BY 1""", (ini, fim))
+                   WHERE natureza = 'pagamento' AND data_pagamento >= %s AND data_pagamento < %s GROUP BY 1""", (ini, ate))
     pago = dict(cur.fetchall())
     cur.execute("""SELECT competencia, classe, SUM(valor_centavos) FROM fin_custos
-                   WHERE ativo AND competencia >= %s AND competencia < %s GROUP BY 1, 2""", (ini, fim))
+                   WHERE ativo AND competencia >= %s AND competencia < %s GROUP BY 1, 2""", (ini, ate))
     custos = defaultdict(dict)
     for m, cl, v in cur.fetchall():
         custos[m][cl] = v
     cur.execute("""SELECT date_trunc('month', data_confirmacao)::date, COUNT(*) FROM fin_matriculas
-                   WHERE valida AND data_confirmacao >= %s AND data_confirmacao < %s GROUP BY 1""", (ini, fim))
+                   WHERE valida AND data_confirmacao >= %s AND data_confirmacao < %s GROUP BY 1""", (ini, ate))
     novas = dict(cur.fetchall())
-    serie = []
-    for k in range(meses):
-        m = soma_meses(ini, k)
+    blocos = {}
+    for m in _meses(ini, fim):
         r = rep.get(m)
         desp = sum(custos[m].values()) if custos.get(m) else None
         repasse = r[0] if r else None
-        serie.append({
+        blocos[m] = {
             "mes": m.strftime("%Y-%m"),
             "tem_relatorio": bool(r),
             "repasse_centavos": repasse,
@@ -775,8 +782,30 @@ def resultado_mes(cur, mes_: date, meses: int = 6) -> dict:
             "despesas_centavos": desp,
             "resultado_centavos": repasse - desp if repasse is not None and desp is not None else None,
             "matriculas_novas": novas.get(m, 0),
-        })
-    atual, anterior = serie[-1], (serie[-2] if len(serie) > 1 else None)
+        }
+    return blocos, custos
+
+
+def _meses(ini: date, fim: date) -> list[date]:
+    return [soma_meses(ini, k) for k in range(meses_entre(ini, fim) + 1)]
+
+
+def _soma(serie: list[dict], k: str):
+    vals = [x[k] for x in serie if x[k] is not None]
+    return sum(vals) if vals else None
+
+
+def resultado_mes(cur, mes_: date, ini: date | None = None, fim: date | None = None) -> dict:
+    """Mês do repasse = mês do pagamento do aluno (como vem o relatório da instituição).
+    Resultado = comissão reportada dos pagamentos do mês − despesas lançadas com competência no mês.
+    A série vai de ini a fim (padrão: os 6 meses até o mês escolhido; com ciclo, os meses do ciclo) e traz o total.
+    Escopo: empresa toda. Mês sem relatório ou sem despesas lançadas fica desconhecido (nunca zero)."""
+    ini = ini or soma_meses(mes_, -5)
+    fim = fim or mes_
+    anterior_m = soma_meses(mes_, -1)
+    blocos, custos = _blocos(cur, min(ini, anterior_m), max(fim, mes_))
+    serie = [blocos[m] for m in _meses(ini, fim)]
+    atual, anterior = blocos[mes_], blocos[anterior_m]
     avisos = []
     if not atual["tem_relatorio"]:
         avisos.append("O relatório de repasse deste mês ainda não foi importado (Administração → Importação).")
@@ -784,7 +813,18 @@ def resultado_mes(cur, mes_: date, meses: int = 6) -> dict:
         avisos.append("Nenhuma despesa lançada com competência neste mês: o resultado fica desconhecido (Receitas e despesas).")
     elif not any(c.startswith("midia_") for c in custos[mes_]):
         avisos.append("O gasto de mídia deste mês não foi lançado: as despesas estão incompletas.")
-    return {"mes": mes_.strftime("%Y-%m"), "atual": atual, "anterior": anterior, "serie": serie,
+    # total do período: resultado só com os meses que têm repasse e despesa (os outros ficam contados à parte)
+    completos = [x for x in serie if x["resultado_centavos"] is not None]
+    total = {
+        "repasse_centavos": _soma(serie, "repasse_centavos"),
+        "despesas_centavos": _soma(serie, "despesas_centavos"),
+        "resultado_centavos": _soma(completos, "resultado_centavos"),
+        "meses": len(serie),
+        "meses_com_relatorio": sum(1 for x in serie if x["tem_relatorio"]),
+        "meses_completos": len(completos),
+        "matriculas_novas": sum(x["matriculas_novas"] for x in serie),
+    }
+    return {"mes": mes_.strftime("%Y-%m"), "atual": atual, "anterior": anterior, "serie": serie, "total": total,
             "despesas_por_classe": [{"classe": c, "rotulo": CLASSES_CUSTO.get(c, c), "valor_centavos": v}
                                     for c, v in sorted(custos[mes_].items(), key=lambda x: -x[1])],
             "avisos": avisos}

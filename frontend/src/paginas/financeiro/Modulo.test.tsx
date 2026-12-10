@@ -85,6 +85,36 @@ describe("Módulo financeiro redesenhado", () => {
     await waitFor(() => expect(pedidos.some((u) => u.includes("/mes?mes=2026-10"))).toBe(true));
   });
 
+  it("filtro de ciclo pede os meses do ciclo e mostra o total dele", async () => {
+    const pedidos: string[] = [];
+    const bloco = (mes: string) => ({ mes, tem_relatorio: true, repasse_centavos: 150000, alunos_pagantes: 10, repasse_medio_centavos: 15000,
+      pago_alunos_centavos: 500000, despesas_centavos: 50000, resultado_centavos: 100000, matriculas_novas: 3 });
+    const ciclos = [{ nome: "26.1", inicio: "2026-01", fim: "2026-06" }, { nome: "25.2", inicio: "2025-07", fim: "2025-12" }];
+    servidor((url) => {
+      pedidos.push(url);
+      if (url.endsWith("/status")) return STATUS({ financeiro_dashboards: true });
+      if (url.includes("/mes")) {
+        const comCiclo = url.includes("ciclo=26.1");
+        return { ok: true, data: { mes: comCiclo ? "2026-06" : "2026-11", ultimo_mes_com_repasse: "2026-11", ciclos,
+          ciclo: comCiclo ? ciclos[0] : null, atual: bloco("2026-06"), anterior: bloco("2026-05"), serie: [bloco("2026-05"), bloco("2026-06")],
+          total: { repasse_centavos: 300000, despesas_centavos: 100000, resultado_centavos: 200000, meses: 6, meses_com_relatorio: 2, meses_completos: 2, matriculas_novas: 6 },
+          despesas_por_classe: [], avisos: [] } };
+      }
+      return { ok: true, data: {} };
+    });
+    montar(<ModuloFinanceiro area="visao" />);
+    await screen.findByText("Resultado do repasse de novembro de 2026");
+    const sel = screen.getByLabelText("Ciclo");
+    expect(screen.queryByLabelText("Total do ciclo")).toBeNull();
+    fireEvent.change(sel, { target: { value: "26.1" } });
+    await waitFor(() => expect(pedidos.some((u) => u.includes("/mes?ciclo=26.1"))).toBe(true));
+    const total = await screen.findByLabelText("Total do ciclo");
+    expect(total.textContent).toContain("Ciclo 26.1");
+    expect(total.textContent).toContain("R$");
+    expect(screen.getByText("Meses do ciclo 26.1")).toBeTruthy();
+    expect(screen.queryByText("Último repasse")).toBeNull();
+  });
+
   it("trocar de área atualiza a URL", async () => {
     servidor((url) => (url.endsWith("/status") ? STATUS({ financeiro_dashboards: true, financeiro_simulador: true }) : { ok: true, data: {} }));
     montar(<ModuloFinanceiro area="visao" />);
