@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Financeiro: turma e ciclo = os do Dashboard Comercial (substitui o cadastro por ciclo do #269)
+- **Pedido:** a data da turma é a janela de **entrada** (início e fim), não o início das aulas. Usar de base a mesma turma e ciclo do Dashboard Comercial.
+- **Regra:** `sincronizar_turmas_comerciais` espelha `turmas_comercial` + `ciclos_comercial` em `fin_turmas_calendario` (chave `com-<id>`, `codigo_turma` = "26.1 · Março", `inicio_aulas`/`fim_previsto` = início/fim da entrada). Mudou nome, nível ou data: nova revisão, mantendo a 1ª competência informada no Financeiro. Turma apagada no comercial deixa de valer. Registros `ciclo-*` do #269 deixam de valer.
+- **Vínculo:** `vincular_turmas_comerciais` liga graduação e pós pela data de confirmação, preferindo o mesmo nível; sem turma do nível, vale a da data (igual a `_resolve_turma` do comercial). Vínculo manual não é tocado.
+- **Quando roda:** botão "Atualizar turmas do Dashboard Comercial" (`POST /api/financeiro/turmas/comercial`, P_REG) e no fim de `sincronizar_matriculas`.
+- **No Financeiro só se informa** a 1ª competência de cobrança de uma turma (revisão com motivo). A duração média do planejamento ignora as turmas `com-`/`ciclo-` (janela de entrada não é duração de curso).
+- **Não muda:** tabela (sem migração), turmas manuais antigas, `_competencia`.
+
 ### 2026-12-10 — Campanhas: acesso da Vanessa Mikami pelo código
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** liberar a página Campanhas (`campanhas_midia`) para `mikami@eduit.com.br`.

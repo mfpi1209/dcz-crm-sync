@@ -2,7 +2,6 @@
 (transação controlada por quem chama) e não fazem commit."""
 from __future__ import annotations
 
-import re
 import json
 import os
 from collections import defaultdict
@@ -130,36 +129,95 @@ def listar_turmas(cur, historico=False):
     return _rows(cur)
 
 
-CICLO_RE = re.compile(r"^\d{4}/[12]$")
-NIVEIS_CICLO_SQL = "m.nivel ILIKE '%%gradua%%'"     # Graduação e Pós-Graduação
+NIVEIS_SQL = "m.nivel ILIKE '%%gradua%%'"     # Graduação e Pós-Graduação
+PREFIXO_COMERCIAL = "com-"
 
 
-def chave_ciclo(ciclo: str) -> str:
-    return f"ciclo-{ciclo}"
-
-
-def vincular_turmas_por_ciclo(cur) -> int:
-    """Turma = ciclo (10/12/2026): a mesma data vale para todos os cursos e polos de graduação e pós.
-    Preenche a turma de quem está sem turma (ou numa turma de ciclo que mudou). Vínculo manual não é tocado."""
-    cur.execute(f"""UPDATE fin_matriculas m SET turma_chave = t.chave, atualizado_em = NOW()
-                    FROM fin_turmas_calendario t
-                    WHERE t.vigente AND t.chave LIKE 'ciclo-%%' AND m.ciclo = t.codigo_turma AND {NIVEIS_CICLO_SQL}
-                      AND (m.turma_chave IS NULL OR (m.turma_chave LIKE 'ciclo-%%' AND m.turma_chave <> t.chave))""")
+def vincular_turmas_comerciais(cur) -> int:
+    """Turma da matrícula = turma do Dashboard Comercial (10/12/2026): a de `turmas_comercial` cuja janela
+    (início → fim da entrada) contém a data de confirmação, preferindo o mesmo nível; sem turma do nível,
+    vale a de outro nível na mesma data (mesma regra de `_resolve_turma` do comercial).
+    Só graduação e pós. Vínculo manual (chave que não é 'com-') nunca é tocado."""
+    cur.execute(f"""WITH alvo AS (
+                        SELECT m.id, (SELECT t.chave FROM fin_turmas_calendario t
+                                      WHERE t.vigente AND t.chave LIKE 'com-%%'
+                                        AND m.data_confirmacao BETWEEN t.inicio_aulas AND t.fim_previsto
+                                      ORDER BY (t.nivel = m.nivel) DESC, t.inicio_aulas, t.chave LIMIT 1) AS chave
+                        FROM fin_matriculas m
+                        WHERE {NIVEIS_SQL}
+                          AND (m.turma_chave IS NULL OR m.turma_chave LIKE 'com-%%' OR m.turma_chave LIKE 'ciclo-%%'))
+                    UPDATE fin_matriculas m SET turma_chave = alvo.chave, atualizado_em = NOW()
+                    FROM alvo WHERE alvo.id = m.id AND m.turma_chave IS DISTINCT FROM alvo.chave""")
     return cur.rowcount
+
+
+def sincronizar_turmas_comerciais(cur, usuario) -> dict:
+    """Espelha `turmas_comercial` + `ciclos_comercial` (cadastro do Dashboard Comercial) no calendário.
+    Mudou nome, nível ou datas: nova revisão (a 1ª competência e a periodicidade informadas no Financeiro
+    são mantidas). Turma apagada no comercial deixa de ser vigente. Depois religa as matrículas."""
+    cur.execute("SELECT to_regclass('turmas_comercial') IS NOT NULL, to_regclass('ciclos_comercial') IS NOT NULL")
+    tem_t, tem_c = cur.fetchone()
+    if not tem_t:
+        return {"aviso": "turmas_comercial não existe neste banco", "turmas": 0, "matriculas_vinculadas": 0}
+    ciclo = "c.nome" if tem_c else "NULL"
+    junta = "LEFT JOIN ciclos_comercial c ON c.id = t.ciclo_id" if tem_c else ""
+    cur.execute(f"SELECT t.id, t.nome, t.nivel, {ciclo}, t.dt_inicio, t.dt_fim FROM turmas_comercial t {junta}")
+    origem = cur.fetchall()
+    cur.execute("SELECT * FROM fin_turmas_calendario WHERE vigente AND chave LIKE 'com-%%' FOR UPDATE")
+    atuais = {r["chave"]: r for r in _rows(cur)}
+    criadas = revisadas = 0
+    vistas = set()
+    for tid, nome, nivel, ciclo_nome, ini, fim in origem:
+        if not ini or not fim:
+            continue
+        ini, fim = min(ini, fim), max(ini, fim)
+        chave = f"{PREFIXO_COMERCIAL}{tid}"
+        vistas.add(chave)
+        codigo = f"{ciclo_nome} · {nome}" if ciclo_nome else nome
+        ant = atuais.get(chave)
+        if ant and (ant["codigo_turma"], ant["nivel"], ant["inicio_aulas"], ant["fim_previsto"]) == (codigo, nivel, ini, fim):
+            continue
+        if ant:
+            cur.execute("UPDATE fin_turmas_calendario SET vigente = FALSE WHERE id = %s", (ant["id"],))
+        cur.execute("""INSERT INTO fin_turmas_calendario (chave, revisao, nivel, modalidade, codigo_turma, inicio_aulas,
+                       fim_previsto, primeira_competencia, periodicidade, criado_por, motivo)
+                       VALUES (%s,%s,%s,'todos',%s,%s,%s,%s,%s,%s,%s) RETURNING *""",
+                    (chave, (ant["revisao"] + 1) if ant else 1, nivel, codigo, ini, fim,
+                     ant["primeira_competencia"] if ant else None, ant["periodicidade"] if ant else "mensal",
+                     usuario, "turma do Dashboard Comercial"))
+        nova = _rows(cur)[0]
+        auditar(cur, usuario, "turma", chave, "revisar" if ant else "criar", "turma do Dashboard Comercial", ant, nova)
+        if ant:
+            revisadas += 1
+        else:
+            criadas += 1
+    removidas = 0
+    for chave, ant in atuais.items():
+        if chave not in vistas:
+            cur.execute("UPDATE fin_turmas_calendario SET vigente = FALSE WHERE id = %s", (ant["id"],))
+            auditar(cur, usuario, "turma", chave, "remover", "apagada no Dashboard Comercial", ant, None)
+            removidas += 1
+    # O cadastro por ciclo (PR #269) foi substituído pelas turmas do comercial no mesmo dia: deixa de valer.
+    cur.execute("SELECT * FROM fin_turmas_calendario WHERE vigente AND chave LIKE 'ciclo-%%' FOR UPDATE")
+    for ant in _rows(cur):
+        cur.execute("UPDATE fin_turmas_calendario SET vigente = FALSE WHERE id = %s", (ant["id"],))
+        auditar(cur, usuario, "turma", ant["chave"], "remover", "substituída pelas turmas do Dashboard Comercial", ant, None)
+        removidas += 1
+    n = vincular_turmas_comerciais(cur)
+    return {"turmas": len(vistas), "criadas": criadas, "revisadas": revisadas, "removidas": removidas,
+            "matriculas_vinculadas": n}
 
 
 def salvar_turma(cur, d: dict, usuario, motivo):
     """Nova turma ou nova revisão (a anterior é preservada, não vigente). Retorna (nova, impacto).
-
-    Com `ciclo` (ex.: '2026/2'), a turma vale para toda graduação e pós daquele ciclo: sem curso, polo,
-    nível ou modalidade. A chave é fixa por ciclo, então salvar o mesmo ciclo de novo é uma revisão."""
-    ciclo = (d.get("ciclo") or "").strip()
-    if ciclo:
-        if not CICLO_RE.match(ciclo):
-            raise ValueError("Ciclo no formato AAAA/1 ou AAAA/2 (ex.: 2026/2).")
-        d = {**d, "chave": chave_ciclo(ciclo), "instituicao_codigo": None, "nivel": "todos", "modalidade": "todos",
-             "curso": None, "polo": None, "codigo_turma": ciclo}
-    chave = d.get("chave") or f"{d.get('instituicao_codigo') or 'x'}-{d['nivel']}-{d['modalidade']}-{d['codigo_turma']}".lower()
+    Revisão pode mandar só o que muda (ex.: 1ª competência de uma turma do comercial): o resto vem da vigente."""
+    chave = d.get("chave")
+    if chave:
+        cur.execute("SELECT * FROM fin_turmas_calendario WHERE chave = %s AND vigente", (chave,))
+        base = _rows(cur)
+        if base:
+            d = {**base[0], **{k: v for k, v in d.items() if v not in (None, "")}}
+    chave = chave or f"{d.get('instituicao_codigo') or 'x'}-{d['nivel']}-{d['modalidade']}-{d['codigo_turma']}".lower()
     cur.execute("SELECT * FROM fin_turmas_calendario WHERE chave = %s AND vigente FOR UPDATE", (chave,))
     ant = _rows(cur)
     ant = ant[0] if ant else None
@@ -175,9 +233,8 @@ def salvar_turma(cur, d: dict, usuario, motivo):
                  mes(d.get("primeira_competencia")) if d.get("primeira_competencia") else None,
                  d.get("periodicidade") or "mensal", usuario, motivo))
     nova = _rows(cur)[0]
-    novas = vincular_turmas_por_ciclo(cur) if ciclo else 0
     cur.execute("SELECT COUNT(*) FROM fin_matriculas WHERE turma_chave = %s", (chave,))
-    impacto = {"matriculas_vinculadas": cur.fetchone()[0], "vinculadas_agora": novas, "requer_reprocessamento": bool(ant)}
+    impacto = {"matriculas_vinculadas": cur.fetchone()[0], "requer_reprocessamento": bool(ant)}
     auditar(cur, usuario, "turma", chave, "revisar" if ant else "criar", motivo, ant, nova)
     return nova, impacto
 
@@ -443,9 +500,9 @@ def sincronizar_matriculas(cur, usuario):
     ev = cur.rowcount
     rev = revincular_pagamentos(cur, usuario)
     cursos = preencher_cursos(cur)
-    turmas_ciclo = vincular_turmas_por_ciclo(cur)
+    turmas_com = sincronizar_turmas_comerciais(cur, usuario)
     out = {"inseridas": ins, "atualizadas": upd, "eventos": ev, "pagamentos_religados": rev["religados"],
-           "cursos_preenchidos": cursos, "turmas_por_ciclo": turmas_ciclo}
+           "cursos_preenchidos": cursos, "turmas_comerciais": turmas_com}
     auditar(cur, usuario, "matriculas", None, "sincronizar", None, None, out)
     return out
 

@@ -252,26 +252,47 @@ def test_comissao_revisada_nao_entra_de_novo(cur):
     assert cur.fetchone()[0] == "9999"
 
 
-def test_turma_por_ciclo_vale_para_graduacao_e_pos(cur):
+def test_turma_vem_do_dashboard_comercial(cur):
+    cur.execute("""CREATE TEMP TABLE ciclos_comercial (id SERIAL PRIMARY KEY, nome TEXT, dt_inicio DATE, dt_fim DATE);
+                   CREATE TEMP TABLE turmas_comercial (id SERIAL PRIMARY KEY, nome TEXT, nivel TEXT, ciclo_id INT,
+                                                       dt_inicio DATE, dt_fim DATE)""")
+    cur.execute("INSERT INTO ciclos_comercial (nome, dt_inicio, dt_fim) VALUES ('26.2', '2026-07-01', '2026-12-31') RETURNING id")
+    cid = cur.fetchone()[0]
+    cur.execute("""INSERT INTO turmas_comercial (nome, nivel, ciclo_id, dt_inicio, dt_fim) VALUES
+                   ('Agosto', 'Graduação', %s, '2026-08-01', '2026-08-31'),
+                   ('Agosto', 'Pós-Graduação', %s, '2026-08-01', '2026-08-31'),
+                   ('Setembro', 'Graduação', %s, '2026-09-30', '2026-09-01')""", (cid, cid, cid))   # invertida
     ids = {}
-    for rgm, nivel, ciclo in [("901", "Graduação", "2026/2"), ("902", "Pós-Graduação", "2026/2"),
-                              ("903", "Graduação", "2026/1"), ("904", "Técnico", "2026/2")]:
-        ids[rgm] = _matricula(cur, rgm)
-        cur.execute("UPDATE fin_matriculas SET nivel = %s, ciclo = %s, polo = 'POLO X', curso = 'QUALQUER' WHERE id = %s",
-                    (nivel, ciclo, ids[rgm]))
+    for rgm, nivel, conf in [("901", "Graduação", date(2026, 8, 10)), ("902", "Pós-Graduação", date(2026, 8, 31)),
+                             ("903", "Pós-Graduação", date(2026, 9, 15)), ("904", "Técnico", date(2026, 8, 10)),
+                             ("905", "Graduação", date(2026, 10, 2)), ("906", "Graduação", date(2026, 8, 12))]:
+        ids[rgm] = _matricula(cur, rgm, conf=conf)
+        cur.execute("UPDATE fin_matriculas SET nivel = %s, polo = 'POLO X' WHERE id = %s", (nivel, ids[rgm]))
     manual, _ = repo.salvar_turma(cur, {"nivel": "GRAD", "modalidade": "EAD", "codigo_turma": "especial",
                                         "inicio_aulas": date(2026, 8, 3)}, "teste", None)
-    repo.vincular_turma(cur, [ids["903"]], manual["chave"], "teste", "decisão manual")
+    repo.vincular_turma(cur, [ids["906"]], manual["chave"], "teste", "decisão manual")
+    r = repo.sincronizar_turmas_comerciais(cur, "teste")
+    assert (r["turmas"], r["criadas"], r["revisadas"]) == (3, 3, 0)
+    cur.execute("SELECT f.rgm, t.codigo_turma, t.nivel FROM fin_matriculas f LEFT JOIN fin_turmas_calendario t "
+                "ON t.chave = f.turma_chave AND t.vigente WHERE f.id = ANY(%s) ORDER BY f.rgm", (list(ids.values()),))
+    assert cur.fetchall() == [("901", "26.2 · Agosto", "Graduação"), ("902", "26.2 · Agosto", "Pós-Graduação"),
+                              ("903", "26.2 · Setembro", "Graduação"),   # sem turma de pós em setembro: vale a da data
+                              ("904", None, None), ("905", None, None), ("906", "especial", "GRAD")]
+    # rodar de novo sem mudança não cria revisão
+    assert repo.sincronizar_turmas_comerciais(cur, "teste")["criadas"] == 0
+    # 1ª competência informada no Financeiro sobrevive a uma mudança de data no comercial
+    cur.execute("SELECT chave FROM fin_turmas_calendario WHERE vigente AND codigo_turma = '26.2 · Agosto' AND nivel = 'Graduação'")
+    chave = cur.fetchone()[0]
     with pytest.raises(ValueError):
-        repo.salvar_turma(cur, {"ciclo": "2026-2", "inicio_aulas": date(2026, 8, 3)}, "teste", None)
-    t, imp_ = repo.salvar_turma(cur, {"ciclo": "2026/2", "inicio_aulas": date(2026, 8, 3),
-                                      "primeira_competencia": date(2026, 8, 1)}, "teste", None)
-    assert t["chave"] == "ciclo-2026/2" and t["nivel"] == "todos" and t["curso"] is None and t["polo"] is None
-    assert imp_["vinculadas_agora"] == 2 and imp_["matriculas_vinculadas"] == 2
-    cur.execute("SELECT rgm, turma_chave FROM fin_matriculas WHERE id = ANY(%s) ORDER BY rgm", (list(ids.values()),))
-    assert cur.fetchall() == [("901", "ciclo-2026/2"), ("902", "ciclo-2026/2"), ("903", manual["chave"]), ("904", None)]
-    # mesmo ciclo de novo = revisão (pede motivo) e mantém o vínculo
-    with pytest.raises(ValueError):
-        repo.salvar_turma(cur, {"ciclo": "2026/2", "inicio_aulas": date(2026, 8, 10)}, "teste", None)
-    t2, imp2 = repo.salvar_turma(cur, {"ciclo": "2026/2", "inicio_aulas": date(2026, 8, 10)}, "teste", "data corrigida")
-    assert t2["revisao"] == 2 and imp2["matriculas_vinculadas"] == 2 and imp2["requer_reprocessamento"]
+        repo.salvar_turma(cur, {"chave": chave, "primeira_competencia": date(2026, 9, 1)}, "teste", None)
+    repo.salvar_turma(cur, {"chave": chave, "primeira_competencia": date(2026, 9, 1)}, "teste", "boleto em setembro")
+    cur.execute("UPDATE turmas_comercial SET dt_fim = '2026-08-20' WHERE nome = 'Agosto' AND nivel = 'Graduação'")
+    r = repo.sincronizar_turmas_comerciais(cur, "teste")
+    assert r["revisadas"] == 1
+    cur.execute("SELECT revisao, primeira_competencia, fim_previsto FROM fin_turmas_calendario WHERE chave = %s AND vigente", (chave,))
+    assert cur.fetchone() == (3, date(2026, 9, 1), date(2026, 8, 20))
+    # turma apagada no comercial deixa de valer e a matrícula fica sem turma
+    cur.execute("DELETE FROM turmas_comercial WHERE nome = 'Setembro'")
+    assert repo.sincronizar_turmas_comerciais(cur, "teste")["removidas"] == 1
+    cur.execute("SELECT turma_chave FROM fin_matriculas WHERE id = %s", (ids["903"],))
+    assert cur.fetchone()[0] is None

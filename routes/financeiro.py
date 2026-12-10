@@ -148,15 +148,22 @@ def fin_turma_salvar():
     d = _corpo()
 
     def f(cur):
-        obrig = ("ciclo", "inicio_aulas") if d.get("ciclo") or "nivel" not in d else ("nivel", "modalidade", "codigo_turma", "inicio_aulas")
+        obrig = () if d.get("chave") else ("nivel", "modalidade", "codigo_turma", "inicio_aulas")
         for c in obrig:
             if not d.get(c):
                 raise ValueError(f"Campo obrigatório: {c}")
-        dd = {**d, "inicio_aulas": _data(d["inicio_aulas"]), "fim_previsto": _data(d.get("fim_previsto")),
+        dd = {**d, "inicio_aulas": _data(d.get("inicio_aulas")), "fim_previsto": _data(d.get("fim_previsto")),
               "primeira_competencia": mes_str(d.get("primeira_competencia"))}
         nova, impacto = repo.salvar_turma(cur, dd, _usuario(), _motivo(d, obrigatorio=bool(d.get("chave"))))
         return {"turma": nova, "impacto": impacto}
     return _tx(f)
+
+
+@financeiro_bp.route("/api/financeiro/turmas/comercial", methods=["POST"])
+@exige_pagina(P_REG)
+def fin_turmas_comercial():
+    """Traz as turmas e ciclos do Dashboard Comercial para o calendário e religa as matrículas."""
+    return _tx(repo.sincronizar_turmas_comerciais, _usuario())
 
 
 @financeiro_bp.route("/api/financeiro/matriculas/turma", methods=["POST"])
