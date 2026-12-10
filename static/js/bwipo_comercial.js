@@ -934,13 +934,13 @@ function _bwcPintarConsultores(filtro) {
         .map((k) => {
             const adm = k.id === d.admin_sistema_uid;
             const bw = k.bwipo.length
-                ? k.bwipo.map((b) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/10">${_bwcEsc(b.name)} · ${_bwcNum(b.deals)}${b.match === "manual" ? " · manual" : ""}
+                ? k.bwipo.map((b) => `<span class="inline-flex items-center gap-1 px-2 py-0.5 rounded-full bg-blue-500/10">${_bwcEsc(b.name)} · ${_bwcNum(b.deals)}${b.match === "manual" ? " · manual" : b.match === "interno" ? " · interno" : ""}
                     <button type="button" title="Desligar" onclick="bwcLigarBwipo('${_bwcEsc(b.id)}', null)">×</button></span>`).join(" ")
                 : '<span class="text-slate-500">sem usuário no Bwipo</span>';
             return `<div class="px-4 py-2 border-b border-slate-200/60 dark:border-slate-700/30 ${k.excluido || k.hidden ? "opacity-60" : ""}">
                 <div class="flex flex-wrap items-center gap-2">
                     <input value="${_bwcEsc(k.display_name || "")}" placeholder="${_bwcEsc(k.name)}" data-bwc-nome="${k.id}" class="input-glass px-2 py-1 text-xs w-44">
-                    <span class="text-slate-500 text-[10px]">Kommo #${k.id}</span>
+                    <span class="text-slate-500 text-[10px]" title="${k.interno ? "Número interno: use no campo Kommo user ID do login" : ""}">${k.interno ? "Interno" : "Kommo"} #${k.id}</span>
                     <label class="flex items-center gap-1"><input type="checkbox" data-bwc-oculto="${k.id}" ${k.hidden ? "checked" : ""}> ocultar</label>
                     ${adm ? "" : `<label class="flex items-center gap-1"><input type="checkbox" data-bwc-excluir="${k.id}" ${k.excluido ? "checked" : ""}> excluir → Admin Sistema</label>`}
                     <button type="button" onclick="bwcSalvarConsultor(${k.id})" class="px-2 py-0.5 rounded border border-blue-500/40 text-blue-500">Salvar</button>
@@ -954,11 +954,15 @@ function _bwcPintarConsultores(filtro) {
     const semDepara = d.bwipo_sem_depara.length
         ? d.bwipo_sem_depara.map((b) => `<div class="px-4 py-1.5 flex items-center justify-between gap-2 border-b border-slate-200/60 dark:border-slate-700/30">
             <span>${_bwcEsc(b.name)} <span class="text-slate-500">${_bwcEsc(b.email)} · ${_bwcNum(b.deals)} negócios</span></span>
-            <select onchange="if(this.value)bwcLigarBwipo('${_bwcEsc(b.id)}', this.value)" class="input-glass px-2 py-0.5 text-xs"><option value="">ligar a…</option>${opts}</select>
+            <span class="flex items-center gap-2">
+                <select onchange="if(this.value)bwcLigarBwipo('${_bwcEsc(b.id)}', this.value)" class="input-glass px-2 py-0.5 text-xs"><option value="">ligar a…</option>${opts}</select>
+                <button type="button" title="Para quem não tem conta no Kommo: cria um número interno do consultor"
+                    onclick="bwcCriarInterno('${_bwcEsc(b.id)}', '${_bwcEsc(b.name)}')" class="px-2 py-0.5 rounded border border-emerald-500/40 text-emerald-500">Criar consultor interno</button>
+            </span>
         </div>`).join("")
         : '<p class="px-4 py-2 text-slate-500">Todos os responsáveis do Bwipo estão ligados a um consultor do Kommo.</p>';
     _bwcModal("Editar consultores",
-        "O consultor é o usuário do Kommo: é ele que carrega meta e histórico. Ligue o usuário do Bwipo a ele e marque a data em que passou a trabalhar no Bwipo.",
+        "O consultor é o usuário do Kommo: é ele que carrega meta e histórico. Ligue o usuário do Bwipo a ele e marque a data em que passou a trabalhar no Bwipo. Quem não tem Kommo vira consultor interno (número a partir de 900000000, que vai no campo Kommo user ID do login).",
         `<div class="px-4 py-2"><input id="bwc-cons-busca" value="${_bwcEsc(filtro || "")}" oninput="_bwcPintarConsultores(this.value)" placeholder="Buscar consultor" class="input-glass px-2 py-1 text-xs w-60"></div>`
         + `<p class="px-4 pt-2 pb-1 font-semibold">Responsáveis do Bwipo sem consultor (${d.bwipo_sem_depara.length})</p>${semDepara}`
         + `<p class="px-4 pt-3 pb-1 font-semibold">Consultores</p>${lista}`);
@@ -1011,6 +1015,13 @@ function bwcTombar(uid, desde) {
     if (!window.confirm(txt)) { _bwcPintarConsultores(document.getElementById("bwc-cons-busca")?.value || ""); return; }
     _bwcSend("/api/bwipo/painel/tombamento", "POST", { kommo_user_id: uid, desde: desde || null })
         .then(() => _bwcConsRecarregar(desde ? "Data de tombamento gravada." : "Consultor voltou para o Kommo."))
+        .catch((e) => toast(e.message, "error"));
+}
+
+function bwcCriarInterno(bwipoId, nome) {
+    if (!window.confirm(`Criar consultor interno para ${nome}? Use só para quem não tem conta no Kommo. O número gerado vai no campo Kommo user ID do login.`)) return Promise.resolve();
+    return _bwcSend("/api/bwipo/painel/consultor-interno", "POST", { bwipo_user_id: bwipoId })
+        .then((d) => _bwcConsRecarregar(`${d.nome || nome}: consultor interno #${d.id}${d.novo ? "" : " (já existia)"}. Use ${d.id} no campo Kommo user ID do login.`))
         .catch((e) => toast(e.message, "error"));
 }
 

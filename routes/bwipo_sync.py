@@ -20,7 +20,7 @@ from flask import Blueprint, jsonify, request, session
 
 from db import get_conn
 from helpers import fold_name
-from services import leads_rgm
+from services import consultor_interno, leads_rgm
 from services.bwipo_comercial import (
     BwipoComercialError,
     api_base,
@@ -660,11 +660,11 @@ def _rebuild_user_depara(cur, task: dict) -> int:
                 ) VALUES (%s, %s, %s, %s, %s, %s, NOW(), NOW())
                 ON CONFLICT (bwipo_user_id) DO UPDATE SET
                     kommo_user_id = CASE
-                        WHEN bwipo_kommo_user_depara.match_type = 'manual'
+                        WHEN bwipo_kommo_user_depara.match_type IN ('manual', 'interno')
                         THEN bwipo_kommo_user_depara.kommo_user_id
                         ELSE EXCLUDED.kommo_user_id END,
                     match_type = CASE
-                        WHEN bwipo_kommo_user_depara.match_type = 'manual'
+                        WHEN bwipo_kommo_user_depara.match_type IN ('manual', 'interno')
                         THEN bwipo_kommo_user_depara.match_type
                         ELSE EXCLUDED.match_type END,
                     email = EXCLUDED.email,
@@ -3056,10 +3056,14 @@ def api_bwipo_painel_consultores():
         kconn = _pg_kommo()
         kcur = kconn.cursor()
         kcur.execute("SELECT id, name, email FROM users ORDER BY name")
-        kommo = [{"id": int(r[0]), "name": r[1] or f"User #{r[0]}", "email": r[2] or ""} for r in kcur.fetchall()]
+        kommo = [{"id": int(r[0]), "name": r[1] or f"User #{r[0]}", "email": r[2] or "", "interno": False}
+                 for r in kcur.fetchall()]
         kconn.close()
         conn = get_conn()
         cur = conn.cursor()
+        # Consultor interno (10/12): só existe no Bwipo; entra na lista como os do Kommo.
+        kommo += [{"id": c["id"], "name": c["nome"] or f"Consultor #{c['id']}", "email": c["email"], "interno": True}
+                  for c in consultor_interno.listar(cur)]
         cur.execute(
             """
             SELECT u.id, u.name, u.email, ud.kommo_user_id, ud.match_type,
@@ -3183,6 +3187,31 @@ def api_bwipo_painel_user_depara():
     conn.close()
     schedule_painel_base_rebuild()
     return jsonify({"ok": True, "bwipo_user_id": bid, "kommo_user_id": kid})
+
+
+@bwipo_bp.route("/api/bwipo/painel/consultor-interno", methods=["POST"])
+def api_bwipo_painel_consultor_interno():
+    """{bwipo_user_id}: dá um número interno (a partir de 900.000.000) a quem só existe no Bwipo.
+
+    O número vai no campo "Kommo user ID" do login. Quem já está ligado a um consultor é recusado.
+    """
+    denied = _admin_only()
+    if denied:
+        return denied
+    body = request.get_json(force=True, silent=True) or {}
+    conn = get_conn()
+    try:
+        cur = conn.cursor()
+        try:
+            r = consultor_interno.criar(cur, body.get("bwipo_user_id"), por=session.get("username") or "admin")
+        except consultor_interno.ConsultorInternoErro as e:
+            conn.rollback()
+            return jsonify({"ok": False, "error": str(e)}), 400
+        conn.commit()
+    finally:
+        conn.close()
+    schedule_painel_base_rebuild()
+    return jsonify({"ok": True, **r})
 
 
 @bwipo_bp.route("/api/bwipo/painel/sync-agentes", methods=["POST"])
