@@ -14,6 +14,26 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Permanência financeira:** esperada pelo calendário da turma a partir do 1º pagamento (semestral a cada 6 meses). O `fim_previsto` da turma do Dashboard Comercial é o fim da janela de entrada, não do curso: não encerra a cobrança; paga = pagamento com competência da parcela no mês (rematrícula conta). Cancelada/transferida continua esperada (é a perda); concluída sai. Matrícula sem turma/1º pagamento fica fora da base, com cobertura parcial. Nova tabela "Permanência financeira por turma". A comparação "Semestres" virou "Ciclos": o ciclo da coorte vem do cadastro real; sem ciclo cadastrado, cai no semestre.
 - **O que não muda:** visual e estrutura do módulo; resultado = comissão reportada − despesas; nulo continua desconhecido (nunca zero).
 
+### 2026-12-10 — Financeiro: editar custo e cancelar repasse
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** "tudo q eu colocar tem como excluir ou editar?". Faltavam Editar nos custos e Cancelar no repasse lançado.
+- **Editar custo** (`POST /api/financeiro/custos/<id>/editar`, permissão de regras, motivo obrigatório): corrige valor e/ou competência. Nada é sobrescrito: o custo antigo fica inativo, entra um novo com os mesmos dados e a correção, e a auditoria grava antes/depois. Gasto de mídia do mês (`fonte = midia_mensal`) corrige só o valor; trocar o mês é relançar no Gasto de mídia do mês.
+- **Cancelar repasse** (`POST /api/financeiro/repasses/<id>/cancelar`, permissão de conciliar, motivo obrigatório): situação vira `cancelado` (já prevista no schema) e sai das contas, que só leem `confirmado`. Com alocação ativa não cancela: desfazer a conciliação antes. O índice único de documento passou a ignorar cancelados (`uq_fin_repasse_doc_ativo`), para relançar o mesmo documento certo.
+- **O que não muda:** Desativar custo continua; nada é apagado de verdade no módulo.
+
+### 2026-12-10 — Avaliação Comercial vira o portal "Academia de Polos" (Trilha comercial + Simulações completas + Supervisão)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** juntar na aba Avaliação Comercial a trilha de 5 dias ("Academia Comercial", que estava num site do ChatGPT) e o simulador do Treinamento, **com o visual e as funções iguais** ao portal "Academia de Polos" que o GPT publicou (`academia-de-polos-cruzeiro…chatgpt.site` e `/supervisao.html`).
+- **Decisão (com o usuário):** a trilha passa a morar no **repo Treinamento** (serviço `treinmento`, branch `trilha-comercial`), não no painel. O servidor da trilha no ChatGPT não era acessível e foi refeito lá (`trilha/`, `trilha.py`): progresso por nome + navegador no SQLite, liberação dos dias pelo supervisor e "Atendimento com IA" usando a mesma `OPENAI_API_KEY` da AV03. O painel **não** ganhou chave da OpenAI.
+- **Portal no painel (`templates/simulador/academia.html` e `academia_supervisao.html`):** cópia do HTML/CSS do site do GPT, servida pelo painel (mesma origem), para a Supervisão abrir sem senha.
+  - `GET /simulador/academia` (`simulador_comercial`): cartões **Trilha comercial** ("Acessar treinamento" abre a trilha dentro do portal, com "Abrir trilha em outra aba") e **Simulações completas** ("Acessar simulador" abre a AV03 em outra aba). "Supervisão" no topo só com `simulador_comercial_supervisor`; sem ela, aparece "Cruzeiro do Sul".
+  - `GET /simulador/academia/supervisao` (`simulador_comercial_supervisor`): cartões **Progresso da trilha** (`/simulador/resultados?parte=trilha`) e **Resultados das simulações** (`?parte=simulacoes`), em outra aba como no GPT. Saíram as frases "use as credenciais…": no painel não pede senha.
+- **Tela (`Simulador.tsx`):** só o iframe de `/simulador/academia` ("Abrir em nova aba" abre o portal). As abas da primeira versão deste dia saíram.
+- **Rota (`routes/simulador.py`):** `GET /api/simulador/url` devolve também `trilha` = `<SIMULADOR_URL>/trilha/?nome=<nome do login>` e `academia`. O nome só preenche o campo quando ele está vazio: não é identificação segura. A central repassa também `GET /api/supervisor/trilha` e `POST /api/supervisor/trilha-release`, troca `src="/trilha/` pelo endereço do serviço e troca "Voltar à central" por "Voltar à Supervisão".
+- **O que não muda:** permissões, `SIMULADOR_URL`, `SIMULADOR_SUPERVISOR_PASSWORD` e a AV03. O progresso feito no site do ChatGPT **não** foi migrado. O painel da trilha do GPT (`/supervisao`, com login do ChatGPT) não pôde ser visto; o "Progresso da trilha" é o da central do Treinamento.
+- **Deploy:** primeiro o merge da `trilha-comercial` na `main` do Treinamento (rebuild do `treinmento`), depois o painel.
+- **Testes:** `tests/test_simulador_url.py` (portal, supervisão com/sem permissão, nome na URL, repasse da trilha) e `Simulador.test.tsx`. No Treinamento: `tests/test_trilha.py`.
+
 ### 2026-12-10 — Todas as telas ocupam a largura toda (zoom reduzido)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** com zoom reduzido, as telas ficavam presas à esquerda com espaço vazio ao lado (Dashboard, Campanhas e as outras).

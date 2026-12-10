@@ -234,7 +234,10 @@ CREATE TABLE IF NOT EXISTS fin_repasses_recebidos (
     confirmado_por   TEXT,
     confirmado_em    TIMESTAMPTZ
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uq_fin_repasse_doc ON fin_repasses_recebidos (fonte, documento) WHERE documento IS NOT NULL;
+-- 10/12/2026: repasse cancelado não bloqueia relançar o mesmo documento.
+DROP INDEX IF EXISTS uq_fin_repasse_doc;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_fin_repasse_doc_ativo ON fin_repasses_recebidos (fonte, documento)
+    WHERE documento IS NOT NULL AND situacao <> 'cancelado';
 
 CREATE TABLE IF NOT EXISTS fin_conciliacoes_repasse (
     id             BIGSERIAL PRIMARY KEY,

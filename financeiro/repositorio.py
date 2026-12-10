@@ -454,6 +454,36 @@ def desativar_custo(cur, custo_id, usuario, motivo):
     auditar(cur, usuario, "custo", custo_id, "desativar", motivo)
 
 
+def editar_custo(cur, custo_id, valor_centavos_, competencia, usuario, motivo):
+    """Corrige valor e/ou competência de um custo (decisão de 10/12/2026).
+
+    Nada é sobrescrito: o custo antigo fica inativo e entra um novo com a correção, com auditoria antes/depois.
+    Gasto de mídia do mês (fonte midia_mensal) só corrige o valor; o mês dele se troca relançando o mês.
+    """
+    cur.execute("SELECT * FROM fin_custos WHERE id = %s AND ativo FOR UPDATE", (custo_id,))
+    antigo = _rows(cur)
+    if not antigo:
+        raise ValueError("Custo não encontrado.")
+    antigo = antigo[0]
+    if valor_centavos_ is None or valor_centavos_ < 0:
+        raise ValueError("Valor inválido.")
+    comp = mes(competencia) if competencia else antigo["competencia"]
+    if antigo["fonte"] == "midia_mensal" and comp != antigo["competencia"]:
+        raise ValueError("Gasto de mídia do mês não muda de mês: lance o mês certo no Gasto de mídia do mês.")
+    if valor_centavos_ == antigo["valor_centavos"] and comp == antigo["competencia"]:
+        raise ValueError("Nada mudou.")
+    cur.execute("UPDATE fin_custos SET ativo = FALSE WHERE id = %s", (custo_id,))
+    campos = ("data", "classe", "natureza", "canal", "campanha", "campanha_id", "fonte", "rateio_metodo", "descricao")
+    cur.execute("""INSERT INTO fin_custos (competencia, valor_centavos, escopo, id_externo, criado_por, """ + ", ".join(campos) + """)
+                   VALUES (%s, %s, %s, %s, %s, """ + ", ".join(["%s"] * len(campos)) + """) RETURNING *""",
+                (comp, valor_centavos_, Json(antigo["escopo"] or {}), antigo["id_externo"], usuario, *[antigo[c] for c in campos]))
+    novo = _rows(cur)[0]
+    auditar(cur, usuario, "custo", custo_id, "editar", motivo,
+            {"valor_centavos": antigo["valor_centavos"], "competencia": antigo["competencia"]},
+            {"novo_id": novo["id"], "valor_centavos": novo["valor_centavos"], "competencia": novo["competencia"]})
+    return novo
+
+
 # ── matrículas e atribuição (reuso das tabelas do painel) ──────────────────
 _EVENTO_SITUACAO = """CASE
     WHEN upper(b.situacao) LIKE 'EM CURSO%%' THEN 'ativa'
@@ -913,7 +943,7 @@ def listar_repasses(cur):
                    GROUP BY r.id ORDER BY r.data_recebimento DESC, r.id DESC LIMIT 500""")
     linhas = _rows(cur)
     for r in linhas:   # quanto do repasse ainda não foi ligado a pagamentos (a tela não faz conta)
-        r["falta_alocar_centavos"] = max(int(r["valor_centavos"]) - int(r["alocado_centavos"]), 0)
+        r["falta_alocar_centavos"] = 0 if r["situacao"] == "cancelado" else max(int(r["valor_centavos"]) - int(r["alocado_centavos"]), 0)
     return linhas
 
 
@@ -933,6 +963,24 @@ def confirmar_repasse(cur, rep_id, usuario, motivo):
     if not cur.fetchone():
         raise ValueError("Repasse não encontrado ou já confirmado.")
     auditar(cur, usuario, "repasse", rep_id, "confirmar", motivo)
+
+
+def cancelar_repasse(cur, rep_id, usuario, motivo):
+    """Repasse lançado errado sai das contas (situação 'cancelado'); a linha e a auditoria ficam (decisão de 10/12/2026).
+
+    Com alocação ativa não cancela: desfaça a conciliação antes, para não sobrar pagamento quitado por caixa que não existe.
+    """
+    cur.execute("SELECT situacao FROM fin_repasses_recebidos WHERE id = %s FOR UPDATE", (rep_id,))
+    row = cur.fetchone()
+    if not row:
+        raise ValueError("Repasse não encontrado.")
+    if row[0] == "cancelado":
+        raise ValueError("Repasse já cancelado.")
+    cur.execute("SELECT COUNT(*) FROM fin_conciliacoes_repasse WHERE repasse_id = %s AND ativo", (rep_id,))
+    if cur.fetchone()[0]:
+        raise ValueError("Este repasse tem alocação ativa. Desfaça a conciliação antes de cancelar.")
+    cur.execute("UPDATE fin_repasses_recebidos SET situacao = 'cancelado' WHERE id = %s", (rep_id,))
+    auditar(cur, usuario, "repasse", rep_id, "cancelar", motivo, {"situacao": row[0]}, {"situacao": "cancelado"})
 
 
 def _saldos_lanc(cur, ids):

@@ -11,18 +11,30 @@ logado no painel com a permissão `simulador_comercial_supervisor` abre a centra
 /simulador/resultados, sem senha: o painel busca a página e repassa as três chamadas dela
 (/api/supervisor/results, /release e /import) com a senha do supervisor, que fica só no servidor
 (variável SIMULADOR_SUPERVISOR_PASSWORD, igual à SUPERVISOR_PASSWORD do serviço). Admin sempre pode.
+
+Academia de Polos (10/12): a aba mostra o portal combinado com o GPT, servido pelo painel em
+/simulador/academia (cópia do site "Academia de Polos"): cartões Trilha comercial (a trilha de 5 dias,
+agora no serviço Treinamento em /trilha/, abre dentro do portal) e Simulações completas (AV03, em outra
+aba). Quem tem a permissão de Resultados vê "Supervisão" (/simulador/academia/supervisao), com
+"Progresso da trilha" (/simulador/resultados?parte=trilha) e "Resultados das simulações"
+(?parte=simulacoes); o painel repassa também /api/supervisor/trilha e /trilha-release. O nome do
+login vai em ?nome= só para preencher o campo da trilha quando ele está vazio.
 """
 import base64
 import os
+from urllib.parse import quote
 
 import requests
-from flask import Blueprint, Response, current_app, jsonify, request
+from flask import Blueprint, Response, current_app, jsonify, render_template, request, session
+
+from helpers import display_name_from_login
 
 from permissoes import exige_pagina, tem_alguma_pagina
 
 simulador_bp = Blueprint("simulador_bp", __name__)
 
 PAGINA_AVALIACAO = "03_simulacoes_completas.html?painel=1"  # painel=1: sem a barra lateral do Bwipo
+PAGINA_TRILHA = "trilha/"  # com o cabeçalho "Academia Comercial", como no portal do GPT
 PERM_RESULTADOS = "simulador_comercial_supervisor"
 _TIMEOUT = 20
 _MAX_IMPORT = 12_000_000  # mesmo teto do serviço
@@ -58,15 +70,42 @@ def _repasse(r: requests.Response) -> Response:
                     headers={"Cache-Control": "no-store"})
 
 
+def _enderecos() -> dict:
+    base = _base()
+    nome = display_name_from_login(session.get("username") or "")
+    trilha = f"{base}/{PAGINA_TRILHA}" + (f"?nome={quote(nome)}" if nome else "") if base else ""
+    return {
+        "url": base,
+        "avaliacao": f"{base}/{PAGINA_AVALIACAO}" if base else "",
+        "trilha": trilha,
+        "academia": "/simulador/academia" if base else "",
+        "resultados": tem_alguma_pagina(PERM_RESULTADOS),
+    }
+
+
 @simulador_bp.route("/api/simulador/url", methods=["GET"])
 @exige_pagina("simulador_comercial")
 def api_simulador_url():
-    base = _base()
-    return jsonify({
-        "url": base,
-        "avaliacao": f"{base}/{PAGINA_AVALIACAO}" if base else "",
-        "resultados": tem_alguma_pagina(PERM_RESULTADOS),
-    })
+    return jsonify(_enderecos())
+
+
+def _pagina(html: str) -> Response:
+    return Response(html, content_type="text/html; charset=utf-8",
+                    headers={"Cache-Control": "no-store", "X-Frame-Options": "SAMEORIGIN"})
+
+
+@simulador_bp.route("/simulador/academia", methods=["GET"])
+@exige_pagina("simulador_comercial")
+def simulador_academia():
+    e = _enderecos()
+    return _pagina(render_template("simulador/academia.html", trilha=e["trilha"], avaliacao=e["avaliacao"],
+                                   supervisao=e["resultados"]))
+
+
+@simulador_bp.route("/simulador/academia/supervisao", methods=["GET"])
+@exige_pagina(PERM_RESULTADOS)
+def simulador_academia_supervisao():
+    return _pagina(render_template("simulador/academia_supervisao.html"))
 
 
 @simulador_bp.route("/simulador/resultados", methods=["GET"])
@@ -89,20 +128,25 @@ def simulador_resultados():
     html = r.content.decode("utf-8")
     # As chamadas da página vão para o painel, que repassa com a senha.
     html = html.replace("'/api/supervisor/", "'/simulador/api/supervisor/")
-    # "Voltar à central" levaria às avaliações 01, 02 e 04, que o painel não mostra.
-    html = html.replace('<a href="index.html">Voltar à central</a>', "")
+    # Os testes e as regras da trilha (data.js) vêm do próprio serviço.
+    html = html.replace('src="/trilha/', f'src="{_base()}/trilha/')
+    # "Voltar à central" levaria às avaliações 01, 02 e 04, que o painel não mostra: volta à Supervisão do portal.
+    html = html.replace('<a href="index.html">Voltar à central</a>',
+                        '<a href="/simulador/academia/supervisao">Voltar à Supervisão</a>')
     return Response(html, content_type="text/html; charset=utf-8",
                     headers={"Cache-Control": "no-store", "X-Frame-Options": "SAMEORIGIN"})
 
 
-@simulador_bp.route("/simulador/api/supervisor/results", methods=["GET"])
+@simulador_bp.route("/simulador/api/supervisor/<recurso>", methods=["GET"])
 @exige_pagina(PERM_RESULTADOS)
-def simulador_api_results():
+def simulador_api_results(recurso):
+    if recurso not in ("results", "trilha"):
+        return jsonify({"error": "Não encontrado"}), 404
     erro = _sem_config()
     if erro:
         return jsonify({"error": erro}), 503
     try:
-        return _repasse(requests.get(f"{_base()}/api/supervisor/results", headers=_auth(), timeout=_TIMEOUT))
+        return _repasse(requests.get(f"{_base()}/api/supervisor/{recurso}", headers=_auth(), timeout=_TIMEOUT))
     except requests.RequestException:
         return jsonify({"error": "O simulador não respondeu."}), 502
 
@@ -110,7 +154,7 @@ def simulador_api_results():
 @simulador_bp.route("/simulador/api/supervisor/<acao>", methods=["POST"])
 @exige_pagina(PERM_RESULTADOS)
 def simulador_api_supervisor_post(acao):
-    if acao not in ("release", "import"):
+    if acao not in ("release", "import", "trilha-release"):
         return jsonify({"error": "Não encontrado"}), 404
     erro = _sem_config()
     if erro:
