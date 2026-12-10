@@ -89,13 +89,15 @@ def repetida(valor) -> bool:
     return len(partes) > 1 and len(set(partes)) < len(partes)
 
 
-def classificar_canal(utm_source, utm_campaign, gclid) -> str:
-    """google | meta | outras | organico. Sem utm e sem gclid = orgânico."""
+def classificar_canal(utm_source, utm_campaign, gclid, outro_rastro: bool = False) -> str:
+    """google | meta | outras | organico. Orgânico só sem NENHUM rastro: qualquer utm (medium, content e
+    term inclusive) ou gclid conta como pago (regra do comercial, 10/12/2026)."""
     if "meta" in (utm_source or "").lower() and not gclid:
         return "meta"  # ads-meta-ig
     o = bc.origem({"coletado": True, "erro": None, "utm_source": utm_source,
                    "utm_campaign": utm_campaign, "gclid": gclid})
-    return {"google": "google", "meta": "meta", "outra": "outras"}.get(o, "organico")
+    canal = {"google": "google", "meta": "meta", "outra": "outras"}.get(o, "organico")
+    return "outras" if canal == "organico" and outro_rastro else canal
 
 
 def classificar_site(origem, utm_source) -> str:
@@ -134,11 +136,12 @@ def montar(linha: dict) -> dict:
     src = sem_repeticao(_vazio(linha.get("utm_source")))
     camp = sem_repeticao(_vazio(linha.get("utm_campaign")))
     gclid = sem_repeticao(_vazio(linha.get("gclid")))
+    outro = any(_vazio(linha.get(c)) for c in ("utm_medium", "utm_content", "utm_term"))
     return {
         "id": int(linha["id"]),
         "criado_em": linha.get("data_criacao"),
         "telefone_norm": _tel(linha.get("telefone")),
-        "canal": classificar_canal(src, camp, gclid),
+        "canal": classificar_canal(src, camp, gclid, outro),
         "site": classificar_site(_vazio(linha.get("origem")), src),
         "origem": _vazio(linha.get("origem")),
         "utm_source": src,

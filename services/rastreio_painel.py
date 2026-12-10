@@ -23,7 +23,12 @@ CANAIS = ("google", "meta", "outras", "organico")
 _SEM_ORIGEM = {"pendente", "", None}
 
 
-def periodo(hoje: date, dias: int) -> tuple[date, date]:
+def periodo(hoje: date, dias: int, ini: date | None = None, fim: date | None = None) -> tuple[date, date]:
+    """Datas escolhidas (presas entre 01/10/2026 e hoje) ou, sem elas, os últimos `dias` dias até hoje."""
+    if ini or fim:
+        a = max(ini or INICIO_DADOS, INICIO_DADOS)
+        b = min(fim or hoje, hoje)
+        return (a, b) if a <= b else (b, a)
     if dias not in PERIODOS:
         dias = 30
     ini = INICIO_DADOS if dias == 0 else max(hoje - timedelta(days=dias - 1), INICIO_DADOS)
@@ -156,13 +161,13 @@ def _colunas(cur, tabela: str) -> set[str]:
     return {r[0] for r in cur.fetchall()}
 
 
-def canal_clique(src, camp, google: bool, meta: bool) -> str:
-    """Mesma regra do formulário; fbclid/fbc sem gclid é Meta."""
+def canal_clique(src, camp, google: bool, meta: bool, outro: bool = False) -> str:
+    """Mesma regra do formulário; fbclid/fbc sem gclid é Meta; qualquer outra utm = pago (Outras)."""
     from services.entradas_site import classificar_canal
 
     if meta and not google:
         return "meta"
-    return classificar_canal(src, camp, "g" if google else None)
+    return classificar_canal(src, camp, "g" if google else None, outro)
 
 
 def _expr_cliques(cols: set[str]) -> dict[str, str]:
@@ -173,6 +178,7 @@ def _expr_cliques(cols: set[str]) -> dict[str, str]:
         "camp": f"COALESCE({c('utm_campaign')}, {c('pt_utm_campaign')})",
         "g": f"(COALESCE({c('gclid')}, {c('gbraid')}, {c('wbraid')}) IS NOT NULL)",
         "f": f"(COALESCE({c('fbclid')}, {c('fbc')}) IS NOT NULL)",
+        "x": f"(COALESCE({c('utm_medium')}, {c('pt_utm_medium')}, {c('utm_content')}, {c('utm_term')}) IS NOT NULL)",
         "pag": f"COALESCE({c('pagina')}, '{SEM_PAGINA}')",
     }
 
@@ -187,10 +193,10 @@ def cliques(cur, a: datetime, b: datetime) -> dict:
     conversou = 'EXISTS (SELECT 1 FROM "ref-falou" r WHERE r.ref = c.ref)' if tem_falou else "FALSE"
     cur.execute(
         f"""
-        SELECT (c.criado_em AT TIME ZONE '{TZ_SQL}')::date, {e['src']}, {e['camp']}, {e['g']}, {e['f']}, {e['pag']},
+        SELECT (c.criado_em AT TIME ZONE '{TZ_SQL}')::date, {e['src']}, {e['camp']}, {e['g']}, {e['f']}, {e['x']}, {e['pag']},
                {conversou}, count(*)
         FROM whatsapp_clique c WHERE c.criado_em >= %s AND c.criado_em < %s
-        GROUP BY 1, 2, 3, 4, 5, 6, 7
+        GROUP BY 1, 2, 3, 4, 5, 6, 7, 8
         """,
         (a, b),
     )
@@ -202,10 +208,10 @@ def cliques(cur, a: datetime, b: datetime) -> dict:
     paginas: dict = defaultdict(lambda: [0, 0])
     camps: dict = defaultdict(lambda: [0, 0])
     sites: dict = defaultdict(lambda: [0, 0])
-    for dia, src, camp, g, f, pag, conv, n in cur.fetchall():
+    for dia, src, camp, g, f, x, pag, conv, n in cur.fetchall():
         n = int(n)
         src, camp = sem_repeticao(src), sem_repeticao(camp)
-        canal = canal_clique(src, camp, bool(g), bool(f))
+        canal = canal_clique(src, camp, bool(g), bool(f), bool(x))
         total += n
         conversaram += n if conv else 0
         por_canal[canal] += n
@@ -255,7 +261,7 @@ def cliques_das_pessoas(cur, tels: list[str]) -> dict:
     e = _expr_cliques(cols)
     cur.execute(
         f"""
-        SELECT DISTINCT l.telefone_norm, c.ref, c.criado_em, {e['src']}, {e['camp']}, {e['g']}, {e['f']}
+        SELECT DISTINCT l.telefone_norm, c.ref, c.criado_em, {e['src']}, {e['camp']}, {e['g']}, {e['f']}, {e['x']}
         FROM whatsapp_clique c
         JOIN "ref-falou" r ON r.ref = c.ref
         JOIN leads_midia l ON l.contact_id = r.contact_id::text
@@ -263,9 +269,9 @@ def cliques_das_pessoas(cur, tels: list[str]) -> dict:
         """,
         (tels,),
     )
-    for tel, _ref, em, src, camp, g, f in cur.fetchall():
+    for tel, _ref, em, src, camp, g, f, x in cur.fetchall():
         src, camp = sem_repeticao(src), sem_repeticao(camp)
-        out[tel].append((em, canal_clique(src, camp, bool(g), bool(f)), camp, classificar_site(None, src), False, "whatsapp"))
+        out[tel].append((em, canal_clique(src, camp, bool(g), bool(f), bool(x)), camp, classificar_site(None, src), False, "whatsapp"))
     for v in out.values():
         v.sort(key=lambda x: x[0])
     return out
@@ -279,8 +285,9 @@ _DIA = f"(e.criado_em AT TIME ZONE '{TZ_SQL}')::date"
 _NO_CRM = "EXISTS (SELECT 1 FROM leads_midia l WHERE l.telefone_norm = e.telefone_norm AND NOT l.cancelado)"
 
 
-def rastreio(cur, hoje: date, dias: int = 30) -> dict:
-    ini, fim = periodo(hoje, dias)
+def rastreio(cur, hoje: date, dias: int = 30, ini_dia: date | None = None, fim_dia: date | None = None) -> dict:
+    escolhido = ini_dia is not None or fim_dia is not None
+    ini, fim = periodo(hoje, dias, ini_dia, fim_dia)
     a, b = _limites(ini, fim)
     janela = "e.criado_em >= %s AND e.criado_em < %s"
 
@@ -400,7 +407,7 @@ def rastreio(cur, hoje: date, dias: int = 30) -> dict:
         return v.isoformat() if v else None
 
     return {
-        "periodo": {"ini": ini.isoformat(), "fim": fim.isoformat(), "dias": dias if dias in PERIODOS else 30},
+        "periodo": {"ini": ini.isoformat(), "fim": fim.isoformat(), "dias": None if escolhido else (dias if dias in PERIODOS else 30)},
         "atualizado": {"ultima_entrada": iso(ult_entrada), "sincronizado_em": iso(ult_sync)},
         "kpis": {
             "entradas": int(entradas), "pessoas": int(pessoas), "recadastros": int(recad),

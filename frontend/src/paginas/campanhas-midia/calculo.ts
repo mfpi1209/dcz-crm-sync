@@ -19,27 +19,26 @@ export function infoOrigem(chave: string) {
 
 export const ultimo = (a?: number[]) => (a && a.length ? a[a.length - 1] : 0);
 
-/** Média das duas semanas anteriores no mesmo horário (só das que existem). */
-function mediaAnterior(s: Serie): number | null {
-  const v = ["semana_-1", "semana_-2"].filter((k) => s[k]?.length).map((k) => ultimo(s[k]));
-  return v.length ? v.reduce((a, b) => a + b, 0) / v.length : null;
+/** Ontem no mesmo horário (último ponto acumulado). Sem série de ontem, null. */
+function baseOntem(s: Serie): number | null {
+  return s.ontem?.length ? ultimo(s.ontem) : null;
 }
 
-function variacao(atual: number, media: number | null): number | null {
-  return media ? ((atual - media) / media) * 100 : null;
+function variacao(atual: number, base: number | null): number | null {
+  return base ? ((atual - base) / base) * 100 : null;
 }
 
 export function resumoHoje(s: Serie) {
   const hoje = ultimo(s.hoje);
-  const media = mediaAnterior(s);
-  return { hoje, media, diferenca: media == null ? null : hoje - media, variacaoPct: variacao(hoje, media) };
+  const ontem = baseOntem(s);
+  return { hoje, ontem, diferenca: ontem == null ? null : hoje - ontem, variacaoPct: variacao(hoje, ontem) };
 }
 
 export function origensHoje(por: Record<string, Serie>) {
-  const linhas = Object.entries(por).map(([chave, s]) => ({ chave, ...infoOrigem(chave), hoje: ultimo(s.hoje), media: mediaAnterior(s) }));
+  const linhas = Object.entries(por).map(([chave, s]) => ({ chave, ...infoOrigem(chave), hoje: ultimo(s.hoje), ontem: baseOntem(s) }));
   const total = linhas.reduce((a, l) => a + l.hoje, 0);
   return linhas
-    .map((l) => ({ ...l, participacao: total ? (l.hoje / total) * 100 : 0, variacaoPct: variacao(l.hoje, l.media) }))
+    .map((l) => ({ ...l, participacao: total ? (l.hoje / total) * 100 : 0, variacaoPct: variacao(l.hoje, l.ontem) }))
     .sort((a, b) => b.hoje - a.hoje);
 }
 
@@ -47,10 +46,21 @@ export function rankingCursos(por: Record<string, Serie>) {
   return Object.entries(por)
     .map(([curso, s]) => {
       const hoje = ultimo(s.hoje);
-      const media = mediaAnterior(s);
-      return { curso, hoje, media, variacaoPct: variacao(hoje, media) };
+      const ontem = baseOntem(s);
+      return { curso, hoje, ontem, variacaoPct: variacao(hoje, ontem) };
     })
     .sort((a, b) => b.hoje - a.hoje || a.curso.localeCompare(b.curso));
+}
+
+/** Origens na ordem fixa das pilhas do gráfico de leads por dia. */
+export const ORIGENS_POR_DIA = ["google", "meta", "organico", "siaa", "outras", "pendente"] as const;
+
+/** Linhas de conversão (lead × matrícula) ordenadas por leads, só semanas maduras. */
+export function linhasConversao(itens: ItemMidia[]) {
+  return itens
+    .map((i) => ({ chave: i.chave, leads: i.maduras.leads, matriculas: i.maduras.matriculas, taxa: i.maduras.taxa, maturando: i.maturando.leads }))
+    .filter((l) => l.leads > 0 || l.maturando > 0)
+    .sort((a, b) => b.leads - a.leads || a.chave.localeCompare(b.chave));
 }
 
 export function totaisCanal(itens: ItemMidia[]) {

@@ -64,19 +64,33 @@ def test_hoje_23h50_brt_conta_no_dia_e_hora_certos():
     assert all("NOT cancelado" in s for s in cur.sqls if "leads_midia" in s)
 
 
-def test_hoje_compara_com_mesmo_dia_da_semana_nas_duas_semanas_anteriores():
+def test_hoje_compara_com_ontem_e_mantem_ha_7_dias_de_contexto():
     agora = datetime(2026, 12, 8, 10, 30, tzinfo=BRT)
     rows = [
         (date(2026, 12, 8), 9, "meta", "X", 2),
+        (date(2026, 12, 7), 8, "meta", "X", 4),
+        (date(2026, 12, 7), 11, "meta", "X", 9),  # depois da hora atual: fora
         (date(2026, 12, 1), 9, "meta", "X", 3),
-        (date(2026, 11, 24), 8, "meta", "X", 4),
-        (date(2026, 11, 24), 11, "meta", "X", 9),  # depois da hora atual: fora
     ]
     r = lp.hoje(_Cur([("GROUP BY 1, 2, 3, 4", rows)]), agora)
     assert len(r["por_hora"]["hoje"]) == 11
     assert r["por_hora"]["hoje"][-1] == 2
+    assert r["por_hora"]["ontem"][-1] == 4
     assert r["por_hora"]["semana_-1"][-1] == 3
-    assert r["por_hora"]["semana_-2"][-1] == 4
+    assert "semana_-2" not in r["por_hora"]
+
+
+def test_hoje_leads_por_dia_nos_ultimos_30_dias_com_dias_vazios():
+    agora = datetime(2026, 12, 8, 10, 30, tzinfo=BRT)
+    cur = _Cur([("GROUP BY 1, 2\n", [(date(2026, 12, 8), "google", 5), (date(2026, 12, 8), "meta", 2),
+                                     (date(2026, 12, 6), "organico", 1)])])
+    r = lp.hoje(cur, agora)
+    assert len(r["por_dia"]) == 30
+    assert r["por_dia"][0]["dia"] == "2026-11-09"
+    assert r["por_dia"][-1] == {"dia": "2026-12-08", "total": 7, "por_origem": {"google": 5, "meta": 2}}
+    assert r["por_dia"][-2] == {"dia": "2026-12-07", "total": 0, "por_origem": {}}
+    sql, = [q for q in cur.sqls if "GROUP BY 1, 2\n" in q]
+    assert "America/Sao_Paulo" in sql and "NOT cancelado" in sql
 
 
 def test_hoje_sem_primeiro_contato_indisponivel():
@@ -100,14 +114,14 @@ def test_hoje_com_primeiro_contato_mostra_fila_mediana_e_tocados():
     cur = _Cur([
         ("count(primeiro_contato_em)", [(7,)]),
         ("AS espera", [("Ana", 2, 340.0)]),
-        ("percentile_cont", [(date(2026, 12, 8), 600.0), (date(2026, 12, 1), 900.0)]),
+        ("percentile_cont", [(date(2026, 12, 8), 600.0), (date(2026, 12, 7), 900.0)]),
         ("AS recebidos", [("Ana", 5, 3)]),
     ])
     r = lp.hoje(cur, agora)
     assert r["fila"] == {"disponivel": True, "itens": [{"atendente": "Ana", "leads": 2, "espera_max_s": 340.0}]}
     assert r["mediana_primeiro_contato"]["disponivel"] is True
     assert r["mediana_primeiro_contato"]["hoje_s"] == 600.0
-    assert r["mediana_primeiro_contato"]["semanas_anteriores_s"] == {"semana_-1": 900.0}
+    assert r["mediana_primeiro_contato"]["semanas_anteriores_s"] == {"ontem": 900.0}
     assert r["recebidos_por_atendente"] == [{"atendente": "Ana", "recebidos": 5, "tocados": 3}]
 
 
@@ -260,12 +274,30 @@ def test_site_tira_esquema_e_www_e_exige_dominio():
 
 def test_site_usa_primeiro_a_origem_do_formulario():
     # o n8n grava a origem do formulário (form-cruzeiro, form-eduit...) em contact.source; referrer não é enviado
-    assert lp._SITE.index("contact_source") < lp._SITE.index("referrer")
+    assert lp._SITE.index("contact_source") < lp._SITE.index("utm_source") < lp._SITE.index("referrer")
+
+
+def test_site_tem_nome_amigavel_e_eadeduit_antes_de_eduit():
+    s = lp._site_por("contact_source")
+    assert "'Cruzeiro EAD'" in s and "'Eduit'" in s and "'ead.eduit'" in s and "'soead'" in s
+    assert s.index("'ead.eduit'") < s.index("'Eduit'")  # "eadeduit" também contém "eduit"
+    assert "%%" in s  # vai em SQL com parâmetros
+
+
+def test_midia_conversao_por_canal():
+    c = [(SEM_MADURA, "google", 100, 3), (SEM_MADURA, "meta", 40, 4), (SEM_MADURA, "organico", 10, 2)]
+    cur = _Cur([("COALESCE(origem_lead, 'pendente')", c)])
+    r = lp.midia(cur, HOJE_M)
+    canais = {i["chave"]: i["maduras"] for i in r["por_canal"]}
+    assert canais["google"] == {"leads": 100, "matriculas": 3, "taxa": 0.03}
+    assert canais["meta"]["taxa"] == 0.1
+    assert canais["organico"]["taxa"] == 0.2
 
 
 def test_periodo_da_midia_hoje_10_12():
     p = lp.periodo(date(2026, 12, 10))
     assert p == {
+        "ini": "2026-10-01", "fim": "2026-12-10", "escolhido": False,
         "maduras_ini": "2026-10-01", "maduras_fim": "2026-11-29",
         "maturando_ini": "2026-11-30", "maturando_fim": "2026-12-10",
         "dias_maturacao": 10,
@@ -284,6 +316,47 @@ def test_periodo_segue_a_regra_da_semana_madura():
 def test_periodo_comeca_na_janela_quando_ela_passa_do_corte():
     p = lp.periodo(date(2027, 3, 3))
     assert p["maduras_ini"] == "2026-12-14"  # segunda-feira da 1ª das 12 semanas
+
+
+def test_periodo_com_datas_escolhidas():
+    hoje = date(2026, 12, 10)
+    # só semanas maduras: nada maturando
+    p = lp.periodo(hoje, ini_dia=date(2026, 10, 6), fim_dia=date(2026, 10, 31))
+    assert (p["ini"], p["fim"], p["escolhido"]) == ("2026-10-06", "2026-10-31", True)
+    assert (p["maduras_ini"], p["maduras_fim"]) == ("2026-10-06", "2026-10-31")
+    assert p["maturando_ini"] is None and p["maturando_fim"] is None
+    # só a parte recente: nada maduro
+    p = lp.periodo(hoje, ini_dia=date(2026, 12, 1), fim_dia=date(2026, 12, 8))
+    assert p["maduras_ini"] is None
+    assert (p["maturando_ini"], p["maturando_fim"]) == ("2026-12-01", "2026-12-08")
+    # atravessa o corte
+    p = lp.periodo(hoje, ini_dia=date(2026, 11, 20), fim_dia=date(2026, 12, 5))
+    assert (p["maduras_fim"], p["maturando_ini"], p["maturando_fim"]) == ("2026-11-29", "2026-11-30", "2026-12-05")
+
+
+def test_janela_vai_ate_o_fim_do_dia_escolhido_e_nunca_passa_de_hoje():
+    hoje = date(2026, 12, 10)
+    a, b = lp.janela(hoje, ini=date(2026, 11, 1), fim=date(2026, 11, 15))
+    assert (a.date(), b.date()) == (date(2026, 11, 1), date(2026, 11, 16))
+    _, b = lp.janela(hoje, fim=date(2027, 1, 1))
+    assert b.date() == date(2026, 12, 11)
+
+
+def test_midia_e_funil_filtram_pelo_fim_escolhido():
+    cur = _Cur([])
+    lp.midia(cur, HOJE_M, ini_dia=date(2026, 10, 1), fim_dia=date(2026, 10, 31))
+    assert any("criado_em < %s" in sql for sql in cur.sqls)
+    cur = _Cur([])
+    lp.funil(cur, HOJE_M, ini_dia=date(2026, 10, 1), fim_dia=date(2026, 10, 31))
+    assert all("criado_em < %s" in sql for sql in cur.sqls if "criado_em >= %s" in sql)
+
+
+def test_hoje_de_um_dia_passado_usa_o_dia_inteiro():
+    cur = _Cur([])
+    r = lp.hoje(cur, datetime(2026, 12, 10, 9, 30, tzinfo=lp.BRT), date(2026, 12, 3))
+    assert (r["dia"], r["e_hoje"]) == ("2026-12-03", False)
+    assert len(r["por_hora"]["hoje"]) == 24
+    assert r["por_dia"][-1]["dia"] == "2026-12-03"
 
 
 def test_midia_devolve_o_periodo():

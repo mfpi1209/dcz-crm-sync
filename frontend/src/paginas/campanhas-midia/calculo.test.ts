@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
-  filtrar, filtrarPorTexto, fmtDataHora, fmtPct, infoOrigem, ordenar, ordenarConferencia, origensHoje, rankingCursos, resumoConferencia, resumoHoje, tomConversao, totaisCanal,
+  filtrar, filtrarPorTexto, fmtDataHora, fmtPct, infoOrigem, linhasConversao, ordenar, ordenarConferencia, origensHoje, rankingCursos, resumoConferencia, resumoHoje, tomConversao, totaisCanal,
 } from "./calculo";
 
 const item = (chave: string, leads: number, matriculas: number, mat = 0) => ({
@@ -10,28 +10,34 @@ const item = (chave: string, leads: number, matriculas: number, mat = 0) => ({
 });
 
 describe("Campanhas: cálculos", () => {
-  it("resumo de hoje compara com a média das duas semanas na mesma hora", () => {
-    const r = resumoHoje({ hoje: [0, 2, 5], "semana_-1": [0, 1, 4], "semana_-2": [1, 1, 3] });
-    expect(r).toEqual({ hoje: 5, media: 3.5, diferenca: 1.5, variacaoPct: (1.5 / 3.5) * 100 });
+  it("resumo de hoje compara com ontem na mesma hora", () => {
+    const r = resumoHoje({ hoje: [0, 2, 5], ontem: [0, 1, 4], "semana_-1": [1, 1, 3] });
+    expect(r).toEqual({ hoje: 5, ontem: 4, diferenca: 1, variacaoPct: 25 });
   });
 
-  it("sem histórico, a variação fica vazia (não vira 0% nem infinito)", () => {
-    expect(resumoHoje({ hoje: [3] }).variacaoPct).toBeNull();
-    expect(resumoHoje({ hoje: [3], "semana_-1": [0], "semana_-2": [0] }).variacaoPct).toBeNull();
+  it("sem ontem, a variação fica vazia (não vira 0% nem infinito)", () => {
+    expect(resumoHoje({ hoje: [3], "semana_-1": [2] })).toMatchObject({ ontem: null, diferenca: null, variacaoPct: null });
+    expect(resumoHoje({ hoje: [3], ontem: [0] }).variacaoPct).toBeNull();
   });
 
-  it("origens de hoje: participação e média, com rótulo e cor fixos por origem", () => {
-    const r = origensHoje({ google: { hoje: [3], "semana_-1": [2], "semana_-2": [2] }, meta: { hoje: [1], "semana_-1": [4], "semana_-2": [2] } });
+  it("origens de hoje: participação e ontem, com rótulo e cor fixos por origem", () => {
+    const r = origensHoje({ google: { hoje: [3], ontem: [2] }, meta: { hoje: [1], ontem: [4] } });
     expect(r.map((o) => o.chave)).toEqual(["google", "meta"]);
-    expect(r[0]).toMatchObject({ rotulo: "Google Ads", cor: "--canal-google", hoje: 3, media: 2, participacao: 75 });
-    expect(r[1]).toMatchObject({ rotulo: "Meta Ads", cor: "--canal-meta", media: 3 });
+    expect(r[0]).toMatchObject({ rotulo: "Google Ads", cor: "--canal-google", hoje: 3, ontem: 2, participacao: 75, variacaoPct: 50 });
+    expect(r[1]).toMatchObject({ rotulo: "Meta Ads", cor: "--canal-meta", ontem: 4, variacaoPct: -75 });
   });
 
-  it("ranking de cursos ordena por hoje e traz a tendência", () => {
-    const r = rankingCursos({ A: { hoje: [1], "semana_-1": [2], "semana_-2": [2] }, B: { hoje: [6], "semana_-1": [2], "semana_-2": [4] } });
+  it("ranking de cursos ordena por hoje e traz a tendência contra ontem", () => {
+    const r = rankingCursos({ A: { hoje: [1], ontem: [2] }, B: { hoje: [6], ontem: [3] } });
     expect(r.map((c) => c.curso)).toEqual(["B", "A"]);
     expect(r[0].variacaoPct).toBe(100);
     expect(r[1].variacaoPct).toBe(-50);
+  });
+
+  it("conversão por linha: leads e matrículas das semanas maduras, ordenadas por leads", () => {
+    const r = linhasConversao([item("meta", 10, 2, 5), item("google", 300, 9, 40), item("vazio", 0, 0, 0)]);
+    expect(r.map((l) => l.chave)).toEqual(["google", "meta"]);
+    expect(r[1]).toEqual({ chave: "meta", leads: 10, matriculas: 2, taxa: 0.2, maturando: 5 });
   });
 
   it("totais do canal somam só as semanas maduras; maturando à parte", () => {

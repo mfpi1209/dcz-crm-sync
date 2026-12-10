@@ -89,17 +89,23 @@ def ensure_schema(conn) -> None:
     conn.commit()
 
 
+# Campos de rastro além dos que bc.origem já olha: qualquer um preenchido = pago. Referrer e o nome do
+# formulário (contact_source) não são rastro: todo lead do site tem.
+_OUTRO_RASTRO = ("utm_medium", "utm_content", "utm_term", "ad_headline", "ad_campaign_name", "ad_adset_name", "ad_name")
+
+
 def classificar_origem(ads: dict, origem_negocio: str | None) -> str:
-    """google | meta | siaa | organico | outras."""
+    """google | meta | siaa | organico | outras. Orgânico só sem NENHUM rastro; com qualquer rastro é pago,
+    mesmo no negócio do SIAA (regra do comercial, 10/12/2026)."""
     base = {"coletado": True, "erro": None}
     base.update({c: ads.get(c) for c in bc._COLS})
     o = bc.origem(base)
     if o in ("meta", "google"):
         return o
+    if o == "outra" or any((ads.get(c) or "").strip() for c in _OUTRO_RASTRO):
+        return "outras"
     if "siaa" in (origem_negocio or "").lower():
         return "siaa"
-    if o == "outra":
-        return "outras"
     return "organico"
 
 
@@ -311,7 +317,9 @@ def gravar(cur, linhas):
             sets.append(f"{c} = CASE WHEN leads_midia.cancelado_motivo = '{MOTIVO_EXCLUIDO}' "
                         f"THEN EXCLUDED.{c} ELSE COALESCE(leads_midia.{c}, EXCLUDED.{c}) END")
         elif c == "origem_lead":
+            # SIAA com rastro passa a pago (qualquer rastro = pago); o resto da origem nunca é sobrescrito
             sets.append("origem_lead = CASE WHEN leads_midia.origem_lead IS NULL OR leads_midia.origem_lead IN ('pendente', 'organico')"
+                        " OR (leads_midia.origem_lead = 'siaa' AND EXCLUDED.origem_lead IN ('google', 'meta', 'outras'))"
                         " THEN EXCLUDED.origem_lead ELSE leads_midia.origem_lead END")
         else:
             sets.append(f"{c} = EXCLUDED.{c}")

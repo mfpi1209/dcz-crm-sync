@@ -31,11 +31,15 @@ afterEach(() => {
   graficos.length = 0;
 });
 
-const serie = (h: number, a: number, b: number) => ({ hoje: [0, h], "semana_-1": [0, a], "semana_-2": [0, b] });
+const serie = (h: number, a: number, b: number) => ({ hoje: [0, h], ontem: [0, a], "semana_-1": [0, b] });
 const CURSOS = Object.fromEntries(Array.from({ length: 12 }, (_, i) => [`Curso ${String(i + 1).padStart(2, "0")}`, serie(20 - i, 10, 10)]));
 const HOJE = {
   ok: true,
-  por_hora: { hoje: [0, 2, 5], "semana_-1": [0, 1, 4], "semana_-2": [1, 1, 3] },
+  por_hora: { hoje: [0, 2, 5], ontem: [0, 1, 4], "semana_-1": [1, 1, 3] },
+  por_dia: [
+    { dia: "2026-12-09", total: 9, por_origem: { google: 6, meta: 1, pendente: 2 } },
+    { dia: "2026-12-10", total: 5, por_origem: { google: 3, meta: 2 } },
+  ],
   por_origem: { google: serie(3, 2, 1), meta: serie(2, 2, 2) },
   por_curso: CURSOS,
   recebidos_por_atendente: [{ atendente: "Ana", recebidos: 5, tocados: null }, { atendente: "Bia", recebidos: 2, tocados: null }],
@@ -82,6 +86,7 @@ const MIDIA = {
   google: { por_campanha: [it_("camp-a", 100, 2, 7), it_("camp-b", 50, 9)], por_curso: [], por_modalidade: [], por_site: [it_("cruzeirodosul.edu.br", 120, 10), it_("(sem site)", 30, 1)] },
   meta: { por_anuncio: [it_("ad-1", 10, 1)], por_conjunto: [it_("conj-1", 10, 1)], por_campanha: [it_("meta-c", 10, 1)], por_curso: [], por_modalidade: [] },
   whatsapp_site: { fonte: "leads_midia.ref", conversas_com_ref: 4, por_ref: [it_("site-home", 4, 1)], por_curso: [], por_modalidade: [] },
+  por_canal: [it_("google", 900, 18, 50), it_("meta", 40, 4), it_("organico", 60, 3), it_("pendente", 0, 0)],
   periodo: { maduras_ini: "2026-10-01", maduras_fim: "2026-11-29", maturando_ini: "2026-11-30", maturando_fim: "2026-12-10", dias_maturacao: 10 },
 };
 const ACEITE = {
@@ -161,21 +166,33 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Conferência)", () => {
     expect(GRUPOS_DO_MENU.find((g) => g.nome === "meta")?.titulo).toBe("Campanhas");
   });
 
-  it("Hoje: leads do dia contra a média das 2 semanas, com variação e diferença", async () => {
+  it("Hoje: leads do dia contra ontem na mesma hora, com variação e diferença", async () => {
     const chamadas = abrir();
     expect((await screen.findByTestId("hoje-total")).textContent).toBe("5");
     expect(chamadas.some((c) => c.url === "/api/campanhas-midia/hoje")).toBe(true);
-    expect(screen.getByTestId("hoje-media").textContent).toBe("3,5");
-    expect(screen.getByTestId("hoje-variacao").textContent).toContain("+42,9%");
-    expect(screen.getByTestId("hoje-diferenca").textContent).toBe("+1,5");
+    expect(screen.getByTestId("hoje-ontem").textContent).toBe("4");
+    expect(screen.getByTestId("hoje-variacao").textContent).toContain("+25,0%");
+    expect(screen.getByTestId("hoje-diferenca").textContent).toBe("+1");
+    expect(screen.queryByText(/2 semanas/)).toBeNull();
   });
 
-  it("Hoje: gráfico de linhas acumuladas com hoje destacado e as duas semanas", async () => {
+  it("Hoje: leads por dia em barras empilhadas por origem, em ordem fixa", async () => {
+    abrir();
+    await screen.findByTestId("hoje-total");
+    await waitFor(() => expect(graficos.some((g) => g.config.type === "bar")).toBe(true));
+    const barras = graficos.find((g) => g.config.type === "bar")!;
+    expect(barras.config.data.labels).toEqual(["09/12", "10/12"]);
+    expect(barras.config.data.datasets.map((d: any) => d.label)).toEqual(["Google Ads", "Meta Ads", "Aguardando origem"]);
+    expect(barras.config.data.datasets[0].data).toEqual([6, 3]);
+    expect(screen.getByTestId("hoje-dia-legenda").textContent).toContain("Google Ads");
+  });
+
+  it("Hoje: gráfico de linhas acumuladas com hoje destacado, ontem e há 7 dias", async () => {
     abrir();
     await screen.findByTestId("hoje-total");
     await waitFor(() => expect(graficos.some((g) => g.config.type === "line")).toBe(true));
     const linha = graficos.find((g) => g.config.type === "line")!;
-    expect(linha.config.data.datasets.map((d: any) => d.label)).toEqual(["Hoje", "Há 7 dias", "Há 14 dias"]);
+    expect(linha.config.data.datasets.map((d: any) => d.label)).toEqual(["Hoje", "Ontem", "7 dias antes"]);
     expect(linha.config.data.datasets[0].fill).toBe(true);
     expect(screen.getByText(/Atualizado às/)).toBeTruthy();
   });
@@ -237,6 +254,21 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Conferência)", () => {
     expect(within(linhas[1]).getByText(/abaixo da média/)).toBeTruthy();
   });
 
+  it("Mídia: conversão por canal (lead × matrícula × %) e Google Ads por site", async () => {
+    abrir();
+    await aba("Mídia");
+    const canais = await screen.findAllByTestId("conversao-canais-linha");
+    expect(canais.map((l) => within(l).getAllByRole("cell")[0].textContent)).toEqual(["Google Ads", "Orgânico", "Meta Ads"]);
+    expect(within(canais[0]).getAllByRole("cell").map((c) => c.textContent)).toEqual(["Google Ads", "900", "18", "2,0%"]);
+    expect(within(canais[2]).getAllByRole("cell")[3].textContent).toBe("10,0%");
+    expect(within(screen.getByTestId("conversao-canais")).getByText("2,5%")).toBeTruthy();
+    const sites = screen.getAllByTestId("google-sites-linha");
+    expect(sites.map((l) => within(l).getAllByRole("cell").map((c) => c.textContent))).toEqual([
+      ["cruzeirodosul.edu.br", "120", "10", "8,3%"],
+      ["(sem site)", "30", "1", "3,3%"],
+    ]);
+  });
+
   it("Mídia: só as dimensões do canal; troca de canal e busca", async () => {
     abrir();
     await aba("Mídia");
@@ -269,7 +301,56 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Conferência)", () => {
         : c.url.startsWith("/api/campanhas-midia/hoje") ? json(HOJE) : undefined);
     await aba("Funil");
     expect((await screen.findByTestId("funil-mediana")).textContent).toBe("1 dia");
-    expect(screen.getByText(/entraram desde 01\/10\/2026/)).toBeTruthy();
+    expect(screen.getByTestId("funil-periodo").textContent).toContain("de 01/10/2026 até hoje");
+  });
+
+  it("Funil: escolher datas refaz a consulta e explica o gráfico das semanas", async () => {
+    const chamadas = abrir();
+    await aba("Funil");
+    await screen.findByTestId("funil-mediana");
+    expect(screen.getByTestId("semanas-explica").textContent).toContain("já se matricularam");
+    fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2026-11-01" } });
+    fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2026-11-15" } });
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/api/campanhas-midia/funil?ini=2026-11-01&fim=2026-11-15")).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: /Limpar/ }));
+    expect(screen.queryByRole("button", { name: /Limpar/ })).toBeNull();
+  });
+
+  it("Mídia: datas escolhidas vão para a API; período sem semana madura avisa", async () => {
+    const chamadas = abrirTela("campanhas_midia", (c: Chamada) =>
+      c.url.startsWith("/api/campanhas-midia/midia?") ? json({ ...MIDIA, periodo: { ...MIDIA.periodo, maduras_ini: null, maduras_fim: null, maturando_ini: "2026-12-01", maturando_fim: "2026-12-08" } })
+        : c.url.startsWith("/api/campanhas-midia/midia") ? json(MIDIA)
+        : c.url.startsWith("/api/campanhas-midia/hoje") ? json(HOJE) : undefined);
+    await aba("Mídia");
+    await screen.findByTestId("midia-periodo");
+    fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2026-12-01" } });
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/api/campanhas-midia/midia?ini=2026-12-01")).toBe(true));
+    await waitFor(() => expect(screen.getByTestId("midia-periodo").textContent).toContain("Nenhuma semana madura"));
+  });
+
+  it("Hoje: escolher um dia passado mostra o dia inteiro contra o dia anterior", async () => {
+    const chamadas = abrirTela("campanhas_midia", (c: Chamada) =>
+      c.url === "/api/campanhas-midia/hoje?dia=2026-12-03" ? json({ ...HOJE, dia: "2026-12-03", e_hoje: false })
+        : c.url.startsWith("/api/campanhas-midia/hoje") ? json({ ...HOJE, dia: "2026-12-10", e_hoje: true }) : undefined);
+    await screen.findByTestId("hoje-total");
+    fireEvent.change(screen.getByLabelText("Dia"), { target: { value: "2026-12-03" } });
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/api/campanhas-midia/hoje?dia=2026-12-03")).toBe(true));
+    await waitFor(() => expect(screen.getByText("Leads em 03/12")).toBeTruthy());
+    expect(screen.getByTestId("hoje-seletor").textContent).toContain("comparado com o dia anterior (02/12)");
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para hoje" }));
+    await waitFor(() => expect(screen.getByText("Leads hoje")).toBeTruthy());
+  });
+
+  it("Hoje: o gráfico troca entre acumulado e por hora, com explicação", async () => {
+    abrir();
+    await screen.findByTestId("hoje-total");
+    expect(screen.getByTestId("hoje-grafico-explica").textContent).toContain("total de leads do dia até aquela hora");
+    fireEvent.click(screen.getByRole("button", { name: "Por hora" }));
+    await waitFor(() => {
+      const linha = [...graficos].reverse().find((g) => g.config.type === "line")!;
+      expect(linha.config.data.datasets[0].data).toEqual([0, 2, 3]);
+    });
+    expect(screen.getByText("Leads em cada hora")).toBeTruthy();
   });
 
   it("Mídia: mostra o período considerado (data de entrada do lead)", async () => {
@@ -367,6 +448,11 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Conferência)", () => {
     expect(screen.getAllByTestId("rastreio-campanha")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "7 dias" }));
     await waitFor(() => expect(chamadas.some((c) => c.url === "/api/campanhas-midia/rastreio?dias=7")).toBe(true));
+    fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2026-11-30" } });
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/api/campanhas-midia/rastreio?dias=7&fim=2026-11-30")).toBe(true));
+    expect(screen.getByRole("button", { name: "7 dias" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "30 dias" }));
+    expect((screen.getByLabelText("Data final") as HTMLInputElement).value).toBe("");
   });
 
   it("Rastreio: cliques no WhatsApp com conversa, campanha, página e aviso de que ainda não entram nas matrículas", async () => {

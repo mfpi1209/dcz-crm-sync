@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { api } from "../../api";
-import { CANAIS, DIMENSOES, filtrar, fmtData, fmtNum, fmtPct, rotuloSite, ordenar, tomConversao, totaisCanal, type Canal, type Coluna, type Tom } from "./calculo";
+import { CANAIS, DIMENSOES, filtrar, fmtData, fmtNum, fmtPct, infoOrigem, linhasConversao, rotuloSite, ordenar, tomConversao, totaisCanal, type Canal, type Coluna, type Tom } from "./calculo";
 import type { ItemMidia, Midia } from "./tipos";
-import { Cartao, corTexto2, Erro, EsqueletoAba, Icone, Kpi, Segmentos } from "./ui";
+import { Cartao, corTexto2, Erro, EsqueletoAba, Icone, type Intervalo, Kpi, qsIntervalo, Segmentos, SEM_INTERVALO, SeletorIntervalo } from "./ui";
 
 const TOM: Record<Tom, { rotulo: string; cor: string; icone: string }> = {
   bom: { rotulo: "acima da média", cor: "var(--positivo)", icone: "arrow_upward" },
@@ -32,8 +32,67 @@ function Cabecalho({ rotulo, coluna, atual, desc, aoOrdenar, direita }: {
   );
 }
 
+type LinhaConversao = ReturnType<typeof linhasConversao>[number];
+
+/** Leads × matrículas × conversão, uma linha por item. A barra mostra a conversão (a mesma escala para todos). */
+function TabelaConversao({ linhas, rotulo, testid, corDe, nomeDe }: {
+  linhas: LinhaConversao[]; rotulo: string; testid: string; corDe: (chave: string) => string; nomeDe: (chave: string) => string;
+}) {
+  const maxTaxa = Math.max(...linhas.map((l) => l.taxa ?? 0), 0.0001);
+  const tot = linhas.reduce((a, l) => ({ leads: a.leads + l.leads, matriculas: a.matriculas + l.matriculas }), { leads: 0, matriculas: 0 });
+  const borda = { borderColor: "var(--border)" };
+  return (
+    <div className="overflow-x-auto">
+      <table className="w-full text-sm" data-testid={testid}>
+        <thead>
+          <tr className="text-xs border-b" style={{ ...borda, ...corTexto2 }}>
+            <th className="font-medium py-2 text-left">{rotulo}</th>
+            <th className="font-medium py-2 text-right">Leads</th>
+            <th className="font-medium py-2 text-right">Matrículas</th>
+            <th className="font-medium py-2 text-left pl-4 w-[38%]">Conversão</th>
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map((l) => (
+            <tr key={l.chave} data-testid={`${testid}-linha`} className="border-b last:border-0" style={borda}>
+              <td className="py-2.5 pr-3 max-w-[14rem]">
+                <span className="flex items-center gap-2 min-w-0">
+                  <span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: `var(${corDe(l.chave)})` }} />
+                  <span className="truncate" title={nomeDe(l.chave)}>{nomeDe(l.chave)}</span>
+                </span>
+              </td>
+              <td className="py-2.5 text-right tabular-nums">{fmtNum(l.leads)}</td>
+              <td className="py-2.5 text-right font-semibold tabular-nums">{fmtNum(l.matriculas)}</td>
+              <td className="py-2.5 pl-4">
+                <div className="flex items-center gap-2">
+                  <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--surface-variant)" }}>
+                    <div className="h-full rounded-full" style={{ width: `${Math.max(((l.taxa ?? 0) / maxTaxa) * 100, l.taxa ? 2 : 0)}%`, background: `var(${corDe(l.chave)})` }} />
+                  </div>
+                  <span className="tabular-nums w-14 text-right font-medium">{fmtPct(l.taxa)}</span>
+                </div>
+              </td>
+            </tr>
+          ))}
+          {!linhas.length && <tr><td colSpan={4} className="py-6 text-center text-sm" style={corTexto2}>Sem dados no período.</td></tr>}
+        </tbody>
+        {linhas.length > 1 && (
+          <tfoot>
+            <tr className="border-t text-xs" style={{ ...borda, ...corTexto2 }}>
+              <td className="py-2">Total</td>
+              <td className="py-2 text-right tabular-nums">{fmtNum(tot.leads)}</td>
+              <td className="py-2 text-right tabular-nums">{fmtNum(tot.matriculas)}</td>
+              <td className="py-2 pl-4 text-right tabular-nums">{fmtPct(tot.leads ? tot.matriculas / tot.leads : null)}</td>
+            </tr>
+          </tfoot>
+        )}
+      </table>
+    </div>
+  );
+}
+
 export function AbaMidia() {
-  const q = useQuery({ queryKey: ["camp-midia", "midia"], queryFn: () => api<Midia>("/api/campanhas-midia/midia") });
+  const [datas, setDatas] = useState<Intervalo>(SEM_INTERVALO);
+  const q = useQuery({ queryKey: ["camp-midia", "midia", datas.ini, datas.fim], queryFn: () => api<Midia>(`/api/campanhas-midia/midia${qsIntervalo(datas)}`) });
   const [canal, setCanal] = useState<Canal>("google");
   const [dim, setDim] = useState(DIMENSOES.google[0][0]);
   const [coluna, setColuna] = useState<Coluna>("matriculas");
@@ -43,10 +102,13 @@ export function AbaMidia() {
   const d = q.data;
 
   const totais = useMemo(() => (d ? totaisCanal(itensDe(d, canal, DIMENSOES[canal][0][0])) : null), [d, canal]);
+  const conversaoCanais = useMemo(() => linhasConversao(d?.por_canal ?? []), [d]);
+  const googleSites = useMemo(() => (d ? linhasConversao(itensDe(d, "google", "por_site")) : []), [d]);
   const linhas = useMemo(() => (d ? ordenar(filtrar(itensDe(d, canal, dim), busca), coluna, desc) : []), [d, canal, dim, busca, coluna, desc]);
 
-  if (q.isError) return <Erro e={q.error} />;
-  if (!d || !totais) return <EsqueletoAba />;
+  const seletor = <SeletorIntervalo valor={datas} aoMudar={setDatas} rotuloPadrao="últimas 12 semanas" />;
+  if (q.isError) return <div className="flex flex-col gap-4">{seletor}<Erro e={q.error} /></div>;
+  if (!d || !totais) return <div className="flex flex-col gap-4">{seletor}<EsqueletoAba /></div>;
 
   const whatsapp = canal === "whatsapp";
   const rotuloDim = DIMENSOES[canal].find(([k]) => k === dim)?.[1] ?? "Item";
@@ -62,25 +124,43 @@ export function AbaMidia() {
 
   return (
     <div className="flex flex-col gap-4">
+      {seletor}
+      {d.periodo && (
+        <div data-testid="midia-periodo" className="cartao px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
+          <span className="flex items-center gap-2">
+            <Icone nome="date_range" />
+            {d.periodo.maduras_ini && d.periodo.maduras_fim
+              ? <span><strong>Leads que entraram de {fmtData(d.periodo.maduras_ini)} a {fmtData(d.periodo.maduras_fim)}</strong>, com as matrículas até hoje</span>
+              : <span><strong>Nenhuma semana madura no período escolhido</strong>: os números abaixo ficam vazios; veja a coluna Maturando</span>}
+          </span>
+          {d.periodo.maturando_ini && d.periodo.maturando_fim && (
+            <span className="flex items-center gap-2" style={corTexto2}>
+              <Icone nome="hourglass_top" cor="var(--aviso)" />
+              <span>Ainda maturando: entraram de {fmtData(d.periodo.maturando_ini)} a {fmtData(d.periodo.maturando_fim)} (menos de {d.periodo.dias_maturacao} dias desde o fim da semana)</span>
+            </span>
+          )}
+        </div>
+      )}
+
+      <div className="grid grid-cols-1 lg:grid-cols-2 gap-4">
+        <Cartao titulo="Conversão por canal" icone="percent">
+          <TabelaConversao linhas={conversaoCanais} rotulo="Canal" testid="conversao-canais"
+            corDe={(k) => infoOrigem(k).cor} nomeDe={(k) => infoOrigem(k).rotulo} />
+          <p className="text-xs" style={corTexto2}>Todos os leads do período no topo, pela origem do CRM. O volume muda muito entre canais; compare pela conversão.</p>
+        </Cartao>
+        <Cartao titulo="Google Ads por site" icone="language">
+          <TabelaConversao linhas={googleSites} rotulo="Site" testid="google-sites"
+            corDe={() => "--canal-google"} nomeDe={rotuloSite} />
+          <p className="text-xs" style={corTexto2}>Leads do Google Ads separados pelo site do formulário (ou utm_source), no mesmo período.</p>
+        </Cartao>
+      </div>
+
       <div className="flex flex-wrap items-center gap-3">
         <Segmentos rotulo="Canal" valor={canal} aoMudar={trocarCanal}
           opcoes={(Object.keys(CANAIS) as Canal[]).map((c) => ({ valor: c, rotulo: CANAIS[c].rotulo, cor: CANAIS[c].cor }))} />
         <Segmentos rotulo="Dimensão" valor={dim} aoMudar={(v) => { setDim(v); setTodos(false); }}
           opcoes={DIMENSOES[canal].map(([valor, rotulo]) => ({ valor, rotulo }))} />
       </div>
-
-      {d.periodo && (
-        <div data-testid="midia-periodo" className="cartao px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
-          <span className="flex items-center gap-2">
-            <Icone nome="date_range" />
-            <span><strong>Leads que entraram de {fmtData(d.periodo.maduras_ini)} a {fmtData(d.periodo.maduras_fim)}</strong>, com as matrículas até hoje</span>
-          </span>
-          <span className="flex items-center gap-2" style={corTexto2}>
-            <Icone nome="hourglass_top" cor="var(--aviso)" />
-            <span>Ainda maturando: entraram de {fmtData(d.periodo.maturando_ini)} a {fmtData(d.periodo.maturando_fim)} (menos de {d.periodo.dias_maturacao} dias desde o fim da semana)</span>
-          </span>
-        </div>
-      )}
 
       {whatsapp && (
         <div className="cartao p-3 flex items-start gap-2 text-sm" style={{ borderLeft: `3px solid var(--aviso)` }}>
