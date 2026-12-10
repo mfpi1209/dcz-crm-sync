@@ -332,3 +332,86 @@ def test_sugestao_midia_le_meta_e_nao_grava(cur):
     assert any("confira" in o for o in s["observacoes"])
     cur.execute("SELECT COUNT(*) FROM fin_custos")
     assert cur.fetchone()[0] == 0
+
+
+def _turma(cur, chave, codigo, primeira, fim=None):
+    cur.execute("""INSERT INTO fin_turmas_calendario (chave, revisao, nivel, modalidade, codigo_turma, inicio_aulas,
+                   fim_previsto, primeira_competencia, criado_por) VALUES (%s, 1, 'GRADUACAO', 'EAD', %s, %s, %s, %s, 't')""",
+                (chave, codigo, primeira, fim, primeira))
+
+
+def test_conciliacao_parcial_desconta_so_o_conciliado(cur):
+    _base(cur)
+    repo.marcar_cobertura(cur, "relatorio_repasse", SET, "completo", "teste", "ok")
+    cur.execute("SELECT id FROM fin_lancamentos_comissao WHERE tipo = 'reportada'")
+    lid = cur.fetchone()[0]          # pagamento de L1 é de setembro
+    rep = repo.criar_repasse(cur, {"data_recebimento": date(2026, 9, 20), "valor_centavos": 2500}, "teste")
+    repo.alocar(cur, rep["id"], [{"lancamento_id": lid, "valor_centavos": 2500}], "teste", "x")
+    repo.confirmar_repasse(cur, rep["id"], "teste", "ok")
+    d = painel.carregar(cur, {}, AGO, AGO, CORTE)
+    d["filtros_ativos"] = False
+    f = next(x for x in d["fatos"].values() if x["reportada"])
+    # antes: pagamento com qualquer conciliação saía inteiro da estimativa (R$ 35 sumiam)
+    assert f["pendente"][SET] == 3500 and f["caixa"][SET] == 2500
+    serie = painel.coortes(d)[0]["serie"]
+    assert serie[1]["repasse_caixa_centavos"] == 6000          # 2500 recebidos + 3500 a receber (antes: só 2500)
+    # o mês mostra reportada × recebida × a receber, sem somar duas vezes
+    a = painel.resultado_mes(cur, SET, SET, SET)["atual"]
+    assert (a["repasse_centavos"], a["repasse_recebido_centavos"], a["repasse_a_receber_centavos"]) == (6000, 2500, 3500)
+    # resumo de conciliação: lançamento reprocessado (não vigente) não some com o que já foi conciliado
+    cur.execute("UPDATE fin_lancamentos_comissao SET vigente = FALSE WHERE id = %s", (lid,))
+    cur.execute("""INSERT INTO fin_lancamentos_comissao (pagamento_id, matricula_id, tipo, valor_centavos, competencia,
+                   data_referencia, fonte, calculo_versao)
+                   SELECT pagamento_id, matricula_id, tipo, valor_centavos, competencia, data_referencia, fonte, calculo_versao
+                   FROM fin_lancamentos_comissao WHERE id = %s""", (lid,))
+    assert repo.conciliacao_resumo(cur)[0]["repasse_alocado"] == 2500
+
+
+def test_permanencia_financeira_pela_turma_real(cur):
+    _base(cur)
+    _turma(cur, "com-1", "2026/2 · Agosto", AGO, date(2027, 1, 31))
+    cur.execute("UPDATE fin_matriculas SET turma_chave = 'com-1' WHERE rgm IN ('42410339', '22222222')")
+    d = painel.montar(cur, "permanencia", {}, AGO, AGO, CORTE, None)
+    assert d["coortes"][0]["serie"][0]["permanencia_financeira"]["numerador"] == 0      # agosto: ninguém pagou
+    pf = d["coortes"][0]["serie"][1]["permanencia_financeira"]
+    # setembro: 2 com turma (1 pagou), 1 sem turma fica fora da base e a cobertura vira parcial
+    assert (pf["numerador"], pf["denominador"], pf["cobertura"]) == (1, 2, "parcial")
+    t = d["turmas"][0]
+    assert t["turma"] == "2026/2 · Agosto" and t["matriculas"] == 2 and t["meses_vividos"] == 2
+    assert (t["mensalidades_esperadas"], t["mensalidades_pagas"]) == (4, 1)
+    assert t["sem_base_de_cobranca"] == 1
+    # comparação por ciclo real do Dashboard Comercial (não jan–jun/jul–dez)
+    cur.execute("CREATE TABLE IF NOT EXISTS ciclos_comercial (nome TEXT, dt_inicio DATE, dt_fim DATE NOT NULL)")
+    cur.execute("INSERT INTO ciclos_comercial VALUES ('26.2', '2026-08-01', '2027-01-31')")
+    s = painel.montar(cur, "permanencia", {}, AGO, AGO, CORTE, None)["semestres"]
+    assert s[0]["semestre"] == "2026/2" and s[0]["tipo"] == "ciclo"
+
+
+def test_fechamento_e_comparacao_de_ciclos(cur):
+    _base(cur)
+    for classe, nat in (("midia_google", "aquisicao_direto"), ("midia_meta", "aquisicao_direto"), ("ferramentas", "recorrente")):
+        repo.criar_custo(cur, {"competencia": SET, "classe": classe, "natureza": nat, "valor_centavos": 1000}, "teste")
+    r = painel.resultado_mes(cur, SET, SET, SET)
+    assert r["atual"]["fechamento"] == "provisorio"
+    assert {i["item"]: i["ok"] for i in r["checklist"]} == {"relatorio": True, "midia": True, "despesas": True,
+                                                              "repasse_recebido": False}
+    repo.fechar_mes(cur, SET, "teste", "conferido com o financeiro")
+    a = painel.resultado_mes(cur, SET, SET, SET)["atual"]
+    assert a["fechamento"] == "conferido" and a["margem_pct"] == 50.0          # (6000 − 3000) / 6000
+    repo.criar_custo(cur, {"competencia": SET, "classe": "outros", "natureza": "outros", "valor_centavos": 100}, "teste")
+    assert painel.resultado_mes(cur, SET, SET, SET)["atual"]["fechamento"] == "alterado_apos_fechamento"
+    repo.reabrir_mes(cur, SET, "teste", "custo novo")
+    assert painel.resultado_mes(cur, SET, SET, SET)["atual"]["fechamento"] == "provisorio"
+    with pytest.raises(ValueError, match="Falta para conferir"):
+        repo.fechar_mes(cur, AGO, "teste", "x")                         # agosto sem relatório
+    cur.execute("CREATE TABLE IF NOT EXISTS ciclos_comercial (nome TEXT, dt_inicio DATE, dt_fim DATE NOT NULL)")
+    cur.execute("INSERT INTO ciclos_comercial VALUES ('26.2', '2026-09-01', '2026-11-30'), ('26.1', '2026-02-01', '2026-04-30')")
+    c = painel.ciclos_comparados(cur, ["26.2", "26.1", "26.2"])
+    assert [x["rotulo"] for x in c["ciclos"]] == ["2026/2", "2026/1"]
+    a2 = c["ciclos"][0]
+    assert a2["situacao"] == "incompleto" and a2["meses_completos"] == 1 and a2["serie"][0]["resultado_acumulado_centavos"] == 2900
+    assert a2["serie"][1]["resultado_acumulado_centavos"] is None
+    # 2026/1 não tem mês completo: nada comparável, com aviso
+    assert c["meses_comparaveis"] == 0 and c["avisos"]
+    with pytest.raises(ValueError, match="não encontrado"):
+        painel.ciclos_comparados(cur, ["99.9"])

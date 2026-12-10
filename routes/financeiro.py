@@ -644,6 +644,50 @@ def fin_resultado_mes():
     return _tx(f)
 
 
+@financeiro_bp.route("/api/financeiro/ciclos/comparar")
+@exige_pagina(P_DASH, P_CONS)
+def fin_ciclos_comparar():
+    """Até três ciclos do Dashboard Comercial lado a lado (?ciclos=26.2,26.1)."""
+    nomes = [n.strip() for n in (request.args.get("ciclos") or "").split(",") if n.strip()]
+
+    def f(cur):
+        if not nomes:
+            raise ValueError("Escolha ao menos um ciclo.")
+        chave = painel.chave_cache("ciclos", nomes[:3])
+        return painel.com_cache(chave, lambda: _calc_ciclos(nomes), forcar=request.args.get("fresh") == "1")
+    return _tx(f)
+
+
+def _calc_ciclos(nomes):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            return painel.ciclos_comparados(cur, nomes)
+    finally:
+        conn.close()
+
+
+@financeiro_bp.route("/api/financeiro/fechamento/<acao>", methods=["POST"])
+@exige_pagina(P_REG)
+def fin_fechamento(acao):
+    """Conferir (fechar) ou reabrir o mês do repasse. Motivo obrigatório; fica na auditoria."""
+    d = _corpo()
+
+    def f(cur):
+        m = mes_str(d.get("mes"))
+        if not m:
+            raise ValueError("Informe o mês.")
+        if acao == "fechar":
+            r = repo.fechar_mes(cur, m, _usuario(), _motivo(d))
+        elif acao == "reabrir":
+            r = repo.reabrir_mes(cur, m, _usuario(), _motivo(d))
+        else:
+            raise ValueError("Ação inválida.")
+        painel.limpar_cache()
+        return r
+    return _tx(f)
+
+
 def _calc_mes(m, ini=None, fim=None):
     conn = get_conn()
     try:

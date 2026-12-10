@@ -419,3 +419,16 @@ CREATE INDEX IF NOT EXISTS idx_fin_metas_ativas ON fin_metas (ativo, periodo_ini
 
 -- Data do 1º pagamento da turma (a 1ª competência passa a ser o mês dela).
 ALTER TABLE fin_turmas_calendario ADD COLUMN IF NOT EXISTS primeiro_pagamento DATE;
+
+-- 10/12/2026: fechamento financeiro mensal. Sem linha = provisório. Foto dos valores no momento da conferência.
+CREATE TABLE IF NOT EXISTS fin_fechamento_mes (
+    competencia        DATE PRIMARY KEY,               -- 1º dia do mês (mês do pagamento do aluno)
+    status             TEXT NOT NULL CHECK (status IN ('conferido','reaberto')),
+    checklist          JSONB NOT NULL DEFAULT '[]'::jsonb,
+    repasse_centavos   BIGINT,
+    despesas_centavos  BIGINT,
+    resultado_centavos BIGINT,
+    conferido_por      TEXT NOT NULL,
+    conferido_em       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    motivo             TEXT
+);
