@@ -4,7 +4,10 @@ export type Serie = Record<string, number[]>;
 export type Indisponivel = { disponivel: false; motivo: string };
 
 export interface Hoje {
+  /** Séries acumuladas por hora: hoje, ontem e semana_-1 (mesmo dia da semana passada). */
   por_hora: Serie;
+  /** Leads por dia nos últimos 30 dias (hoje incluído, até agora), por origem. */
+  por_dia?: { dia: string; total: number; por_origem: Record<string, number> }[];
   por_origem: Record<string, Serie>;
   por_curso: Record<string, Serie>;
   recebidos_por_atendente: { atendente: string; recebidos: number; tocados: number | null }[];
@@ -39,6 +42,8 @@ export interface Midia {
   google: Record<string, ItemMidia[]>;
   meta: Record<string, ItemMidia[]>;
   whatsapp_site: Record<string, unknown> & { fonte: string; conversas_com_ref: number };
+  /** Leads × matrículas por canal de origem (todas as origens). */
+  por_canal?: ItemMidia[];
   periodo?: Periodo;
 }
 

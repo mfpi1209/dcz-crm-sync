@@ -15,6 +15,7 @@ BRT = timezone(timedelta(hours=-3))  # sem horário de verão desde 2019
 TZ_SQL = "America/Sao_Paulo"
 _LOCAL = f"(criado_em AT TIME ZONE '{TZ_SQL}')"
 MOTIVO_SEM_CONTATO = "primeiro contato não é entregue pelo Bwipo"
+DIAS_GRAFICO = 30  # gráfico de leads por dia da aba Hoje
 
 
 def acumular_por_hora(contagens: dict, ate_hora: int = 23) -> list[int]:
@@ -49,7 +50,8 @@ def _series(linhas, dias: dict, ate_hora: int, chave_idx) -> dict:
 def hoje(cur, agora: datetime) -> dict:
     agora = agora.astimezone(BRT)
     dia_hoje, hora = agora.date(), agora.hour
-    dias = {"hoje": dia_hoje, "semana_-1": dia_hoje - timedelta(days=7), "semana_-2": dia_hoje - timedelta(days=14)}
+    # Comparação com ontem no mesmo horário; há 7 dias fica só como linha de contexto do gráfico.
+    dias = {"hoje": dia_hoje, "ontem": dia_hoje - timedelta(days=1), "semana_-1": dia_hoje - timedelta(days=7)}
 
     cur.execute(
         f"""
@@ -114,8 +116,26 @@ def hoje(cur, agora: datetime) -> dict:
             "semanas_anteriores_s": {s: por_dia[d] for s, d in dias.items() if s != "hoje" and d in por_dia},
         }
 
+    # Leads por dia nos últimos DIAS_GRAFICO dias, por origem (hoje incluído, até agora).
+    ini_dias = dia_hoje - timedelta(days=DIAS_GRAFICO - 1)
+    cur.execute(
+        f"""
+        SELECT {_LOCAL}::date AS dia, COALESCE(origem_lead, 'pendente'), count(*)
+        FROM leads_midia
+        WHERE NOT cancelado AND criado_em >= %s
+        GROUP BY 1, 2
+        """,
+        (datetime(ini_dias.year, ini_dias.month, ini_dias.day, tzinfo=BRT),),
+    )
+    por_dia_map = {ini_dias + timedelta(days=i): {} for i in range(DIAS_GRAFICO)}
+    for dia, origem, n in cur.fetchall():
+        if dia in por_dia_map:
+            por_dia_map[dia][origem] = por_dia_map[dia].get(origem, 0) + int(n)
+    por_dia = [{"dia": d.isoformat(), "total": sum(v.values()), "por_origem": v} for d, v in sorted(por_dia_map.items())]
+
     return {
         "por_hora": total,
+        "por_dia": por_dia,
         "por_origem": _series(linhas, dias, hora, lambda o, c: o),
         "por_curso": _series(linhas, dias, hora, lambda o, c: c),
         "recebidos_por_atendente": recebidos,
@@ -305,8 +325,22 @@ _SEM_UTM = "(sem utm_campaign)"
 _SEM_SITE = "(sem site)"
 # Site = origem do formulário (contact_source: form-cruzeiro, form-eduit..., gravada pelo n8n); sem ela, o domínio do
 # referrer sem esquema e sem "www" (precisa ter ponto). O resto vira "(sem site)".
+def _site_por(col: str) -> str:
+    """Nome do site a partir de uma coluna (origem do formulário ou utm_source); NULL se não reconhecer."""
+    v = f"lower(trim(COALESCE({col}, '')))"
+    return (
+        f"CASE WHEN {v} IN ('form-cruzeiro') OR {v} LIKE '%%cruzeiroead%%' THEN 'Cruzeiro EAD' "
+        f"WHEN {v} IN ('form-eadeduit', 'form-ead-eduit') OR {v} LIKE '%%eadeduit%%' THEN 'ead.eduit' "
+        f"WHEN {v} IN ('form-soead') OR {v} LIKE '%%soead%%' THEN 'soead' "
+        f"WHEN {v} IN ('form-eduit') OR {v} LIKE '%%eduit%%' THEN 'Eduit' END"
+    )
+
+
+# Site = origem do formulário (contact_source, gravada pelo n8n); sem ela, a conta do Google Ads no utm_source
+# (google_cruzeiroead, google_eduit); sem as duas, o domínio do referrer (sem esquema e sem "www").
 _SITE = (
-    "COALESCE(NULLIF(lower(trim(contact_source)), ''), NULLIF(substring(lower(trim(referrer)) from "
+    f"COALESCE({_site_por('contact_source')}, NULLIF(trim(contact_source), ''), {_site_por('utm_source')}, "
+    "NULLIF(substring(lower(trim(referrer)) from "
     "'^(?:[a-z][a-z0-9+.-]*://)?(?:www\\.)?([a-z0-9-]+(?:\\.[a-z0-9-]+)+)'), ''), "
     f"'{_SEM_SITE}')"
 )
@@ -406,4 +440,7 @@ def midia(cur, hoje: date, semanas: int = 12) -> dict:
         "por_curso": _agregar(w, 2, hoje, _SEM_CURSO),
         "por_modalidade": _agregar(w, 3, hoje, _SEM_MODALIDADE),
     }
-    return {"google": google, "meta": meta, "whatsapp_site": whatsapp, "periodo": periodo(hoje, semanas)}
+    c = _consulta(cur, "TRUE", ("COALESCE(origem_lead, 'pendente')",), ini)
+    por_canal = _agregar(c, 1, hoje)
+    return {"google": google, "meta": meta, "whatsapp_site": whatsapp, "por_canal": por_canal,
+            "periodo": periodo(hoje, semanas)}

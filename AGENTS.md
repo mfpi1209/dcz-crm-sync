@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: Hoje compara com ontem, leads por dia, conversão por canal e Google por site
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido (Mikami):** trocar "Média das 2 semanas" pela comparação com o dia anterior; gráfico de leads por dia; separar o Google Ads por site; mostrar lead × matrícula × % de cada canal ("o volume do Google sempre vai ser maior, precisamos da taxa de conversão de cada canal").
+- **Hoje:** base de comparação = **ontem no mesmo horário** (série acumulada `ontem`). As linhas do gráfico são Hoje, Ontem e Há 7 dias (`semana_-1`, tracejada); `semana_-2` saiu. KPI "Ontem", variação e diferença contra ontem; origens e cursos também. Novo `por_dia` (30 dias, hoje até agora, por `origem_lead`, cancelados fora) em barras empilhadas com a ordem e a cor fixas das origens.
+- **Mídia:** `midia()` devolve `por_canal` (todas as origens, mesmas semanas maduras do topo). Dois cartões acima do seletor de canal: "Conversão por canal" e "Google Ads por site", com leads, matrículas, conversão e total. A barra mostra a conversão, não o volume.
+- **Site:** nomes amigáveis (Cruzeiro EAD, Eduit, ead.eduit, soead) pelo `contact_source`, depois `utm_source`, depois domínio do referrer; `ead.eduit` é testado antes de Eduit.
+- **O que não muda:** período maduro de 10 dias, atribuição e cache de 3 min das rotas.
+
 ### 2026-12-10 — Campanhas: aba Rastreio sobre o Supabase `campanhas_google`
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** uma página com todo o rastreio dos leads dos sites (Cruzeiro EAD, Eduit, ead.eduit, soead): o que veio de campanha, o que é orgânico (sem rastro = orgânico), recadastros e qual canal levou a matrícula.
