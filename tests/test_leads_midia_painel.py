@@ -398,3 +398,29 @@ def test_funil_traz_a_atribuicao():
 def test_funil_diz_desde_quando_conta():
     assert lp.funil(_Cur([]), date(2026, 12, 8))["desde"] == "2026-10-01"
     assert lp.funil(_Cur([]), date(2027, 3, 3))["desde"] == "2026-12-14"
+
+
+def test_indicacao_de_consultor_nao_e_site():
+    assert "LIKE 'comercial%%' THEN 'Indicação de consultor'" in lp._site_por("contact_source")
+
+
+def test_hoje_traz_ano_anterior_e_matriculas_por_origem():
+    cur = _Cur([("matricula_em = %s", [("google", 3), ("organico", 1)])])
+    r = lp.hoje(cur, datetime(2026, 12, 10, 9, 30, tzinfo=lp.BRT))
+    assert r["ano_anterior"]["disponivel"] is False and r["ano_anterior"]["dia"] == "2025-12-10"
+    assert r["matriculas_por_origem"] == [{"origem": "google", "matriculas": 3}, {"origem": "organico", "matriculas": 1}]
+    cur = _Cur([("EXTRACT(HOUR FROM", [])])
+    r = lp.hoje(cur, datetime(2027, 12, 10, 9, 30, tzinfo=lp.BRT))
+    assert r["ano_anterior"]["disponivel"] is True and r["ano_anterior"]["dia"] == "2026-12-10"
+
+
+def test_funil_traz_leads_por_origem():
+    cur = _Cur([("SELECT COALESCE(origem_lead, 'pendente'), count(*) FROM leads_midia", [("google", 900), ("meta", 40)])])
+    r = lp.funil(cur, HOJE_M)
+    assert r["leads_por_origem"] == {"google": 900, "meta": 40}
+
+
+def test_campanha_traz_o_site_principal():
+    rows = [(date(2026, 11, 2), "camp", "c", "m", "Cruzeiro EAD", 10, 1), (date(2026, 11, 2), "camp", "c", "m", "Eduit", 3, 0)]
+    itens = lp._com_site(lp._agregar(rows, 1, HOJE_M), rows, 1, 4)
+    assert (itens[0]["site"], itens[0]["sites"]) == ("Cruzeiro EAD", 2)

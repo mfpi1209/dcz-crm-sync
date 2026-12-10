@@ -135,8 +135,41 @@ def hoje(cur, agora: datetime, dia: date | None = None) -> dict:
             por_dia_map[dia][origem] = por_dia_map[dia].get(origem, 0) + int(n)
     por_dia = [{"dia": d.isoformat(), "total": sum(v.values()), "por_origem": v} for d, v in sorted(por_dia_map.items())]
 
+    # Mesmo dia do ano anterior, até a mesma hora (só existe a partir de 01/10/2027: leads_midia começa em 01/10/2026).
+    try:
+        dia_ano = dia_hoje.replace(year=dia_hoje.year - 1)
+    except ValueError:  # 29/02
+        dia_ano = dia_hoje.replace(year=dia_hoje.year - 1, day=28)
+    if dia_ano < INICIO_DADOS:
+        ano_anterior = {"disponivel": False, "dia": dia_ano.isoformat(),
+                        "motivo": f"os leads começam em {INICIO_DADOS:%d/%m/%Y}"}
+    else:
+        cur.execute(
+            f"""
+            SELECT count(*) FROM leads_midia
+            WHERE NOT cancelado AND {_LOCAL}::date = %s AND EXTRACT(HOUR FROM {_LOCAL}) <= %s
+            """,
+            (dia_ano, hora),
+        )
+        r = cur.fetchone()
+        ano_anterior = {"disponivel": True, "dia": dia_ano.isoformat(), "total": int((r or (0,))[0] or 0)}
+
+    # Matrículas do dia (data da matrícula) por canal que converteu: último toque, senão a origem do lead.
+    cur.execute(
+        """
+        SELECT COALESCE(NULLIF(origem_ultima, ''), origem_lead, 'pendente'), count(DISTINCT rgm)
+        FROM leads_midia
+        WHERE NOT cancelado AND COALESCE(rgm, '') <> '' AND matricula_em = %s
+        GROUP BY 1 ORDER BY 2 DESC
+        """,
+        (dia_hoje,),
+    )
+    mat_origem = [{"origem": o, "matriculas": int(n)} for o, n in cur.fetchall()]
+
     return {
         "dia": dia_hoje.isoformat(),
+        "ano_anterior": ano_anterior,
+        "matriculas_por_origem": mat_origem,
         "e_hoje": e_hoje,
         "por_hora": total,
         "por_dia": por_dia,
@@ -253,6 +286,7 @@ def funil(cur, hoje: date, semanas: int = 12, ini_dia: date | None = None, fim_d
         "motivos_perda": motivos,
         "semanas": {"maduras": maduras, "maturando": maturando},
         "atribuicao": atribuicao(cur, ini, fim),
+        "leads_por_origem": _leads_por_origem(cur, ini, fim),
         "desde": max(ini.date(), INICIO_DADOS).isoformat(),
         "ate": (fim - timedelta(days=1)).date().isoformat(),
     }
@@ -263,6 +297,18 @@ def funil(cur, hoje: date, semanas: int = 12, ini_dia: date | None = None, fim_d
 # ---------------------------------------------------------------------------
 
 _SEM_ORIGEM = {"pendente", "", None}
+
+
+def _leads_por_origem(cur, ini, fim) -> dict:
+    """Leads criados na janela por origem do lead (para pôr ao lado das matrículas de cada canal)."""
+    cur.execute(
+        """
+        SELECT COALESCE(origem_lead, 'pendente'), count(*) FROM leads_midia
+        WHERE NOT cancelado AND criado_em >= %s AND criado_em < %s GROUP BY 1
+        """,
+        (ini, fim),
+    )
+    return {o: int(n) for o, n in cur.fetchall()}
 
 
 def jornada(origens_negocios, canais_vistos) -> list[str]:
@@ -342,11 +388,16 @@ _SEM_UTM = "(sem utm_campaign)"
 _SEM_SITE = "(sem site)"
 # Site = origem do formulário (contact_source: form-cruzeiro, form-eduit..., gravada pelo n8n); sem ela, o domínio do
 # referrer sem esquema e sem "www" (precisa ter ponto). O resto vira "(sem site)".
+INDICACAO = "Indicação de consultor"
+
+
 def _site_por(col: str) -> str:
     """Nome do site a partir de uma coluna (origem do formulário ou utm_source); NULL se não reconhecer."""
     v = f"lower(trim(COALESCE({col}, '')))"
     return (
-        f"CASE WHEN {v} IN ('form-cruzeiro') OR {v} LIKE '%%cruzeiroead%%' THEN 'Cruzeiro EAD' "
+        # Comercial, Comercial 2, Comercial Cruzeiro: indicação entre consultores, não é site (10/12/2026)
+        f"CASE WHEN {v} LIKE 'comercial%%' THEN '{INDICACAO}' "
+        f"WHEN {v} IN ('form-cruzeiro') OR {v} LIKE '%%cruzeiroead%%' THEN 'Cruzeiro EAD' "
         f"WHEN {v} IN ('form-eadeduit', 'form-ead-eduit') OR {v} LIKE '%%eadeduit%%' THEN 'ead.eduit' "
         f"WHEN {v} IN ('form-soead') OR {v} LIKE '%%soead%%' THEN 'soead' "
         f"WHEN {v} IN ('form-eduit') OR {v} LIKE '%%eduit%%' THEN 'Eduit' END"
@@ -424,6 +475,18 @@ def _agregar(rows: list[tuple], idx: int, hoje: date, rotulo_vazio: str | None =
     return itens
 
 
+def _com_site(itens: list[dict], rows: list[tuple], idx: int, idx_site: int) -> list[dict]:
+    """Põe em cada item o site de onde vieram mais leads dele (e quantos sites ao todo)."""
+    por: dict = defaultdict(lambda: defaultdict(int))
+    for row in rows:
+        por[row[idx]][row[idx_site] or _SEM_SITE] += int(row[-2])
+    for i in itens:
+        sites = por.get(i["chave"], {})
+        i["site"] = max(sites, key=lambda s: (sites[s], s)) if sites else None
+        i["sites"] = len(sites)
+    return itens
+
+
 def midia(cur, hoje: date, semanas: int = 12, ini_dia: date | None = None, fim_dia: date | None = None) -> dict:
     ini, fim = janela(hoje, semanas, ini_dia, fim_dia)
     curso = f"COALESCE(NULLIF(curso, ''), '{_SEM_CURSO}')"
@@ -431,7 +494,7 @@ def midia(cur, hoje: date, semanas: int = 12, ini_dia: date | None = None, fim_d
 
     g = _consulta(cur, "origem_lead = 'google'", (f"COALESCE(NULLIF(utm_campaign, ''), '{_SEM_UTM}')", curso, modal, _SITE), ini, fim)
     google = {
-        "por_campanha": _agregar(g, 1, hoje),
+        "por_campanha": _com_site(_agregar(g, 1, hoje), g, 1, 4),
         "por_curso": _agregar(g, 2, hoje, _SEM_CURSO),
         "por_modalidade": _agregar(g, 3, hoje, _SEM_MODALIDADE),
         "por_site": _agregar(g, 4, hoje, _SEM_SITE),
@@ -447,7 +510,7 @@ def midia(cur, hoje: date, semanas: int = 12, ini_dia: date | None = None, fim_d
     meta = {
         "por_anuncio": _agregar(m, 1, hoje),
         "por_conjunto": _agregar(m, 3, hoje),
-        "por_campanha": _agregar(m, 4, hoje),
+        "por_campanha": _com_site(_agregar(m, 4, hoje), m, 4, 7),
         "por_curso": _agregar(m, 5, hoje, _SEM_CURSO),
         "por_modalidade": _agregar(m, 6, hoje, _SEM_MODALIDADE),
         "por_site": _agregar(m, 7, hoje, _SEM_SITE),

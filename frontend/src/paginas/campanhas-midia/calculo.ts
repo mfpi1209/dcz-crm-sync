@@ -131,8 +131,8 @@ export const CANAIS = {
 export type Canal = keyof typeof CANAIS;
 
 export const DIMENSOES: Record<Canal, [string, string][]> = {
-  google: [["por_campanha", "Campanha"], ["por_site", "Site"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
-  meta: [["por_campanha", "Campanha"], ["por_conjunto", "Conjunto"], ["por_anuncio", "Anúncio"], ["por_site", "Site"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
+  google: [["por_campanha", "Campanha"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
+  meta: [["por_campanha", "Campanha"], ["por_conjunto", "Conjunto"], ["por_anuncio", "Anúncio"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
   whatsapp: [["por_ref", "Referência"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
 };
 
@@ -164,4 +164,50 @@ export function fmtDataHora(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Grão do gráfico da aba Rastreio: semana (começa na segunda) ou mês. */
+export type Grao = "semana" | "mes";
+
+/** Início do período de um dia (AAAA-MM-DD): segunda-feira da semana ou dia 1 do mês. */
+export function inicioPeriodo(dia: string, grao: Grao): string {
+  if (grao === "mes") return `${dia.slice(0, 7)}-01`;
+  const d = new Date(`${dia}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+/** Soma séries diárias (cada uma com as suas chaves) em semanas ou meses, em ordem de data. */
+export function agruparPorPeriodo(dias: { dia: string; valores: Record<string, number> }[], grao: Grao) {
+  const soma = new Map<string, Record<string, number>>();
+  for (const x of dias) {
+    const k = inicioPeriodo(x.dia, grao);
+    const alvo = soma.get(k) ?? {};
+    for (const [c, v] of Object.entries(x.valores)) alvo[c] = (alvo[c] ?? 0) + (v || 0);
+    soma.set(k, alvo);
+  }
+  return [...soma.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([inicio, valores]) => ({
+    inicio, valores,
+    rotulo: grao === "mes" ? `${inicio.slice(5, 7)}/${inicio.slice(0, 4)}` : `${inicio.slice(8, 10)}/${inicio.slice(5, 7)}`,
+  }));
+}
+
+/** Séries do quadro "Formulários e WhatsApp" (ordem e cor fixas). */
+export const SERIES_ENTRADAS = [
+  { chave: "form_campanha", rotulo: "Formulário · campanha", cor: "--canal-google" },
+  { chave: "form_organico", rotulo: "Formulário · orgânico", cor: "--canal-organico" },
+  { chave: "whats_campanha", rotulo: "WhatsApp · campanha", cor: "--canal-whatsapp" },
+  { chave: "whats_organico", rotulo: "WhatsApp · orgânico", cor: "--canal-outras" },
+] as const;
+
+/** Junta formulários e cliques no WhatsApp por dia, separando campanha (google+meta+outras) de orgânico. */
+export function entradasPorDia(
+  forms: { dia: string; google: number; meta: number; outras: number; organico: number }[],
+  cliques: { dia: string; google: number; meta: number; outras: number; organico: number }[],
+) {
+  const m = new Map<string, Record<string, number>>();
+  const add = (dia: string, k: string, v: number) => { const r = m.get(dia) ?? {}; r[k] = (r[k] ?? 0) + v; m.set(dia, r); };
+  for (const f of forms) { add(f.dia, "form_campanha", f.google + f.meta + f.outras); add(f.dia, "form_organico", f.organico); }
+  for (const c of cliques) { add(c.dia, "whats_campanha", c.google + c.meta + c.outras); add(c.dia, "whats_organico", c.organico); }
+  return [...m.entries()].map(([dia, valores]) => ({ dia, valores }));
 }

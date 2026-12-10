@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { useMe } from "../me";
+import { AbaAtendimento } from "./campanhas-midia/AbaAtendimento";
 import { AbaConferencia } from "./campanhas-midia/AbaConferencia";
 import { AbaFunil } from "./campanhas-midia/AbaFunil";
 import { AbaHoje } from "./campanhas-midia/AbaHoje";
@@ -19,6 +20,7 @@ const ABAS = [
   { nome: "Funil", icone: "filter_alt" },
   { nome: "Mídia", icone: "campaign" },
   { nome: "Rastreio", icone: "route" },
+  { nome: "Cursos e atendentes", icone: "support_agent" },
   { nome: "Conferência", icone: "fact_check" },
 ] as const;
 type Aba = (typeof ABAS)[number]["nome"];
@@ -57,6 +59,7 @@ export function CampanhasMidia() {
         {aba === "Funil" && <AbaFunil />}
         {aba === "Mídia" && <AbaMidia />}
         {aba === "Rastreio" && <AbaRastreio />}
+        {aba === "Cursos e atendentes" && <AbaAtendimento />}
         {aba === "Conferência" && admin && <AbaConferencia />}
       </div>
     </div>

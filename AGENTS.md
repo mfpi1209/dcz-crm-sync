@@ -4,6 +4,16 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: segunda rodada da Mikami (Hoje, Funil, Mídia, Rastreio, aba Cursos e atendentes)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** reorganizar as abas de Campanhas conforme a lista da Mikami.
+- **Hoje:** a variação fica dentro do card "Ontem". Novos cards "Leads no mês (D-30)" (soma do `por_dia`) e "Ano anterior": a rota `/hoje` devolve `ano_anterior` (mesmo dia um ano antes, até a mesma hora). Antes de 01/10/2027 volta `disponivel: false`, porque o `leads_midia` começa em 01/10/2026. Saíram "Diferença", "Origem dos leads de hoje" e "Origem: hoje × ontem". Entrou "Matrículas por origem" (`matriculas_por_origem`: RGMs com `matricula_em` no dia, pela `origem_ultima`; sem ela, a `origem_lead`). "Conversão por canal" e "Google Ads por site" vieram da Mídia (`Conversao.tsx`, lendo `/midia` sem datas).
+- **Cursos e atendentes:** aba nova com os cards de cursos mais procurados e leads por atendente que saíram do Hoje. Usa a mesma rota `/hoje` e tem o seu próprio seletor de dia.
+- **Funil:** o quadro "Matrículas por canal que converteu" ganhou "Leads gerados" (`leads_por_origem`, pela origem do lead, criados no período) e "Conversão" (matrículas ÷ leads da mesma origem). As definições são diferentes (último toque × origem do lead), então a conversão de um canal pode passar de 100%; o texto do card avisa. O gráfico de barras das semanas virou linhas (barra de leads e barra de matrículas, cada uma na sua escala, mais a conversão), com destaque e dica ao passar o mouse.
+- **Mídia:** "Comercial", "Comercial 2" e "Comercial Cruzeiro" (contact_source `comercial%`) viram **"Indicação de consultor"**, não site (`_site_por`). As campanhas do Google e do Meta trazem `site` (o de mais leads) e `sites` (quantos), mostrados na coluna Site como "Cruzeiro EAD +1". A dimensão Site saiu do seletor.
+- **Rastreio:** filtro Todos, Só campanha e Só orgânico (`&tipo=campanha|organico`, aplicado no servidor aos formulários e aos cliques; clique sem utm nem ref = orgânico). Também vale a chave do cache. Não há mais visão diária: o gráfico agrupa por semana (começa na segunda) ou por mês no navegador. Formulários e cliques no WhatsApp ficaram num quadro só, em 4 séries: formulário e WhatsApp, cada um com campanha e orgânico. Saíram "Matrículas pelo último toque", "Por campanha", as colunas "Com campanha" e "Matrículas" do quadro por site, e "Qualidade do rastreio" (a resposta não traz mais `por_campanha` nem `qualidade`). "Quantos toques até a matrícula" continua e não sofre o filtro.
+- **O que não muda:** regra de rastro e orgânico, maturação de 10 dias, rotas e caches de 3 min.
+
 ### 2026-12-10 — Todas as telas ocupam a largura toda (zoom reduzido)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** com zoom reduzido, as telas ficavam presas à esquerda com espaço vazio ao lado (Dashboard, Campanhas e as outras).

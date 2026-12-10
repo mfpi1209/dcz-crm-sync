@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  agruparPorPeriodo, entradasPorDia, inicioPeriodo,
   filtrar, filtrarPorTexto, fmtDataHora, fmtPct, infoOrigem, linhasConversao, ordenar, ordenarConferencia, origensHoje, rankingCursos, resumoConferencia, resumoHoje, tomConversao, totaisCanal,
 } from "./calculo";
 
@@ -95,5 +96,27 @@ describe("Rastreio", () => {
   });
   it("Sem rastro tem rótulo próprio", () => {
     expect(infoOrigem("sem_rastro").rotulo).toBe("Sem rastro");
+  });
+});
+
+describe("Rastreio: semana/mês e formulários + WhatsApp", () => {
+  it("semana começa na segunda; mês no dia 1", () => {
+    expect(inicioPeriodo("2026-12-13", "semana")).toBe("2026-12-07");
+    expect(inicioPeriodo("2026-12-07", "semana")).toBe("2026-12-07");
+    expect(inicioPeriodo("2026-12-13", "mes")).toBe("2026-12-01");
+  });
+  it("soma os dias por período em ordem", () => {
+    const r = agruparPorPeriodo([
+      { dia: "2026-12-08", valores: { a: 1 } }, { dia: "2026-11-30", valores: { a: 2, b: 1 } }, { dia: "2026-12-09", valores: { a: 3 } },
+    ], "semana");
+    expect(r).toEqual([
+      { inicio: "2026-11-30", rotulo: "30/11", valores: { a: 2, b: 1 } },
+      { inicio: "2026-12-07", rotulo: "07/12", valores: { a: 4 } },
+    ]);
+    expect(agruparPorPeriodo([{ dia: "2026-11-30", valores: { a: 2 } }, { dia: "2026-12-01", valores: { a: 1 } }], "mes").map((x) => x.rotulo)).toEqual(["11/2026", "12/2026"]);
+  });
+  it("campanha = google+meta+outras; orgânico à parte, para formulário e clique", () => {
+    const r = entradasPorDia([{ dia: "2026-12-09", google: 5, meta: 1, outras: 1, organico: 2 }], [{ dia: "2026-12-09", google: 3, meta: 0, outras: 0, organico: 4 }]);
+    expect(r).toEqual([{ dia: "2026-12-09", valores: { form_campanha: 7, form_organico: 2, whats_campanha: 3, whats_organico: 4 } }]);
   });
 });

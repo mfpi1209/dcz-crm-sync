@@ -5,7 +5,7 @@ import {
 } from "chart.js";
 import { useEffect, useRef } from "react";
 import { lerCor, useTema } from "../dashboard/Grafico";
-import { fmtNum, fmtPct } from "./calculo";
+import { fmtNum } from "./calculo";
 
 Chart.register(LineController, LineElement, PointElement, CategoryScale, LinearScale, Tooltip, Filler, DoughnutController, ArcElement, BarController, BarElement);
 
@@ -99,54 +99,6 @@ export function Rosca({ rotulos, valores, cores, descricao }: { rotulos: string[
   return <canvas ref={tela} role="img" aria-label={descricao} />;
 }
 
-export interface BarraSemana { rotulo: string; taxa: number | null; leads: number; matriculas: number; provisoria: boolean }
-
-/** Conversão por semana de entrada: semanas maduras cheias; as que ainda maturam, claras e com contorno. */
-export function BarrasSemanas({ semanas, cor, descricao }: { semanas: BarraSemana[]; cor: string; descricao: string }) {
-  const tela = useRef<HTMLCanvasElement>(null);
-  const tema = useTema();
-  useEffect(() => {
-    if (!tela.current) return;
-    const c = lerCor(cor);
-    const ax = eixos();
-    const g = new Chart(tela.current, {
-      type: "bar",
-      data: {
-        labels: semanas.map((s) => s.rotulo),
-        datasets: [{
-          label: "Conversão",
-          data: semanas.map((s) => (s.taxa == null ? null : s.taxa * 100)),
-          backgroundColor: semanas.map((s) => (s.provisoria ? comAlfa(c, 0.28) : c)),
-          borderColor: c,
-          borderWidth: semanas.map((s) => (s.provisoria ? 1.5 : 0)),
-          borderRadius: 4,
-          borderSkipped: "bottom",
-          maxBarThickness: 36,
-        }],
-      },
-      options: {
-        responsive: true,
-        maintainAspectRatio: false,
-        animation: false,
-        plugins: {
-          legend: { display: false },
-          tooltip: {
-            callbacks: {
-              title: (i) => `Semana de ${i[0]?.label ?? ""}${semanas[i[0]?.dataIndex ?? 0]?.provisoria ? " (provisório)" : ""}`,
-              label: (i) => {
-                const s = semanas[i.dataIndex];
-                return ` ${fmtPct(s.taxa)} · ${fmtNum(s.matriculas)} de ${fmtNum(s.leads)} leads`;
-              },
-            },
-          },
-        },
-        scales: { ...ax, y: { ...ax.y, ticks: { ...ax.y.ticks, callback: (v) => `${v}%` } } },
-      },
-    });
-    return () => g.destroy();
-  }, [semanas, cor, tema]);
-  return <canvas ref={tela} role="img" aria-label={descricao} />;
-}
 
 export interface PilhaDia { rotulo: string; valores: Record<string, number> }
 
