@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: escolher a data, gráficos explicados e tela na largura toda
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido (Mikami):** escolher a data que quer ver; não entendeu "Leads acumulados por hora" nem "Conversão por semana de entrada do lead"; com zoom reduzido sobrava espaço vazio ao lado.
+- **Datas:** Hoje aceita `?dia=` (dia passado = dia inteiro contra o dia anterior; sem fila nem atualização automática). Funil, Mídia e Rastreio aceitam `?ini=&fim=` (cada um opcional; presos entre 01/10/2026 e hoje; invertidos, trocam). Sem datas, o padrão de antes (12 semanas / 30 dias). Cache por combinação de datas. Matrículas continuam contadas até hoje.
+- **Mídia com datas:** o corte maduras × maturando continua o mesmo (10 dias após o fim da semana); com datas escolhidas, um dos lados pode vir `null` e a tela avisa.
+- **Gráficos:** o de Hoje virou "Leads acumulados ao longo do dia" com explicação e a opção "Por hora" (leads de cada hora, derivado do acumulado no front). O do Funil virou "Conversão dos leads de cada semana" com explicação do que é a barra e por que as recentes ficam claras.
+- **Largura:** a página Campanhas usa a largura toda (saiu o `max-w-7xl`, que deixava a tela presa à esquerda).
+
 ### 2026-12-10 — Campanhas: Hoje compara com ontem, leads por dia, conversão por canal e Google por site
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido (Mikami):** trocar "Média das 2 semanas" pela comparação com o dia anterior; gráfico de leads por dia; separar o Google Ads por site; mostrar lead × matrícula × % de cada canal ("o volume do Google sempre vai ser maior, precisamos da taxa de conversão de cada canal").

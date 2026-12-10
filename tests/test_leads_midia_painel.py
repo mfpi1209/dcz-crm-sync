@@ -297,6 +297,7 @@ def test_midia_conversao_por_canal():
 def test_periodo_da_midia_hoje_10_12():
     p = lp.periodo(date(2026, 12, 10))
     assert p == {
+        "ini": "2026-10-01", "fim": "2026-12-10", "escolhido": False,
         "maduras_ini": "2026-10-01", "maduras_fim": "2026-11-29",
         "maturando_ini": "2026-11-30", "maturando_fim": "2026-12-10",
         "dias_maturacao": 10,
@@ -315,6 +316,47 @@ def test_periodo_segue_a_regra_da_semana_madura():
 def test_periodo_comeca_na_janela_quando_ela_passa_do_corte():
     p = lp.periodo(date(2027, 3, 3))
     assert p["maduras_ini"] == "2026-12-14"  # segunda-feira da 1ª das 12 semanas
+
+
+def test_periodo_com_datas_escolhidas():
+    hoje = date(2026, 12, 10)
+    # só semanas maduras: nada maturando
+    p = lp.periodo(hoje, ini_dia=date(2026, 10, 6), fim_dia=date(2026, 10, 31))
+    assert (p["ini"], p["fim"], p["escolhido"]) == ("2026-10-06", "2026-10-31", True)
+    assert (p["maduras_ini"], p["maduras_fim"]) == ("2026-10-06", "2026-10-31")
+    assert p["maturando_ini"] is None and p["maturando_fim"] is None
+    # só a parte recente: nada maduro
+    p = lp.periodo(hoje, ini_dia=date(2026, 12, 1), fim_dia=date(2026, 12, 8))
+    assert p["maduras_ini"] is None
+    assert (p["maturando_ini"], p["maturando_fim"]) == ("2026-12-01", "2026-12-08")
+    # atravessa o corte
+    p = lp.periodo(hoje, ini_dia=date(2026, 11, 20), fim_dia=date(2026, 12, 5))
+    assert (p["maduras_fim"], p["maturando_ini"], p["maturando_fim"]) == ("2026-11-29", "2026-11-30", "2026-12-05")
+
+
+def test_janela_vai_ate_o_fim_do_dia_escolhido_e_nunca_passa_de_hoje():
+    hoje = date(2026, 12, 10)
+    a, b = lp.janela(hoje, ini=date(2026, 11, 1), fim=date(2026, 11, 15))
+    assert (a.date(), b.date()) == (date(2026, 11, 1), date(2026, 11, 16))
+    _, b = lp.janela(hoje, fim=date(2027, 1, 1))
+    assert b.date() == date(2026, 12, 11)
+
+
+def test_midia_e_funil_filtram_pelo_fim_escolhido():
+    cur = _Cur([])
+    lp.midia(cur, HOJE_M, ini_dia=date(2026, 10, 1), fim_dia=date(2026, 10, 31))
+    assert any("criado_em < %s" in sql for sql in cur.sqls)
+    cur = _Cur([])
+    lp.funil(cur, HOJE_M, ini_dia=date(2026, 10, 1), fim_dia=date(2026, 10, 31))
+    assert all("criado_em < %s" in sql for sql in cur.sqls if "criado_em >= %s" in sql)
+
+
+def test_hoje_de_um_dia_passado_usa_o_dia_inteiro():
+    cur = _Cur([])
+    r = lp.hoje(cur, datetime(2026, 12, 10, 9, 30, tzinfo=lp.BRT), date(2026, 12, 3))
+    assert (r["dia"], r["e_hoje"]) == ("2026-12-03", False)
+    assert len(r["por_hora"]["hoje"]) == 24
+    assert r["por_dia"][-1]["dia"] == "2026-12-03"
 
 
 def test_midia_devolve_o_periodo():

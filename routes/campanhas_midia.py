@@ -54,22 +54,47 @@ def _resposta(chave: str, fn):
     return jsonify({"ok": True, **dados})
 
 
+def _data(nome: str, hoje: date) -> date | None:
+    """Data AAAA-MM-DD do query string, presa entre 01/10/2026 (início dos dados) e hoje; inválida = None."""
+    try:
+        d = date.fromisoformat(request.args.get(nome) or "")
+    except ValueError:
+        return None
+    return min(max(d, painel.INICIO_DADOS), hoje)
+
+
+def _intervalo(hoje: date) -> tuple[date | None, date | None]:
+    """ini/fim escolhidos na tela (qualquer um pode faltar); invertidos, troca."""
+    ini, fim = _data("ini", hoje), _data("fim", hoje)
+    if ini and fim and ini > fim:
+        ini, fim = fim, ini
+    return ini, fim
+
+
 @campanhas_midia_bp.route("/api/campanhas-midia/hoje")
 @exige_pagina("campanhas_midia")
 def api_campanhas_midia_hoje():
-    return _resposta("hoje", lambda cur: painel.hoje(cur, datetime.now(painel.BRT)))
+    agora = datetime.now(painel.BRT)
+    dia = _data("dia", agora.date())
+    if dia == agora.date():
+        dia = None
+    return _resposta(f"hoje:{dia or ''}", lambda cur: painel.hoje(cur, agora, dia))
 
 
 @campanhas_midia_bp.route("/api/campanhas-midia/funil")
 @exige_pagina("campanhas_midia")
 def api_campanhas_midia_funil():
-    return _resposta("funil", lambda cur: painel.funil(cur, datetime.now(painel.BRT).date()))
+    hoje = datetime.now(painel.BRT).date()
+    ini, fim = _intervalo(hoje)
+    return _resposta(f"funil:{ini or ''}:{fim or ''}", lambda cur: painel.funil(cur, hoje, ini_dia=ini, fim_dia=fim))
 
 
 @campanhas_midia_bp.route("/api/campanhas-midia/midia")
 @exige_pagina("campanhas_midia")
 def api_campanhas_midia_midia():
-    return _resposta("midia", lambda cur: painel.midia(cur, datetime.now(painel.BRT).date()))
+    hoje = datetime.now(painel.BRT).date()
+    ini, fim = _intervalo(hoje)
+    return _resposta(f"midia:{ini or ''}:{fim or ''}", lambda cur: painel.midia(cur, hoje, ini_dia=ini, fim_dia=fim))
 
 
 @campanhas_midia_bp.route("/api/campanhas-midia/rastreio")
@@ -81,7 +106,10 @@ def api_campanhas_midia_rastreio():
         dias = 30
     if dias not in rastreio_painel.PERIODOS:
         dias = 30
-    return _resposta(f"rastreio:{dias}", lambda cur: rastreio_painel.rastreio(cur, datetime.now(painel.BRT).date(), dias))
+    hoje = datetime.now(painel.BRT).date()
+    ini, fim = _intervalo(hoje)
+    chave = f"rastreio:{ini}:{fim}" if (ini or fim) else f"rastreio:{dias}"
+    return _resposta(chave, lambda cur: rastreio_painel.rastreio(cur, hoje, dias, ini, fim))
 
 
 @campanhas_midia_bp.route("/api/campanhas-midia/aceite")

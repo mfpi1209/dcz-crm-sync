@@ -23,7 +23,12 @@ CANAIS = ("google", "meta", "outras", "organico")
 _SEM_ORIGEM = {"pendente", "", None}
 
 
-def periodo(hoje: date, dias: int) -> tuple[date, date]:
+def periodo(hoje: date, dias: int, ini: date | None = None, fim: date | None = None) -> tuple[date, date]:
+    """Datas escolhidas (presas entre 01/10/2026 e hoje) ou, sem elas, os últimos `dias` dias até hoje."""
+    if ini or fim:
+        a = max(ini or INICIO_DADOS, INICIO_DADOS)
+        b = min(fim or hoje, hoje)
+        return (a, b) if a <= b else (b, a)
     if dias not in PERIODOS:
         dias = 30
     ini = INICIO_DADOS if dias == 0 else max(hoje - timedelta(days=dias - 1), INICIO_DADOS)
@@ -279,8 +284,9 @@ _DIA = f"(e.criado_em AT TIME ZONE '{TZ_SQL}')::date"
 _NO_CRM = "EXISTS (SELECT 1 FROM leads_midia l WHERE l.telefone_norm = e.telefone_norm AND NOT l.cancelado)"
 
 
-def rastreio(cur, hoje: date, dias: int = 30) -> dict:
-    ini, fim = periodo(hoje, dias)
+def rastreio(cur, hoje: date, dias: int = 30, ini_dia: date | None = None, fim_dia: date | None = None) -> dict:
+    escolhido = ini_dia is not None or fim_dia is not None
+    ini, fim = periodo(hoje, dias, ini_dia, fim_dia)
     a, b = _limites(ini, fim)
     janela = "e.criado_em >= %s AND e.criado_em < %s"
 
@@ -400,7 +406,7 @@ def rastreio(cur, hoje: date, dias: int = 30) -> dict:
         return v.isoformat() if v else None
 
     return {
-        "periodo": {"ini": ini.isoformat(), "fim": fim.isoformat(), "dias": dias if dias in PERIODOS else 30},
+        "periodo": {"ini": ini.isoformat(), "fim": fim.isoformat(), "dias": None if escolhido else (dias if dias in PERIODOS else 30)},
         "atualizado": {"ultima_entrada": iso(ult_entrada), "sincronizado_em": iso(ult_sync)},
         "kpis": {
             "entradas": int(entradas), "pessoas": int(pessoas), "recadastros": int(recad),

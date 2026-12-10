@@ -43,22 +43,22 @@ def test_hoje_sem_permissao_403(cli, monkeypatch):
 
 
 def test_hoje_com_permissao_200(cli, monkeypatch):
-    monkeypatch.setattr(rc.painel, "hoje", lambda cur, agora: {"por_hora": {"hoje": [1]}})
+    monkeypatch.setattr(rc.painel, "hoje", lambda cur, agora, dia=None: {"por_hora": {"hoje": [1]}})
     r = cli.get("/api/campanhas-midia/hoje")
     assert r.status_code == 200
     assert r.get_json() == {"ok": True, "por_hora": {"hoje": [1]}}
 
 
 def test_funil_e_midia_respondem(cli, monkeypatch):
-    monkeypatch.setattr(rc.painel, "funil", lambda cur, hoje: {"etapas": []})
-    monkeypatch.setattr(rc.painel, "midia", lambda cur, hoje: {"google": {}})
+    monkeypatch.setattr(rc.painel, "funil", lambda cur, hoje, **k: {"etapas": []})
+    monkeypatch.setattr(rc.painel, "midia", lambda cur, hoje, **k: {"google": {}})
     assert cli.get("/api/campanhas-midia/funil").get_json()["etapas"] == []
     assert cli.get("/api/campanhas-midia/midia").get_json()["google"] == {}
 
 
 def test_cache_de_3_minutos(cli, monkeypatch):
     chamadas = []
-    monkeypatch.setattr(rc.painel, "funil", lambda cur, hoje: chamadas.append(1) or {"etapas": []})
+    monkeypatch.setattr(rc.painel, "funil", lambda cur, hoje, **k: chamadas.append(1) or {"etapas": []})
     cli.get("/api/campanhas-midia/funil")
     cli.get("/api/campanhas-midia/funil")
     assert len(chamadas) == 1
@@ -77,7 +77,7 @@ def test_aceite_com_data_valida(cli, monkeypatch):
 
 
 def test_erro_do_servico_vira_502(cli, monkeypatch):
-    def boom(cur, hoje):
+    def boom(cur, hoje, **k):
         raise RuntimeError("sem banco")
 
     monkeypatch.setattr(rc.painel, "funil", boom)
@@ -89,13 +89,13 @@ def test_erro_do_servico_vira_502(cli, monkeypatch):
 def test_aceite_so_para_admin_no_servidor(cli, monkeypatch):
     # usuário comum: tem a página campanhas_midia, mas não é admin (admin = exige_pagina() sem páginas)
     monkeypatch.setattr(permissoes, "tem_alguma_pagina", lambda *p: len(p) > 0)
-    monkeypatch.setattr(rc.painel, "hoje", lambda cur, agora: {})
+    monkeypatch.setattr(rc.painel, "hoje", lambda cur, agora, dia=None: {})
     assert cli.get("/api/campanhas-midia/hoje").status_code == 200
     assert cli.get("/api/campanhas-midia/aceite?data=2026-12-08").status_code == 403
 
 
 def test_erro_nao_devolve_o_texto_da_excecao(cli, monkeypatch):
-    def boom(cur, hoje):
+    def boom(cur, hoje, **k):
         raise RuntimeError("connection to server at 10.0.0.1 failed for user adm_secreto")
 
     monkeypatch.setattr(rc.painel, "funil", boom)
@@ -104,7 +104,26 @@ def test_erro_nao_devolve_o_texto_da_excecao(cli, monkeypatch):
 
 
 def test_cache_descarta_entradas_vencidas(cli, monkeypatch):
-    monkeypatch.setattr(rc.painel, "funil", lambda cur, hoje: {"etapas": []})
+    monkeypatch.setattr(rc.painel, "funil", lambda cur, hoje, **k: {"etapas": []})
     rc._cache["aceite:2020-01-01"] = (0, {"itens": []})  # vencida há muito tempo
     cli.get("/api/campanhas-midia/funil")
     assert "aceite:2020-01-01" not in rc._cache
+
+
+def test_datas_escolhidas_chegam_ao_servico_e_separam_o_cache(cli, monkeypatch):
+    recebidos = []
+    monkeypatch.setattr(rc.painel, "midia", lambda cur, hoje, **k: recebidos.append(k) or {"google": {}})
+    cli.get("/api/campanhas-midia/midia?ini=2026-11-15&fim=2026-11-01")
+    cli.get("/api/campanhas-midia/midia?ini=2026-11-01&fim=2026-11-15")
+    cli.get("/api/campanhas-midia/midia?ini=2026-09-01&fim=lixo")
+    assert recebidos[0] == {"ini_dia": date(2026, 11, 1), "fim_dia": date(2026, 11, 15)}
+    assert len(recebidos) == 2  # a segunda veio do cache (mesmas datas, depois de ordenar)
+    assert recebidos[1] == {"ini_dia": date(2026, 10, 1), "fim_dia": None}  # antes de 01/10 vira 01/10
+
+
+def test_hoje_aceita_um_dia(cli, monkeypatch):
+    recebidos = []
+    monkeypatch.setattr(rc.painel, "hoje", lambda cur, agora, dia=None: recebidos.append(dia) or {})
+    cli.get("/api/campanhas-midia/hoje?dia=2026-11-20")
+    cli.get("/api/campanhas-midia/hoje")
+    assert recebidos == [date(2026, 11, 20), None]

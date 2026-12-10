@@ -192,7 +192,7 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Conferência)", () => {
     await screen.findByTestId("hoje-total");
     await waitFor(() => expect(graficos.some((g) => g.config.type === "line")).toBe(true));
     const linha = graficos.find((g) => g.config.type === "line")!;
-    expect(linha.config.data.datasets.map((d: any) => d.label)).toEqual(["Hoje", "Ontem", "Há 7 dias"]);
+    expect(linha.config.data.datasets.map((d: any) => d.label)).toEqual(["Hoje", "Ontem", "7 dias antes"]);
     expect(linha.config.data.datasets[0].fill).toBe(true);
     expect(screen.getByText(/Atualizado às/)).toBeTruthy();
   });
@@ -301,7 +301,56 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Conferência)", () => {
         : c.url.startsWith("/api/campanhas-midia/hoje") ? json(HOJE) : undefined);
     await aba("Funil");
     expect((await screen.findByTestId("funil-mediana")).textContent).toBe("1 dia");
-    expect(screen.getByText(/entraram desde 01\/10\/2026/)).toBeTruthy();
+    expect(screen.getByTestId("funil-periodo").textContent).toContain("de 01/10/2026 até hoje");
+  });
+
+  it("Funil: escolher datas refaz a consulta e explica o gráfico das semanas", async () => {
+    const chamadas = abrir();
+    await aba("Funil");
+    await screen.findByTestId("funil-mediana");
+    expect(screen.getByTestId("semanas-explica").textContent).toContain("já se matricularam");
+    fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2026-11-01" } });
+    fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2026-11-15" } });
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/api/campanhas-midia/funil?ini=2026-11-01&fim=2026-11-15")).toBe(true));
+    fireEvent.click(screen.getByRole("button", { name: /Limpar/ }));
+    expect(screen.queryByRole("button", { name: /Limpar/ })).toBeNull();
+  });
+
+  it("Mídia: datas escolhidas vão para a API; período sem semana madura avisa", async () => {
+    const chamadas = abrirTela("campanhas_midia", (c: Chamada) =>
+      c.url.startsWith("/api/campanhas-midia/midia?") ? json({ ...MIDIA, periodo: { ...MIDIA.periodo, maduras_ini: null, maduras_fim: null, maturando_ini: "2026-12-01", maturando_fim: "2026-12-08" } })
+        : c.url.startsWith("/api/campanhas-midia/midia") ? json(MIDIA)
+        : c.url.startsWith("/api/campanhas-midia/hoje") ? json(HOJE) : undefined);
+    await aba("Mídia");
+    await screen.findByTestId("midia-periodo");
+    fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2026-12-01" } });
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/api/campanhas-midia/midia?ini=2026-12-01")).toBe(true));
+    await waitFor(() => expect(screen.getByTestId("midia-periodo").textContent).toContain("Nenhuma semana madura"));
+  });
+
+  it("Hoje: escolher um dia passado mostra o dia inteiro contra o dia anterior", async () => {
+    const chamadas = abrirTela("campanhas_midia", (c: Chamada) =>
+      c.url === "/api/campanhas-midia/hoje?dia=2026-12-03" ? json({ ...HOJE, dia: "2026-12-03", e_hoje: false })
+        : c.url.startsWith("/api/campanhas-midia/hoje") ? json({ ...HOJE, dia: "2026-12-10", e_hoje: true }) : undefined);
+    await screen.findByTestId("hoje-total");
+    fireEvent.change(screen.getByLabelText("Dia"), { target: { value: "2026-12-03" } });
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/api/campanhas-midia/hoje?dia=2026-12-03")).toBe(true));
+    await waitFor(() => expect(screen.getByText("Leads em 03/12")).toBeTruthy());
+    expect(screen.getByTestId("hoje-seletor").textContent).toContain("comparado com o dia anterior (02/12)");
+    fireEvent.click(screen.getByRole("button", { name: "Voltar para hoje" }));
+    await waitFor(() => expect(screen.getByText("Leads hoje")).toBeTruthy());
+  });
+
+  it("Hoje: o gráfico troca entre acumulado e por hora, com explicação", async () => {
+    abrir();
+    await screen.findByTestId("hoje-total");
+    expect(screen.getByTestId("hoje-grafico-explica").textContent).toContain("total de leads do dia até aquela hora");
+    fireEvent.click(screen.getByRole("button", { name: "Por hora" }));
+    await waitFor(() => {
+      const linha = [...graficos].reverse().find((g) => g.config.type === "line")!;
+      expect(linha.config.data.datasets[0].data).toEqual([0, 2, 3]);
+    });
+    expect(screen.getByText("Leads em cada hora")).toBeTruthy();
   });
 
   it("Mídia: mostra o período considerado (data de entrada do lead)", async () => {
@@ -399,6 +448,11 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Conferência)", () => {
     expect(screen.getAllByTestId("rastreio-campanha")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "7 dias" }));
     await waitFor(() => expect(chamadas.some((c) => c.url === "/api/campanhas-midia/rastreio?dias=7")).toBe(true));
+    fireEvent.change(screen.getByLabelText("Data final"), { target: { value: "2026-11-30" } });
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/api/campanhas-midia/rastreio?dias=7&fim=2026-11-30")).toBe(true));
+    expect(screen.getByRole("button", { name: "7 dias" }).getAttribute("aria-pressed")).toBe("false");
+    fireEvent.click(screen.getByRole("button", { name: "30 dias" }));
+    expect((screen.getByLabelText("Data final") as HTMLInputElement).value).toBe("");
   });
 
   it("Rastreio: cliques no WhatsApp com conversa, campanha, página e aviso de que ainda não entram nas matrículas", async () => {

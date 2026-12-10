@@ -4,6 +4,9 @@ export type Serie = Record<string, number[]>;
 export type Indisponivel = { disponivel: false; motivo: string };
 
 export interface Hoje {
+  /** Dia mostrado (AAAA-MM-DD) e se é hoje (até agora) ou um dia passado (inteiro). */
+  dia?: string;
+  e_hoje?: boolean;
   /** Séries acumuladas por hora: hoje, ontem e semana_-1 (mesmo dia da semana passada). */
   por_hora: Serie;
   /** Leads por dia nos últimos 30 dias (hoje incluído, até agora), por origem. */
@@ -28,6 +31,8 @@ export interface Funil {
   atribuicao?: Atribuicao;
   /** Primeiro dia (AAAA-MM-DD) dos leads contados: início da janela de 12 semanas ou 01/10/2026. */
   desde?: string;
+  /** Último dia (AAAA-MM-DD) dos leads contados. */
+  ate?: string;
   etapas: Etapa[];
   mediana_dias_entre_etapas: Record<string, number>;
   motivos_perda: { etapa: string; origem: string; motivo: string; total: number }[];
@@ -37,7 +42,12 @@ export interface Funil {
 export interface Lado { leads: number; matriculas: number; taxa: number | null }
 export interface ItemMidia { chave: string; maduras: Lado; maturando: Lado }
 /** Datas (AAAA-MM-DD) que a aba Mídia considera, pela data de entrada do lead. */
-export interface Periodo { maduras_ini: string; maduras_fim: string; maturando_ini: string; maturando_fim: string; dias_maturacao: number }
+export interface Periodo {
+  ini?: string; fim?: string; escolhido?: boolean;
+  /** null quando o período escolhido não tem esse lado (só semanas maduras, ou só recentes). */
+  maduras_ini: string | null; maduras_fim: string | null; maturando_ini: string | null; maturando_fim: string | null;
+  dias_maturacao: number;
+}
 export interface Midia {
   google: Record<string, ItemMidia[]>;
   meta: Record<string, ItemMidia[]>;
@@ -64,7 +74,7 @@ export interface Aceite { dia: string; itens: ItemAceite[] }
 /** /api/campanhas-midia/rastreio?dias=7|30|90|0: entradas nos sites (campanhas_google) ligadas ao CRM pelo telefone. */
 export interface ContagemCanais { google: number; meta: number; outras: number; organico: number }
 export interface Rastreio {
-  periodo: { ini: string; fim: string; dias: number };
+  periodo: { ini: string; fim: string; dias: number | null };
   atualizado: { ultima_entrada: string | null; sincronizado_em: string | null };
   kpis: {
     entradas: number; pessoas: number; recadastros: number; novos: number; rastreadas: number;

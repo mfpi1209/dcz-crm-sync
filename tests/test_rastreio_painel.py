@@ -199,3 +199,10 @@ def test_clique_no_whatsapp_vira_toque_e_negocio_logo_depois_e_o_mesmo():
     assert r["por_canal"][0]["canal"] == "meta"
     assert r["toques"]["1"] == 1
     assert r["clicou_whatsapp"] == 1 and r["passou_site"] == 0  # passou_site = formulário
+
+
+def test_periodo_com_datas_escolhidas():
+    hoje = date(2026, 12, 10)
+    assert rp.periodo(hoje, 30, date(2026, 11, 1), date(2026, 11, 15)) == (date(2026, 11, 1), date(2026, 11, 15))
+    assert rp.periodo(hoje, 30, date(2026, 9, 1), date(2027, 1, 1)) == (date(2026, 10, 1), hoje)
+    assert rp.periodo(hoje, 30, date(2026, 12, 1), None) == (date(2026, 12, 1), hoje)

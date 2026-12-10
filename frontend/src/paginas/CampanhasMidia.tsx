@@ -29,7 +29,7 @@ export function CampanhasMidia() {
   const [aba, setAba] = useState<Aba>("Hoje");
   const abas = ABAS.filter((a) => a.nome !== "Conferência" || admin);
   return (
-    <div className="max-w-7xl flex flex-col gap-5">
+    <div className="w-full flex flex-col gap-5">
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div role="tablist" aria-label="Seções de Campanhas" className="inline-flex gap-1 p-1 rounded-xl" style={{ background: "var(--surface-variant)" }}>
           {abas.map((a) => {

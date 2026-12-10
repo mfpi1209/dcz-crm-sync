@@ -3,7 +3,7 @@ import { useMemo, useState } from "react";
 import { api } from "../../api";
 import { CANAIS, DIMENSOES, filtrar, fmtData, fmtNum, fmtPct, infoOrigem, linhasConversao, rotuloSite, ordenar, tomConversao, totaisCanal, type Canal, type Coluna, type Tom } from "./calculo";
 import type { ItemMidia, Midia } from "./tipos";
-import { Cartao, corTexto2, Erro, EsqueletoAba, Icone, Kpi, Segmentos } from "./ui";
+import { Cartao, corTexto2, Erro, EsqueletoAba, Icone, type Intervalo, Kpi, qsIntervalo, Segmentos, SEM_INTERVALO, SeletorIntervalo } from "./ui";
 
 const TOM: Record<Tom, { rotulo: string; cor: string; icone: string }> = {
   bom: { rotulo: "acima da média", cor: "var(--positivo)", icone: "arrow_upward" },
@@ -91,7 +91,8 @@ function TabelaConversao({ linhas, rotulo, testid, corDe, nomeDe }: {
 }
 
 export function AbaMidia() {
-  const q = useQuery({ queryKey: ["camp-midia", "midia"], queryFn: () => api<Midia>("/api/campanhas-midia/midia") });
+  const [datas, setDatas] = useState<Intervalo>(SEM_INTERVALO);
+  const q = useQuery({ queryKey: ["camp-midia", "midia", datas.ini, datas.fim], queryFn: () => api<Midia>(`/api/campanhas-midia/midia${qsIntervalo(datas)}`) });
   const [canal, setCanal] = useState<Canal>("google");
   const [dim, setDim] = useState(DIMENSOES.google[0][0]);
   const [coluna, setColuna] = useState<Coluna>("matriculas");
@@ -105,8 +106,9 @@ export function AbaMidia() {
   const googleSites = useMemo(() => (d ? linhasConversao(itensDe(d, "google", "por_site")) : []), [d]);
   const linhas = useMemo(() => (d ? ordenar(filtrar(itensDe(d, canal, dim), busca), coluna, desc) : []), [d, canal, dim, busca, coluna, desc]);
 
-  if (q.isError) return <Erro e={q.error} />;
-  if (!d || !totais) return <EsqueletoAba />;
+  const seletor = <SeletorIntervalo valor={datas} aoMudar={setDatas} rotuloPadrao="últimas 12 semanas" />;
+  if (q.isError) return <div className="flex flex-col gap-4">{seletor}<Erro e={q.error} /></div>;
+  if (!d || !totais) return <div className="flex flex-col gap-4">{seletor}<EsqueletoAba /></div>;
 
   const whatsapp = canal === "whatsapp";
   const rotuloDim = DIMENSOES[canal].find(([k]) => k === dim)?.[1] ?? "Item";
@@ -122,16 +124,21 @@ export function AbaMidia() {
 
   return (
     <div className="flex flex-col gap-4">
+      {seletor}
       {d.periodo && (
         <div data-testid="midia-periodo" className="cartao px-4 py-3 flex flex-wrap items-center gap-x-6 gap-y-1 text-sm">
           <span className="flex items-center gap-2">
             <Icone nome="date_range" />
-            <span><strong>Leads que entraram de {fmtData(d.periodo.maduras_ini)} a {fmtData(d.periodo.maduras_fim)}</strong>, com as matrículas até hoje</span>
+            {d.periodo.maduras_ini && d.periodo.maduras_fim
+              ? <span><strong>Leads que entraram de {fmtData(d.periodo.maduras_ini)} a {fmtData(d.periodo.maduras_fim)}</strong>, com as matrículas até hoje</span>
+              : <span><strong>Nenhuma semana madura no período escolhido</strong>: os números abaixo ficam vazios; veja a coluna Maturando</span>}
           </span>
-          <span className="flex items-center gap-2" style={corTexto2}>
-            <Icone nome="hourglass_top" cor="var(--aviso)" />
-            <span>Ainda maturando: entraram de {fmtData(d.periodo.maturando_ini)} a {fmtData(d.periodo.maturando_fim)} (menos de {d.periodo.dias_maturacao} dias desde o fim da semana)</span>
-          </span>
+          {d.periodo.maturando_ini && d.periodo.maturando_fim && (
+            <span className="flex items-center gap-2" style={corTexto2}>
+              <Icone nome="hourglass_top" cor="var(--aviso)" />
+              <span>Ainda maturando: entraram de {fmtData(d.periodo.maturando_ini)} a {fmtData(d.periodo.maturando_fim)} (menos de {d.periodo.dias_maturacao} dias desde o fim da semana)</span>
+            </span>
+          )}
         </div>
       )}
 
