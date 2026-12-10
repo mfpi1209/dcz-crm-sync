@@ -53,7 +53,7 @@ describe("Módulo financeiro redesenhado", () => {
       evolucao: [], por_mes_pagamento: [], cascata: [], avisos: [],
     } };
     montar(<ModuloFinanceiro area="visao" />);
-    expect(await screen.findByText("Matrículas confirmadas")).toBeTruthy();
+    expect((await screen.findAllByText("Matrículas")).length).toBeGreaterThan(0);
     expect(screen.getAllByText("sem dados").length).toBeGreaterThan(0);
     expect(screen.getAllByText("custo do mês não lançado").length).toBeGreaterThan(0);
     expect(screen.queryByText("R$ 0,00")).toBeNull();
@@ -74,7 +74,7 @@ describe("Simulação rápida", () => {
     montar(<SimulacaoRapida />);
     expect(await screen.findByText("625")).toBeTruthy();
     const corpo = JSON.parse(String((f.mock.calls[f.mock.calls.length - 1][1] as RequestInit).body));
-    expect(corpo).toEqual({ orcamento: "75000", cac: "120", ltv: "430" });
+    expect(corpo).toEqual({ orcamento: "75000", cac: "120", ltv: "430", horizonte_meses: "24", meta_ltv_cac: "3" });
     expect(screen.getByText(/193\.750/)).toBeTruthy();
     expect(screen.getByText(/3,58x/)).toBeTruthy();
   });
@@ -86,8 +86,69 @@ describe("Simulação rápida", () => {
       : { ok: false, error: "CAC precisa ser maior que zero." }));
     montar(<SimulacaoRapida />);
     expect(await screen.findByText("625")).toBeTruthy();
-    fireEvent.change(screen.getByLabelText("CAC operacional"), { target: { value: "0" } });
+    fireEvent.change(screen.getByLabelText("CAC operacional (R$)"), { target: { value: "0" } });
     expect(await screen.findByText("CAC precisa ser maior que zero.")).toBeTruthy();
     await waitFor(() => expect(screen.queryByText("625")).toBeNull());
+  });
+
+  it("mostra os cenários, restaura os valores iniciais e ignora resposta antiga", { timeout: 15000 }, async () => {
+    const cen = (m: number) => [{ cenario: "conservador", premissa: "CAC 20% maior e LTV 15% menor", matriculas: m - 1, cac: "144.00", ltv: "365.50", resultado_apos_aquisicao: "1", ltv_cac: "2.54", atinge_meta: false, investimento_usado: "1", contribuicao: "1" },
+      { cenario: "base", premissa: "valores informados", matriculas: m, cac: "120.00", ltv: "430.00", resultado_apos_aquisicao: "1", ltv_cac: "3.58", atinge_meta: true, investimento_usado: "1", contribuicao: "1" }];
+    const resp = (m: number) => ({ ok: true, data: { matriculas: m, contribuicao: "1", resultado_apos_aquisicao: "1", ltv_cac: "3.58", investimento_usado: "1", horizonte_ltv_meses: 24, meta_ltv_cac: "3", atinge_meta: true, cenarios: cen(m) } });
+    let lento: ((r: Response) => void) | null = null;
+    const f = vi.fn((_u: string, init?: RequestInit) => {
+      const corpo = JSON.parse(String(init?.body));
+      if (corpo.orcamento === "1000") return new Promise<Response>((ok) => { lento = ok; });   // resposta velha que chega depois
+      return Promise.resolve(new Response(JSON.stringify(resp(corpo.orcamento === "2000" ? 16 : 625)), { status: 200 }));
+    });
+    vi.stubGlobal("fetch", f);
+    montar(<SimulacaoRapida />);
+    expect(await screen.findByText("CAC 20% maior e LTV 15% menor")).toBeTruthy();
+    const orc = screen.getByLabelText("Orçamento de aquisição (R$)");
+    fireEvent.change(orc, { target: { value: "1000" } });
+    await waitFor(() => expect(lento).not.toBeNull());
+    fireEvent.change(orc, { target: { value: "2000" } });
+    expect((await screen.findAllByText("16")).length).toBeGreaterThan(0);
+    lento!(new Response(JSON.stringify(resp(999)), { status: 200 }));
+    await new Promise((r) => setTimeout(r, 50));
+    expect(screen.queryByText("999")).toBeNull();                    // a resposta antiga não sobrescreve
+    fireEvent.click(screen.getByRole("button", { name: "Restaurar valores iniciais" }));
+    await waitFor(() => expect((orc as HTMLInputElement).value).toBe("75000"));
+  });
+});
+
+describe("Filtros e exportação", () => {
+  it("CSV leva a dimensão escolhida e filtro ativo aparece mesmo com o painel fechado", async () => {
+    const f = servidor((url) => (url.endsWith("/status") ? STATUS({ financeiro_dashboards: true }) : { ok: true, data: { linhas: [] } }));
+    const baixou: string[] = [];
+    f.mockImplementation(async (url: string) => {
+      baixou.push(String(url));
+      const corpo = String(url).endsWith("/status") ? STATUS({ financeiro_dashboards: true }) : { ok: true, data: { linhas: [] } };
+      return new Response(JSON.stringify(corpo), { status: 200, headers: { "Content-Type": "application/json" } });
+    });
+    vi.stubGlobal("URL", Object.assign(URL, { createObjectURL: () => "blob:x", revokeObjectURL: () => {} }));
+    montar(<ModuloFinanceiro area="marketing" />);
+    fireEvent.click(await screen.findByRole("button", { name: "Campanha" }));
+    fireEvent.click(screen.getByRole("button", { name: "CSV" }));
+    await waitFor(() => expect(baixou.some((u) => u.includes("/dash/canal/exportar") && u.includes("dim=campanha"))).toBe(true));
+    fireEvent.click(await screen.findByRole("button", { name: "Polo" }));
+    fireEvent.click(await screen.findByRole("button", { name: "CSV" }));
+    await waitFor(() => expect(baixou.some((u) => u.includes("/dash/rentabilidade/exportar") && u.includes("dim=polo"))).toBe(true));
+    fireEvent.change(screen.getByRole("combobox"), { target: { value: "meta" } });
+    fireEvent.click(screen.getByRole("button", { name: "Aplicar" }));
+    expect(await screen.findByRole("button", { name: /Canal: Meta/ })).toBeTruthy();
+  });
+
+  it("central de preparação mostra fontes, indicadores e leva à ação", async () => {
+    const prep = { ok: true, data: { habilitados: 3, total_indicadores: 9, fontes: [
+      { fonte: "repasses_eduit", nome: "Repasses recebidos (extrato)", obrigatoria: false, status: "ausente", meses_completos: 0, meses_parciais: 0, habilita: "caixa", acao: { area: "receitas", sub: null } }],
+      configuracoes: [{ item: "Regras de comissão publicadas", valor: 0, ok: false, acao: { area: "admin", sub: "config" } }],
+      pendencias_abertas: [], indicadores: [{ indicador: "LTV (entrada por aluno)", situacao: "estimado", requer: ["relatorio_repasse"] }] } };
+    servidor((url) => (url.endsWith("/status") ? STATUS({ financeiro_consultar: true, financeiro_regras: true }) : url.includes("/preparacao") ? prep : { ok: true, data: {} }));
+    montar(<ModuloFinanceiro area="admin" />);
+    expect(await screen.findByText("Indicadores habilitados: 3 de 9")).toBeTruthy();
+    expect(screen.getByText("(opcional)")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Configurar" }));
+    expect(await screen.findByRole("button", { name: "Regras e calendário", pressed: true })).toBeTruthy();
   });
 });

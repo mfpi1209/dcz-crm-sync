@@ -144,6 +144,7 @@ const CAMPOS_CUSTO: CampoForm[] = [
 
 /** so: "custos" = só gasto de mídia e custos (área Receitas e despesas); "config" = o resto (Administração). */
 export function Configuracoes({ perm, parametros, avisar, recarregarStatus, so }: PropsAba & { parametros: Livre; recarregarStatus: () => void; so?: "custos" | "config" }) {
+  const formMidia = useRef<HTMLDivElement | null>(null);
   const q = useQuery({
     queryKey: ["financeiro", "config"],
     queryFn: async () => {
@@ -266,7 +267,11 @@ export function Configuracoes({ perm, parametros, avisar, recarregarStatus, so }
       {so !== "config" && <>
       <Cartao titulo="Gasto de mídia do mês"
         nota="O total gasto no mês em cada plataforma, como aparece no Google Ads e no Gerenciador de Anúncios do Meta. Deixe em branco a plataforma que não souber (não vira zero). Lançar o mesmo mês de novo substitui o anterior. É isso que libera o CAC de mídia do mês.">
-        {perm.financeiro_regras ? (
+        {perm.financeiro_regras ? (<div ref={formMidia} className="flex flex-col gap-3">
+          <SugestaoMidia aoUsar={(mesV, meta) => {
+            const set = (n: string, x: string) => { const el = formMidia.current?.querySelector<HTMLInputElement>(`input[name="${n}"]`); if (el) el.value = x; };
+            set("competencia", mesV); if (meta) set("meta", meta.replace(".", ","));
+          }} />
           <Formulario botao="Lançar gasto do mês" ocupado={ocupado} campos={[
             { nome: "competencia", rotulo: "Mês", tipo: "month", obrigatorio: true },
             { nome: "google", rotulo: "Google Ads (R$)" },
@@ -274,7 +279,7 @@ export function Configuracoes({ perm, parametros, avisar, recarregarStatus, so }
             { nome: "outros", rotulo: "Outras mídias (R$)" },
           ]} aoEnviar={async (v, f) => {
             if (await rodar(() => req(`${B}/custos/midia-mes`, v), "Gasto de mídia lançado.")) f.reset();
-          }} />
+          }} /></div>
         ) : <Aviso tom="warn">Lançar custos exige a permissão de regras do financeiro.</Aviso>}
       </Cartao>
 
@@ -699,4 +704,35 @@ function nuloOuValor(m: Livre | null | undefined) {
     return <Selo tom="warn">{m.status === "nao_atingiu" ? "não atingiu" : m.status === "indisponivel" ? "indisponível" : m.status}</Selo>;
   }
   return valorMetrica(m);
+}
+
+
+/** Consulta o gasto de mídia que as integrações já trazem (hoje: Meta, via webhook de campanhas) para conferir
+ * e copiar para o lançamento. Não grava nada: quem lança confere com a fatura. Google traz leads, não gasto. */
+function SugestaoMidia({ aoUsar }: { aoUsar: (mes: string, meta: string | null) => void }) {
+  const [mesV, setMes] = useState("");
+  const [r, setR] = useState<Livre | null>(null);
+  const [erro, setErro] = useState<string | null>(null);
+  return (
+    <details className="text-sm">
+      <summary className="cursor-pointer">Buscar o gasto nas integrações do painel</summary>
+      <div className="flex flex-wrap items-end gap-2 mt-2">
+        <label className="flex flex-col gap-1"><span className="rotulo">Mês</span>
+          <input type="month" className="controle" value={mesV} onChange={(e) => setMes(e.target.value)} /></label>
+        <button type="button" className="controle" disabled={!mesV} onClick={async () => {
+          setErro(null); setR(null);
+          try { setR((await req(`${B}/custos/midia-sugestao?competencia=${mesV}`)).data); } catch (e) { setErro(textoErro(e)); }
+        }}>Consultar</button>
+        {r && <button type="button" className="controle" disabled={!r.meta} onClick={() => aoUsar(mesV, r.meta)}>Usar no formulário</button>}
+      </div>
+      {erro && <p role="alert" style={{ color: "var(--negativo)" }}>{erro}</p>}
+      {r && (
+        <ul className="mt-2 text-xs list-disc pl-5" role="status">
+          <li>Meta: {r.meta ? `R$ ${String(r.meta).replace(".", ",")} (${r.fontes?.meta})` : "sem valor nas integrações"}</li>
+          <li>Google: informe pela fatura do Google Ads.</li>
+          {(r.observacoes || []).map((o: string) => <li key={o}>{o}</li>)}
+        </ul>
+      )}
+    </details>
+  );
 }

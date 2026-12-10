@@ -1810,6 +1810,12 @@ a.fonte-chip:hover { border-color: var(--primary); color: var(--primary); }
 .kpi-destaque { border-left: 4px solid var(--primary); }
 .fin-kpis { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
 .fin-kpis-destaque { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+/* revisão 10/12/2026: 6 indicadores executivos em 3×2 (2 colunas no tablet, 1 no celular) */
+.fin-kpis-exec { display: grid; gap: 1rem; grid-template-columns: repeat(3, minmax(0, 1fr)); }
+@media (max-width: 1024px) { .fin-kpis-exec { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+@media (max-width: 600px) { .fin-kpis-exec { grid-template-columns: 1fr; } }
+.fin-kpis-exec .kpi-destaque { padding: 1.1rem 1.25rem; }
+.fin-kpis-exec .fin-num-grande, .fin-kpis-exec [data-kpi-valor] { font-size: 1.9rem; line-height: 1.15; }
 .esqueleto { background: linear-gradient(90deg, var(--surface-variant) 25%, var(--bg-elevated) 50%, var(--surface-variant) 75%);
   background-size: 200% 100%; animation: fin-brilho 1.2s infinite; }
 @keyframes fin-brilho { to { background-position: -200% 0; } }

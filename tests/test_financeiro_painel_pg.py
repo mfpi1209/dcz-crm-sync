@@ -267,3 +267,68 @@ def test_executiva_traz_cascata_evolucao_comparacao_e_escopo(cur):
     assert painel.montar(cur, "executiva", {"polo": "POLO X"}, AGO, AGO, CORTE, None)["escopo_por_mes_pagamento"] == "global"
     c = painel.montar(cur, "ltv", {}, AGO, AGO, CORTE, None)["coortes"][0]
     assert "custo_aquisicao_centavos" in c and "contribuicao_acumulada_centavos" in c["serie"][0]
+
+
+def test_caixa_pela_data_do_recebimento_sem_duplicar(cur):
+    """Revisão 10/12/2026: pago em setembro, repasse recebido em outubro. Setembro (só relatório) não estima de novo
+    o que já foi conciliado; o caixa entra em outubro, mês em que o dinheiro chegou, e não é puxado para setembro."""
+    _regras(cur)
+    _matr(cur, "42410339", "POLO X", conf=date(2026, 9, 2))
+    _importar(cur, CAB, [L1])
+    cur.execute("SELECT id FROM fin_lancamentos_comissao WHERE tipo = 'reportada'")
+    lid = cur.fetchone()[0]
+    rep = repo.criar_repasse(cur, {"data_recebimento": date(2026, 10, 15), "valor_centavos": 6000}, "teste")
+    repo.alocar(cur, rep["id"], [{"lancamento_id": lid, "valor_centavos": 6000}], "teste", "x")
+    repo.confirmar_repasse(cur, rep["id"], "teste", "comprovante")
+    repo.marcar_cobertura(cur, "repasses_eduit", date(2026, 10, 1), "completo", "teste", "conferido")
+    painel.limpar_cache()
+    c = painel.montar(cur, "payback", {}, SET, SET, date(2026, 10, 31), None)["coortes"][0]
+    s = c["serie"]
+    assert [x["repasse_caixa_centavos"] for x in s] == [0, 6000]          # set: estimativa sem o conciliado; out: caixa
+    assert [x["natureza_entrada"] for x in s] == ["estimado", "realizado"]
+    assert s[-1]["entrada_acumulada_centavos"] == 6000                    # nunca 12000
+    # antes do recebimento (corte em 30/09) a mesma baixa ainda é estimativa em setembro
+    painel.limpar_cache()
+    s = painel.montar(cur, "payback", {}, SET, SET, CORTE, None)["coortes"][0]["serie"]
+    assert [x["repasse_caixa_centavos"] for x in s] == [6000]
+
+
+def test_relogios_separados(cur):
+    _regras(cur)
+    _matr(cur, "42410339", "POLO X", conf=date(2026, 9, 2))
+    _importar(cur, CAB, [L1])
+    cur.execute("SELECT id FROM fin_lancamentos_comissao WHERE tipo = 'reportada'")
+    lid = cur.fetchone()[0]
+    rep = repo.criar_repasse(cur, {"data_recebimento": date(2026, 10, 15), "valor_centavos": 6000}, "teste")
+    repo.alocar(cur, rep["id"], [{"lancamento_id": lid, "valor_centavos": 6000}], "teste", "x")
+    repo.confirmar_repasse(cur, rep["id"], "teste", "comprovante")
+    r = {x["mes"]: x for x in painel.relogios(cur, SET, date(2026, 10, 31))}
+    assert r["2026-09"]["comissao_por_pagamento_centavos"] == 6000 and r["2026-09"]["caixa_por_recebimento_centavos"] == 0
+    assert r["2026-10"]["caixa_por_recebimento_centavos"] == 6000 and r["2026-10"]["comissao_por_pagamento_centavos"] == 0
+    assert r["2026-09"]["reportada_nao_conciliada_centavos"] == 0
+
+
+def test_preparacao_sem_repasses_nao_bloqueia(cur):
+    """Revisão 10/12/2026: sem histórico de repasses o módulo funciona com estimativa; a central diz o que falta."""
+    _regras(cur)
+    _matr(cur, "42410339", "POLO X", conf=date(2026, 9, 2))
+    _importar(cur, CAB, [L1])
+    p = painel.preparacao(cur, CORTE)
+    f = {x["fonte"]: x for x in p["fontes"]}
+    assert f["repasses_eduit"]["status"] == "ausente" and not f["repasses_eduit"]["obrigatoria"]
+    assert f["relatorio_repasse"]["status"] != "ausente" and f["base_matriculas"]["tem_dado"]
+    ind = {x["indicador"]: x["situacao"] for x in p["indicadores"]}
+    assert ind["LTV (entrada por aluno)"] == "estimado" and ind["Comissão reportada"] == "reportado"
+    assert ind["CAC de mídia"] == "indisponivel"
+    assert all(x["acao"]["area"] for x in p["fontes"] + p["configuracoes"])
+
+
+def test_sugestao_midia_le_meta_e_nao_grava(cur):
+    cur.execute("""CREATE TABLE IF NOT EXISTS meta_campaigns (campaign_id TEXT, spend DECIMAL(10,2), date DATE,
+                   UNIQUE (campaign_id, date))""")
+    cur.execute("INSERT INTO meta_campaigns VALUES ('c1', 100.50, '2026-09-01'), ('c2', 49.50, '2026-09-30'), ('c1', 999, '2026-10-01')")
+    s = painel.sugestao_midia(cur, SET)
+    assert s["meta"] == "150.00" and s["google"] is None and s["dias_com_dado_meta"] == 2
+    assert any("confira" in o for o in s["observacoes"])
+    cur.execute("SELECT COUNT(*) FROM fin_custos")
+    assert cur.fetchone()[0] == 0
