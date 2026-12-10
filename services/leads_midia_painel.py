@@ -1,0 +1,409 @@
+"""
+Leitura das telas Campanhas (Hoje, Funil, Mídia) sobre `leads_midia` (banco google_ads).
+
+Só SQL sobre a tabela pronta: nada de Bwipo nem de dcz_sync. Toda contagem exclui `cancelado`;
+todo agrupamento por dia/hora usa America/Sao_Paulo. Métrica que depende de `primeiro_contato_em`
+(o Bwipo não entrega) responde `{"disponivel": False}` enquanto a coluna estiver vazia.
+"""
+
+from __future__ import annotations
+
+from collections import defaultdict
+from datetime import date, datetime, timedelta, timezone
+
+BRT = timezone(timedelta(hours=-3))  # sem horário de verão desde 2019
+TZ_SQL = "America/Sao_Paulo"
+_LOCAL = f"(criado_em AT TIME ZONE '{TZ_SQL}')"
+MOTIVO_SEM_CONTATO = "primeiro contato não é entregue pelo Bwipo"
+
+
+def acumular_por_hora(contagens: dict, ate_hora: int = 23) -> list[int]:
+    """Contagem por hora (0-23) -> acumulado de 0 até `ate_hora`."""
+    out, total = [], 0
+    for h in range(ate_hora + 1):
+        total += int(contagens.get(h, 0))
+        out.append(total)
+    return out
+
+
+def mediana(valores) -> float | None:
+    v = sorted(x for x in valores if x is not None)
+    if not v:
+        return None
+    m = len(v) // 2
+    return float(v[m]) if len(v) % 2 else (v[m - 1] + v[m]) / 2
+
+
+def _series(linhas, dias: dict, ate_hora: int, chave_idx) -> dict:
+    """linhas (dia, hora, origem, curso, n) -> {chave: {serie: acumulado}} para as 3 séries."""
+    por = defaultdict(lambda: {s: defaultdict(int) for s in dias})
+    for dia, hora, origem, curso, n in linhas:
+        serie = next((s for s, d in dias.items() if d == dia), None)
+        if serie is None:
+            continue
+        chave = chave_idx(origem, curso)
+        por[chave][serie][int(hora)] += int(n)
+    return {c: {s: acumular_por_hora(h, ate_hora) for s, h in series.items()} for c, series in por.items()}
+
+
+def hoje(cur, agora: datetime) -> dict:
+    agora = agora.astimezone(BRT)
+    dia_hoje, hora = agora.date(), agora.hour
+    dias = {"hoje": dia_hoje, "semana_-1": dia_hoje - timedelta(days=7), "semana_-2": dia_hoje - timedelta(days=14)}
+
+    cur.execute(
+        f"""
+        SELECT {_LOCAL}::date AS dia, EXTRACT(HOUR FROM {_LOCAL})::int AS hora,
+               COALESCE(origem_lead, 'pendente'), COALESCE(NULLIF(curso, ''), '(sem curso)'), count(*)
+        FROM leads_midia
+        WHERE NOT cancelado AND {_LOCAL}::date = ANY(%s)
+        GROUP BY 1, 2, 3, 4
+        """,
+        (list(dias.values()),),
+    )
+    linhas = cur.fetchall()
+    total = _series(linhas, dias, hora, lambda o, c: "total").get("total") or {s: [0] * (hora + 1) for s in dias}
+
+    cur.execute("SELECT count(primeiro_contato_em) FROM leads_midia WHERE NOT cancelado")
+    r = cur.fetchone()
+    tem_contato = bool(r and r[0])
+
+    cur.execute(
+        f"""
+        SELECT COALESCE(atendente_nome, '(sem atendente)') AS atendente, count(*) AS recebidos,
+               count(*) FILTER (WHERE primeiro_contato_em IS NOT NULL) AS tocados
+        FROM leads_midia
+        WHERE NOT cancelado AND {_LOCAL}::date = %s
+        GROUP BY atendente_nome ORDER BY recebidos DESC
+        """,
+        (dia_hoje,),
+    )
+    recebidos = [
+        {"atendente": a, "recebidos": int(n), "tocados": int(t) if tem_contato else None}
+        for a, n, t in cur.fetchall()
+    ]
+
+    indisponivel = {"disponivel": False, "motivo": MOTIVO_SEM_CONTATO}
+    fila, med = indisponivel, indisponivel
+    if tem_contato:
+        cur.execute(
+            """
+            SELECT COALESCE(atendente_nome, '(sem atendente)') AS atendente, count(*) AS leads,
+                   max(EXTRACT(EPOCH FROM (NOW() - criado_em))) AS espera
+            FROM leads_midia
+            WHERE NOT cancelado AND status = 'OPEN' AND primeiro_contato_em IS NULL
+            GROUP BY atendente_nome ORDER BY espera DESC
+            """
+        )
+        fila = {"disponivel": True, "itens": [
+            {"atendente": a, "leads": int(n), "espera_max_s": float(e)} for a, n, e in cur.fetchall()]}
+        cur.execute(
+            f"""
+            SELECT {_LOCAL}::date AS dia,
+                   percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (primeiro_contato_em - criado_em)))
+            FROM leads_midia
+            WHERE NOT cancelado AND primeiro_contato_em IS NOT NULL AND {_LOCAL}::date = ANY(%s)
+            GROUP BY dia
+            """,
+            (list(dias.values()),),
+        )
+        por_dia = {d: float(m) for d, m in cur.fetchall()}
+        med = {
+            "disponivel": True,
+            "hoje_s": por_dia.get(dias["hoje"]),
+            "semanas_anteriores_s": {s: por_dia[d] for s, d in dias.items() if s != "hoje" and d in por_dia},
+        }
+
+    return {
+        "por_hora": total,
+        "por_origem": _series(linhas, dias, hora, lambda o, c: o),
+        "por_curso": _series(linhas, dias, hora, lambda o, c: c),
+        "recebidos_por_atendente": recebidos,
+        "fila": fila,
+        "mediana_primeiro_contato": med,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Funil
+# ---------------------------------------------------------------------------
+
+DIAS_MATURACAO = 10
+_ETAPAS = ("criado", "primeiro_contato", "atendimento", "matricula")
+
+
+def semana_madura(inicio_semana: date, hoje: date) -> bool:
+    """Semana de entrada (segunda a domingo) amadurece 10 dias depois do seu último dia."""
+    return (hoje - (inicio_semana + timedelta(days=6))).days >= DIAS_MATURACAO
+
+
+def _taxa(parte, todo) -> float | None:
+    return round(parte / todo, 4) if todo else None
+
+
+def _inicio_janela(hoje: date, semanas: int) -> datetime:
+    segunda = hoje - timedelta(days=hoje.weekday())
+    ini = segunda - timedelta(weeks=semanas - 1)
+    return datetime(ini.year, ini.month, ini.day, tzinfo=BRT)
+
+
+def funil(cur, hoje: date, semanas: int = 12) -> dict:
+    ini = _inicio_janela(hoje, semanas)
+
+    cur.execute(
+        """
+        SELECT count(*) AS criados, count(primeiro_contato_em), count(atendimento_em), count(DISTINCT rgm) FILTER (WHERE matricula_em IS NOT NULL)
+        FROM leads_midia
+        WHERE NOT cancelado AND criado_em >= %s
+        """,
+        (ini,),
+    )
+    r = cur.fetchone() or (0, 0, 0, 0)
+    totais = dict(zip(_ETAPAS, (int(x or 0) for x in r)))
+    etapas, anterior = [], None
+    for nome in _ETAPAS:
+        total = totais[nome]
+        disponivel = nome in ("criado", "matricula") or total > 0
+        taxa = _taxa(total, anterior) if (disponivel and anterior is not None) else None
+        etapas.append({"etapa": nome, "total": total, "taxa_desde_anterior": taxa, "disponivel": disponivel})
+        if disponivel:
+            anterior = total
+
+    cur.execute(
+        f"""
+        SELECT percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (primeiro_contato_em - criado_em)) / 86400),
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY EXTRACT(EPOCH FROM (atendimento_em - primeiro_contato_em)) / 86400),
+               percentile_cont(0.5) WITHIN GROUP (ORDER BY (matricula_em - {_LOCAL}::date))
+                   FILTER (WHERE matricula_em >= {_LOCAL}::date) AS medianas
+        FROM leads_midia
+        WHERE NOT cancelado AND criado_em >= %s
+        """,
+        (ini,),
+    )
+    m = cur.fetchone() or (None, None, None)
+    chaves = ("criado_para_primeiro_contato", "primeiro_contato_para_atendimento", "criado_para_matricula")
+    medianas = {k: round(float(v), 2) for k, v in zip(chaves, m) if v is not None}
+
+    cur.execute(
+        """
+        SELECT COALESCE(etapa, '(sem etapa)') AS etapa, COALESCE(origem_lead, 'pendente'), motivo_perda,
+               count(*) AS motivos
+        FROM leads_midia
+        WHERE NOT cancelado AND status = 'LOST' AND criado_em >= %s
+        GROUP BY 1, 2, 3 ORDER BY motivos DESC
+        """,
+        (ini,),
+    )
+    motivos = [
+        {"etapa": e, "origem": o, "motivo": mt or "(sem motivo)", "total": int(n)} for e, o, mt, n in cur.fetchall()
+    ]
+
+    cur.execute(
+        f"""
+        SELECT date_trunc('week', {_LOCAL})::date AS semana, count(*), count(DISTINCT rgm) FILTER (WHERE matricula_em IS NOT NULL)
+        FROM leads_midia
+        WHERE NOT cancelado AND criado_em >= %s
+        GROUP BY semana ORDER BY semana
+        """,
+        (ini,),
+    )
+    maduras, maturando = [], []
+    for inicio, leads, mats in cur.fetchall():
+        item = {"semana": inicio.isoformat(), "leads": int(leads), "matriculas": int(mats), "taxa": _taxa(mats, leads)}
+        (maduras if semana_madura(inicio, hoje) else maturando).append(item)
+
+    return {
+        "etapas": etapas,
+        "mediana_dias_entre_etapas": medianas,
+        "motivos_perda": motivos,
+        "semanas": {"maduras": maduras, "maturando": maturando},
+        "atribuicao": atribuicao(cur, ini),
+        "desde": max(ini.date(), INICIO_DADOS).isoformat(),
+    }
+
+
+# ---------------------------------------------------------------------------
+# Atribuição da matrícula: último canal antes de matricular (10/12/2026)
+# ---------------------------------------------------------------------------
+
+_SEM_ORIGEM = {"pendente", "", None}
+
+
+def jornada(origens_negocios, canais_vistos) -> list[str]:
+    """Canais da pessoa em ordem: a origem de cada negócio dela, depois os toques vistos no negócio da
+    matrícula. Sem `pendente` e sem repetir o mesmo canal em seguida."""
+    seq = [o for o in (origens_negocios or []) if o not in _SEM_ORIGEM]
+    seq += [c for c in (canais_vistos or "").split(">") if c not in _SEM_ORIGEM]
+    out: list[str] = []
+    for c in seq:
+        if not out or out[-1] != c:
+            out.append(c)
+    return out
+
+
+def atribuicao(cur, ini) -> dict:
+    """Matrículas (RGM distinto, lead criado na janela) por canal que converteu (último toque) e por primeiro
+    toque, quantos canais a pessoa passou e os caminhos mais comuns."""
+    cur.execute(
+        """
+        WITH mat AS (
+            SELECT DISTINCT ON (rgm) rgm, contact_id, criado_em, canais_vistos,
+                   COALESCE(NULLIF(origem_ultima, ''), origem_lead) AS ultima
+            FROM leads_midia
+            WHERE NOT cancelado AND matricula_em IS NOT NULL AND COALESCE(rgm, '') <> '' AND criado_em >= %s
+            ORDER BY rgm, criado_em DESC
+        )
+        SELECT m.rgm, m.ultima, m.canais_vistos,
+               ARRAY(SELECT l.origem_lead FROM leads_midia l
+                     WHERE l.contact_id = m.contact_id AND NOT l.cancelado AND l.criado_em <= m.criado_em
+                     ORDER BY l.criado_em) AS jornada
+        FROM mat m
+        """,
+        (ini,),
+    )
+    ultimo: dict = defaultdict(int)
+    primeiro: dict = defaultdict(int)
+    canais = {"1": 0, "2": 0, "3+": 0, "sem_origem": 0}
+    caminhos: dict = defaultdict(int)
+    rows = cur.fetchall()
+    for _rgm, ultima, vistos, negocios in rows:
+        seq = jornada(negocios, vistos)
+        fim = ultima if ultima not in _SEM_ORIGEM else (seq[-1] if seq else "pendente")
+        if seq and seq[-1] != fim:
+            seq.append(fim)
+        ultimo[fim] += 1
+        if seq:
+            primeiro[seq[0]] += 1
+            n = len(set(seq))
+            canais["1" if n == 1 else "2" if n == 2 else "3+"] += 1
+            if len(seq) > 1:
+                caminhos[tuple(seq)] += 1
+        else:
+            canais["sem_origem"] += 1
+    total = len(rows)
+    origens = sorted(set(ultimo) | set(primeiro), key=lambda o: (-ultimo.get(o, 0), -primeiro.get(o, 0), o))
+    return {
+        "total": total,
+        "por_origem": [
+            {"origem": o, "matriculas": ultimo.get(o, 0), "participacao": _taxa(ultimo.get(o, 0), total),
+             "primeiro_toque": primeiro.get(o, 0)}
+            for o in origens
+        ],
+        "canais": canais,
+        "caminhos": [{"caminho": list(c), "matriculas": n}
+                     for c, n in sorted(caminhos.items(), key=lambda x: (-x[1], x[0]))[:8]],
+    }
+
+
+# ---------------------------------------------------------------------------
+# Mídia
+# ---------------------------------------------------------------------------
+
+_SEM_CURSO = "(sem curso)"
+_SEM_MODALIDADE = "(sem modalidade)"
+_SEM_UTM = "(sem utm_campaign)"
+_SEM_SITE = "(sem site)"
+# Site = origem do formulário (contact_source: form-cruzeiro, form-eduit..., gravada pelo n8n); sem ela, o domínio do
+# referrer sem esquema e sem "www" (precisa ter ponto). O resto vira "(sem site)".
+_SITE = (
+    "COALESCE(NULLIF(lower(trim(contact_source)), ''), NULLIF(substring(lower(trim(referrer)) from "
+    "'^(?:[a-z][a-z0-9+.-]*://)?(?:www\\.)?([a-z0-9-]+(?:\\.[a-z0-9-]+)+)'), ''), "
+    f"'{_SEM_SITE}')"
+)
+# leads_midia só tem negócios desde 01/10/2026 (services.leads_midia.CORTE).
+INICIO_DADOS = date(2026, 10, 1)
+
+
+def periodo(hoje: date, semanas: int = 12) -> dict:
+    """Datas que a aba Mídia considera, pela data de entrada do lead.
+
+    Maduras: do início da janela (ou de 01/10/2026, o que vier depois) até o domingo da última semana
+    que já fechou há DIAS_MATURACAO dias. Maturando: do dia seguinte até hoje.
+    """
+    ini = max(_inicio_janela(hoje, semanas).date(), INICIO_DADOS)
+    limite = hoje - timedelta(days=DIAS_MATURACAO)
+    fim = limite - timedelta(days=(limite.weekday() + 1) % 7)  # domingo em ou antes do limite
+    return {
+        "maduras_ini": ini.isoformat(), "maduras_fim": fim.isoformat(),
+        "maturando_ini": (fim + timedelta(days=1)).isoformat(), "maturando_fim": hoje.isoformat(),
+        "dias_maturacao": DIAS_MATURACAO,
+    }
+_VAZIO = {"leads": 0, "matriculas": 0, "taxa": None}
+
+
+def _consulta(cur, filtro: str, dims: tuple[str, ...], ini: datetime) -> list[tuple]:
+    """Linhas (semana, *dims, leads, matriculas) por semana de entrada do lead."""
+    cur.execute(
+        f"""
+        SELECT date_trunc('week', {_LOCAL})::date AS semana, {', '.join(dims)},
+               count(*) AS leads, count(DISTINCT rgm) FILTER (WHERE matricula_em IS NOT NULL) AS matriculas
+        FROM leads_midia
+        WHERE NOT cancelado AND criado_em >= %s AND {filtro}
+        GROUP BY semana, {', '.join(str(i + 2) for i in range(len(dims)))}
+        """,
+        (ini,),
+    )
+    return cur.fetchall()
+
+
+def _agregar(rows: list[tuple], idx: int, hoje: date, rotulo_vazio: str | None = None) -> list[dict]:
+    """Soma as linhas pela dimensão `idx` (posição em `rows`), separando semanas maduras e maturando."""
+    acc: dict = defaultdict(lambda: {"maduras": [0, 0], "maturando": [0, 0]})
+    for row in rows:
+        chave = row[idx] if row[idx] not in (None, "") else rotulo_vazio
+        if chave is None:
+            continue
+        lado = "maduras" if semana_madura(row[0], hoje) else "maturando"
+        acc[chave][lado][0] += int(row[-2])
+        acc[chave][lado][1] += int(row[-1])
+    itens = [
+        {
+            "chave": chave,
+            **{lado: ({"leads": l, "matriculas": m, "taxa": _taxa(m, l)} if l else dict(_VAZIO)) for lado, (l, m) in v.items()},
+        }
+        for chave, v in acc.items()
+    ]
+    itens.sort(key=lambda i: -(i["maduras"]["leads"] + i["maturando"]["leads"]))
+    return itens
+
+
+def midia(cur, hoje: date, semanas: int = 12) -> dict:
+    ini = _inicio_janela(hoje, semanas)
+    curso = f"COALESCE(NULLIF(curso, ''), '{_SEM_CURSO}')"
+    modal = f"COALESCE(NULLIF(modalidade, ''), '{_SEM_MODALIDADE}')"
+
+    g = _consulta(cur, "origem_lead = 'google'", (f"COALESCE(NULLIF(utm_campaign, ''), '{_SEM_UTM}')", curso, modal, _SITE), ini)
+    google = {
+        "por_campanha": _agregar(g, 1, hoje),
+        "por_curso": _agregar(g, 2, hoje, _SEM_CURSO),
+        "por_modalidade": _agregar(g, 3, hoje, _SEM_MODALIDADE),
+        "por_site": _agregar(g, 4, hoje, _SEM_SITE),
+    }
+
+    m = _consulta(
+        cur, "origem_lead = 'meta'",
+        ("COALESCE(meta_ad_id, '(sem anúncio)')", "ad_nome",
+         "COALESCE(NULLIF(ad_conjunto_nome, ''), '(sem conjunto)')",
+         "COALESCE(NULLIF(ad_campanha_nome, ''), '(sem campanha)')", curso, modal, _SITE),
+        ini,
+    )
+    meta = {
+        "por_anuncio": _agregar(m, 1, hoje),
+        "por_conjunto": _agregar(m, 3, hoje),
+        "por_campanha": _agregar(m, 4, hoje),
+        "por_curso": _agregar(m, 5, hoje, _SEM_CURSO),
+        "por_modalidade": _agregar(m, 6, hoje, _SEM_MODALIDADE),
+        "por_site": _agregar(m, 7, hoje, _SEM_SITE),
+    }
+
+    w = _consulta(cur, "ref IS NOT NULL AND ref <> ''", ("ref", curso, modal), ini)
+    whatsapp = {
+        # leads_midia.ref só é preenchido quando o lead vira matrícula (vem de matriculas_google).
+        # A contagem completa de conversas com ref depende de whatsapp_clique (colunas ainda não confirmadas).
+        "fonte": "leads_midia.ref",
+        "conversas_com_ref": sum(int(r[-2]) for r in w),
+        "por_ref": _agregar(w, 1, hoje),
+        "por_curso": _agregar(w, 2, hoje, _SEM_CURSO),
+        "por_modalidade": _agregar(w, 3, hoje, _SEM_MODALIDADE),
+    }
+    return {"google": google, "meta": meta, "whatsapp_site": whatsapp, "periodo": periodo(hoje, semanas)}

@@ -58,7 +58,7 @@ ALL_PAGES = [
     "leads_parados", "dist_consultor", "minha_performance", "premiacao_admin",
     "macro_email", "ajustes_matricula", "repasse",
     "recadastros", "vocacional", "comercial_dashboard", "auditoria_comercial",
-    "meta-campaigns", "dist_comercial", "atualizar_preco", "precos_bwipo",
+    "meta-campaigns", "campanhas_midia", "dist_comercial", "atualizar_preco", "precos_bwipo",
     "comparar_cursos", "recomendacao_cursos", "localizacao_polos", "info_cursos",
     "leads_inscricao", "captacao", "clicks", "leads_promotores", "meus_atendimentos",
     "premiacoes_internas", "aprovacao_premiacoes",
@@ -104,6 +104,13 @@ ALL_PAGES = [
     "disparador_whatsapp_meu_painel",
     "disparador_whatsapp_regras",
     "rematricula",
+
+    # Financeiro (inteligência financeira): master do menu + 5 subpermissões independentes.
+    "financeiro",
+    "financeiro_consultar", "financeiro_importar", "financeiro_conciliar",
+    "financeiro_regras", "financeiro_reprocessar",
+    "financeiro_dashboards",   # etapa 5: dashboards gerenciais (só leitura)
+    "financeiro_simulador",    # etapa 6: planejamento e simulação (cenários e metas)
 ]
 
 # Subir Blog: admin e estes logins entram sempre.

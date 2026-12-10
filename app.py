@@ -181,17 +181,20 @@ from routes.logs import logs_bp
 from routes.kommo_sync import kommo_bp, register_funnel_cache_job
 from routes.bwipo_sync import bwipo_bp, register_bwipo_sync_job
 from routes.match_merge import match_merge_bp
+from routes.financeiro import financeiro_bp
 from routes.comercial_rgm import comercial_rgm_bp
 from routes.ativacoes import ativacoes_bp
 from routes.avisos import avisos_bp
 from routes.kommo_dispatcher import kommo_dispatcher_bp
 from routes.leads_parados import leads_parados_bp
+from routes.campanhas_midia import campanhas_midia_bp
 from routes.minha_performance import minha_performance_bp
 from routes.repasse import repasse_bp
 from routes.supervisor_dashboard import supervisor_dashboard_bp
 from routes.meus_atendimentos import meus_atendimentos_bp
 from routes.premiacoes_internas import premiacoes_internas_bp
 from routes.inadimplencia import inadimplencia_bp
+from routes.inad_historico import inad_historico_bp
 from routes.disparador_whatsapp import disparador_whatsapp_bp
 from routes.page_views import page_views_bp
 from routes.solicitacoes_ti import solicitacoes_ti_bp
@@ -223,17 +226,20 @@ app.register_blueprint(logs_bp)
 app.register_blueprint(kommo_bp)
 app.register_blueprint(bwipo_bp)
 app.register_blueprint(match_merge_bp)
+app.register_blueprint(financeiro_bp)
 app.register_blueprint(comercial_rgm_bp)
 app.register_blueprint(ativacoes_bp)
 app.register_blueprint(avisos_bp)
 app.register_blueprint(kommo_dispatcher_bp)
 app.register_blueprint(leads_parados_bp)
+app.register_blueprint(campanhas_midia_bp)
 app.register_blueprint(minha_performance_bp)
 app.register_blueprint(repasse_bp)
 app.register_blueprint(supervisor_dashboard_bp)
 app.register_blueprint(meus_atendimentos_bp)
 app.register_blueprint(premiacoes_internas_bp)
 app.register_blueprint(inadimplencia_bp)
+app.register_blueprint(inad_historico_bp)
 app.register_blueprint(disparador_whatsapp_bp)
 from routes.simulador import simulador_bp
 app.register_blueprint(simulador_bp)
@@ -323,6 +329,7 @@ from db import (
     _ensure_academico_interacoes_page,
     _ensure_suporte_comercial_users,
     _ensure_xl_snapshots_table,
+    _ensure_inad_hist_tables,
     _ensure_engagement_tables,
     _ensure_avisos_tables,
     _ensure_siaa_incidentes_table,
@@ -341,9 +348,11 @@ from db import (
     _ensure_suporte_tables,
     _ensure_dist_comercial_schedule_tables,
     _ensure_bwipo_sync_tables,
+    _ensure_financeiro_tables,
     _ensure_bwipo_sync_page,
     _ensure_bwipo_comercial_page,
     _ensure_precos_bwipo_page,
+    _ensure_campanhas_midia_page,
 )
 
 _ensure_schedules_table()
@@ -358,6 +367,7 @@ troca_senha.garantir_coluna(_nav_get_conn)  # app_users.precisa_trocar_senha (26
 _ensure_academico_interacoes_page()
 _ensure_suporte_comercial_users()
 _ensure_xl_snapshots_table()
+_ensure_inad_hist_tables()
 _ensure_engagement_tables()
 _ensure_avisos_tables()
 _ensure_siaa_incidentes_table()
@@ -376,9 +386,11 @@ _ensure_pix_faixa_tables()
 _ensure_suporte_tables()
 _ensure_dist_comercial_schedule_tables()
 _ensure_bwipo_sync_tables()
+_ensure_financeiro_tables()
 _ensure_bwipo_sync_page()
 _ensure_bwipo_comercial_page()
 _ensure_precos_bwipo_page()
+_ensure_campanhas_midia_page()
 
 try:
     from routes.academico_interacoes import _ensure_claim_table
@@ -418,6 +430,10 @@ register_funnel_cache_job(scheduler)
 register_bwipo_sync_job(scheduler)
 from services.bwipo_campanhas import register_bwipo_contact_ads_job
 register_bwipo_contact_ads_job(scheduler)
+from services.leads_midia import register_leads_midia_job
+register_leads_midia_job(scheduler)
+from services.entradas_site import register_entradas_site_job
+register_entradas_site_job(scheduler)
 from services.kommo_leads_dia import register_job as register_kommo_leads_dia_job
 register_kommo_leads_dia_job(scheduler)
 from services.leads_rgm import register_job as register_leads_rgm_job

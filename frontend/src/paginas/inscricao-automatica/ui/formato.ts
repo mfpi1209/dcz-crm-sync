@@ -25,6 +25,13 @@ export function linkNegocioCrm(dealId?: string | number | null): string | null {
   return /^[A-Za-z0-9_-]{1,64}$/.test(id) ? `${CRM_BWIPO_WEB}/pipeline?deal=${encodeURIComponent(id)}` : null;
 }
 
+/** Tratativa da equipe sobre a inscrição (marca do painel). */
+export const TRATATIVA: Record<string, { rotulo: string; tom: Tom }> = {
+  em_analise: { rotulo: "Em análise", tom: "ativo" },
+  revisado: { rotulo: "Revisado", tom: "atencao" },
+  resolvido: { rotulo: "Resolvido", tom: "ok" },
+};
+
 export const FORMA_CURTA: Record<string, string> = {
   "Vestibular Múltipla Escolha": "Múltipla Escolha",
   "Vestibular Redação": "Redação",

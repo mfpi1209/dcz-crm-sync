@@ -13,6 +13,7 @@ para nenhum usuário perder algo que já usa pela tela.
 """
 from __future__ import annotations
 
+import os
 from functools import wraps
 
 from flask import jsonify, session
@@ -22,8 +23,25 @@ from db import get_conn
 SEM_PERMISSAO = "Sem permissão para esta ação."
 
 
+def financeiro_liberado() -> bool:
+    """Piloto do módulo financeiro (09/12/2026): só os logins de FINANCEIRO_USUARIOS (separados por vírgula)
+    veem o módulo, inclusive admin. Variável vazia = ninguém. Vale para menu e API."""
+    lista = {x.strip().lower() for x in os.getenv("FINANCEIRO_USUARIOS", "").split(",") if x.strip()}
+    return bool(session.get("authenticated")) and (session.get("username") or "").strip().lower() in lista
+
+
+def filtrar_financeiro(pages):
+    """Tira as páginas do financeiro de quem não está no piloto (mantém o tipo: set ou list)."""
+    if financeiro_liberado():
+        return pages
+    fora = [p for p in pages if not str(p).startswith("financeiro")]
+    return set(fora) if isinstance(pages, set) else fora
+
+
 def tem_alguma_pagina(*paginas: str) -> bool:
     if not session.get("authenticated"):
+        return False
+    if paginas and all(p.startswith("financeiro") for p in paginas) and not financeiro_liberado():
         return False
     if (session.get("role") or "") == "admin" or session.get("user_id", 0) == 0:
         return True

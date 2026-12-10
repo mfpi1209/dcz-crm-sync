@@ -240,6 +240,26 @@ def test_operar_pode_arquivar_e_listar_arquivados(ambiente, desfazer):
     assert "arquivados=1" in chamadas[1]["url"]
 
 
+@pytest.mark.parametrize("corpo", ['{"estado":"resolvido","nota":"ok"}', '{"estado":""}'])
+def test_operar_pode_marcar_tratativa(ambiente, corpo):
+    app, chamadas, _, paginas = ambiente
+    paginas["p"] = {"inscricao_automatica"}
+    c = _cliente(app)
+    r = c.post("/api/inscricao-auto/orq/fila/J000123/tratativa", data=corpo)
+    assert r.status_code == 200
+    assert chamadas[0]["url"].endswith("/api/orq/fila/J000123/tratativa")
+    assert chamadas[0]["data"] == corpo.encode()
+
+
+def test_tratativa_exige_job_valido(ambiente):
+    app, chamadas, _, paginas = ambiente
+    paginas["p"] = {"inscricao_automatica"}
+    c = _cliente(app)
+    r = c.post("/api/inscricao-auto/orq/fila/../config/tratativa", data="{}")
+    assert r.status_code in (403, 404)
+    assert chamadas == []
+
+
 def test_admin_pode_reprocessar_ignorando_bloqueio(ambiente):
     app, chamadas, _, paginas = ambiente
     paginas["p"] = {"inscricao_automatica_admin"}

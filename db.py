@@ -376,6 +376,22 @@ def _ensure_xl_snapshots_table():
         logger.warning("Could not ensure xl_snapshots table: %s", e)
 
 
+def _ensure_inad_hist_tables():
+    """Tabelas do Histórico de inadimplência (recuperação das mensalidades antigas, 09/12/2026)."""
+    try:
+        from services.inad_historico_db import criar_tabelas
+
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                criar_tabelas(cur)
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.warning("Could not ensure inad_hist tables: %s", e)
+
+
 def _ensure_users_table():
     """Create app_users + user_permissions tables and seed admin from env."""
     try:
@@ -1636,6 +1652,33 @@ def _ensure_chamados_ti_page():
         logger.warning("Could not ensure chamados permissions: %s", e)
 
 
+def _ensure_financeiro_tables():
+    """Módulo financeiro (tabelas fin_*). Só roda com FINANCEIRO_ENABLED=1: o merge sozinho não cria nada no banco.
+
+    Para instalar em homologação sem reiniciar: POST /api/financeiro/instalar (admin).
+    """
+    if os.getenv("FINANCEIRO_ENABLED", "0") != "1":
+        return
+    try:
+        from financeiro import repositorio as _fin_repo
+        conn = get_conn()
+        try:
+            with conn.cursor() as cur:
+                _fin_repo.instalar(cur)
+                # boot (10/12/2026): a thread da prévia/publicação morreu com o processo antigo. A publicação é
+                # uma transação só, então nada ficou pela metade: o lote vira 'erro' e pode ser descartado.
+                cur.execute("""UPDATE fin_importacoes SET status = 'erro',
+                               erros = erros || '["interrompido por reinício do servidor; descarte e envie de novo"]'::jsonb
+                               WHERE status IN ('processando', 'publicando')""")
+                if cur.rowcount:
+                    logger.warning("Financeiro: %s lote(s) interrompido(s) pelo reinício marcados como erro", cur.rowcount)
+            conn.commit()
+        finally:
+            conn.close()
+    except Exception as e:
+        logger.warning("Financeiro: tabelas não criadas: %s", e)
+
+
 def _ensure_bwipo_sync_tables():
     """Espelho do CRM comercial Bwipo + depara Kommo → Bwipo."""
     try:
@@ -1835,6 +1878,39 @@ def _ensure_bwipo_sync_tables():
         conn.close()
     except Exception as e:
         logger.warning("Could not ensure bwipo_sync tables: %s", e)
+
+
+# Página Campanhas (`campanhas_midia`): além do admin e de quem recebe a permissão
+# na tela de Configurações, estes logins ganham acesso no boot. Só concede; nunca revoga.
+# Casados por username OU email_cruzeiro (minúsculo, trim).
+CAMPANHAS_MIDIA_ALLOWLIST = frozenset({
+    "mikami@eduit.com.br",  # Vanessa Mikami (pedido de 10/12/2026)
+})
+
+
+def _ensure_campanhas_midia_page():
+    """Concede `campanhas_midia` aos logins de CAMPANHAS_MIDIA_ALLOWLIST (idempotente, sem revogar)."""
+    try:
+        conn = get_conn()
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO user_permissions (user_id, page)
+                SELECT u.id, 'campanhas_midia'
+                  FROM app_users u
+                 WHERE LOWER(TRIM(COALESCE(u.username, ''))) = ANY(%s)
+                    OR LOWER(TRIM(COALESCE(u.email_cruzeiro, ''))) = ANY(%s)
+                ON CONFLICT (user_id, page) DO NOTHING
+                """,
+                (sorted(CAMPANHAS_MIDIA_ALLOWLIST), sorted(CAMPANHAS_MIDIA_ALLOWLIST)),
+            )
+            n = cur.rowcount
+        conn.commit()
+        conn.close()
+        if n:
+            logger.info("Campanhas: permissão concedida a %s usuário(s) da lista", n)
+    except Exception as e:
+        logger.warning("Could not ensure campanhas_midia grants: %s", e)
 
 
 def _ensure_precos_bwipo_page():

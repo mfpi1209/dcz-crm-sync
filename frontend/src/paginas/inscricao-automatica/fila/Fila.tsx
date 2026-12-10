@@ -1,9 +1,9 @@
 import { useQuery } from "@tanstack/react-query";
-import { useSearchParams } from "react-router-dom";
 import { chamar } from "../api";
 import { chaves } from "../chaves";
-import type { Job, RespostaFila } from "../tipos";
+import type { RespostaFila } from "../tipos";
 import { useAcoesJob } from "../ui/AcoesJob";
+import { BarraFiltros, combina, FILTROS_FILA, passaNosFiltros, useFiltrosDaUrl } from "../ui/FiltrosJobs";
 import { textoErro } from "../ui/formato";
 import { useAdmin } from "../ui/papel";
 import { useAcompanhamento } from "../ui/prova";
@@ -11,49 +11,25 @@ import { TabelaJobs } from "../ui/TabelaJobs";
 import { usarAviso } from "../ui/usarAviso";
 import { Retorno } from "./Retorno";
 
-export const FILTROS_FILA = [
-  { valor: "", nome: "Todas" },
-  { valor: "na_fila,executando", nome: "Em andamento" },
-  { valor: "manual", nome: "Processo manual" },
-  { valor: "falhou,revisao", nome: "Falhas e revisão" },
-  { valor: "sucesso", nome: "Inscritos" },
-  { valor: "arquivados", nome: "Arquivados" },
-] as const;
-
-const digitos = (v: string) => v.replace(/\D/g, "");
-const sem = (v: string) => v.normalize("NFD").replace(/\p{Diacritic}/gu, "").toLowerCase();
-
-/** Busca no navegador: nome, CPF (mascarado ou só dígitos) ou nº SIAA. */
-export function combina(j: Job, busca: string): boolean {
-  const q = busca.trim();
-  if (!q) return true;
-  const nome = sem(j.resumo?.primeiroNome ?? "");
-  const cpf = j.resumo?.cpf ?? "";
-  const siaa = String(j.resultado?.inscricaoSIAA ?? j.resultado?.numeroInscricao ?? "");
-  const d = digitos(q);
-  return (
-    nome.includes(sem(q)) ||
-    cpf.toLowerCase().includes(q.toLowerCase()) ||
-    siaa.toLowerCase().includes(q.toLowerCase()) ||
-    (d.length > 0 && (digitos(cpf).includes(d) || digitos(siaa).includes(d)))
-  );
-}
+export {
+  combina,
+  CHAVES_FILTRO,
+  FILTROS_FILA,
+  FILTROS_PERIODO,
+  FILTROS_RESULTADO,
+  FILTROS_TRATATIVA,
+  type FiltrosFila,
+  formaDoJob,
+  passaNosFiltros,
+  poloDoJob,
+} from "../ui/FiltrosJobs";
 
 export function Fila() {
   const admin = useAdmin();
   const { mostrar, toast } = usarAviso();
   const { acoes, confirmacao } = useAcoesJob(mostrar);
   const acomp = useAcompanhamento();
-  const [params, setParams] = useSearchParams();
-  const status = params.get("status") ?? "";
-  const busca = params.get("q") ?? "";
-
-  function mudarParam(chave: "status" | "q", valor: string) {
-    const novo = new URLSearchParams(params);
-    if (valor) novo.set(chave, valor);
-    else novo.delete(chave);
-    setParams(novo, { replace: chave === "q" });
-  }
+  const { filtros, busca, status, mudar, limpar, algum } = useFiltrosDaUrl();
 
   const lista = useQuery({
     queryKey: chaves.fila(status),
@@ -61,7 +37,8 @@ export function Fila() {
     refetchInterval: 10_000,
   });
 
-  const jobs = (lista.data?.ok ? lista.data.jobs : []).filter((j) => combina(j, busca));
+  const todos = lista.data?.ok ? lista.data.jobs : [];
+  const jobs = todos.filter((j) => combina(j, busca) && passaNosFiltros(j, filtros, new Date(), acomp));
   const erro = lista.error ? textoErro(lista.error) : lista.data && !lista.data.ok ? "Não consegui ler a fila." : null;
 
   return (
@@ -77,7 +54,7 @@ export function Fila() {
                   type="button"
                   className="insa-seg-item"
                   aria-pressed={f.valor === status}
-                  onClick={() => mudarParam("status", f.valor)}
+                  onClick={() => mudar("status", f.valor)}
                 >
                   {f.nome}
                 </button>
@@ -88,19 +65,20 @@ export function Fila() {
               aria-label="Buscar por nome, CPF ou nº SIAA"
               placeholder="Buscar por nome, CPF ou nº SIAA"
               value={busca}
-              onChange={(e) => mudarParam("q", e.target.value)}
+              onChange={(e) => mudar("q", e.target.value)}
               className="controle w-64"
               style={{ fontWeight: 400 }}
             />
           </div>
         </div>
+        <BarraFiltros jobs={todos} filtros={filtros} mudar={mudar} limpar={() => limpar()} algum={algum} total={jobs.length} carregando={lista.isPending} />
         <TabelaJobs
-          key={`${status}|${busca}`}
+          key={`${status}|${busca}|${Object.values(filtros).join("|")}`}
           jobs={jobs}
           acomp={acomp}
           carregando={lista.isPending}
           erro={erro}
-          vazio={busca ? "Nenhuma inscrição bate com a busca." : undefined}
+          vazio={algum ? "Nenhuma inscrição bate com a busca e os filtros." : undefined}
           acoes={acoes}
         />
       </section>

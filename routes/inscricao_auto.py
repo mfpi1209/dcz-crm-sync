@@ -106,6 +106,7 @@ ROTAS = [
     # ── ações sem efeito na loja / da operação do dia a dia (operar) ──
     # POST inscricoes: modo "real" exige admin (conferido no corpo, ver _papel_exigido).
     ("POST", rf"orq/fila/{_J}/arquivar", "operar", False),  # arquiva/desarquiva job terminado
+    ("POST", rf"orq/fila/{_J}/tratativa", "operar", False),  # tratativa da equipe: em análise / revisado / resolvido
     ("POST", r"inscricoes", "operar", False),
     ("POST", r"cupom/validar", "operar", False),
     ("POST", r"polos/testar", "operar", False),

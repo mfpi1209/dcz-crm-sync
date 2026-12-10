@@ -9,6 +9,7 @@ import { postar } from "../ui/chamarOk";
 import { useAcompanhamento } from "../ui/prova";
 import { useAdmin } from "../ui/papel";
 import { useAcoesJob } from "../ui/AcoesJob";
+import { BarraFiltros, combina, FILTROS_FILA, passaNosFiltros, Seletor, useFiltrosDaUrl } from "../ui/FiltrosJobs";
 import { TabelaJobs } from "../ui/TabelaJobs";
 import { usarAviso } from "../ui/usarAviso";
 import { CartaoMotor } from "./CartaoMotor";
@@ -74,6 +75,7 @@ export function VisaoGeral() {
   const { mostrar, toast } = usarAviso();
   const acomp = useAcompanhamento();
   const { acoes, confirmacao } = useAcoesJob(mostrar);
+  const f = useFiltrosDaUrl();
 
   // Mesmas chaves da casca: compartilham o cache; o menor intervalo vence.
   const automacao = useQuery({ queryKey: chaves.automacao, queryFn: () => chamar<Automacao>("orq/automacao") });
@@ -108,6 +110,15 @@ export function VisaoGeral() {
   const s = h?.fila ?? {};
   const ps = s.porStatus ?? {};
   const ritmo = `${s.concorrencia ? `${s.concorrencia} inscrição${s.concorrencia > 1 ? "ões" : ""} por vez` : ""}${s.mediaMs ? `, média de ${duracao(s.mediaMs)} por inscrição` : ""}`;
+  // Filtros no navegador sobre as últimas 100; a situação (status) aqui também é local.
+  const situacoes = f.status ? f.status.split(",") : null;
+  const todas = ultimas.data?.ok ? ultimas.data.jobs : [];
+  const filtradas = todas.filter(
+    (j) => (!situacoes || situacoes.includes(j.status)) && combina(j, f.busca) && passaNosFiltros(j, f.filtros, new Date(), acomp),
+  );
+  const algumFiltro = f.algum || !!f.status;
+  const limparTudo = () => f.limpar(["status"]);
+  const qs = f.params.toString();
   const erroUltimas = ultimas.error ? textoErro(ultimas.error) : ultimas.data && !ultimas.data.ok ? "Não consegui ler a fila." : null;
 
   return (
@@ -161,12 +172,43 @@ export function VisaoGeral() {
       <section className="cartao p-5 flex flex-col gap-3" aria-label="Últimas inscrições">
         <div className="flex items-center justify-between gap-2 flex-wrap">
           <h3 className="text-base font-bold" style={{ color: "var(--text-primary)" }}>Últimas inscrições</h3>
-          <Link className="controle" to="/inscricao_automatica/fila">Ver a fila completa</Link>
+          <div className="flex items-center gap-2 flex-wrap">
+            <input
+              type="search"
+              aria-label="Buscar por nome, CPF ou nº SIAA"
+              placeholder="Buscar por nome, CPF ou nº SIAA"
+              value={f.busca}
+              onChange={(e) => f.mudar("q", e.target.value)}
+              className="controle w-64"
+              style={{ fontWeight: 400 }}
+            />
+            <Link className="controle" to={`/inscricao_automatica/fila${qs ? `?${qs}` : ""}`}>Ver a fila completa</Link>
+          </div>
         </div>
+        <BarraFiltros
+          jobs={todas}
+          filtros={f.filtros}
+          mudar={f.mudar}
+          limpar={limparTudo}
+          algum={algumFiltro}
+          total={filtradas.length}
+          carregando={ultimas.isPending}
+          sufixoTotal={algumFiltro ? ` de ${todas.length} recentes` : " recentes"}
+          antes={
+            <Seletor
+              rotulo="Situação"
+              valor={f.status}
+              onMudar={(v) => f.mudar("status", v)}
+              opcoes={FILTROS_FILA.filter((o) => o.valor !== "arquivados")}
+            />
+          }
+        />
         <TabelaJobs
+          key={`${f.status}|${f.busca}|${Object.values(f.filtros).join("|")}`}
           compacta
           porPagina={8}
-          jobs={ultimas.data?.jobs ?? []}
+          vazio={algumFiltro ? "Nenhuma inscrição recente bate com a busca e os filtros." : undefined}
+          jobs={filtradas}
           acomp={acomp}
           carregando={ultimas.isPending}
           erro={erroUltimas}

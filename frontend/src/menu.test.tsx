@@ -23,6 +23,17 @@ function nav(parcial: Partial<Nav>): Nav {
 const VAZIO: ReadonlySet<string> = new Set();
 
 describe("montarMenu", () => {
+  it("Financeiro vira um item só, na primeira tela permitida, e o grupo é achado por qualquer das três", () => {
+    const grupos = { financeiro: ["financeiro", "financeiro_dashboards", "financeiro_simulador"] };
+    const todas = montarMenu(nav({ paginas: grupos.financeiro, secoes: { financeiro: true }, grupos }), new Set(grupos.financeiro));
+    expect(todas.grupos[0].itens).toHaveLength(1);
+    expect(todas.grupos[0].itens[0]).toMatchObject({ pagina: "financeiro", titulo: "Inteligência Financeira", href: "/app/financeiro" });
+    expect(todas.avulsas).toEqual([]);
+    expect(grupoDaTela(todas, "financeiro_simulador")?.nome).toBe("financeiro");
+    const soSim = montarMenu(nav({ paginas: ["financeiro_simulador"], secoes: { financeiro: true }, grupos }), VAZIO);
+    expect(soSim.grupos[0].itens.map((i) => i.pagina)).toEqual(["financeiro_simulador"]);
+  });
+
   it("consultor comercial: Minha Performance primeiro, grupo Comercial, sem Dashboard", () => {
     const m = montarMenu(
       nav({
@@ -172,6 +183,7 @@ describe("montarMenu: fixadas e grupos", () => {
       vocacional: "explore",
       meta: "campaign",
       chamados: "support_agent",
+      financeiro: "account_balance",
       ti: "memory",
       sistema: "settings",
     });
