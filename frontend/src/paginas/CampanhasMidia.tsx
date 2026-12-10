@@ -9,16 +9,16 @@ import { AbaRastreio } from "./campanhas-midia/AbaRastreio";
 import { Icone } from "./campanhas-midia/ui";
 
 /**
- * Campanhas (página `campanhas_midia`): Hoje, Funil e Mídia sobre `leads_midia` (banco google_ads).
+ * Campanhas (página `campanhas_midia`): abas Dashboard (rota /hoje), Detalhamento (/funil) e Campanhas (/midia) sobre `leads_midia` (banco google_ads).
  * Rotas: GET /api/campanhas-midia/{hoje,funil,midia,rastreio} e /aceite?data=AAAA-MM-DD (aba Conferência, só admin).
- * Hoje consulta de novo a cada 15 min; as outras abas só ao abrir. Só leitura.
+ * O Dashboard consulta de novo a cada 15 min; as outras abas só ao abrir. Só leitura.
  * Bloco com `disponivel: false` mostra "Indisponível: <motivo>", nunca um zero inventado.
  */
 
 const ABAS = [
-  { nome: "Hoje", icone: "today" },
-  { nome: "Funil", icone: "filter_alt" },
-  { nome: "Mídia", icone: "campaign" },
+  { nome: "Dashboard", icone: "dashboard" },
+  { nome: "Detalhamento", icone: "filter_alt" },
+  { nome: "Campanhas", icone: "campaign" },
   { nome: "Rastreio", icone: "route" },
   { nome: "Cursos e atendentes", icone: "support_agent" },
   { nome: "Conferência", icone: "fact_check" },
@@ -28,7 +28,7 @@ type Aba = (typeof ABAS)[number]["nome"];
 export function CampanhasMidia() {
   const me = useMe();
   const admin = !!me.data?.nav.is_admin;
-  const [aba, setAba] = useState<Aba>("Hoje");
+  const [aba, setAba] = useState<Aba>("Dashboard");
   const abas = ABAS.filter((a) => a.nome !== "Conferência" || admin);
   return (
     <div className="w-full flex flex-col gap-5">
@@ -55,9 +55,9 @@ export function CampanhasMidia() {
         <p className="text-xs" style={{ color: "var(--text-secondary)" }}>Leads do CRM comercial por negócio · Google Ads, Meta Ads e WhatsApp do site</p>
       </div>
       <div role="tabpanel" aria-label={aba}>
-        {aba === "Hoje" && <AbaHoje />}
-        {aba === "Funil" && <AbaFunil />}
-        {aba === "Mídia" && <AbaMidia />}
+        {aba === "Dashboard" && <AbaHoje />}
+        {aba === "Detalhamento" && <AbaFunil />}
+        {aba === "Campanhas" && <AbaMidia />}
         {aba === "Rastreio" && <AbaRastreio />}
         {aba === "Cursos e atendentes" && <AbaAtendimento />}
         {aba === "Conferência" && admin && <AbaConferencia />}

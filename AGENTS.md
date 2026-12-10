@@ -4,6 +4,11 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: abas renomeadas
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** Hoje vira **Dashboard**, Funil vira **Detalhamento** e Mídia vira **Campanhas**.
+- **O que não muda:** rotas (`/hoje`, `/funil`, `/midia`), arquivos (`AbaHoje`, `AbaFunil`, `AbaMidia`) e o conteúdo das abas. Só o nome que aparece na tela.
+
 ### 2026-12-10 — Campanhas: Evolução por dia no Hoje e barra proporcional nas semanas do Funil
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** o gráfico do Hoje tem que ser de leads **por dia**, não acumulado ao longo do dia, seguindo a referência "Evolução" (métrica, granularidade, atual × período anterior). As barras de leads × matrículas das semanas no Funil estavam erradas: as matrículas apareciam quase do tamanho dos leads.

@@ -260,7 +260,7 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
 
   it("Funil: indicadores, etapa indisponível e semanas maturando separadas", async () => {
     abrir();
-    await aba("Funil");
+    await aba("Detalhamento");
     expect((await screen.findByTestId("funil-leads")).textContent).toBe("25");
     expect(screen.getByTestId("funil-matriculas").textContent).toBe("3");
     expect(screen.getByTestId("funil-taxa").textContent).toBe("12,0%");
@@ -273,14 +273,14 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
 
   it("Funil: motivos de perda somados por motivo, do maior para o menor", async () => {
     abrir();
-    await aba("Funil");
+    await aba("Detalhamento");
     const motivos = await screen.findAllByTestId("motivo-linha");
     expect(motivos.map((m) => m.textContent)).toEqual([expect.stringContaining("Sem interesse6"), expect.stringContaining("Preço3")]);
   });
 
   it("Mídia: Google por campanha, ordenado por matrículas, com indicadores do canal", async () => {
     abrir();
-    await aba("Mídia");
+    await aba("Campanhas");
     const linhas = await screen.findAllByTestId("ranking-linha");
     expect(linhas.map((l) => within(l).getAllByRole("cell")[0].textContent)).toEqual(["camp-b", "camp-a"]);
     expect(screen.getByTestId("canal-leads").textContent).toBe("150");
@@ -292,7 +292,7 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
 
   it("Mídia: campanha com coluna Site (o de mais leads, +N quando veio de mais de um)", async () => {
     abrir();
-    await aba("Mídia");
+    await aba("Campanhas");
     const linhas = await screen.findAllByTestId("ranking-linha");
     const a = linhas.find((l) => l.textContent?.includes("camp-a"))!;
     expect(within(a).getByTestId("campanha-site").textContent).toBe("Cruzeiro EAD +1");
@@ -303,7 +303,7 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
 
   it("Mídia: só as dimensões do canal; troca de canal e busca", async () => {
     abrir();
-    await aba("Mídia");
+    await aba("Campanhas");
     await screen.findAllByTestId("ranking-linha");
     expect(screen.queryByRole("button", { name: "Conjunto" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Meta Ads" }));
@@ -316,7 +316,7 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
 
   it("Funil: matrículas por canal que converteu (último toque), com primeiro toque e caminhos", async () => {
     abrir();
-    await aba("Funil");
+    await aba("Detalhamento");
     const linhas = await screen.findAllByTestId("atrib-linha");
     expect(linhas[0].textContent).toContain("Google Ads");
     expect(linhas[0].textContent).toContain("50,0%");
@@ -334,14 +334,14 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     abrirTela("campanhas_midia", (c: Chamada) =>
       c.url.startsWith("/api/campanhas-midia/funil") ? json({ ...FUNIL, desde: "2026-10-01", mediana_dias_entre_etapas: { criado_para_matricula: 1 } })
         : c.url.startsWith("/api/campanhas-midia/hoje") ? json(HOJE) : undefined);
-    await aba("Funil");
+    await aba("Detalhamento");
     expect((await screen.findByTestId("funil-mediana")).textContent).toBe("1 dia");
     expect(screen.getByTestId("funil-periodo").textContent).toContain("de 01/10/2026 até hoje");
   });
 
   it("Funil: escolher datas refaz a consulta e explica o gráfico das semanas", async () => {
     const chamadas = abrir();
-    await aba("Funil");
+    await aba("Detalhamento");
     await screen.findByTestId("funil-mediana");
     expect(screen.getByTestId("semanas-explica").textContent).toContain("já se matricularam");
     const semanas = screen.getAllByTestId("semana-linha");
@@ -365,7 +365,7 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
       c.url.startsWith("/api/campanhas-midia/midia?") ? json({ ...MIDIA, periodo: { ...MIDIA.periodo, maduras_ini: null, maduras_fim: null, maturando_ini: "2026-12-01", maturando_fim: "2026-12-08" } })
         : c.url.startsWith("/api/campanhas-midia/midia") ? json(MIDIA)
         : c.url.startsWith("/api/campanhas-midia/hoje") ? json(HOJE) : undefined);
-    await aba("Mídia");
+    await aba("Campanhas");
     await screen.findByTestId("midia-periodo");
     fireEvent.change(screen.getByLabelText("Data inicial"), { target: { value: "2026-12-01" } });
     await waitFor(() => expect(chamadas.some((c) => c.url === "/api/campanhas-midia/midia?ini=2026-12-01")).toBe(true));
@@ -405,7 +405,7 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
 
   it("Mídia: mostra o período considerado (data de entrada do lead)", async () => {
     abrir();
-    await aba("Mídia");
+    await aba("Campanhas");
     const p = await screen.findByTestId("midia-periodo");
     expect(p.textContent).toContain("01/10/2026 a 29/11/2026");
     expect(p.textContent).toContain("matrículas até hoje");
@@ -414,7 +414,7 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
 
   it("Mídia: sem a visão Site em nenhum canal", async () => {
     abrir();
-    await aba("Mídia");
+    await aba("Campanhas");
     await screen.findAllByTestId("ranking-linha");
     expect(screen.queryByRole("button", { name: "Site" })).toBeNull();
     fireEvent.click(screen.getByRole("button", { name: "Meta Ads" }));
@@ -423,7 +423,7 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
 
   it("Mídia: clicar no cabeçalho reordena", async () => {
     abrir();
-    await aba("Mídia");
+    await aba("Campanhas");
     await screen.findAllByTestId("ranking-linha");
     fireEvent.click(screen.getByRole("button", { name: /Leads/ }));
     expect(within(screen.getAllByTestId("ranking-linha")[0]).getAllByRole("cell")[0].textContent).toBe("camp-a");
@@ -431,7 +431,7 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
 
   it("Mídia: WhatsApp deixa clara a limitação e não pinta a taxa como conversão", async () => {
     abrir();
-    await aba("Mídia");
+    await aba("Campanhas");
     fireEvent.click(await screen.findByRole("button", { name: "WhatsApp do site" }));
     expect(await screen.findByText(/só chega ao lead quando ele vira matrícula/)).toBeTruthy();
     const linha = screen.getAllByTestId("ranking-linha")[0];
