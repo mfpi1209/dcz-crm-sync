@@ -43,16 +43,37 @@ def test_quem_tem_a_pagina_recebe_o_endereco_da_avaliacao_03(monkeypatch):
     assert r.get_json() == {
         "url": "https://treino.example",
         "avaliacao": "https://treino.example/03_simulacoes_completas.html?painel=1",
-        "trilha": "https://treino.example/trilha/?painel=1",
+        "trilha": "https://treino.example/trilha/",
+        "academia": "/simulador/academia",
         "resultados": False,
     }
+
+
+def test_portal_academia_de_polos(monkeypatch):
+    c = _cliente(monkeypatch, {"simulador_comercial"})
+    r = c.get("/simulador/academia")
+    assert r.status_code == 200 and r.headers["X-Frame-Options"] == "SAMEORIGIN"
+    corpo = r.get_data(as_text=True)
+    assert "<h1>Academia de Polos</h1>" in corpo
+    assert 'id="open-training" href="https://treino.example/trilha/"' in corpo
+    assert 'href="https://treino.example/03_simulacoes_completas.html?painel=1" target="_blank"' in corpo
+    assert "/simulador/academia/supervisao" not in corpo          # sem a permissão de Resultados
+    assert c.get("/simulador/academia/supervisao").status_code == 403
+
+
+def test_portal_com_supervisao(monkeypatch):
+    c = _cliente(monkeypatch, {"simulador_comercial", "simulador_comercial_supervisor"})
+    assert 'href="/simulador/academia/supervisao">Supervisão</a>' in c.get("/simulador/academia").get_data(as_text=True)
+    corpo = c.get("/simulador/academia/supervisao").get_data(as_text=True)
+    assert "<h1>Supervisão</h1>" in corpo
+    assert 'href="/simulador/resultados?parte=trilha"' in corpo and 'href="/simulador/resultados?parte=simulacoes"' in corpo
 
 
 def test_trilha_leva_o_nome_do_login(monkeypatch):
     c = _cliente(monkeypatch, {"simulador_comercial"})
     with c.session_transaction() as s:
         s["username"] = "ana.silva@eduit.com.br"
-    assert c.get("/api/simulador/url").get_json()["trilha"] == "https://treino.example/trilha/?painel=1&nome=Ana%20Silva"
+    assert c.get("/api/simulador/url").get_json()["trilha"] == "https://treino.example/trilha/?nome=Ana%20Silva"
 
 
 def test_supervisor_ve_o_atalho_de_resultados(monkeypatch):
@@ -86,6 +107,7 @@ def test_resultados_abre_a_central_com_a_senha_do_servidor(monkeypatch):
     corpo = r.get_data(as_text=True)
     assert "'/simulador/api/supervisor/results'" in corpo and "'/simulador/api/supervisor/release'" in corpo
     assert "'/api/supervisor/" not in corpo and "Voltar à central" not in corpo
+    assert '<a href="/simulador/academia/supervisao">Voltar à Supervisão</a>' in corpo
     assert 'src="https://treino.example/trilha/data.js"' in corpo
     assert chamadas == [("https://treino.example/supervisor.html", {"Authorization": _basic()})]
 
