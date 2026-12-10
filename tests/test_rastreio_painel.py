@@ -127,6 +127,7 @@ def test_canal_clique():
     assert rp.canal_clique(None, None, True, False) == "google"  # só gbraid/gclid
     assert rp.canal_clique(None, None, False, True) == "meta"    # só fbc/fbclid
     assert rp.canal_clique(None, None, False, False) == "organico"
+    assert rp.canal_clique(None, None, False, False, True) == "outras"  # só utm_medium/content/term
 
 
 class _CurCliques(_Cur):
@@ -154,10 +155,10 @@ def test_cliques_sem_tabela_fica_indisponivel():
 def test_cliques_conta_canal_pagina_campanha_e_conversa():
     cols = list(rp._COLS_CLIQUE)
     cur = _CurCliques([
-        ("GROUP BY 1, 2, 3, 4, 5, 6, 7", [
-            (date(2026, 12, 9), "google_cruzeiroead", "s_grad,s_grad", True, False, "/grad-precos", True, 3),
-            (date(2026, 12, 9), "google_cruzeiroead", "s_grad", True, False, "/grad-precos", False, 2),
-            (date(2026, 12, 10), None, None, False, False, "/", False, 5),
+        ("GROUP BY 1, 2, 3, 4, 5, 6, 7, 8", [
+            (date(2026, 12, 9), "google_cruzeiroead", "s_grad,s_grad", True, False, False, "/grad-precos", True, 3),
+            (date(2026, 12, 9), "google_cruzeiroead", "s_grad", True, False, False, "/grad-precos", False, 2),
+            (date(2026, 12, 10), None, None, False, False, False, "/", False, 5),
         ]),
         ("SELECT min(criado_em) FROM whatsapp_clique", [(datetime(2026, 12, 7, 12, tzinfo=BRT),)]),
     ], cols, ["id", "ref"])
@@ -175,7 +176,7 @@ def test_cliques_conta_canal_pagina_campanha_e_conversa():
 
 
 def test_cliques_sem_ref_falou_nao_inventa_conversa():
-    cur = _CurCliques([("GROUP BY 1, 2, 3, 4, 5, 6, 7", [(date(2026, 12, 9), None, None, False, False, "/", False, 2)])],
+    cur = _CurCliques([("GROUP BY 1, 2, 3, 4, 5, 6, 7, 8", [(date(2026, 12, 9), None, None, False, False, False, "/", False, 2)])],
                       ["ref", "criado_em"], [])
     r = rp.cliques(cur, _A, _B)
     assert r["conversaram"] is None and r["pct_conversaram"] is None
@@ -186,7 +187,7 @@ def test_cliques_sem_ref_falou_nao_inventa_conversa():
 def test_clique_so_liga_a_pessoa_com_contact_id_no_ref_falou():
     cols = list(rp._COLS_CLIQUE)
     assert rp.cliques_das_pessoas(_CurCliques([], cols, ["id", "ref"]), ["11"]) == {}
-    cur = _CurCliques([("JOIN \"ref-falou\" r", [("11", "R1", _t(10), "google_eduit", "pm", True, False)])],
+    cur = _CurCliques([("JOIN \"ref-falou\" r", [("11", "R1", _t(10), "google_eduit", "pm", True, False, False)])],
                       cols, ["id", "ref", "contact_id"])
     r = rp.cliques_das_pessoas(cur, ["11"])
     assert r["11"] == [(_t(10), "google", "pm", "Eduit", False, "whatsapp")]

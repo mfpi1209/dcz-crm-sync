@@ -161,13 +161,13 @@ def _colunas(cur, tabela: str) -> set[str]:
     return {r[0] for r in cur.fetchall()}
 
 
-def canal_clique(src, camp, google: bool, meta: bool) -> str:
-    """Mesma regra do formulário; fbclid/fbc sem gclid é Meta."""
+def canal_clique(src, camp, google: bool, meta: bool, outro: bool = False) -> str:
+    """Mesma regra do formulário; fbclid/fbc sem gclid é Meta; qualquer outra utm = pago (Outras)."""
     from services.entradas_site import classificar_canal
 
     if meta and not google:
         return "meta"
-    return classificar_canal(src, camp, "g" if google else None)
+    return classificar_canal(src, camp, "g" if google else None, outro)
 
 
 def _expr_cliques(cols: set[str]) -> dict[str, str]:
@@ -178,6 +178,7 @@ def _expr_cliques(cols: set[str]) -> dict[str, str]:
         "camp": f"COALESCE({c('utm_campaign')}, {c('pt_utm_campaign')})",
         "g": f"(COALESCE({c('gclid')}, {c('gbraid')}, {c('wbraid')}) IS NOT NULL)",
         "f": f"(COALESCE({c('fbclid')}, {c('fbc')}) IS NOT NULL)",
+        "x": f"(COALESCE({c('utm_medium')}, {c('pt_utm_medium')}, {c('utm_content')}, {c('utm_term')}) IS NOT NULL)",
         "pag": f"COALESCE({c('pagina')}, '{SEM_PAGINA}')",
     }
 
@@ -192,10 +193,10 @@ def cliques(cur, a: datetime, b: datetime) -> dict:
     conversou = 'EXISTS (SELECT 1 FROM "ref-falou" r WHERE r.ref = c.ref)' if tem_falou else "FALSE"
     cur.execute(
         f"""
-        SELECT (c.criado_em AT TIME ZONE '{TZ_SQL}')::date, {e['src']}, {e['camp']}, {e['g']}, {e['f']}, {e['pag']},
+        SELECT (c.criado_em AT TIME ZONE '{TZ_SQL}')::date, {e['src']}, {e['camp']}, {e['g']}, {e['f']}, {e['x']}, {e['pag']},
                {conversou}, count(*)
         FROM whatsapp_clique c WHERE c.criado_em >= %s AND c.criado_em < %s
-        GROUP BY 1, 2, 3, 4, 5, 6, 7
+        GROUP BY 1, 2, 3, 4, 5, 6, 7, 8
         """,
         (a, b),
     )
@@ -207,10 +208,10 @@ def cliques(cur, a: datetime, b: datetime) -> dict:
     paginas: dict = defaultdict(lambda: [0, 0])
     camps: dict = defaultdict(lambda: [0, 0])
     sites: dict = defaultdict(lambda: [0, 0])
-    for dia, src, camp, g, f, pag, conv, n in cur.fetchall():
+    for dia, src, camp, g, f, x, pag, conv, n in cur.fetchall():
         n = int(n)
         src, camp = sem_repeticao(src), sem_repeticao(camp)
-        canal = canal_clique(src, camp, bool(g), bool(f))
+        canal = canal_clique(src, camp, bool(g), bool(f), bool(x))
         total += n
         conversaram += n if conv else 0
         por_canal[canal] += n
@@ -260,7 +261,7 @@ def cliques_das_pessoas(cur, tels: list[str]) -> dict:
     e = _expr_cliques(cols)
     cur.execute(
         f"""
-        SELECT DISTINCT l.telefone_norm, c.ref, c.criado_em, {e['src']}, {e['camp']}, {e['g']}, {e['f']}
+        SELECT DISTINCT l.telefone_norm, c.ref, c.criado_em, {e['src']}, {e['camp']}, {e['g']}, {e['f']}, {e['x']}
         FROM whatsapp_clique c
         JOIN "ref-falou" r ON r.ref = c.ref
         JOIN leads_midia l ON l.contact_id = r.contact_id::text
@@ -268,9 +269,9 @@ def cliques_das_pessoas(cur, tels: list[str]) -> dict:
         """,
         (tels,),
     )
-    for tel, _ref, em, src, camp, g, f in cur.fetchall():
+    for tel, _ref, em, src, camp, g, f, x in cur.fetchall():
         src, camp = sem_repeticao(src), sem_repeticao(camp)
-        out[tel].append((em, canal_clique(src, camp, bool(g), bool(f)), camp, classificar_site(None, src), False, "whatsapp"))
+        out[tel].append((em, canal_clique(src, camp, bool(g), bool(f), bool(x)), camp, classificar_site(None, src), False, "whatsapp"))
     for v in out.values():
         v.sort(key=lambda x: x[0])
     return out

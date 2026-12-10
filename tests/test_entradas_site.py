@@ -19,6 +19,10 @@ def test_canal():
     assert es.classificar_canal("ads-meta-ig", None, None) == "meta"
     assert es.classificar_canal("chatgpt.com", None, None) == "outras"
     assert es.classificar_canal(None, None, None) == "organico"
+    # orgânico só sem nenhum rastro: utm_medium/content/term sozinhos já são pago
+    assert es.classificar_canal(None, None, None, True) == "outras"
+    assert es.montar({"id": 1, "utm_term": "pedagogia ead"})["canal"] == "outras"
+    assert es.montar({"id": 2})["canal"] == "organico"
 
 
 def test_site_pela_origem_e_pelo_utm():

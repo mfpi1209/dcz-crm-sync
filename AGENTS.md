@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: orgânico só sem NENHUM rastro
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** validar os números com a regra do comercial: sem nada de rastro = orgânico; qualquer informação de rastro = pago.
+- **Validação:** Rastreio de 04/12 a 10/12 (13:06) bateu exato com o Supabase `campanhas_google` (3.370 formulários, 765 recadastros, 2.917 pessoas, 3.089 com campanha). Nenhum formulário orgânico desde 01/10 tinha outro campo de rastro. O fluxo `tracking-whatsapp` copia utm/gclid do clique para o contato, então WhatsApp com ref segue o clique e sem ref fica orgânico.
+- **Regra:** além de utm_source, utm_campaign, gclid, fbclid e ctwa, contam como rastro utm_medium, utm_content, utm_term e os nomes de anúncio resolvidos (lead) e pt_utm_medium (clique). Com rastro que não é Google nem Meta = Outras (pago), inclusive no negócio do SIAA (SIAA salvo vira o canal pago quando o rastro aparece). Referrer e o nome do formulário (contact_source) não são rastro. `chatgpt.com` e `ig` continuam pagos (Outras/Meta).
+- **O que não muda:** Google/Meta como antes; pendente continua "Aguardando origem" até o contato ser lido.
+
 ### 2026-12-10 — Campanhas: escolher a data, gráficos explicados e tela na largura toda
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido (Mikami):** escolher a data que quer ver; não entendeu "Leads acumulados por hora" nem "Conversão por semana de entrada do lead"; com zoom reduzido sobrava espaço vazio ao lado.
