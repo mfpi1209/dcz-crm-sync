@@ -109,6 +109,10 @@ def require_auth():
     # Gateway do Assistente IA: sem sessão; cada rota confere o token curto do serviço (routes/assistente_ia.py).
     if request.path.startswith("/api/assistente/interno/"):
         return
+    # MCP externo: o gateway confere o token curto do serviço; /mcp/autorizar pede login e senha
+    # na própria tela (routes/mcp_externo.py), com ou sem sessão.
+    if request.path.startswith("/api/mcp/interno/") or request.path == "/mcp/autorizar":
+        return
     if not session.get("authenticated"):
         if request.path.startswith("/api/"):
             return jsonify({"error": "Não autenticado"}), 401
@@ -278,6 +282,8 @@ def api_me():
         pages = list(ALL_PAGES)
     else:
         pages = _get_user_permissions(uid)
+    from permissoes import filtrar_financeiro
+    pages = filtrar_financeiro(pages)
 
     from helpers import (
         display_name_from_login,

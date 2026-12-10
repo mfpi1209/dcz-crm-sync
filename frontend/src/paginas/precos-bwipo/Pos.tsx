@@ -162,6 +162,7 @@ export function CartaoPos({ logar }: { logar: Logar }) {
       }
       // eduit.com.br (02/12) devolve também linhas, iguais e o que não casou.
       (data.linhas ?? []).forEach((l) => logar(nome, `${l.chave}: ${l.de == null ? "—" : l.de} → ${l.para}`, "ok"));
+      if (data.ajustes?.length) logar(nome, `Durações como na planilha: ${data.ajustes.join("; ")}`, "ok");
       if (data.sem_preco?.length) logar(nome, `Fora da planilha (não mudou): ${data.sem_preco.join(", ")}`, "info");
       if (data.nao_encontrados?.length) logar(nome, `Sem preço na planilha (não mudou): ${data.nao_encontrados.join(", ")}`, "info");
       if (data.sem_duracao?.length) logar(nome, `Oferta sem duração legível no site: ${data.sem_duracao.join(", ")}`, "erro");

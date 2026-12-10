@@ -201,7 +201,8 @@ def test_ha_tela_migrada():
 # aprovadas, listadas aqui à mão (uma tela recém-migrada, como o Repasse, fica
 # de fora até a aprovação). Ao aprovar, acrescente a tela aqui no mesmo PR que
 # troca o link do menu antigo.
-TELAS_APROVADAS = {"page_views", "assistente_ia"}  # assistente_ia: tela nova, não há versão antiga
+# assistente_ia, mcp_gestao e mcp_conexoes: telas novas, não há versão antiga.
+TELAS_APROVADAS = {"page_views", "assistente_ia", "mcp_gestao", "mcp_conexoes"}
 
 
 def test_telas_aprovadas_estao_no_front_novo():
@@ -229,7 +230,9 @@ def test_no_painel_antigo_fica_so_atualizar_preco():
     """Fora do /app/: aposentadas, permissões sem tela e abas do Disparador; telas, só estas duas."""
     from helpers import ALL_PAGES
     aposentadas = {"auditoria_comercial", "macro_email", "comercial_rgm"}
-    so_permissao = {"chamados_marketing", "inscricao_automatica_admin", "simulador_comercial_supervisor", "simulador_academico_supervisor"}
+    so_permissao = {"chamados_marketing", "inscricao_automatica_admin", "simulador_comercial_supervisor", "simulador_academico_supervisor",
+                    # 09/12: subpermissões do financeiro (a tela é a `financeiro`).
+                    "financeiro_consultar", "financeiro_importar", "financeiro_conciliar", "financeiro_regras", "financeiro_reprocessar"}
     abas_disparador = {p for p in ALL_PAGES if p.startswith("disparador_whatsapp_")}
     resto = set(ALL_PAGES) - navegacao.TELAS_FRONT_NOVO - aposentadas - so_permissao - abas_disparador
     assert resto == {"atualizar_preco"}  # 04/12: Simulador ganhou tela nova (iframe)

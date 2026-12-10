@@ -1027,6 +1027,29 @@ describe("Preços dos cursos: Pós no eduit.com.br", () => {
       "ok|eduit.com.br · Pós|Fechou. 1 atualizados, 2 já iguais à planilha.",
     ]);
   });
+
+  it("as durações ajustadas como na planilha aparecem no log (08/12)", async () => {
+    await comPlanilhaPos({
+      posSite: ok({
+        atualizados: 2, iguais: 0, erros: 0,
+        linhas: [{ chave: "TCC - 9 Meses", de: 168, para: 210, ok: true }, { chave: "TCC - 6 Meses", de: null, para: 232, ok: true }],
+        ajustes: ["TCC - 12 Meses → TCC - 9 Meses", "Criada: TCC - 6 Meses", "TCC abre em 9 Meses (R$ 210)"],
+      }),
+    });
+    const pos = secao("Pós-Graduação");
+    fireEvent.change(pos.getByLabelText("Site da Pós"), { target: { value: "eduit" } });
+    await waitFor(() => expect(pos.getByLabelText("valor")).toBeTruthy());
+    fireEvent.change(pos.getByLabelText("Canal do site da Pós"), { target: { value: "POS 50" } });
+    confirmar();
+    fireEvent.click(pos.getByRole("button", { name: "Atualizar este site" }));
+    await waitFor(() => expect(ultimaLog()).toBe("ok|eduit.com.br · Pós|Fechou. 2 atualizados."));
+    expect(linhasLog().slice(-4)).toEqual([
+      "ok|eduit.com.br · Pós|TCC - 9 Meses: 168 → 210",
+      "ok|eduit.com.br · Pós|TCC - 6 Meses: — → 232",
+      "ok|eduit.com.br · Pós|Durações como na planilha: TCC - 12 Meses → TCC - 9 Meses; Criada: TCC - 6 Meses; TCC abre em 9 Meses (R$ 210)",
+      "ok|eduit.com.br · Pós|Fechou. 2 atualizados.",
+    ]);
+  });
 });
 
 // ── Duplicatas ──────────────────────────────────────────────────────────────

@@ -212,8 +212,13 @@ def api_interno_identidade():
 def api_interno_equipes():
     _servico()
     nomes = [str(n)[:120] for n in ((request.get_json(silent=True) or {}).get("equipes") or [])][:50]
+    return jsonify(membros_das_equipes(nomes))
+
+
+def membros_das_equipes(nomes: list[str]) -> dict:
+    """Membros (Kommo, app_users e Bwipo) das equipes da Premiação. Também usado pelo MCP externo."""
     if not nomes:
-        return jsonify({"kommo_uids": [], "app_user_ids": [], "bwipo_ids": [], "membros": []})
+        return {"kommo_uids": [], "app_user_ids": [], "bwipo_ids": [], "membros": []}
     conn = get_conn()
     try:
         with conn.cursor() as cur:
@@ -231,8 +236,8 @@ def api_interno_equipes():
             bwipo = _bwipo_ids(cur, kommo)
     finally:
         conn.close()
-    return jsonify({"kommo_uids": kommo, "app_user_ids": sorted(m["user_id"] for m in membros),
-                    "bwipo_ids": bwipo, "membros": membros})
+    return {"kommo_uids": kommo, "app_user_ids": sorted(m["user_id"] for m in membros),
+            "bwipo_ids": bwipo, "membros": membros}
 
 
 @assistente_ia_bp.route("/api/assistente/interno/listas/<o_que>")
@@ -348,6 +353,9 @@ def t_vendas_matriculas(u, a, esc):
     if a.get("situacao"):
         alvo = _fold(a["situacao"])
         linhas = [ln for ln in linhas if alvo in _fold(ln.get("situacao") or "")]
+    if a.get("tipo"):
+        alvo = _fold(a["tipo"])
+        linhas = [ln for ln in linhas if alvo in _fold(ln.get("tipo") or "")]
     campos = ("rgm", "nome", "situacao", "data", "polo", "nivel", "tipo", "curso", "agente", "conta")
     pagina, info = _pagina([{k: ln.get(k) for k in campos} for ln in linhas], a.get("pagina"))
     return {"matriculas": pagina, "paginacao": info}
@@ -410,9 +418,33 @@ def t_precos(u, a, esc):
     return {"canal": dados.get("canal"), "canais": dados.get("canais"), "precos": pagina, "paginacao": info}
 
 
+def _polos_do_painel_bwipo() -> list[str]:
+    """Polos do Dashboard Comercial atual (tabela pronta `bwipo_painel_base`, uma linha por RGM)."""
+    from helpers import normalize_polo_display
+
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            cur.execute("SELECT DISTINCT polo FROM bwipo_painel_base WHERE COALESCE(polo, '') <> ''")
+            nomes = {normalize_polo_display(r[0]) for r in cur.fetchall()}
+    finally:
+        conn.close()
+    return sorted(n for n in nomes if n)
+
+
 def t_polos_filtros(u, a, esc):
     dados = _chamar(u, "/api/comercial-rgm/filters", None, "filtros do comercial")
-    return {k: dados.get(k) for k in ("polos", "niveis", "ciclos")}
+    out = {k: dados.get(k) for k in ("polos", "niveis", "ciclos")}
+    # 09/12/2026: a rota lê os polos de `comercial_rgm_atual` (Dashboard Comercial antigo, Kommo), que parou de
+    # ser alimentada com a troca para o Bwipo, e voltava vazia. Os polos vêm do painel Bwipo (mesma normalização).
+    try:
+        polos = _polos_do_painel_bwipo()
+    except Exception:  # noqa: BLE001
+        logger.exception("assistente/mcp: polos do painel Bwipo")
+        polos = []
+    if polos:
+        out["polos"] = polos
+    return out
 
 
 def t_academico(u, a, esc):

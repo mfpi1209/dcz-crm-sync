@@ -211,6 +211,63 @@ async def buscar(u: Usuario, pergunta: str, k: int = 6) -> tuple[list[dict], Uso
     return out, uso
 
 
+def _filtro_exclusao(inicio: int, excluir_categorias: list[str] | None, excluir_docs: list[int] | None):
+    """Restrições do MCP externo (categorias/documentos fora do MCP), aplicadas no SQL antes do limite."""
+    return (f"AND NOT (COALESCE(d.category, '') = ANY(${inicio}::text[])) AND NOT (d.id = ANY(${inicio + 1}::bigint[]))",
+            [[str(c) for c in (excluir_categorias or [])], [int(i) for i in (excluir_docs or [])]])
+
+
+async def buscar_texto(u: Usuario, pergunta: str, k: int = 5, *, excluir_categorias: list[str] | None = None,
+                       excluir_docs: list[int] | None = None, max_trecho: int = 1200) -> list[dict]:
+    """Busca só textual (sem embedding: sem custo de modelo), para o MCP externo.
+
+    Mesmo filtro de autorização da `buscar` (publicado, validade, versão indexada, visibilidade),
+    mais as exclusões do MCP. Nunca devolve documento não publicado.
+    """
+    filtro, args = _filtro_visivel(u, 2)
+    excl, args_excl = _filtro_exclusao(2 + len(args), excluir_categorias, excluir_docs)
+    k = max(1, min(int(k or 5), 10))
+    async with db.pool().acquire() as conn:
+        linhas = await conn.fetch(
+            f"""SELECT c.doc_id, c.content, d.title, d.category, d.updated_at, d.version, d.source_type, d.source_ref,
+                       ts_rank(c.tsv, plainto_tsquery('portuguese', $1)) AS nota
+                FROM ai_knowledge_chunks c JOIN ai_knowledge_documents d ON d.id = c.doc_id
+                WHERE d.deleted_at IS NULL AND d.status = 'publicado' AND c.version = d.indexed_version
+                  AND (d.valid_until IS NULL OR d.valid_until >= CURRENT_DATE) AND {filtro} {excl}
+                  AND c.tsv @@ plainto_tsquery('portuguese', $1)
+                ORDER BY nota DESC LIMIT $%d""" % (2 + len(args) + len(args_excl)),
+            pergunta[:500], *args, *args_excl, k)
+    return [{"doc_id": r["doc_id"], "titulo": r["title"], "categoria": r["category"], "versao": r["version"],
+             "atualizado_em": r["updated_at"].date().isoformat(), "fonte": r["source_type"],
+             "referencia": r["source_ref"] if (r["source_type"] or "") == "link" else None,
+             "trecho": (r["content"] or "")[:max_trecho]} for r in linhas]
+
+
+async def ler_publicado(u: Usuario, doc_id: int, *, inicio: int = 0, limite: int = 4000,
+                        excluir_categorias: list[str] | None = None, excluir_docs: list[int] | None = None) -> dict | None:
+    """Texto da versão publicada e indexada de um documento visível (paginado por caracteres)."""
+    filtro, args = _filtro_visivel(u, 2)
+    excl, args_excl = _filtro_exclusao(2 + len(args), excluir_categorias, excluir_docs)
+    async with db.pool().acquire() as conn:
+        r = await conn.fetchrow(
+            f"""SELECT d.id, d.title, d.category, d.version, d.updated_at, d.source_type, d.source_ref, v.content
+                FROM ai_knowledge_documents d
+                JOIN ai_knowledge_versions v ON v.doc_id = d.id AND v.version = d.indexed_version
+                WHERE d.id = $1 AND d.deleted_at IS NULL AND d.status = 'publicado'
+                  AND (d.valid_until IS NULL OR d.valid_until >= CURRENT_DATE) AND {filtro} {excl}""",
+            int(doc_id), *args, *args_excl)
+    if not r:
+        return None
+    texto = r["content"] or ""
+    inicio = max(0, int(inicio or 0))
+    limite = max(200, min(int(limite or 4000), 8000))
+    return {"doc_id": r["id"], "titulo": r["title"], "categoria": r["category"], "versao": r["version"],
+            "atualizado_em": r["updated_at"].date().isoformat(), "fonte": r["source_type"],
+            "referencia": r["source_ref"] if (r["source_type"] or "") == "link" else None,
+            "texto": texto[inicio:inicio + limite], "inicio": inicio, "total_caracteres": len(texto),
+            "tem_mais": inicio + limite < len(texto)}
+
+
 async def recuperar_presos() -> int:
     """Recuperação de falhas: documento 'indexando' há mais de 15 min volta para a fila."""
     async with db.pool().acquire() as conn:

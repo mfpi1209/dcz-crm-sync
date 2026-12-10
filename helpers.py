@@ -58,7 +58,7 @@ ALL_PAGES = [
     "leads_parados", "dist_consultor", "minha_performance", "premiacao_admin",
     "macro_email", "ajustes_matricula", "repasse",
     "recadastros", "vocacional", "comercial_dashboard", "auditoria_comercial",
-    "meta-campaigns", "dist_comercial", "atualizar_preco", "precos_bwipo",
+    "meta-campaigns", "campanhas_midia", "dist_comercial", "atualizar_preco", "precos_bwipo",
     "comparar_cursos", "recomendacao_cursos", "localizacao_polos", "info_cursos",
     "leads_inscricao", "captacao", "clicks", "leads_promotores", "meus_atendimentos",
     "premiacoes_internas", "aprovacao_premiacoes",
@@ -88,6 +88,9 @@ ALL_PAGES = [
     "inscricao_automatica_admin",
     # Assistente IA (30/11/2026): tela só no front novo; some do menu sem ASSISTENTE_IA_ENABLED=1.
     "assistente_ia",
+    # MCP externo (08/12/2026): telas só no front novo; somem do menu sem MCP_ENABLED=1.
+    # Gerenciamento MCP é só admin; Minhas conexões, todo usuário logado (não dependem de permissão marcada).
+    "mcp_gestao", "mcp_conexoes",
     # Sub-permissoes do Disparador WhatsApp (uma por aba do iframe do
     # tool_whatsapp_alunos). Quem tem 'disparador_whatsapp' mas nenhuma
     # sub abaixo => ve TUDO (compat). Quem tem 1+ sub => ve so as marcadas.
@@ -102,6 +105,13 @@ ALL_PAGES = [
     "disparador_whatsapp_meu_painel",
     "disparador_whatsapp_regras",
     "rematricula",
+
+    # Financeiro (inteligência financeira): master do menu + 5 subpermissões independentes.
+    "financeiro",
+    "financeiro_consultar", "financeiro_importar", "financeiro_conciliar",
+    "financeiro_regras", "financeiro_reprocessar",
+    "financeiro_dashboards",   # etapa 5: dashboards gerenciais (só leitura)
+    "financeiro_simulador",    # etapa 6: planejamento e simulação (cenários e metas)
 ]
 
 # Subir Blog: admin e estes logins entram sempre.

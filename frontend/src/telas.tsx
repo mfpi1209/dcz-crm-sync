@@ -36,11 +36,16 @@ const MatchInadimplentes = lazy(() => import("./paginas/MatchInadimplentes").the
 const AprovacaoPremiacoes = lazy(() => import("./paginas/AprovacaoPremiacoes").then((m) => ({ default: m.AprovacaoPremiacoes })));
 const AcademicoInteracoes = lazy(() => import("./paginas/AcademicoInteracoes").then((m) => ({ default: m.AcademicoInteracoes })));
 const Distribuicao = lazy(() => import("./paginas/Distribuicao").then((m) => ({ default: m.Distribuicao })));
+// 10/12: redesenho do financeiro: as três rotas abrem o mesmo módulo, cada uma na sua área.
+const FinModulo = () => import("./paginas/financeiro/Modulo");
+const FinanceiroVisao = lazy(() => FinModulo().then((m) => ({ default: () => <m.ModuloFinanceiro area="visao" /> })));
+const FinanceiroSim = lazy(() => FinModulo().then((m) => ({ default: () => <m.ModuloFinanceiro area="simuladores" /> })));
 const Captacao = lazy(() => import("./paginas/Captacao").then((m) => ({ default: m.Captacao })));
 const Feedback = lazy(() => import("./paginas/Feedback").then((m) => ({ default: m.Feedback })));
 const KommoSync = lazy(() => import("./paginas/KommoSync").then((m) => ({ default: m.KommoSync })));
 const MeusAtendimentos = lazy(() => import("./paginas/MeusAtendimentos").then((m) => ({ default: m.MeusAtendimentos })));
 const IaComercial = lazy(() => import("./paginas/IaComercial").then((m) => ({ default: m.IaComercial })));
+const CampanhasMidia = lazy(() => import("./paginas/CampanhasMidia").then((m) => ({ default: m.CampanhasMidia })));
 const CampanhasMeta = lazy(() => import("./paginas/CampanhasMeta").then((m) => ({ default: m.CampanhasMeta })));
 const PremiacoesInternas = lazy(() => import("./paginas/PremiacoesInternas").then((m) => ({ default: m.PremiacoesInternas })));
 const SiaaConsulta = lazy(() => import("./paginas/SiaaConsulta").then((m) => ({ default: m.SiaaConsulta })));
@@ -54,6 +59,9 @@ const PrecosBwipo = lazy(() => import("./paginas/PrecosBwipo").then((m) => ({ de
 // Só admin, uso raro: também sob demanda.
 const TelasAposentadas = lazy(() => import("./paginas/TelasAposentadas").then((m) => ({ default: m.TelasAposentadas })));
 const AssistenteIA = lazy(() => import("./paginas/AssistenteIA").then((m) => ({ default: m.AssistenteIA })));
+// MCP externo (08/12/2026): telas novas, só com MCP_ENABLED=1 (o menu esconde sem a flag).
+const McpGestao = lazy(() => import("./paginas/McpGestao").then((m) => ({ default: m.McpGestao })));
+const McpConexoes = lazy(() => import("./paginas/McpConexoes").then((m) => ({ default: m.McpConexoes })));
 const MinhaPerformance = lazy(() => import("./paginas/MinhaPerformance").then((m) => ({ default: m.MinhaPerformance })));
 // Tela grande (renovação, agenda, históricos): também sob demanda.
 const ConexaoSiaa = lazy(() => import("./paginas/ConexaoSiaa").then((m) => ({ default: m.ConexaoSiaa })));
@@ -155,12 +163,19 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   academico_interacoes: AcademicoInteracoes, // 01/12: aguarda aprovação
   distribuicao: Distribuicao, // 01/12: aguarda aprovação
   captacao: Captacao, // 01/12: aguarda aprovação
+  // 09/12: módulo financeiro (etapas 1 a 6), só no front novo.
+  financeiro: FinanceiroVisao,
+  financeiro_dashboards: FinanceiroVisao,
+  financeiro_simulador: FinanceiroSim,
   kommo_sync: KommoSync, // 01/12: aguarda aprovação
   meus_atendimentos: MeusAtendimentos, // 01/12: aguarda aprovação
   ia_comercial: IaComercial, // 01/12: aguarda aprovação
   "meta-campaigns": CampanhasMeta, // 01/12: aguarda aprovação
+  campanhas_midia: CampanhasMidia, // 08/12: tela nova (Hoje, Funil, Mídia sobre leads_midia no google_ads)
   premiacoes_internas: PremiacoesInternas, // 01/12: aguarda aprovação
   assistente_ia: AssistenteIA, // 30/11: tela nova (não existe no painel antigo)
+  mcp_gestao: McpGestao, // 08/12: tela nova, só admin (Gerenciamento MCP)
+  mcp_conexoes: McpConexoes, // 08/12: tela nova, todo usuário logado (Minhas conexões MCP)
   inscricao_automatica: InscricaoAutomatica, // as 7 abas já estão aqui (desenvolvida no /app/ desde 30/11); aguarda aprovação
   telas_aposentadas: TelasAposentadas, // 02/12: tela nova (não é migração)
   simulador_comercial: Simulador, // 04/12: iframe do app do Treinamento, como na antiga

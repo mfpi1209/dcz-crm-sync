@@ -52,6 +52,8 @@ class Config:
     )
     # Chave Fernet das credenciais dos MCPs. Fica fora do banco.
     credentials_key: str = field(default_factory=lambda: _str("AI_CREDENTIALS_KEY"))
+    # MCP externo (mcp_service/) → busca na base de conhecimento (08/12/2026). Vazia = rota desligada (404).
+    mcp_kb_secret: str = field(default_factory=lambda: _str("AI_MCP_KB_SECRET"))
 
     openai_api_key: str = field(default_factory=lambda: _str("OPENAI_API_KEY"))
     openai_base_url: str = field(default_factory=lambda: _str("OPENAI_BASE_URL"))

@@ -1,0 +1,13 @@
+{% extends "login.html" %}
+{# Devolve o atestado de login ao servidor MCP por POST (nunca pela URL). routes/mcp_externo.py #}
+
+{% block titulo %}Conectando… — eduit.{% endblock %}
+
+{% block conteudo %}
+            <form id="mcp-retorno" method="POST" action="{{ retorno }}" class="space-y-5">
+                <input type="hidden" name="atestado" value="{{ atestado }}">
+                <p class="text-sm text-slate-300">Voltando para o aplicativo que pediu o acesso…</p>
+                <button type="submit" class="btn-primary flex items-center justify-center gap-2">Continuar</button>
+            </form>
+            <script>document.getElementById("mcp-retorno").submit();</script>
+{% endblock %}

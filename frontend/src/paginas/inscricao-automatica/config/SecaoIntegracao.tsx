@@ -1,3 +1,4 @@
+import { useState } from "react";
 import { Selo } from "../Selo";
 import { Bloco, CfAutomacoes, CfCheck, CfEtapa, CfTexto, Grade, SubTitulo } from "./campos";
 import { useCfg } from "./contexto";
@@ -22,11 +23,80 @@ const TAGS: [string, string, string][] = [
   ["revisao", "Tag no conferir", "Opcional."],
 ];
 
+/** Formas de ingresso (processos) com fase e tag próprias no retorno (crm1.retorno.porForma). */
+export const FORMAS_RETORNO: [string, string][] = [
+  ["multipla", "Vestibular Múltipla Escolha"],
+  ["redacao", "Vestibular Redação"],
+  ["enem", "ENEM"],
+  ["enemSemNota", "ENEM sem nota"],
+  ["pos", "Pós-graduação"],
+  ["segunda", "Segunda Graduação"],
+  ["transferencia", "Transferência"],
+];
+const DESFECHOS_FORMA: [string, string, string][] = [
+  ...ETAPAS,
+  ["naoIniciou", "Não iniciada", "Dados faltando, fila cheia ou disparo repetido: a inscrição nem começou."],
+];
+
+/** Quantos campos a forma tem preenchidos (fase + tag). */
+function preenchidos(cfg: unknown, forma: string): number {
+  return DESFECHOS_FORMA.reduce((n, [k]) => n + (String(ler(cfg, `crm1.retorno.porForma.${forma}.etapas.${k}`) ?? "").trim() ? 1 : 0) + (String(ler(cfg, `crm1.retorno.porForma.${forma}.tags.${k}`) ?? "").trim() ? 1 : 0), 0);
+}
+
+/** Fase de saída e tag por forma de ingresso: vazio = vale o padrão do bloco acima. */
+function RetornoPorForma() {
+  const { cfg, fases } = useCfg();
+  const [forma, setForma] = useState("enem");
+  const nomeFase = (id: string) => (id ? fases.find((f) => f.id === id)?.nome || `id ${id}` : "");
+  return (
+    <Bloco
+      titulo="Fase e tags por forma de ingresso"
+      descricao="Cada processo pode sair para a sua fase e com a sua tag ao concluir a inscrição ou ao dar erro (ex.: ENEM e Segunda Graduação em funis diferentes). Campo vazio = vale o padrão do Retorno acima; a tag da forma substitui a padrão."
+    >
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Forma de ingresso">
+        {FORMAS_RETORNO.map(([k, nome]) => {
+          const n = preenchidos(cfg, k);
+          const ativo = k === forma;
+          return (
+            <button
+              key={k}
+              type="button"
+              aria-pressed={ativo}
+              onClick={() => setForma(k)}
+              className="text-sm px-3 py-1.5 rounded-full border cursor-pointer"
+              style={{ borderColor: ativo ? "var(--primary)" : "var(--border)", background: ativo ? "var(--bg-elevated)" : "transparent", color: "var(--text-primary)", fontWeight: ativo ? 600 : 400 }}
+            >
+              {nome}
+              {n > 0 && <span style={{ color: "var(--text-muted)" }}>{` · ${n}`}</span>}
+            </button>
+          );
+        })}
+      </div>
+      <SubTitulo>Fase de saída</SubTitulo>
+      <Grade>
+        {DESFECHOS_FORMA.map(([k, rotulo, ajuda]) => {
+          const padrao = nomeFase(String(ler(cfg, `crm1.retorno.etapas.${k}`) ?? ""));
+          return <CfEtapa key={`${forma}-e-${k}`} rotulo={`"${rotulo}"`} caminho={`crm1.retorno.porForma.${forma}.etapas.${k}`} vazio={`— padrão: ${padrao || "não move"} —`} ajuda={ajuda} />;
+        })}
+      </Grade>
+      <SubTitulo>Tag</SubTitulo>
+      <Grade>
+        {DESFECHOS_FORMA.map(([k, rotulo]) => {
+          const padrao = String(ler(cfg, `crm1.retorno.tags.${k}`) ?? "").trim();
+          return <CfTexto key={`${forma}-t-${k}`} rotulo={`Tag em "${rotulo}"`} caminho={`crm1.retorno.porForma.${forma}.tags.${k}`} tipo="txtcru" placeholder={`vazio = padrão (${padrao || "nenhuma"})`} />;
+        })}
+      </Grade>
+    </Bloco>
+  );
+}
+
 /** Seção 2: endereço, automações da inscrição e retorno ao CRM Bwipo. */
 export function SecaoIntegracao() {
   const { original, segredos } = useCfg();
   // o campo do link do aluno vem com a versão nova do serviço; sem ele, a tela não o inventa
   const temLinkAluno = Object.prototype.hasOwnProperty.call((ler(original, "crm1.retorno.campos") as object) ?? {}, "linkAluno");
+  // fase/tag por forma vem com a versão nova do serviço; sem ela, o bloco não aparece
+  const temPorForma = Boolean(ler(original, "crm1.retorno.porForma"));
   return (
     <div className="flex flex-col gap-4">
       <Bloco
@@ -85,6 +155,7 @@ export function SecaoIntegracao() {
           ))}
         </Grade>
       </Bloco>
+      {temPorForma && <RetornoPorForma />}
     </div>
   );
 }

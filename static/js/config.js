@@ -421,6 +421,8 @@ const PAGE_LABELS = {
     cadastro_leads: 'Cadastro de Leads',
     subir_blog: 'Subir Blog',
     assistente_ia: 'Assistente IA',
+    mcp_gestao: 'Gerenciamento MCP (só admin)',
+    mcp_conexoes: 'Minhas conexões MCP (todos, com o MCP ligado)',
     avisos: 'Avisos',
     kommo_dispatcher: 'Monitor de Conversas',
     minha_performance: 'Minha Performance',
@@ -584,7 +586,7 @@ const PAGE_GROUPS_CONFIG = [
         section: 'Operação',
         icon: 'lightbulb',
         color: 'var(--primary)',
-        pages: ['assistente_ia', 'subir_blog', 'comparar_cursos', 'recomendacao_cursos', 'localizacao_polos', 'info_cursos', 'leads_inscricao', 'cadastro_leads'],
+        pages: ['assistente_ia', 'mcp_conexoes', 'mcp_gestao', 'subir_blog', 'comparar_cursos', 'recomendacao_cursos', 'localizacao_polos', 'info_cursos', 'leads_inscricao', 'cadastro_leads'],
     },
     {
         label: 'Comercial',

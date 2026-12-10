@@ -31,7 +31,7 @@ from helpers import (  # noqa: E402
 
 # ── Referência congelada: o código como estava no app.py até 27/11 ─────────
 _ALWAYS = ("avisos", "profile")
-_ADMIN_ONLY = frozenset({"siaa_consulta", "siaa_sessao", "match_inadimplentes", "materias_alunos", "tracker_tarefas", "conexao_siaa", "telas_aposentadas", "config"})  # 02/12: telas_aposentadas; 03/12: config
+_ADMIN_ONLY = frozenset({"siaa_consulta", "siaa_sessao", "match_inadimplentes", "materias_alunos", "tracker_tarefas", "conexao_siaa", "telas_aposentadas", "config", "mcp_gestao"})  # 02/12: telas_aposentadas; 03/12: config; 08/12: mcp_gestao
 _KNOWN = sorted(set(ALL_PAGES) | set(_ALWAYS) | {"dashboard"})
 
 
@@ -51,6 +51,12 @@ def _referencia(role, pages, categoria, username):
         # 30/11/2026: tela nova Assistente IA, escondida sem a feature flag (navegacao.assistente_ia_ligado).
         if page == "assistente_ia" and not navegacao.assistente_ia_ligado():
             return False
+        # 08/12/2026: MCP externo, escondido sem a feature flag (navegacao.mcp_externo_ligado);
+        # Minhas conexões é de todo usuário logado, Gerenciamento só admin.
+        if page in ("mcp_gestao", "mcp_conexoes") and not navegacao.mcp_externo_ligado():
+            return False
+        if page == "mcp_conexoes":
+            return True
         if is_admin:
             return True
         if page in _ADMIN_ONLY:
@@ -87,7 +93,7 @@ def _referencia(role, pages, categoria, username):
 # Expressões do _sidebar.html até 27/11 (variável -> seção nova).
 _SETS_ANTIGOS = {
     "academico": "nav_can('ativacoes') or nav_can('motor_ativacoes') or nav_can('distribuicao') or nav_can('intelligence') or nav_can('inadimplencia') or nav_can('feedback') or nav_can('macro_email') or nav_can('meus_atendimentos') or nav_can('rematricula') or nav_can('disparador_whatsapp') or nav_can('academico_interacoes') or nav_is_admin",
-    "ferramentas": "nav_can('comparar_cursos') or nav_can('recomendacao_cursos') or nav_can('localizacao_polos') or nav_can('info_cursos') or nav_can('leads_inscricao') or nav_can('cadastro_leads') or nav_can('subir_blog') or nav_can('assistente_ia')",
+    "ferramentas": "nav_can('comparar_cursos') or nav_can('recomendacao_cursos') or nav_can('localizacao_polos') or nav_can('info_cursos') or nav_can('leads_inscricao') or nav_can('cadastro_leads') or nav_can('subir_blog') or nav_can('assistente_ia') or nav_can('mcp_conexoes') or nav_can('mcp_gestao')",
     "minha_perf_no_comercial": "(not nav_is_comercial) and nav_can('minha_performance')",
     "comercial": "nav_can('dist_consultor') or nav_can('comercial_rgm') or nav_can('bwipo_comercial') or nav_can('dist_comercial') or nav_can('inscricao_automatica') or nav_can('recadastros') or nav_can('comercial_dashboard') or nav_can('auditoria_comercial') or nav_can('atualizar_preco') or nav_can('precos_bwipo') or nav_can('leads_parados') or ((not nav_is_comercial) and nav_can('minha_performance')) or nav_can('repasse') or nav_can('captacao') or nav_can('clicks') or nav_can('leads_promotores') or nav_can('premiacao_admin')",
     "vocacional": "nav_can('vocacional')",
@@ -96,6 +102,8 @@ _SETS_ANTIGOS = {
     "chamados": "nav_can('solicitacoes_ti') or nav_can('meus_chamados_ti') or nav_can('chamados_ti')",
     "sistema": "nav_can('pipeline') or nav_can('update') or nav_can('ajustes_matricula') or nav_can('kommo_sync') or nav_can('bwipo_sync') or nav_can('match_merge') or nav_can('config') or nav_can('schedule') or nav_can('kommo_dispatcher') or nav_can('logs') or nav_can('telas_aposentadas')",
     "premiacoes_internas": "nav_can('premiacoes_internas') or nav_can('aprovacao_premiacoes')",
+    # 09/12/2026: grupo novo (só no front novo); aparece com qualquer uma das três telas do financeiro.
+    "financeiro": "nav_can('financeiro') or nav_can('financeiro_dashboards') or nav_can('financeiro_simulador')",
     "sistema_crm": "nav_can('pipeline') or nav_can('update') or nav_can('ajustes_matricula') or nav_can('kommo_sync') or nav_can('bwipo_sync') or nav_can('match_merge')",
     "sistema_geral": "nav_can('config') or nav_can('schedule') or nav_can('kommo_dispatcher') or nav_can('logs') or nav_can('telas_aposentadas')",
 }
@@ -230,7 +238,26 @@ def test_carregar_usuario_sem_login_e_admin():
         assert navegacao.carregar_usuario() == ("", set(), "")
         flask.session.update(authenticated=True, user_id=0)
         role, pages, _ = navegacao.carregar_usuario()
-        assert role == "admin" and pages == set(ALL_PAGES)
+        # piloto do financeiro (09/12/2026): fora de FINANCEIRO_USUARIOS, nem admin vê o módulo
+        assert role == "admin" and pages == {p for p in ALL_PAGES if not p.startswith("financeiro")}
+
+
+def test_financeiro_so_para_o_piloto(monkeypatch):
+    import permissoes
+    app = _app()
+    monkeypatch.setenv("FINANCEIRO_USUARIOS", "Piloto@Exemplo.com, outro")
+    with app.test_request_context():
+        flask.session.update(authenticated=True, user_id=5, role="admin", username="admin.geral")
+        assert "financeiro" not in navegacao.carregar_usuario()[1]
+        assert not permissoes.tem_alguma_pagina("financeiro_consultar")
+        assert permissoes.tem_alguma_pagina("dashboard")                       # o resto do admin não muda
+        flask.session.update(username="piloto@exemplo.com")
+        assert "financeiro" in navegacao.carregar_usuario()[1]
+        assert permissoes.tem_alguma_pagina("financeiro_consultar")
+    monkeypatch.setenv("FINANCEIRO_USUARIOS", "")
+    with app.test_request_context():
+        flask.session.update(authenticated=True, user_id=5, role="admin", username="piloto@exemplo.com")
+        assert not permissoes.financeiro_liberado()                              # vazio = ninguém
 
 
 def test_carregar_usuario_banco_fora_nao_derruba():
@@ -317,9 +344,39 @@ def test_api_me_admin_de_emergencia():
         _parar(patches)
     assert d["nav"]["is_admin"] is True
     # Assistente IA (30/11) só aparece com a feature flag ligada, nem para admin.
+    # MCP externo (08/12) idem, com MCP_ENABLED=1.
     esperadas = {p for p in navegacao.CONHECIDAS if p != "assistente_ia" or navegacao.assistente_ia_ligado()}
+    esperadas = {p for p in esperadas if p not in navegacao.TELAS_MCP or navegacao.mcp_externo_ligado()}
     assert set(d["nav"]["paginas"]) == esperadas
     assert d["nav"]["secoes"]["ti"] is True
+
+
+# ── MCP externo (08/12/2026): flag MCP_ENABLED ───────────────────────────────
+@pytest.mark.parametrize("ligado", [False, True])
+def test_mcp_some_sem_a_flag_e_conexoes_vale_para_todos(ligado):
+    with patch.dict(os.environ, {"MCP_ENABLED": "1" if ligado else ""}):
+        adm = navegacao.Menu("admin", set(ALL_PAGES), "", "adm@x")
+        viewer = navegacao.Menu("viewer", set(), "Comercial", "f@x")
+        viewer_com_tudo = navegacao.Menu("viewer", set(ALL_PAGES), "Acadêmico", "f@x")
+        assert adm.pode("mcp_gestao") is ligado
+        assert adm.pode("mcp_conexoes") is ligado
+        # Minhas conexões: todo usuário logado, sem precisar de permissão marcada.
+        assert viewer.pode("mcp_conexoes") is ligado
+        # Gerenciamento: só admin, mesmo com a página marcada.
+        assert viewer_com_tudo.pode("mcp_gestao") is False
+        assert ("mcp_conexoes" in viewer.paginas_permitidas()) is ligado
+        assert viewer.secoes()["ferramentas"] is ligado
+        assert viewer.para_api()["grupos"]["ferramentas"] == (["mcp_conexoes"] if ligado else [])
+
+
+def test_mcp_flag_igual_a_do_blueprint():
+    """O menu e as rotas do painel (routes/mcp_externo.ligado) leem a mesma variável."""
+    import routes.mcp_externo as me
+
+    for valor, esperado in (("1", True), ("", False), ("0", False)):
+        with patch.dict(os.environ, {"MCP_ENABLED": valor}):
+            assert navegacao.mcp_externo_ligado() is esperado
+            assert me.ligado() is esperado
 
 
 def test_api_me_sem_login_401():
@@ -341,3 +398,16 @@ def test_visivel_esconde_tela_de_grupo_oculto():
     assert m.visivel("dashboard") is True
     adm = navegacao.Menu("admin", set(ALL_PAGES), "", "f@x")
     assert adm.visivel("page_views") is True
+
+
+def test_api_financeiro_bloqueia_admin_fora_do_piloto(monkeypatch):
+    from routes.financeiro import financeiro_bp
+    app = flask.Flask(__name__)
+    app.secret_key = "t"
+    app.register_blueprint(financeiro_bp)
+    monkeypatch.setenv("FINANCEIRO_USUARIOS", "piloto@exemplo.com")
+    c = app.test_client()
+    with c.session_transaction() as s:
+        s.update(authenticated=True, user_id=5, role="admin", username="admin.geral")
+    r = c.get("/api/financeiro/cobertura")
+    assert r.status_code == 403 and "piloto" in r.get_json()["error"]

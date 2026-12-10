@@ -1,14 +1,17 @@
 import { type ReactNode, useState } from "react";
 import { Selo } from "../Selo";
 import type { Job } from "../tipos";
-import { FORMA_CURTA, NOME_MOTOR, ORIGEM, STATUS_JOB, TIPO_LINK, anexosLidos, duracao, linkNegocioCrm, linkSeguro, quando, textoCodigo, textoHistorico } from "./formato";
+import { FORMA_CURTA, NOME_MOTOR, ORIGEM, STATUS_JOB, TIPO_LINK, TRATATIVA, anexosLidos, duracao, linkNegocioCrm, linkSeguro, quando, textoCodigo, textoHistorico } from "./formato";
 import { LinhaBoletim, ModalBoletim } from "./Boletim";
 import { type Acompanhamento, resultadoProva, textoFollowup } from "./prova";
 import { type Coluna, Sub, Tabela } from "./Tabela";
 
 export type AcaoJob =
   | "reprocessar" | "cancelar" | "devolver" | "ignorarBloqueio"
-  | "naoVinculou" | "desfazerNaoVinculou" | "reescrever" | "arquivar" | "desarquivar";
+  | "naoVinculou" | "desfazerNaoVinculou" | "reescrever" | "arquivar" | "desarquivar" | "tratar";
+
+/** Inscrição terminada: aceita tratativa e arquivamento. */
+export const terminado = (j: Job): boolean => !["na_fila", "executando"].includes(j.status);
 
 const COLUNAS_BASE: Coluna[] = [
   { chave: "recebida", titulo: "Recebida" },
@@ -29,8 +32,9 @@ export function acoesDoJob(j: Job, admin: boolean): AcaoJob[] {
   // Marcado "não vinculou": reescrever na loja faz o mesmo que o cadeado, então ele sai.
   if (admin && j.naoVinculou) a.push("reescrever");
   else if (admin && temBloqueioDaLoja(j)) a.push("ignorarBloqueio");
+  if (terminado(j)) a.push("tratar");
   if (j.arquivado) a.push("desarquivar");
-  else if (!["na_fila", "executando"].includes(j.status)) a.push("arquivar");
+  else if (terminado(j)) a.push("arquivar");
   return a;
 }
 
@@ -55,9 +59,16 @@ const ICONE: Record<AcaoJob, { icone: string; titulo: (id: string) => string }> 
   reescrever: { icone: "edit_note", titulo: (id) => `Reescrever ${id} na loja` },
   arquivar: { icone: "archive", titulo: (id) => `Arquivar ${id}` },
   desarquivar: { icone: "unarchive", titulo: (id) => `Desarquivar ${id}` },
+  tratar: { icone: "fact_check", titulo: (id) => `Marcar tratativa de ${id}` },
   naoVinculou: { icone: "", titulo: () => "" },
   desfazerNaoVinculou: { icone: "", titulo: () => "" },
 };
+
+/** "Resolvido por Ana em 09/12, 18:00. Nota: conferido no SIAA" */
+export function textoTratativa(t: NonNullable<Job["tratativa"]>): string {
+  const nome = TRATATIVA[t.estado]?.rotulo ?? "Pendente";
+  return `${nome}${t.por ? ` por ${t.por}` : ""}${t.em ? ` em ${quando(t.em)}` : ""}${t.nota ? `. Nota: ${t.nota}` : ""}`;
+}
 
 function textoMarcacao(n: NonNullable<Job["naoVinculou"]>): string {
   return `Marcada${n.por ? ` por ${n.por}` : ""}${n.em ? ` em ${quando(n.em)}` : ""}${n.motivo ? `. Motivo: ${n.motivo}` : ""}`;
@@ -165,6 +176,13 @@ function Linha({
       <td>{FORMA_CURTA[r.forma ?? ""] || r.forma || "—"}</td>
       <td>
         <Selo tom={s.tom}>{s.rotulo}</Selo>
+        {j.tratativa && TRATATIVA[j.tratativa.estado] && (
+          <span className="mt-1 block w-fit">
+            <Selo tom={TRATATIVA[j.tratativa.estado].tom} title={textoTratativa(j.tratativa)}>
+              {TRATATIVA[j.tratativa.estado].rotulo}
+            </Selo>
+          </span>
+        )}
         {j.modo === "ensaio" && j.code !== "ENSAIO_OK" && <Sub>ensaio</Sub>}
         {j.status === "executando" && j.progresso && (
           <>

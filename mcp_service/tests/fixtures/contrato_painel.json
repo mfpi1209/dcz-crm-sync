@@ -1,0 +1,146 @@
+[
+ {
+  "nome": "academico_resumo",
+  "recurso": "academico",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "chamado_abrir",
+  "recurso": "chamados",
+  "tipo": "escrita",
+  "previa": false
+ },
+ {
+  "nome": "chamados_fila",
+  "recurso": "chamados",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "chamados_meus",
+  "recurso": "chamados",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "distribuicao_regras",
+  "recurso": "distribuicao",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "inadimplencia_resumo",
+  "recurso": "inadimplencia",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "inscricoes_resumo",
+  "recurso": "inscricoes",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "lead_atualizar_bwipo",
+  "recurso": "vendas",
+  "tipo": "escrita",
+  "previa": true
+ },
+ {
+  "nome": "leads_novos",
+  "recurso": "vendas",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "metas_consultar",
+  "recurso": "metas",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "performance_consultor",
+  "recurso": "performance",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "polos_niveis_ciclos",
+  "recurso": "polos_cursos",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "precos_cursos",
+  "recurso": "precos",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "premiacoes_campanhas",
+  "recurso": "premiacoes",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "repasse_consultor",
+  "recurso": "financeiro",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "sync_bwipo_incremental",
+  "recurso": "automacoes",
+  "tipo": "escrita",
+  "previa": false
+ },
+ {
+  "nome": "sync_status",
+  "recurso": "automacoes",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "venda_creditar_consultor",
+  "recurso": "vendas",
+  "tipo": "escrita",
+  "previa": true
+ },
+ {
+  "nome": "venda_desfazer_decisao",
+  "recurso": "vendas",
+  "tipo": "escrita",
+  "previa": true
+ },
+ {
+  "nome": "vendas_consultar_rgm",
+  "recurso": "vendas",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "vendas_contatos",
+  "recurso": "vendas",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "vendas_evasao",
+  "recurso": "vendas",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "vendas_matriculas",
+  "recurso": "vendas",
+  "tipo": "leitura",
+  "previa": false
+ },
+ {
+  "nome": "vendas_resumo",
+  "recurso": "vendas",
+  "tipo": "leitura",
+  "previa": false
+ }
+]

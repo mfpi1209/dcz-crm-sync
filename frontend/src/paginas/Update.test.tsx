@@ -130,3 +130,93 @@ describe("Upload Acadêmico", () => {
     expect(ch.filter((c) => c.url.startsWith("/api/upload") || c.url.startsWith("/api/premiacoes-internas"))).toEqual([]);
   });
 });
+
+describe("Upload Acadêmico: Inadimplentes – Histórico", () => {
+  const RODADAS = { rodadas: [{ id: 1, data: "2026-12-09", arquivos: [{ competencia: "2026-08", nome: "a.xlsx", titulos: 1748 }] }] };
+  const rotaHist = (resp: Response) => (c: Chamada) => {
+    if (c.url === "/api/inadimplencia/historico/rodadas") return json(RODADAS);
+    if (c.url === "/api/inadimplencia/historico/upload") return resp;
+    return undefined;
+  };
+  const card = () => screen.findByRole("region", { name: "Inadimplentes – Histórico" });
+
+  it("mostra a última rodada enviada", async () => {
+    abrir(rotaHist(json({})));
+    expect(await within(await card()).findByText("Última rodada: 09/12/2026")).toBeTruthy();
+  });
+
+  it("sem rodada (ou rota indisponível) mostra 'Nenhuma rodada'", async () => {
+    abrir();
+    expect(await within(await card()).findByText("Nenhuma rodada")).toBeTruthy();
+  });
+
+  it("envia vários arquivos em files e mostra o resultado de cada um", async () => {
+    const ch = abrir(rotaHist(json({
+      ok: true,
+      rodada: { id: 1, data: "2026-12-09" },
+      arquivos: [
+        { nome: "ago.xlsx", competencia: "2026-08", titulos: 1748, alunos: 1747, pagaram: 10, sairam: 2, sem_matricula: 1, entraram: 0 },
+        { nome: "misto.xlsx", erro: "Não foi possível identificar uma competência predominante" },
+      ],
+    })));
+    const k = await card();
+    await within(k).findByText("Última rodada: 09/12/2026");
+    escolher("Arquivo Inadimplentes – Histórico", arquivo("ago.xlsx"), arquivo("misto.xlsx"));
+    expect(await within(k).findByText("✓ Agosto/2026 · 1.748 títulos · 10 pagaram · 2 saíram")).toBeTruthy();
+    expect(within(k).getByText("✗ misto.xlsx: Não foi possível identificar uma competência predominante")).toBeTruthy();
+    const w = escritas(ch);
+    expect(w.map((x) => x.url)).toEqual(["/api/inadimplencia/historico/upload"]);
+    expect((w[0].formulario!.getAll("files") as File[]).map((f) => f.name)).toEqual(["ago.xlsx", "misto.xlsx"]);
+    expect(w[0].formulario!.get("data_rodada")).toBeNull();
+  });
+
+  it("erro de todos os arquivos (400) aparece no card", async () => {
+    abrir(rotaHist(json({ ok: false, error: "x.xlsx: Use a planilha 'Alunos com mensalidade em aberto'.", arquivos: [] }, 400)));
+    const k = await card();
+    await within(k).findByText("Última rodada: 09/12/2026");
+    escolher("Arquivo Inadimplentes – Histórico", arquivo("x.xlsx"));
+    expect((await within(k).findByRole("alert")).textContent).toContain("x.xlsx: Use a planilha");
+  });
+
+  it("extensão inválida: avisa e não envia", async () => {
+    const ch = abrir(rotaHist(json({})));
+    const k = await card();
+    await within(k).findByText("Última rodada: 09/12/2026");
+    escolher("Arquivo Inadimplentes – Histórico", arquivo("foto.png"));
+    expect((await within(k).findByRole("alert")).textContent).toContain("Aceitos: .xlsx ou .xlsm");
+    expect(escritas(ch)).toEqual([]);
+  });
+});
+
+describe("Upload Acadêmico: Comissão (repasse)", () => {
+  const INFO_COM = { comissao: { pagamentos: 28977, de: "2026-03-01", ate: "2026-11-30", enviado_em: null } };
+  const rota = (resp: Response) => (c: Chamada) => {
+    if (c.url === "/api/inadimplencia/historico/comissao" && c.metodo === "GET") return json(INFO_COM);
+    if (c.url === "/api/inadimplencia/historico/comissao" && c.metodo === "POST") return resp;
+    return undefined;
+  };
+  const card = () => screen.findByRole("region", { name: "Comissão (repasse)" });
+
+  it("mostra o que já foi enviado", async () => {
+    abrir(rota(json({})));
+    expect(await within(await card()).findByText("28.977 pagamentos · 01/03/2026 a 30/11/2026")).toBeTruthy();
+  });
+
+  it("envia o arquivo em file e mostra linhas e novas", async () => {
+    const ch = abrir(rota(json({ ok: true, linhas: 28977, novas: 120, comissao: INFO_COM.comissao })));
+    const k = await card();
+    await within(k).findByText("28.977 pagamentos · 01/03/2026 a 30/11/2026");
+    escolher("Arquivo Comissão (repasse)", arquivo("Comissao.xlsx"));
+    expect(await within(k).findByText("✓ 28.977 linhas lidas · 120 novas")).toBeTruthy();
+    const w = escritas(ch).filter((x) => x.url === "/api/inadimplencia/historico/comissao");
+    expect(w.length).toBe(1);
+    expect((w[0].formulario!.get("file") as File).name).toBe("Comissao.xlsx");
+  });
+
+  it("erro do servidor aparece no card", async () => {
+    abrir(rota(json({ ok: false, error: "Use a planilha de comissão" }, 400)));
+    const k = await card();
+    escolher("Arquivo Comissão (repasse)", arquivo("x.xlsx"));
+    expect((await within(k).findByRole("alert")).textContent).toContain("Use a planilha de comissão");
+  });
+});

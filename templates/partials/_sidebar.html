@@ -169,6 +169,18 @@
                         Assistente IA
                     </a>
                     {% endif %}
+                    {% if nav_can('mcp_conexoes') %}
+                    <a href="/app/mcp_conexoes" class="sidebar-link sidebar-sub" data-page="mcp_conexoes">
+                        <span class="material-symbols-outlined text-base">link</span>
+                        Minhas conexões MCP
+                    </a>
+                    {% endif %}
+                    {% if nav_can('mcp_gestao') %}
+                    <a href="/app/mcp_gestao" class="sidebar-link sidebar-sub" data-page="mcp_gestao">
+                        <span class="material-symbols-outlined text-base">hub</span>
+                        Gerenciamento MCP
+                    </a>
+                    {% endif %}
                     {% if nav_can('subir_blog') %}
                     <a href="#subir_blog" onclick="navigate('subir_blog')" class="sidebar-link sidebar-sub" data-page="subir_blog">
                         <span class="material-symbols-outlined text-base">article</span>
@@ -382,7 +394,7 @@
                 <button class="sidebar-group-toggle" onclick="toggleSidebarGroup('meta')">
                     <span class="flex items-center gap-2.5">
                         <span class="material-symbols-outlined text-base" style="color: var(--primary)">pie_chart</span>
-                        Meta Ads · Campanhas
+                        Campanhas
                     </span>
                     <span class="material-symbols-outlined text-sm sidebar-group-chevron">expand_more</span>
                 </button>

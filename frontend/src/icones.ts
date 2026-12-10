@@ -19,6 +19,9 @@ const ICONES: Record<string, string> = {
   bwipo_comercial: "monitoring",
   comercial_rgm: "leaderboard",
   repasse: "payments",
+  financeiro: "account_balance",
+  financeiro_dashboards: "monitoring",
+  financeiro_simulador: "calculate",
   page_views: "query_stats",
   ia_comercial: "smart_toy",
   disparador_whatsapp: "chat",
@@ -34,6 +37,8 @@ const ICONES: Record<string, string> = {
   localizacao_polos: "location_on",
   cadastro_leads: "person_add",
   subir_blog: "edit_note",
+  mcp_gestao: "hub",
+  mcp_conexoes: "link",
 };
 
 export const ICONE_PADRAO = "article";
