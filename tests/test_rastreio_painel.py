@@ -1,0 +1,120 @@
+"""Aba Rastreio: entradas no site + negócios do CRM, matrícula pelo último toque."""
+
+from datetime import date, datetime, timedelta, timezone
+
+from services import rastreio_painel as rp
+
+BRT = timezone(timedelta(hours=-3))
+
+
+def _t(d, h=10, m=0):
+    return datetime(2026, 11, d, h, m, tzinfo=BRT)
+
+
+def test_periodo():
+    hoje = date(2026, 12, 10)
+    assert rp.periodo(hoje, 7) == (date(2026, 12, 4), hoje)
+    assert rp.periodo(hoje, 0) == (date(2026, 10, 1), hoje)
+    assert rp.periodo(hoje, 90) == (date(2026, 10, 1), hoje)  # não antes de 01/10
+    assert rp.periodo(hoje, 13) == (date(2026, 11, 11), hoje)  # inválido vira 30
+
+
+def test_negocio_criado_pela_entrada_nao_conta_duas_vezes():
+    ts = rp.toques_da_pessoa(
+        [(_t(1), "google", "pm_grad", "Cruzeiro EAD", False)],
+        [(_t(1, 10, 3), "organico", None)],
+    )
+    assert [t["canal"] for t in ts] == ["google"]
+
+
+def test_negocio_pendente_sai_e_whatsapp_entra():
+    ts = rp.toques_da_pessoa(
+        [(_t(1), "organico", None, "Cruzeiro EAD", False)],
+        [(_t(2), "pendente", None), (_t(5), "meta", "camp_meta")],
+    )
+    assert [(t["canal"], t["fonte"]) for t in ts] == [("organico", "site"), ("meta", "crm")]
+    assert ts[1]["campanha"] == "camp_meta"
+
+
+def test_atribui_ao_ultimo_toque_antes_da_matricula():
+    ent = {"11": [(_t(1), "organico", None, "Cruzeiro EAD", False),
+                  (_t(10), "google", "pm_grad,pm_grad", "Eduit", True),
+                  (_t(25), "google", "depois", "Eduit", True)]}  # depois da matrícula: fora
+    neg = {"11": [(_t(5), "meta", "camp_meta")]}
+    r = rp.atribuir([("R1", "11", date(2026, 11, 12))], ent, neg)
+    assert r["total"] == 1
+    assert r["por_canal"][0] == {"canal": "google", "ultimo": 1, "participacao": 1.0, "primeiro": 0}
+    assert {"canal": "organico", "ultimo": 0, "participacao": 0.0, "primeiro": 1} in r["por_canal"]
+    assert r["toques"] == {"1": 0, "2": 0, "3+": 1, "sem_rastro": 0}
+    assert r["caminhos"] == [{"caminho": ["organico", "meta", "google"], "matriculas": 1}]
+    assert r["por_campanha"] == {"pm_grad": 1}
+    assert r["por_site"] == {"Eduit": 1}
+    assert r["passou_site"] == 1 and r["recadastrou"] == 1
+
+
+def test_matricula_no_mesmo_dia_da_entrada_conta():
+    ent = {"11": [(_t(12, 22), "google", "pm", "Eduit", False)]}
+    r = rp.atribuir([("R1", "11", date(2026, 11, 12))], ent, {})
+    assert r["por_canal"][0]["canal"] == "google"
+
+
+def test_sem_rastro():
+    r = rp.atribuir([("R1", "99", date(2026, 11, 12))], {}, {})
+    assert r["toques"]["sem_rastro"] == 1
+    assert r["por_canal"] == [{"canal": "sem_rastro", "ultimo": 1, "participacao": 1.0, "primeiro": 0}]
+
+
+class _Cur:
+    def __init__(self, respostas):
+        self.respostas = respostas
+        self.sqls = []
+        self._rows = []
+
+    def execute(self, sql, params=None):
+        self.sqls.append((sql, params))
+        for chave, rows in self.respostas:
+            if chave in sql:
+                self._rows = rows
+                return
+        self._rows = []
+
+    def fetchall(self):
+        return self._rows
+
+    def fetchone(self):
+        return self._rows[0] if self._rows else None
+
+
+def test_rastreio_monta_resposta():
+    hoje = date(2026, 12, 10)
+    cur = _Cur([
+        ("count(*) FILTER (WHERE e.utm_duplicada)", [(10, 8, 3, 7, 6, 1, 6, 2, 1, 0, 4)]),
+        ("GROUP BY 1, 2 ORDER BY 1", [(date(2026, 12, 9), "google", 6, 2), (date(2026, 12, 9), "organico", 3, 1),
+                                      (date(2026, 12, 10), "meta", 1, 0)]),
+        ("GROUP BY 1 ORDER BY 2 DESC", [("Cruzeiro EAD", 10, 8, 3, 6, 1, 0, 3)]),
+        ("mode() WITHIN GROUP", [("pm_grad", "google", "Cruzeiro EAD", 6, 5, 2)]),
+        ("SELECT DISTINCT ON (rgm)", [("R1", "11", date(2026, 12, 9))]),
+        ("FROM entradas_site WHERE telefone_norm = ANY", [("11", datetime(2026, 12, 8, 10, tzinfo=BRT), "google", "pm_grad", "Cruzeiro EAD", False)]),
+        ("FROM leads_midia WHERE telefone_norm = ANY", [("11", datetime(2026, 12, 9, 9, tzinfo=BRT), "meta", "camp_meta")]),
+        ("SELECT max(criado_em)", [(datetime(2026, 12, 10, 9, tzinfo=BRT), datetime(2026, 12, 10, 9, 5, tzinfo=BRT), datetime(2026, 12, 8, tzinfo=BRT))]),
+    ])
+    r = rp.rastreio(cur, hoje, 7)
+    assert r["periodo"] == {"ini": "2026-12-04", "fim": "2026-12-10", "dias": 7}
+    assert r["kpis"]["entradas"] == 10 and r["kpis"]["novos"] == 7
+    assert r["kpis"]["pct_rastreadas"] == 0.7
+    assert r["kpis"]["pct_no_crm"] == 0.75
+    assert r["por_dia"][0] == {"dia": "2026-12-09", "google": 6, "meta": 0, "outras": 0, "organico": 3, "recadastros": 3}
+    assert r["por_site"][0]["pct_rastreadas"] == 0.7
+    assert r["por_site"][0]["matriculas"] == 1
+    # matrícula foi pelo Meta (último toque); a campanha Meta entra na tabela mesmo sem entrada no site
+    camps = {c["campanha"]: c for c in r["por_campanha"]}
+    assert camps["camp_meta"]["matriculas"] == 1 and camps["camp_meta"]["entradas"] == 0
+    assert camps["pm_grad"]["matriculas"] == 0
+    assert r["atribuicao"]["por_canal"][0]["canal"] == "meta"
+    assert r["qualidade"]["utm_repetida"] == 2
+    assert r["qualidade"]["google_sem_gclid"] == 1
+    assert r["qualidade"]["pessoas_fora_do_crm"] == 2
+    # período em BRT
+    _, params = cur.sqls[0]
+    assert params[0] == datetime(2026, 12, 4, tzinfo=BRT)
+    assert params[1] == datetime(2026, 12, 11, tzinfo=BRT)

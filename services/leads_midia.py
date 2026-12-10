@@ -79,6 +79,7 @@ ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS origem_ultima TEXT;
 ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS ultimo_toque_em TIMESTAMPTZ;
 ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS canais_vistos TEXT;
 CREATE INDEX IF NOT EXISTS idx_leads_midia_contact ON leads_midia (contact_id);
+CREATE INDEX IF NOT EXISTS idx_leads_midia_tel ON leads_midia (telefone_norm);
 """
 
 

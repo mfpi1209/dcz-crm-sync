@@ -55,3 +55,29 @@ export interface ItemAceite {
   motivo: string | null;
 }
 export interface Aceite { dia: string; itens: ItemAceite[] }
+
+/** /api/campanhas-midia/rastreio?dias=7|30|90|0: entradas nos sites (campanhas_google) ligadas ao CRM pelo telefone. */
+export interface ContagemCanais { google: number; meta: number; outras: number; organico: number }
+export interface Rastreio {
+  periodo: { ini: string; fim: string; dias: number };
+  atualizado: { ultima_entrada: string | null; sincronizado_em: string | null };
+  kpis: {
+    entradas: number; pessoas: number; recadastros: number; novos: number; rastreadas: number;
+    pct_rastreadas: number | null; google: number; pessoas_no_crm: number; pct_no_crm: number | null;
+  };
+  por_dia: (ContagemCanais & { dia: string; recadastros: number })[];
+  por_site: (ContagemCanais & { site: string; entradas: number; pessoas: number; recadastros: number; pct_rastreadas: number | null; matriculas: number })[];
+  por_campanha: { campanha: string; canal: string | null; site: string | null; entradas: number; pessoas: number; recadastros: number; matriculas: number }[];
+  atribuicao: {
+    total: number;
+    por_canal: { canal: string; ultimo: number; participacao: number | null; primeiro: number }[];
+    toques: { "1": number; "2": number; "3+": number; sem_rastro: number };
+    passou_site: number;
+    recadastrou: number;
+    caminhos: { caminho: string[]; matriculas: number }[];
+  };
+  qualidade: {
+    utm_repetida: number; sem_site: number; sem_telefone: number; google_sem_gclid: number;
+    pessoas_fora_do_crm: number; com_origem: number; origem_desde: string | null;
+  };
+}

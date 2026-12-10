@@ -1,7 +1,7 @@
 """
 Campanhas (Google + Meta): rotas de leitura sobre `leads_midia` (banco google_ads).
 
-As telas Hoje, Funil e Mídia leem só a tabela pronta, nunca o Bwipo nem o dcz_sync. Cache de 3 min por
+As telas Hoje, Funil e Mídia leem só a tabela pronta (Rastreio lê também `entradas_site`), nunca o Bwipo nem o dcz_sync. Cache de 3 min por
 rota (o gunicorn tem 4 threads).
 """
 
@@ -18,6 +18,7 @@ from db import get_google_ads_conn
 from permissoes import exige_pagina
 from services import leads_midia_aceite as aceite_svc
 from services import leads_midia_painel as painel
+from services import rastreio_painel
 
 logger = logging.getLogger(__name__)
 
@@ -69,6 +70,18 @@ def api_campanhas_midia_funil():
 @exige_pagina("campanhas_midia")
 def api_campanhas_midia_midia():
     return _resposta("midia", lambda cur: painel.midia(cur, datetime.now(painel.BRT).date()))
+
+
+@campanhas_midia_bp.route("/api/campanhas-midia/rastreio")
+@exige_pagina("campanhas_midia")
+def api_campanhas_midia_rastreio():
+    try:
+        dias = int(request.args.get("dias", "30"))
+    except ValueError:
+        dias = 30
+    if dias not in rastreio_painel.PERIODOS:
+        dias = 30
+    return _resposta(f"rastreio:{dias}", lambda cur: rastreio_painel.rastreio(cur, datetime.now(painel.BRT).date(), dias))
 
 
 @campanhas_midia_bp.route("/api/campanhas-midia/aceite")

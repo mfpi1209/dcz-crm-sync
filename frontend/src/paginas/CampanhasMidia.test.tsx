@@ -93,6 +93,40 @@ const ACEITE = {
   ],
 };
 
+const RASTREIO = {
+  ok: true,
+  periodo: { ini: "2026-11-11", fim: "2026-12-10", dias: 30 },
+  atualizado: { ultima_entrada: "2026-12-10T15:11:02+00:00", sincronizado_em: "2026-12-10T15:15:00+00:00" },
+  kpis: { entradas: 100, pessoas: 80, recadastros: 20, novos: 80, rastreadas: 90, pct_rastreadas: 0.9, google: 88, pessoas_no_crm: 76, pct_no_crm: 0.95 },
+  por_dia: [
+    { dia: "2026-12-09", google: 50, meta: 1, outras: 0, organico: 5, recadastros: 10 },
+    { dia: "2026-12-10", google: 38, meta: 0, outras: 1, organico: 5, recadastros: 10 },
+  ],
+  por_site: [
+    { site: "Cruzeiro EAD", entradas: 80, pessoas: 65, recadastros: 15, google: 72, meta: 1, outras: 1, organico: 6, pct_rastreadas: 0.925, matriculas: 7 },
+    { site: "Eduit", entradas: 20, pessoas: 15, recadastros: 5, google: 16, meta: 0, outras: 0, organico: 4, pct_rastreadas: 0.8, matriculas: 1 },
+  ],
+  por_campanha: [
+    { campanha: "pm_grad_ead", canal: "google", site: "Cruzeiro EAD", entradas: 60, pessoas: 50, recadastros: 10, matriculas: 5 },
+    { campanha: "pm_pos", canal: "google", site: "Eduit", entradas: 20, pessoas: 10, recadastros: 2, matriculas: 1 },
+    { campanha: "camp_meta", canal: null, site: null, entradas: 0, pessoas: 0, recadastros: 0, matriculas: 2 },
+  ],
+  atribuicao: {
+    total: 10,
+    por_canal: [
+      { canal: "google", ultimo: 6, participacao: 0.6, primeiro: 4 },
+      { canal: "meta", ultimo: 2, participacao: 0.2, primeiro: 1 },
+      { canal: "organico", ultimo: 1, participacao: 0.1, primeiro: 4 },
+      { canal: "sem_rastro", ultimo: 1, participacao: 0.1, primeiro: 0 },
+    ],
+    toques: { "1": 5, "2": 3, "3+": 1, sem_rastro: 1 },
+    passou_site: 8,
+    recadastrou: 3,
+    caminhos: [{ caminho: ["organico", "google"], matriculas: 2 }],
+  },
+  qualidade: { utm_repetida: 7, sem_site: 0, sem_telefone: 1, google_sem_gclid: 2, pessoas_fora_do_crm: 4, com_origem: 30, origem_desde: "2026-12-08T10:00:00+00:00" },
+};
+
 function abrir(admin = true) {
   return abrirTela(
     "campanhas_midia",
@@ -101,6 +135,7 @@ function abrir(admin = true) {
       if (c.url.startsWith("/api/campanhas-midia/funil")) return json(FUNIL);
       if (c.url.startsWith("/api/campanhas-midia/midia")) return json(MIDIA);
       if (c.url.startsWith("/api/campanhas-midia/aceite")) return json(ACEITE);
+      if (c.url.startsWith("/api/campanhas-midia/rastreio")) return json(RASTREIO);
       return undefined;
     },
     admin,
@@ -111,7 +146,7 @@ async function aba(nome: string) {
   fireEvent.click(await screen.findByRole("tab", { name: nome }));
 }
 
-describe("Campanhas (Hoje, Funil, Mídia, Conferência)", () => {
+describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Conferência)", () => {
   it("o menu e o título se chamam Campanhas", () => {
     expect(TITULOS.campanhas_midia).toBe("Campanhas");
     expect(GRUPOS_DO_MENU.find((g) => g.nome === "meta")?.titulo).toBe("Campanhas");
@@ -277,6 +312,52 @@ describe("Campanhas (Hoje, Funil, Mídia, Conferência)", () => {
     expect(within(cartoes[0]).getByText(/Leads Meta do dia/)).toBeTruthy();
     expect(within(cartoes[0]).getByText("Sem veredito")).toBeTruthy();
     expect(screen.getByText("SELECT 1")).toBeTruthy();
+  });
+
+  it("Rastreio: indicadores, período, matrículas pelo último toque e quantos toques", async () => {
+    const chamadas = abrir(false);
+    await aba("Rastreio");
+    expect((await screen.findByTestId("rastreio-kpi-entradas")).textContent).toBe("100");
+    expect(chamadas.some((c) => c.url === "/api/campanhas-midia/rastreio?dias=30")).toBe(true);
+    expect(screen.getByTestId("rastreio-kpi-rastreadas").textContent).toBe("90,0%");
+    expect(screen.getByTestId("rastreio-kpi-crm").textContent).toBe("95,0%");
+    expect(screen.getByTestId("rastreio-kpi-matriculas").textContent).toBe("10");
+    expect(screen.getByTestId("rastreio-periodo").textContent).toContain("11/11/2026 a 10/12/2026");
+    const linhas = screen.getAllByTestId("rastreio-atrib-linha");
+    expect(within(linhas[0]).getByText("Google Ads")).toBeTruthy();
+    expect(within(linhas[0]).getByText("60,0%")).toBeTruthy();
+    expect(within(linhas[3]).getByText("Sem rastro")).toBeTruthy();
+    expect(screen.getByTestId("rastreio-toques-3+").textContent).toBe("1");
+    expect(screen.getByTestId("rastreio-caminho").textContent).toContain("Orgânico → Google Ads");
+  });
+
+  it("Rastreio: gráfico empilhado por canal em ordem fixa, sites e qualidade", async () => {
+    abrir(false);
+    await aba("Rastreio");
+    await screen.findByTestId("rastreio-kpi-entradas");
+    const g = graficos.find((x) => x.config.data.datasets[0]?.stack === "entradas");
+    expect(g?.config.data.labels).toEqual(["09/12", "10/12"]);
+    expect(g?.config.data.datasets.map((d: any) => d.label)).toEqual(["Google Ads", "Meta Ads", "Outras", "Orgânico"]);
+    expect(g?.config.data.datasets[0].data).toEqual([50, 38]);
+    const sites = screen.getAllByTestId("rastreio-site");
+    expect(within(sites[0]).getByText("Cruzeiro EAD")).toBeTruthy();
+    expect(within(sites[0]).getByText("92,5%")).toBeTruthy();
+    expect(screen.getByTestId("rastreio-q-utm-repetida").textContent).toContain("7");
+    expect(screen.getByTestId("rastreio-q-fora-crm").textContent).toContain("(5,0%)");
+  });
+
+  it("Rastreio: campanha que só converteu aparece; busca filtra; troca de período refaz a consulta", async () => {
+    const chamadas = abrir(false);
+    await aba("Rastreio");
+    await screen.findByTestId("rastreio-kpi-entradas");
+    expect(screen.getAllByTestId("rastreio-campanha")).toHaveLength(3);
+    const meta = screen.getAllByTestId("rastreio-campanha")[2];
+    expect(within(meta).getByText("camp_meta")).toBeTruthy();
+    expect(within(meta).getAllByText("—").length).toBeGreaterThan(0);
+    fireEvent.change(screen.getByLabelText("Buscar campanha"), { target: { value: "POS" } });
+    expect(screen.getAllByTestId("rastreio-campanha")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "7 dias" }));
+    await waitFor(() => expect(chamadas.some((c) => c.url === "/api/campanhas-midia/rastreio?dias=7")).toBe(true));
   });
 
   it("quem não é admin não vê a aba Conferência", async () => {

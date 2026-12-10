@@ -10,6 +10,7 @@ export const ORIGENS: Record<string, { rotulo: string; cor: string }> = {
   organico: { rotulo: "Orgânico", cor: "--canal-organico" },
   outras: { rotulo: "Outras", cor: "--canal-outras" },
   pendente: { rotulo: "Aguardando origem", cor: "--canal-pendente" },
+  sem_rastro: { rotulo: "Sem rastro", cor: "--canal-pendente" },
 };
 
 export function infoOrigem(chave: string) {
@@ -134,3 +135,23 @@ const SITES: Record<string, string> = {
   "form-eduit": "Eduit (formulário)",
 };
 export const rotuloSite = (chave: string) => SITES[chave] ?? chave;
+
+/** Canais da aba Rastreio, na ordem fixa das pilhas e da legenda. */
+export const CANAIS_RASTREIO = ["google", "meta", "outras", "organico"] as const;
+
+/** Períodos da aba Rastreio (dias; 0 = desde 01/10/2026). */
+export const PERIODOS_RASTREIO: [number, string][] = [[7, "7 dias"], [30, "30 dias"], [90, "90 dias"], [0, "Desde 01/10"]];
+
+/** Linhas cujo texto (campanha ou site) contém a busca, sem acento e sem caixa. */
+export function filtrarPorTexto<T>(itens: T[], busca: string, texto: (i: T) => string): T[] {
+  const b = semAcento(busca.trim());
+  return b ? itens.filter((i) => semAcento(texto(i)).includes(b)) : itens;
+}
+
+/** Data e hora ISO -> "dd/mm hh:mm" no fuso de São Paulo. */
+export function fmtDataHora(iso: string | null | undefined): string {
+  if (!iso) return "—";
+  const d = new Date(iso);
+  if (Number.isNaN(d.getTime())) return "—";
+  return d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}

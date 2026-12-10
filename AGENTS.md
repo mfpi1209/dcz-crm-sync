@@ -4,12 +4,21 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: aba Rastreio sobre o Supabase `campanhas_google`
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** uma página com todo o rastreio dos leads dos sites (Cruzeiro EAD, Eduit, ead.eduit, soead): o que veio de campanha, o que é orgânico (sem rastro = orgânico), recadastros e qual canal levou a matrícula.
+- **Fonte:** o n8n `criacao_lead_preco_v3_csv` grava **uma linha por formulário** em `campanhas_google` (lead novo e recadastro, `recadastro = true`), com utm, gclid, telefone e, desde 08/12/2026, `origem`. O `id_lead` vinha vazio no lead novo (corrigido no n8n em 10/12 para o id do negócio); a ligação com o CRM é pelo **telefone** (`phone_norm`, igual a `leads_midia.telefone_norm`).
+- **Cópia:** job `entradas_site` (worker, a cada 5 min, `ENTRADAS_SITE_JOB=0` desliga) copia só as linhas novas (id maior que o último) para `entradas_site` no banco google_ads, a partir de 01/10/2026. Usa a chave pública do Supabase que já estava em `services/google_ads_insights.py`. A tela nunca chama o Supabase.
+- **Classificação:** canal pelo mesmo `bwipo_campanhas.origem` (gclid ou "google" no utm_source → Google; ig/meta → Meta; outra utm → Outras; nada → Orgânico). Site pela `origem` do formulário; sem ela, pela conta no `utm_source` (google_cruzeiroead, google_eduit). UTM repetida (`a,a`) é corrigida e contada na qualidade.
+- **Atribuição** (`rastreio_painel.atribuir`): matrículas com `matricula_em` no período; toques da pessoa = formulários (qualquer data desde 01/10) + negócios do CRM com origem (pega WhatsApp/Meta, que não passam pelo formulário). Negócio criado até 10 min depois de um formulário é o próprio formulário. A matrícula vai para o último toque até o fim do dia dela.
+- **Não muda:** abas Funil e Mídia seguem sobre `leads_midia`. O botão de WhatsApp dos sites não entra (fluxo `whatsapp-clique` sem acesso ao MCP).
+
 ### 2026-12-10 — Campanhas: site pela origem do formulário e negócio reativado em outra fila
 - **Modelo usado:** Claude Opus 5.5.
 - **Contexto (n8n da Cruzeiro, fluxo `criacao_lead_preco_v3_csv`):** o webhook recebe `origem` (form-cruzeiro, form-eduit...), `utm_*` e `gclid`. Lead novo: cria contato + negócio em "Sem resposta" com `trackedInfo` (utm e gclid) e `contact.source = origem`. Lead que já existe e está em fase fria: o negócio é **movido para outra fila** (outro pipeline), ganha nota, e a campanha da reentrada vai só para o Supabase (`campanhas_google` com `recadastro = true`). Não envia `fbclid` nem a URL da página.
 - **Site:** `contact_source` entrou em `CHAVES_MIDIA` (gravado na criação, nunca sobrescrito). `_SITE` usa primeiro `contact_source` e só depois o domínio do `referrer`. O front nomeia `form-cruzeiro` e `form-eduit`; o resto aparece como veio.
 - **Reativação:** `ler_fonte` lê negócios de todos os pipelines (flag `principal`); `sincronizar` só cria linha nova a partir do Principal, mas continua atualizando (matrícula, status, fila) a linha que já existe quando o negócio vai para outra fila. Antes, essas matrículas paravam de ser vistas.
-- **Pendente:** campanha da reentrada (último toque de quem volta pelo formulário) só existe no Supabase `campanhas_google`; o painel ainda não lê essa tabela.
+- **Pendente (resolvido no mesmo dia pela aba Rastreio):** campanha da reentrada só existia no Supabase `campanhas_google`.
 
 ### 2026-12-10 — Campanhas: rastro do formulário que chega depois da criação do lead
 - **Modelo usado:** Claude Opus 5.5.
