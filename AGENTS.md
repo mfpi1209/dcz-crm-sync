@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Financeiro: turma = ciclo (calendário igual para graduação e pós)
+- **Pedido:** o calendário acadêmico não deve ter curso nem polo (são só filtros). A turma é por data, pelo ciclo, com a mesma regra para todos de graduação e pós.
+- **Regra:** `salvar_turma` com `ciclo` (AAAA/1 ou AAAA/2) grava a chave fixa `ciclo-AAAA/N` com nível/modalidade `todos` e sem curso/polo. Salvar o mesmo ciclo de novo = revisão (exige motivo).
+- **Vínculo automático:** `vincular_turmas_por_ciclo` liga `fin_matriculas.turma_chave` pela coluna `ciclo` para nível que contém "gradua" (Graduação e Pós-Graduação). Roda ao salvar o ciclo e no fim de `sincronizar_matriculas`. Vínculo manual (`vincular_turma`) nunca é sobrescrito.
+- **Não muda:** tabela `fin_turmas_calendario` (sem migração), turmas antigas por curso/nível continuam valendo, `_competencia` e a permanência financeira leem a turma como antes.
+
 ### 2026-12-10 — Financeiro: revisão pós-#267 (executivo, três relógios, central de preparação)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** evoluir o módulo aprovado (sem reconstruir): visão executiva enxuta, vida útil por semestre e mesma maturidade, simuladores com cenários, central de preparação, marketing por 6 dimensões, correções de datas do caixa. Relatório em `docs/financeiro_v2.md`.

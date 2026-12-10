@@ -34,7 +34,7 @@ export const TUTORIAL_FINANCEIRO: Pagina = {
         "Regras de comissão: cada regra diz o % que a Eduit ganha (ex.: 30% EAD, 25% demais). Toda regra nasce como rascunho.",
         "Antes de publicar uma regra, clique em Simular: mostra quantos pagamentos mudam e quanto muda a comissão. Só então Publicar.",
         "Para mudar uma regra publicada, crie uma nova com a data de início; a antiga continua valendo para o passado.",
-        "Calendário de turmas: informe em que mês começa a cobrança de cada turma (opcional; sem ele o mês de cobrança fica desconhecido).",
+        "Calendário: um registro por ciclo (ex.: 2026/2) com o início das aulas e o mês da 1ª cobrança. Vale para todos os cursos e polos de graduação e pós; as matrículas daquele ciclo são vinculadas sozinhas.",
         "Gasto de mídia do mês: escolha o mês e digite o total gasto no Google Ads e no Meta (como aparece nas plataformas). Clique em Lançar gasto do mês.",
         "Custos de aquisição e manutenção: lance equipe comercial, ferramentas, atendimento etc. Entram no CAC completo e no LTV de contribuição.",
         "Parâmetros e bases: depois de importar, clique em Sincronizar matrículas (traz os alunos do painel) e em Gerar atribuição (traz a campanha de cada aluno do Bwipo).",

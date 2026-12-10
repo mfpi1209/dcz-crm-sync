@@ -114,13 +114,7 @@ function EscopoRegra({ r }: { r: Livre }) {
   );
 }
 const CAMPOS_TURMA: CampoForm[] = [
-  { nome: "chave", rotulo: "Chave (vazio = nova)" },
-  { nome: "instituicao_codigo", rotulo: "Instituição" },
-  { nome: "nivel", rotulo: "Nível", obrigatorio: true },
-  { nome: "modalidade", rotulo: "Modalidade", obrigatorio: true },
-  { nome: "codigo_turma", rotulo: "Código da turma", obrigatorio: true },
-  { nome: "curso", rotulo: "Curso (opcional)" },
-  { nome: "polo", rotulo: "Polo (opcional)" },
+  { nome: "ciclo", rotulo: "Ciclo", obrigatorio: true, dica: "2026/2", ajuda: "vale para toda graduação e pós deste ciclo" },
   { nome: "inicio_aulas", rotulo: "Início das aulas", tipo: "date", obrigatorio: true },
   { nome: "fim_previsto", rotulo: "Fim previsto", tipo: "date" },
   { nome: "primeira_competencia", rotulo: "1ª competência de cobrança", tipo: "month" },
@@ -244,21 +238,22 @@ export function Configuracoes({ perm, parametros, avisar, recarregarStatus, so }
         )}
       </Cartao>
 
-      <Cartao titulo="Calendário acadêmico (turmas)" nota='Alterar uma turma cria nova revisão; a anterior fica preservada. Matrícula sem turma válida fica como "turma não definida".'>
+      <Cartao titulo="Calendário acadêmico (ciclos)" nota='A turma é o ciclo da matrícula (ex.: 2026/2): a mesma data vale para todos os cursos e polos de graduação e pós. Salvar um ciclo que já existe cria nova revisão (a anterior fica preservada). Curso e polo ficam nos filtros.'>
         {perm.financeiro_regras && (
-          <Formulario campos={CAMPOS_TURMA} botao="Salvar turma" ocupado={ocupado} aoEnviar={async (v, f) => {
+          <Formulario campos={CAMPOS_TURMA} botao="Salvar ciclo" ocupado={ocupado} aoEnviar={async (v, f) => {
             let impacto: Livre | null = null;
             const ok = await rodar(async () => { impacto = (await req(`${B}/turmas`, v)).data?.impacto; });
             if (ok) {
               f.reset();
               const i = impacto as Livre | null;
-              avisar(i?.requer_reprocessamento ? `Nova revisão. ${i.matriculas_vinculadas} matrículas vinculadas: reprocesse para aplicar.` : "Turma salva.", "ok");
+              avisar(i?.requer_reprocessamento ? `Nova revisão. ${i.matriculas_vinculadas} matrículas vinculadas: reprocesse para aplicar.`
+                : `Ciclo salvo. ${i?.matriculas_vinculadas ?? 0} matrículas de graduação e pós vinculadas.`, "ok");
             }
           }} />
         )}
-        <Tabela linhas={d?.turmas || []} vazio={q.isLoading ? "Carregando…" : "Nenhuma turma."} colunas={[
-          ["Chave", (t) => `${t.chave} · r${t.revisao}`], ["Inst.", (t) => t.instituicao_codigo], ["Nível/mod.", (t) => `${t.nivel} / ${t.modalidade}`],
-          ["Turma", (t) => t.codigo_turma], ["Aulas", (t) => `${t.inicio_aulas} → ${t.fim_previsto || "?"}`],
+        <Tabela linhas={d?.turmas || []} vazio={q.isLoading ? "Carregando…" : "Nenhum ciclo cadastrado."} colunas={[
+          ["Ciclo", (t) => String(t.chave).startsWith("ciclo-") ? t.codigo_turma : `${t.codigo_turma} (${t.nivel} / ${t.modalidade}, antiga)`],
+          ["Revisão", (t) => `r${t.revisao}`], ["Aulas", (t) => `${t.inicio_aulas} → ${t.fim_previsto || "?"}`],
           ["1ª competência", (t) => t.primeira_competencia ? String(t.primeira_competencia).slice(0, 7) : <Selo tom="warn">desconhecida</Selo>],
         ]} />
       </Cartao>

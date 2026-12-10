@@ -644,15 +644,21 @@ def preparacao(cur, corte: date) -> dict:
     cur.execute("""SELECT COUNT(*) FILTER (WHERE turma_chave IS NULL), COUNT(*) FILTER (WHERE a.id IS NULL)
                    FROM fin_matriculas m LEFT JOIN fin_atribuicoes a ON a.matricula_id = m.id AND a.vigente WHERE m.valida""")
     sem_turma, sem_atrib = cur.fetchone()
+    cur.execute("""SELECT m.ciclo, COUNT(*) FROM fin_matriculas m
+                   WHERE m.valida AND m.turma_chave IS NULL AND m.ciclo IS NOT NULL AND m.nivel ILIKE '%gradua%'
+                   GROUP BY 1 ORDER BY 1""")
+    ciclos_falta = [f"{c} ({n_})" for c, n_ in cur.fetchall()]
     config = [
         {"item": "Regras de comissão publicadas", "valor": regras, "ok": regras > 0,
          "dica": "sem regra publicada a comissão apurada não é calculada (a reportada continua valendo)",
          "acao": {"area": "admin", "sub": "config"}},
         {"item": "Calendário acadêmico (turmas)", "valor": turmas, "ok": turmas > 0,
-         "dica": "define o início das cobranças de cada turma; sem ele a permanência financeira fica indisponível",
+         "dica": "um registro por ciclo (ex.: 2026/2) com o início das aulas e das cobranças; vale para toda graduação e pós",
          "acao": {"area": "admin", "sub": "config"}},
         {"item": "Matrículas sem turma", "valor": sem_turma, "ok": sem_turma == 0,
-         "dica": "vincule a turma para usar o calendário", "acao": {"area": "admin", "sub": "config"}},
+         "dica": ("cadastre no calendário o ciclo " + ", ".join(ciclos_falta)) if ciclos_falta
+                 else "a turma vem do ciclo da matrícula; cadastre o ciclo no calendário",
+         "acao": {"area": "admin", "sub": "config"}},
         {"item": "Matrículas sem atribuição de canal", "valor": sem_atrib, "ok": sem_atrib == 0,
          "dica": "gere a atribuição para separar Google, Meta e demais origens", "acao": {"area": "admin", "sub": "config"}},
     ]
