@@ -61,6 +61,7 @@ const FUNIL = {
   ],
   mediana_dias_entre_etapas: { criado_para_matricula: 6.5 },
   leads_por_origem: { google: 40, meta: 10, organico: 5, outras: 8 },
+  google_detalhe: [{ fonte: "Cruzeiro EAD", leads: 30, matriculas: 2 }, { fonte: "Eduit", leads: 10, matriculas: 0 }],
   outras_detalhe: [{ fonte: "chatgpt.com", leads: 6, matriculas: 1 }, { fonte: "utm_medium: cpc", leads: 2, matriculas: 0 }],
   atribuicao: {
     total: 4,
@@ -319,6 +320,8 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     const organico = linhas.find((l) => l.textContent?.includes("Orgânico"))!;
     expect(within(organico).getByTestId("atrib-primeiro").textContent).toBe("1");
     expect(screen.getByTestId("atrib-canais-3+").textContent).toBe("1");
+    expect(screen.getAllByTestId("atrib-google").map((l) => within(l).getAllByRole("cell")[0].textContent)).toEqual(["↳ Cruzeiro EAD", "↳ Eduit"]);
+    expect(within(screen.getAllByTestId("atrib-google")[0]).getAllByRole("cell")[3].textContent).toBe("6,7%");
     const outras = screen.getAllByTestId("atrib-outras");
     expect(outras.map((l) => within(l).getAllByRole("cell").slice(0, 4).map((c) => c.textContent))).toEqual([
       ["↳ chatgpt.com", "6", "1", "16,7%"],

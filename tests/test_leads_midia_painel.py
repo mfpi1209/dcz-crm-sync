@@ -439,12 +439,27 @@ def test_funil_traz_leads_por_origem():
     assert r["leads_por_origem"] == {"google": 900, "meta": 40}
 
 
-def test_funil_abre_outras_pela_fonte_real():
-    cur = _Cur([("origem_lead = 'outras'", [("chatgpt.com", 40, 5), ("utm_medium: cpc", 6, 0)])])
+class _CurDetalhe(_Cur):
+    """Responde à consulta de detalhe conforme a origem passada como parâmetro."""
+
+    def __init__(self, por_origem):
+        super().__init__([])
+        self.por_origem = por_origem
+
+    def execute(self, sql, params=None):
+        super().execute(sql, params)
+        if "origem_lead = %s" in sql:
+            self._rows = self.por_origem.get(params[0], [])
+
+
+def test_funil_abre_outras_pela_fonte_real_e_google_pelo_site():
+    cur = _CurDetalhe({"outras": [("chatgpt.com", 40, 5), ("utm_medium: cpc", 6, 0)], "google": [("Cruzeiro EAD", 900, 30)]})
     r = lp.funil(cur, HOJE_M)
     assert r["outras_detalhe"] == [{"fonte": "chatgpt.com", "leads": 40, "matriculas": 5}, {"fonte": "utm_medium: cpc", "leads": 6, "matriculas": 0}]
-    sql = next(q for q in cur.sqls if "origem_lead = 'outras'" in q)
-    assert "lower(trim(utm_source))" in sql and "(sem detalhe)" in sql
+    assert r["google_detalhe"] == [{"fonte": "Cruzeiro EAD", "leads": 900, "matriculas": 30}]
+    sqls = [q for q in cur.sqls if "origem_lead = %s" in q]
+    assert any("lower(trim(utm_source))" in q and "(sem detalhe)" in q for q in sqls)
+    assert any(lp._SITE in q for q in sqls)
 
 
 def test_campanha_traz_o_site_principal():

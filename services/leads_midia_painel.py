@@ -302,6 +302,7 @@ def funil(cur, hoje: date, semanas: int = 12, ini_dia: date | None = None, fim_d
         "atribuicao": atribuicao(cur, ini, fim),
         "leads_por_origem": _leads_por_origem(cur, ini, fim),
         "outras_detalhe": _outras_detalhe(cur, ini, fim),
+        "google_detalhe": _google_detalhe(cur, ini, fim),
         "desde": max(ini.date(), INICIO_DADOS).isoformat(),
         "ate": (fim - timedelta(days=1)).date().isoformat(),
     }
@@ -336,19 +337,29 @@ _FONTE_OUTRAS = (
 )
 
 
-def _outras_detalhe(cur, ini, fim) -> list[dict]:
-    """Leads de origem "Outras" criados na janela, pela fonte real, com as matrículas desses leads."""
+def _detalhe_origem(cur, ini, fim, origem: str, expr: str) -> list[dict]:
+    """Leads de uma origem criados na janela, abertos por `expr` (fonte ou site), com as matrículas desses leads."""
     cur.execute(
         f"""
-        SELECT {_FONTE_OUTRAS} AS fonte, count(*),
+        SELECT {expr} AS fonte, count(*),
                count(DISTINCT rgm) FILTER (WHERE matricula_em IS NOT NULL)
         FROM leads_midia
-        WHERE NOT cancelado AND origem_lead = 'outras' AND criado_em >= %s AND criado_em < %s
+        WHERE NOT cancelado AND origem_lead = %s AND criado_em >= %s AND criado_em < %s
         GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15
         """,
-        (ini, fim),
+        (origem, ini, fim),
     )
     return [{"fonte": f, "leads": int(n), "matriculas": int(m)} for f, n, m in cur.fetchall()]
+
+
+def _outras_detalhe(cur, ini, fim) -> list[dict]:
+    """Outras pela fonte real do rastro (utm_source etc.)."""
+    return _detalhe_origem(cur, ini, fim, "outras", _FONTE_OUTRAS)
+
+
+def _google_detalhe(cur, ini, fim) -> list[dict]:
+    """Google Ads pelo site (mesma regra do _SITE da aba Campanhas)."""
+    return _detalhe_origem(cur, ini, fim, "google", _SITE)
 
 
 def jornada(origens_negocios, canais_vistos) -> list[str]:

@@ -4,6 +4,11 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: Google Ads aberto por site no Detalhamento
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** fazer com o Google Ads o mesmo que foi feito com "Outras": mostrar os sites.
+- **Regra:** `/funil` devolve `google_detalhe` (no máximo 15 linhas): os leads com `origem_lead = 'google'` criados na janela, agrupados pelo `_SITE` (a mesma regra da aba Campanhas: formulário, utm_source, referrer; Comercial com campanha não vira indicação). Cada linha traz as matrículas desses leads. Aparece em sub-linhas "↳" abaixo de Google Ads. Junto com Outras, usa a função genérica `_detalhe_origem(origem, expr)`.
+
 ### 2026-12-10 — Campanhas: "Outras" aberto pela fonte real; bloco "Recadastro" no Rastreio
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** mostrar o que "Outras" é de verdade no quadro "Matrículas por canal" (Detalhamento) e renomear "Formulários por site" para "Recadastro".

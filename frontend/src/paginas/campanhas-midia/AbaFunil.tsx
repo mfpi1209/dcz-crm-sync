@@ -82,7 +82,8 @@ function TabelaSemanas({ itens, testid }: { itens: Semana[]; testid: string }) {
   );
 }
 
-function QuadroAtribuicao({ a, leads, outras = [] }: { a: Atribuicao; leads: Record<string, number>; outras?: Funil["outras_detalhe"] }) {
+function QuadroAtribuicao({ a, leads, detalhe = {} }: { a: Atribuicao; leads: Record<string, number>; detalhe?: Record<string, Funil["outras_detalhe"]> }) {
+  const outras = detalhe.outras;
   const max = Math.max(...a.por_origem.map((o) => o.matriculas), 1);
   const totalLeads = Object.values(leads).reduce((x, y) => x + y, 0);
   const faixas: [keyof Atribuicao["canais"], string][] = [["1", "1 canal"], ["2", "2 canais"], ["3+", "3 ou mais"], ["sem_origem", "Sem origem registrada"]];
@@ -124,8 +125,8 @@ function QuadroAtribuicao({ a, leads, outras = [] }: { a: Atribuicao; leads: Rec
                   </td>
                   <td className="text-right tabular-nums" style={corTexto2} data-testid="atrib-primeiro">{fmtNum(o.primeiro_toque)}</td>
                 </tr>
-                {o.origem === "outras" && (outras ?? []).map((x) => (
-                  <tr key={x.fonte} data-testid="atrib-outras" className="text-xs" style={corTexto2}>
+                {(detalhe[o.origem] ?? []).map((x) => (
+                  <tr key={x.fonte} data-testid={`atrib-${o.origem}`} className="text-xs" style={corTexto2}>
                     <td className="py-1 pl-5 truncate max-w-[14rem]" title={x.fonte}>↳ {x.fonte}</td>
                     <td className="text-right tabular-nums">{fmtNum(x.leads)}</td>
                     <td className="text-right tabular-nums">{fmtNum(x.matriculas)}</td>
@@ -140,7 +141,7 @@ function QuadroAtribuicao({ a, leads, outras = [] }: { a: Atribuicao; leads: Rec
           </tbody>
         </table>
         <p className="text-xs" style={corTexto2}>
-          {outras && outras.length > 0 && <>Abaixo de Outras, a fonte real do rastro (utm_source; sem ele, outro campo de rastro), com as matrículas desses leads. </>}
+          {((outras?.length ?? 0) > 0 || (detalhe.google?.length ?? 0) > 0) && <>Abaixo de Google Ads, o site; abaixo de Outras, a fonte real do rastro (utm_source; sem ele, outro campo de rastro). As sub-linhas trazem as matrículas desses leads. </>}
           Cada nova entrada da pessoa (negócio novo no CRM) conta desde 01/10/2026. Uma nova entrada no mesmo negócio passou a ser registrada em 10/12/2026.
         </p>
       </Cartao>
@@ -210,7 +211,7 @@ export function AbaFunil() {
         <Kpi rotulo="Tempo até a matrícula" icone="schedule" valor={mediana == null ? "—" : `${fmtNum(mediana, mediana % 1 ? 1 : 0)} ${mediana === 1 ? "dia" : "dias"}`} testid="funil-mediana" sub="mediana" />
       </div>
 
-      {d.atribuicao && <QuadroAtribuicao a={d.atribuicao} leads={d.leads_por_origem ?? {}} outras={d.outras_detalhe} />}
+      {d.atribuicao && <QuadroAtribuicao a={d.atribuicao} leads={d.leads_por_origem ?? {}} detalhe={{ outras: d.outras_detalhe, google: d.google_detalhe }} />}
 
       <Cartao titulo="Por que perdemos leads" icone="trending_down">
           {!motivos.length ? <p className="text-sm" style={corTexto2}>Nenhum lead perdido no período.</p> : (
