@@ -227,11 +227,34 @@ def api_inad_historico_rodadas():
     return jsonify({"rodadas": _com_leitura(dbh.listar_rodadas)})
 
 
+def _eh_admin() -> bool:
+    """Mesma regra de permissoes.tem_alguma_pagina: papel admin ou o login de emergência (user_id 0)."""
+    return (session.get("role") or "") == "admin" or session.get("user_id", 0) == 0
+
+
+# Campos com valores do que a empresa ganha ou tem a receber (R$, repasse, % do valor). Só admin vê (10/12/2026).
+_CAMPOS_DE_VALOR = ("valor", "repasse", "media_por_aluno", "base_valor", "pct_recuperado_valor",
+                    "pagou_sem_comissao", "pct_repasse_especulado")
+
+
+def _sem_valores(obj):
+    if isinstance(obj, dict):
+        return {k: _sem_valores(v) for k, v in obj.items()
+                if not any(k.startswith(p) or p in k for p in _CAMPOS_DE_VALOR)}
+    if isinstance(obj, list):
+        return [_sem_valores(x) for x in obj]
+    return obj
+
+
 @inad_historico_bp.route("/api/inadimplencia/historico/resumo")
 @exige_pagina("inadimplencia")
 def api_inad_historico_resumo():
     rodadas, comps = _lista("rodadas", int), _lista("competencias")
-    return jsonify(montar_resumo(_com_leitura(lambda cur: dbh.linhas_resumo(cur, rodadas, comps))))
+    resumo = montar_resumo(_com_leitura(lambda cur: dbh.linhas_resumo(cur, rodadas, comps)))
+    if not _eh_admin():
+        resumo = _sem_valores(resumo)  # quem não é admin vê só quantidades e % de alunos
+    resumo["completo"] = _eh_admin()
+    return jsonify(resumo)
 
 
 def _moeda(v) -> str:
@@ -239,7 +262,7 @@ def _moeda(v) -> str:
 
 
 @inad_historico_bp.route("/api/inadimplencia/historico/alunos")
-@exige_pagina("inadimplencia")
+@so_admin  # a lista e o CSV trazem valores em aberto e pagos: só admin (10/12/2026)
 def api_inad_historico_alunos():
     try:
         rodada = int(request.args.get("rodada") or "")

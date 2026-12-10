@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Inadimplência / Histórico: valores só para admin
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** só admin vê o Histórico completo; os demais veem só quantidades (cartões Devendo, Pagaram, Saíram do curso, Sem matrícula e o bloco "Alunos devendo"), sem nenhum valor do que a empresa ganha.
+- **Regra:** no servidor, `GET /api/inadimplencia/historico/resumo` tira para quem não é admin todo campo de valor (`valor*`, `repasse*`, `media_por_aluno`, `base_valor`, `pct_recuperado_valor`, `pagou_sem_comissao`, `pct_repasse_especulado`) e devolve `completo: false`; a lista de alunos e o CSV (`/historico/alunos`) passam a ser só admin (`@so_admin`). Admin = papel `admin` ou login de emergência, como em `permissoes.tem_alguma_pagina`. A tela segue o `completo`: sem ele, esconde o cartão Repasse recuperado, os valores do cartão Devendo, as notas de repasse, os blocos Repasse em aberto e % recuperado, a tabela por competência, a lista de alunos e o Apagar última rodada.
+- **O que não muda:** aba Atual; admin vê tudo como antes; upload das planilhas (página `update`).
+- **Testes:** `tests/test_inad_historico_rotas.py` (`test_resumo_sem_valores_para_quem_nao_e_admin`, `test_lista_de_alunos_e_exportacao_so_admin`), `frontend/src/paginas/Inadimplencia.test.tsx` ("quem não é admin vê só quantidades").
+
 ### 2026-12-10 — Campanhas: acesso da Vanessa Mikami pelo código
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** liberar a página Campanhas (`campanhas_midia`) para `mikami@eduit.com.br`.

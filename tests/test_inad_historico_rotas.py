@@ -433,3 +433,46 @@ def test_resumo_traz_repasse_em_aberto_30_e_repasse_recuperado():
     assert t["repasse_aberto"] == 300.0 and t["repasse_recuperado"] == 80.0 and t["pagou_sem_comissao"] == 2
     assert d["posicao"]["cartoes"]["repasse_aberto"] == 300.0 and d["posicao"]["cartoes"]["repasse_recuperado"] == 80.0
     assert d["pct_repasse_especulado"] == 30
+
+# ── Só admin vê valores (10/12/2026) ─────────────────────────────────────
+
+_DINHEIRO = ("valor", "repasse", "media_por_aluno", "pct_recuperado_valor", "pagou_sem_comissao", "pct_repasse")
+
+
+def _tem_dinheiro(obj) -> list[str]:
+    achados = []
+    if isinstance(obj, dict):
+        for k, v in obj.items():
+            if any(k.startswith(p) or p in k for p in _DINHEIRO):
+                achados.append(k)
+            achados += _tem_dinheiro(v)
+    elif isinstance(obj, list):
+        for x in obj:
+            achados += _tem_dinheiro(x)
+    return achados
+
+
+def _comum(cli, monkeypatch):
+    with cli.session_transaction() as s:
+        s.update(role="supervisor", user_id=5)
+    monkeypatch.setattr(permissoes, "tem_alguma_pagina", lambda *p: "inadimplencia" in p)
+
+
+def test_resumo_sem_valores_para_quem_nao_e_admin(cli, leitura, monkeypatch):
+    _comum(cli, monkeypatch)
+    d = cli.get("/api/inadimplencia/historico/resumo").get_json()
+    assert _tem_dinheiro(d) == []
+    assert d["completo"] is False
+    assert d["posicao"]["cartoes"]["alunos_devendo"] == 27 and d["posicao"]["cartoes"]["pagaram"] == 3
+    assert [p["alunos_devendo"] for p in d["series"][0]["pontos"]] == [10, 7]
+
+
+def test_resumo_completo_para_admin(cli, leitura):
+    d = cli.get("/api/inadimplencia/historico/resumo").get_json()
+    assert d["completo"] is True and "repasse_recuperado" in d["posicao"]["cartoes"]
+
+
+def test_lista_de_alunos_e_exportacao_so_admin(cli, leitura, monkeypatch):
+    _comum(cli, monkeypatch)
+    assert cli.get("/api/inadimplencia/historico/alunos?rodada=2").status_code == 403
+    assert cli.get("/api/inadimplencia/historico/alunos?rodada=2&formato=csv").status_code == 403
