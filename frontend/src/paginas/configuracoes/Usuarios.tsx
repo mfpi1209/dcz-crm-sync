@@ -228,7 +228,7 @@ function JanelaNovoUsuario({
           <input type="password" className="controle w-full" placeholder="••••••" autoComplete="new-password" value={senha} onChange={(e) => setSenha(e.target.value)} />
         </Rotulo>
         <Rotulo texto="Kommo user ID">
-          <input type="number" className="controle w-full" placeholder="Ex: 9876543" autoComplete="off" value={kommo} onChange={(e) => setKommo(e.target.value)} />
+          <input type="number" title="ID do Kommo. Consultor só do Bwipo: o número interno (a partir de 900000000) criado em Editar consultores, no Dashboard Comercial Bwipo." className="controle w-full" placeholder="Ex: 9876543" autoComplete="off" value={kommo} onChange={(e) => setKommo(e.target.value)} />
         </Rotulo>
         <Rotulo texto="E-mail Cruzeiro" className="sm:col-span-2">
           <input type="email" className="controle w-full" placeholder="nome@cruzeirodosul.edu.br" autoComplete="off" value={email} onChange={(e) => setEmail(e.target.value)} />
@@ -358,7 +358,7 @@ function JanelaEditarUsuario({
           <input type="password" className="controle w-full" autoComplete="new-password" placeholder="Vazio = manter" value={senha} onChange={(e) => setSenha(e.target.value)} />
         </Rotulo>
         <Rotulo texto="Kommo user ID">
-          <input type="number" className="controle w-full" placeholder="ID do Kommo" value={kommo} onChange={(e) => setKommo(e.target.value)} />
+          <input type="number" title="ID do Kommo. Consultor só do Bwipo: o número interno (a partir de 900000000) criado em Editar consultores, no Dashboard Comercial Bwipo." className="controle w-full" placeholder="ID do Kommo" value={kommo} onChange={(e) => setKommo(e.target.value)} />
         </Rotulo>
         <Rotulo texto="E-mail Cruzeiro">
           <input type="email" className="controle w-full" placeholder="nome@cruzeirodosul.edu.br" value={email} onChange={(e) => setEmail(e.target.value)} />
