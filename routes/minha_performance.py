@@ -37,7 +37,7 @@ import psycopg2
 from db_pool import conectar
 import psycopg2.extras
 from flask import Blueprint, request, jsonify, session, g, has_request_context
-from services import leads_rgm
+from services import consultor_interno, leads_rgm
 
 logger = logging.getLogger(__name__)
 
@@ -536,6 +536,17 @@ def _kommo_user_display_name(kommo_uid: int | None) -> str | None:
             return str(row[0]).strip() or None
     except Exception as e:
         logger.warning("kommo_user_display_name app_users: %s", e)
+    if consultor_interno.eh_interno(kommo_uid):
+        # Consultor interno (10/12): só existe no Bwipo; o nome fica no painel.
+        try:
+            conn = _pg()
+            with conn.cursor() as cur:
+                nome = consultor_interno.nomes(cur, [kommo_uid]).get(int(kommo_uid))
+            conn.close()
+            return nome
+        except Exception as e:
+            logger.warning("kommo_user_display_name consultor_interno: %s", e)
+            return None
     try:
         kconn = _pg_kommo()
         with kconn.cursor() as cur:
@@ -547,6 +558,21 @@ def _kommo_user_display_name(kommo_uid: int | None) -> str | None:
     except Exception as e:
         logger.warning("kommo_user_display_name kommo users: %s", e)
     return None
+
+
+def _com_internos(agents: list[dict]) -> list[dict]:
+    """Agentes do Kommo + consultores internos (10/12, só no Bwipo), por nome."""
+    try:
+        conn = _pg()
+        with conn.cursor() as cur:
+            internos = consultor_interno.listar(cur)
+        conn.close()
+    except Exception as e:
+        logger.warning("agentes consultor_interno: %s", e)
+        internos = []
+    ja = {a["kommo_uid"] for a in agents}
+    extra = [{"kommo_uid": c["id"], "name": c["nome"] or f"Consultor #{c['id']}"} for c in internos if c["id"] not in ja]
+    return sorted(agents + extra, key=lambda a: (a["name"] or "").lower())
 
 
 def _upsert_conflito_resolucao(cur, rgm, kommo_user_id, user_name: str | None = None) -> bool:
@@ -2689,7 +2715,7 @@ def api_mp_agentes():
             WHERE u.name IS NOT NULL AND u.name != ''
             ORDER BY u.name
         """)
-        agents = [{"kommo_uid": r[0], "name": r[1]} for r in kcur.fetchall()]
+        agents = _com_internos([{"kommo_uid": r[0], "name": r[1]} for r in kcur.fetchall()])
         kcur.close()
         kconn.close()
         suporte_uids = _get_suporte_kommo_uids()
@@ -3671,7 +3697,7 @@ def api_diarias_auto_calc(cid):
             WHERE u.name IS NOT NULL AND u.name != ''
             ORDER BY u.name
         """)
-        agents = [{"kommo_uid": r[0], "name": r[1]} for r in kcur.fetchall()]
+        agents = _com_internos([{"kommo_uid": r[0], "name": r[1]} for r in kcur.fetchall()])
         kcur.close()
         kconn.close()
 

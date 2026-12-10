@@ -5,49 +5,40 @@ import { abrirTela, json } from "../testeTela";
 vi.mock("../rastreio", () => ({ registrarAcesso: vi.fn() }));
 
 const BASE = "https://treino.example";
-const AV = `${BASE}/03_simulacoes_completas.html?painel=1`;
 
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
 });
 
-function abrir(resposta = () => json({ url: BASE, avaliacao: AV, resultados: true })) {
+function abrir(resposta = () => json({ url: BASE, academia: "/simulador/academia", resultados: true })) {
   return abrirTela("simulador_comercial", (c) => (c.url === "/api/simulador/url" ? resposta() : undefined));
 }
 
 describe("Avaliação Comercial", () => {
-  it("busca o endereço uma vez e mostra só a Avaliação 03 no iframe", async () => {
+  it("mostra o portal Academia de Polos servido pelo painel e busca o endereço uma vez", async () => {
     const ch = abrir();
-    const quadro = (await screen.findByTitle("Avaliação Comercial")) as HTMLIFrameElement;
-    expect(quadro.getAttribute("src")).toBe(AV);
+    const quadro = (await screen.findByTitle("Academia de Polos")) as HTMLIFrameElement;
+    expect(quadro.getAttribute("src")).toBe("/simulador/academia");
     expect(ch.filter((c) => c.url === "/api/simulador/url").map((c) => c.metodo)).toEqual(["GET"]);
   });
 
-  it("Resultados abre a central pelo painel (sem senha) e Abrir em nova aba abre a avaliação", async () => {
+  it("Abrir em nova aba abre o portal", async () => {
     abrir();
-    const resultados = await screen.findByRole("link", { name: "Resultados" });
-    expect(resultados.getAttribute("href")).toBe("/simulador/resultados");
-    expect(resultados.getAttribute("target")).toBe("_blank");
-    expect(screen.getByRole("link", { name: "Abrir em nova aba" }).getAttribute("href")).toBe(AV);
-    expect(screen.queryByRole("button", { name: "Início" })).toBeNull();
+    const link = await screen.findByRole("link", { name: "Abrir em nova aba" });
+    expect(link.getAttribute("href")).toBe("/simulador/academia");
+    expect(link.getAttribute("target")).toBe("_blank");
   });
 
-  it("sem a permissão de resultados, o atalho Resultados não aparece", async () => {
-    abrir(() => json({ url: BASE, avaliacao: AV, resultados: false }));
-    await screen.findByRole("link", { name: "Abrir em nova aba" });
-    expect(screen.queryByRole("link", { name: "Resultados" })).toBeNull();
-  });
-
-  it("sem endereço configurado avisa, sem atalhos", async () => {
-    abrir(() => json({ url: "", avaliacao: "", resultados: true }));
+  it("sem endereço configurado avisa, sem atalho", async () => {
+    abrir(() => json({ url: "", academia: "", resultados: true }));
     expect(await screen.findByText("Esta ferramenta ainda não está configurada.")).toBeTruthy();
-    expect(screen.queryByRole("link", { name: "Resultados" })).toBeNull();
+    expect(screen.queryByRole("link", { name: "Abrir em nova aba" })).toBeNull();
   });
 
   it("erro do servidor aparece na tela", async () => {
     abrir(() => json({ error: "Falha ao ler o endereço" }, 500));
     expect((await screen.findByRole("alert")).textContent).toContain("Falha ao ler o endereço");
-    expect(screen.queryByTitle("Avaliação Comercial")).toBeNull();
+    expect(screen.queryByTitle("Academia de Polos")).toBeNull();
   });
 });

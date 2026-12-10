@@ -815,6 +815,13 @@ h1, h2, h3 {
   animation: tela-entra 260ms var(--curva-suave);
 }
 
+/* A tela ocupa a largura toda da área de conteúdo, em qualquer zoom. Cada página nasceu com o próprio limite
+   (max-w-4xl a 7xl no container da tela ou da sub-tela), que deixava espaço vazio à direita com zoom reduzido;
+   quem decide a largura é a estrutura. Modais (role="dialog") e limites pequenos (campos, colunas) ficam. */
+.tela-entra :is(.max-w-4xl, .max-w-5xl, .max-w-6xl, .max-w-7xl):not([role="dialog"]) {
+  max-width: none;
+}
+
 /* Grupo do menu abre deslizando. */
 @keyframes grupo-abre {
   from { opacity: 0; transform: translateY(-4px); }

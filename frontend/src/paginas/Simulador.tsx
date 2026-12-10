@@ -3,21 +3,20 @@ import { api } from "../api";
 import { FerramentaIframe } from "./ferramentas/FerramentaIframe";
 
 /**
- * Avaliação Comercial (página `simulador_comercial`; até 07/12 "Simulador comercial"). O simulador é
- * um app próprio (serviço Treinamento); como na tela antiga (`_simulador_comercial.html`), o painel só
- * o mostra num iframe, direto na Avaliação 03 (simulador de atendimento). Endereços vêm do servidor
- * (`GET /api/simulador/url`), lidos uma vez.
- * Resultados (só com a permissão `simulador_comercial_supervisor`) abre /simulador/resultados, a
- * central do supervisor servida pelo painel, sem pedir senha. Abrir em nova aba abre a avaliação.
+ * Avaliação Comercial (página `simulador_comercial`; até 07/12 "Simulador comercial").
+ * 10/12: mostra o portal "Academia de Polos" combinado com o GPT, servido pelo próprio painel em
+ * /simulador/academia (cópia do site publicado): cartões Trilha comercial (abre dentro do portal) e
+ * Simulações completas (AV03, em outra aba); "Supervisão" no topo para quem tem a permissão
+ * `simulador_comercial_supervisor`. Endereço vem do servidor (`GET /api/simulador/url`), lido uma vez.
  */
 export function Simulador() {
   const dados = useQuery({
     queryKey: ["simulador-url"],
-    queryFn: () => api<{ url: string; avaliacao?: string; resultados?: boolean }>("/api/simulador/url"),
+    queryFn: () => api<{ url: string; academia?: string }>("/api/simulador/url"),
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   });
-  const avaliacao = dados.data?.avaliacao ?? "";
+  const academia = dados.data?.academia ?? "";
 
   return (
     <div className="flex flex-col h-full w-full">
@@ -25,23 +24,10 @@ export function Simulador() {
         <p className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: "var(--primary)" }}>
           Comercial · Avaliação Comercial
         </p>
-        {avaliacao && (
-          <div className="flex items-center gap-1 shrink-0">
-            {dados.data?.resultados && (
-              <a
-                href="/simulador/resultados"
-                target="_blank"
-                rel="noopener"
-                className="botao-texto"
-                title="Central de resultados das avaliações"
-              >
-                Resultados
-              </a>
-            )}
-            <a href={avaliacao} target="_blank" rel="noopener" className="botao-texto" title="Abrir a avaliação numa aba própria">
-              Abrir em nova aba
-            </a>
-          </div>
+        {academia && (
+          <a href={academia} target="_blank" rel="noopener" className="botao-texto shrink-0" title="Abrir a Academia de Polos numa aba própria">
+            Abrir em nova aba
+          </a>
         )}
       </div>
       <div className="flex-1 min-h-0">
@@ -55,7 +41,7 @@ export function Simulador() {
             {dados.error.message}
           </p>
         )}
-        {dados.data && <FerramentaIframe titulo="Avaliação Comercial" url={avaliacao} />}
+        {dados.data && <FerramentaIframe titulo="Academia de Polos" url={academia} />}
       </div>
     </div>
   );
