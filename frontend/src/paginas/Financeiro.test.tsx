@@ -90,6 +90,64 @@ describe("Financeiro: repasses", () => {
     expect(screen.getByText(/falta alocar R\$\s60,00/)).toBeTruthy();
     expect(screen.getAllByRole("button", { name: "Sugerir alocação" })).toHaveLength(1);
   });
+
+  it("Cancelar só aparece em repasse sem alocação e manda o motivo", async () => {
+    const f = servidor((url) => {
+      if (url.endsWith("/status")) return STATUS(true, { financeiro_conciliar: true });
+      if (url.endsWith("/repasses")) {
+        return { ok: true, data: [
+          { id: 1, data_recebimento: "2026-11-10", valor_centavos: 10000, alocado_centavos: 10000, falta_alocar_centavos: 0, situacao: "confirmado" },
+          { id: 3, data_recebimento: "2026-12-11", valor_centavos: 5000, alocado_centavos: 0, falta_alocar_centavos: 5000, situacao: "informado" },
+          { id: 4, data_recebimento: "2026-12-12", valor_centavos: 5000, alocado_centavos: 0, falta_alocar_centavos: 5000, situacao: "cancelado" },
+        ] };
+      }
+      return { ok: true, data: [] };
+    });
+    vi.stubGlobal("confirm", () => true);
+    vi.stubGlobal("prompt", () => "lançado em dobro");
+    montar(<Financeiro />);
+    fireEvent.click(await screen.findByRole("tab", { name: "Repasses e conciliação" }));
+    const bt = await screen.findByRole("button", { name: "Cancelar repasse 3" });
+    expect(screen.queryByRole("button", { name: "Cancelar repasse 1" })).toBeNull();
+    expect(screen.queryByRole("button", { name: "Cancelar repasse 4" })).toBeNull();
+    fireEvent.click(bt);
+    await waitFor(() => expect(f.mock.calls.some(([u]) => String(u).endsWith("/repasses/3/cancelar"))).toBe(true));
+    const [, init] = f.mock.calls.find(([u]) => String(u).endsWith("/repasses/3/cancelar"))!;
+    expect(JSON.parse(String(init?.body))).toEqual({ motivo: "lançado em dobro" });
+  });
+});
+
+describe("Financeiro: custos", () => {
+  it("Editar corrige valor e competência com motivo", async () => {
+    const f = servidor((url) => {
+      if (url.endsWith("/status")) return STATUS(true, { financeiro_regras: true });
+      if (url.endsWith("/custos")) return { ok: true, data: [{ id: 7, competencia: "2026-11-01", classe: "ferramentas", natureza: "recorrente", valor_centavos: 10000, rateio_metodo: "nenhum", fonte: "manual" }] };
+      return { ok: true, data: [] };
+    });
+    vi.stubGlobal("prompt", () => "nota fiscal certa");
+    montar(<Financeiro />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar custo 7" }));
+    const valor = screen.getByLabelText("Valor do custo 7") as HTMLInputElement;
+    expect(valor.value).toBe("100,00");
+    fireEvent.change(valor, { target: { value: "125,50" } });
+    fireEvent.change(screen.getByLabelText("Competência do custo 7"), { target: { value: "2026-12" } });
+    fireEvent.click(screen.getByRole("button", { name: "Salvar" }));
+    await waitFor(() => expect(f.mock.calls.some(([u]) => String(u).endsWith("/custos/7/editar"))).toBe(true));
+    const [, init] = f.mock.calls.find(([u]) => String(u).endsWith("/custos/7/editar"))!;
+    expect(JSON.parse(String(init?.body))).toEqual({ valor: "125,50", competencia: "2026-12", motivo: "nota fiscal certa" });
+  });
+
+  it("gasto de mídia do mês edita só o valor", async () => {
+    servidor((url) => {
+      if (url.endsWith("/status")) return STATUS(true, { financeiro_regras: true });
+      if (url.endsWith("/custos")) return { ok: true, data: [{ id: 8, competencia: "2026-11-01", classe: "midia_google", natureza: "aquisicao_direto", valor_centavos: 50000, rateio_metodo: "nenhum", fonte: "midia_mensal" }] };
+      return { ok: true, data: [] };
+    });
+    montar(<Financeiro />);
+    fireEvent.click(await screen.findByRole("button", { name: "Editar custo 8" }));
+    expect(screen.getByLabelText("Valor do custo 8")).toBeTruthy();
+    expect(screen.queryByLabelText("Competência do custo 8")).toBeNull();
+  });
 });
 
 describe("Dashboards Financeiros (etapa 5)", () => {

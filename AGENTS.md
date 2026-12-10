@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Financeiro: editar custo e cancelar repasse
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** "tudo q eu colocar tem como excluir ou editar?". Faltavam Editar nos custos e Cancelar no repasse lançado.
+- **Editar custo** (`POST /api/financeiro/custos/<id>/editar`, permissão de regras, motivo obrigatório): corrige valor e/ou competência. Nada é sobrescrito: o custo antigo fica inativo, entra um novo com os mesmos dados e a correção, e a auditoria grava antes/depois. Gasto de mídia do mês (`fonte = midia_mensal`) corrige só o valor; trocar o mês é relançar no Gasto de mídia do mês.
+- **Cancelar repasse** (`POST /api/financeiro/repasses/<id>/cancelar`, permissão de conciliar, motivo obrigatório): situação vira `cancelado` (já prevista no schema) e sai das contas, que só leem `confirmado`. Com alocação ativa não cancela: desfazer a conciliação antes. O índice único de documento passou a ignorar cancelados (`uq_fin_repasse_doc_ativo`), para relançar o mesmo documento certo.
+- **O que não muda:** Desativar custo continua; nada é apagado de verdade no módulo.
+
 ### 2026-12-10 — Campanhas: orgânico só sem NENHUM rastro
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** validar os números com a regra do comercial: sem nada de rastro = orgânico; qualquer informação de rastro = pago.

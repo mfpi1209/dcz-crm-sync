@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import {
-  Abas, Aviso, B, Cartao, type CampoForm, centavos, Formulario, type Livre, pedirMotivo, req, Selo, Tabela, textoErro, useEnvio,
+  Abas, Aviso, B, Cartao, type CampoForm, centavos, emReais, Formulario, type Livre, pedirMotivo, req, Selo, Tabela, textoErro, useEnvio,
   valorMetrica,
   nomeMetrica, ComoUsar,
 } from "./financeiro/comum";
@@ -140,6 +140,33 @@ function PrimeiroPagamento({ t, pode, ocupado, salvar }: {
       {atual ?? <Selo tom="warn">não informado</Selo>}
       {pode && <button type="button" className="controle" disabled={ocupado} aria-label={`Editar 1º pagamento de ${t.codigo_turma}`}
         onClick={() => { setValor(t.primeiro_pagamento ? String(t.primeiro_pagamento).slice(0, 10) : ""); setEditando(true); }}>Editar</button>}
+    </span>
+  );
+}
+/** Corrige valor/competência de um custo: o antigo fica inativo e entra o corrigido (auditado). */
+function EditarCusto({ c, ocupado, salvar, desativar }: {
+  c: Livre; ocupado: boolean; salvar: (valor: string, competencia: string) => void; desativar: () => void;
+}) {
+  const [editando, setEditando] = useState(false);
+  const [valor, setValor] = useState("");
+  const [comp, setComp] = useState("");
+  const midiaMes = c.fonte === "midia_mensal";
+  if (editando) return (
+    <span className="flex flex-wrap items-center gap-2">
+      {!midiaMes && <input type="month" aria-label={`Competência do custo ${c.id}`} value={comp} onChange={(e) => setComp(e.target.value)} />}
+      <input inputMode="decimal" aria-label={`Valor do custo ${c.id}`} value={valor} onChange={(e) => setValor(e.target.value)} style={{ width: "8rem" }} />
+      <button type="button" className="controle" disabled={ocupado || !valor.trim()} onClick={() => { salvar(valor, comp); setEditando(false); }}>Salvar</button>
+      <button type="button" className="controle" onClick={() => setEditando(false)}>Cancelar</button>
+    </span>
+  );
+  return (
+    <span className="flex gap-1">
+      <button type="button" className="controle" disabled={ocupado} aria-label={`Editar custo ${c.id}`} onClick={() => {
+        setValor(emReais(c.valor_centavos)?.toFixed(2).replace(".", ",") ?? "");
+        setComp(String(c.competencia).slice(0, 7));
+        setEditando(true);
+      }}>Editar</button>
+      <button type="button" className="controle" disabled={ocupado} onClick={desativar}>Desativar</button>
     </span>
   );
 }
@@ -329,7 +356,10 @@ export function Configuracoes({ perm, parametros, avisar, recarregarStatus, so }
           ["Canal/campanha", (c) => [c.canal, c.campanha].filter(Boolean).join(" · ")], ["Valor", (c) => centavos(c.valor_centavos)],
           ["Rateio", (c) => c.rateio_metodo], ["Fonte", (c) => c.fonte],
           ["", (c) => perm.financeiro_regras ? (
-            <button type="button" className="controle" onClick={() => comMotivo((m) => req(`${B}/custos/${c.id}/desativar`, { motivo: m }), "Custo desativado.")}>Desativar</button>
+            <EditarCusto c={c} ocupado={ocupado}
+              salvar={(valor, competencia) => comMotivo((m) => req(`${B}/custos/${c.id}/editar`, { valor, competencia, motivo: m }),
+                "Custo corrigido.", "Motivo da correção do custo:")}
+              desativar={() => comMotivo((m) => req(`${B}/custos/${c.id}/desativar`, { motivo: m }), "Custo desativado.")} />
           ) : null],
         ]} />
       </Cartao>
@@ -621,7 +651,7 @@ export function Repasses({ perm, avisar }: PropsAba) {
           ["#", (x) => x.id], ["Recebido em", (x) => x.data_recebimento], ["Valor", (x) => centavos(x.valor_centavos)], ["Alocado", (x) => (
             <span className="flex flex-col">
               <span>{centavos(x.alocado_centavos)}</span>
-              {Number(x.falta_alocar_centavos) > 0
+              {x.situacao === "cancelado" ? null : Number(x.falta_alocar_centavos) > 0
                 ? <span className="text-xs" style={{ color: "var(--aviso)" }}>falta alocar {centavos(x.falta_alocar_centavos)}</span>
                 : <span className="text-xs" style={{ color: "var(--positivo)" }}>todo alocado</span>}
             </span>)],
@@ -635,8 +665,15 @@ export function Repasses({ perm, avisar }: PropsAba) {
                   if (m && await enviar(() => req(`${B}/repasses/${x.id}/confirmar`, { motivo: m }), "Caixa confirmado.")) q.refetch();
                 }}>Confirmar caixa</button>
               )}
-              {Number(x.falta_alocar_centavos) > 0 && (
+              {x.situacao !== "cancelado" && Number(x.falta_alocar_centavos) > 0 && (
                 <button type="button" className="controle" onClick={() => sugerir(x.id)}>Sugerir alocação</button>
+              )}
+              {x.situacao !== "cancelado" && Number(x.alocado_centavos) === 0 && (
+                <button type="button" className="controle" aria-label={`Cancelar repasse ${x.id}`} onClick={async () => {
+                  if (!window.confirm(`Cancelar o repasse #${x.id} de ${centavos(x.valor_centavos)}? Ele sai das contas, mas fica no histórico.`)) return;
+                  const m = motivoOu("Motivo do cancelamento:");
+                  if (m && await enviar(() => req(`${B}/repasses/${x.id}/cancelar`, { motivo: m }), "Repasse cancelado.")) q.refetch();
+                }}>Cancelar</button>
               )}
             </div>
           )],

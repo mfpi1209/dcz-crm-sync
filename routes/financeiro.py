@@ -264,6 +264,17 @@ def fin_custo_desativar(cid):
     return _tx(lambda cur: repo.desativar_custo(cur, cid, _usuario(), _motivo(d)))
 
 
+@financeiro_bp.route("/api/financeiro/custos/<int:cid>/editar", methods=["POST"])
+@exige_pagina(P_REG)
+def fin_custo_editar(cid):
+    d = _corpo()
+
+    def f(cur):
+        motivo = _motivo(d)
+        return repo.editar_custo(cur, cid, valor_centavos(d.get("valor")), mes_str(d.get("competencia")), _usuario(), motivo)
+    return _tx(f)
+
+
 @financeiro_bp.route("/api/financeiro/matriculas/sincronizar", methods=["POST"])
 @exige_pagina(P_REP)
 def fin_sync_matriculas():
@@ -453,6 +464,13 @@ def fin_repasse_criar():
 def fin_repasse_confirmar(rid):
     d = _corpo()
     return _tx(lambda cur: repo.confirmar_repasse(cur, rid, _usuario(), _motivo(d)))
+
+
+@financeiro_bp.route("/api/financeiro/repasses/<int:rid>/cancelar", methods=["POST"])
+@exige_pagina(P_CONC)
+def fin_repasse_cancelar(rid):
+    d = _corpo()
+    return _tx(lambda cur: repo.cancelar_repasse(cur, rid, _usuario(), _motivo(d)))
 
 
 @financeiro_bp.route("/api/financeiro/repasses/<int:rid>/sugestao")
