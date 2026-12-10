@@ -10,6 +10,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Regra:** no servidor, `GET /api/inadimplencia/historico/resumo` tira para quem não é admin todo campo de valor (`valor*`, `repasse*`, `media_por_aluno`, `base_valor`, `pct_recuperado_valor`, `pagou_sem_comissao`, `pct_repasse_especulado`) e devolve `completo: false`; a lista de alunos e o CSV (`/historico/alunos`) passam a ser só admin (`@so_admin`). Admin = papel `admin` ou login de emergência, como em `permissoes.tem_alguma_pagina`. A tela segue o `completo`: sem ele, esconde o cartão Repasse recuperado, os valores do cartão Devendo, as notas de repasse, os blocos Repasse em aberto e % recuperado, a tabela por competência, a lista de alunos e o Apagar última rodada.
 - **O que não muda:** aba Atual; admin vê tudo como antes; upload das planilhas (página `update`).
 - **Testes:** `tests/test_inad_historico_rotas.py` (`test_resumo_sem_valores_para_quem_nao_e_admin`, `test_lista_de_alunos_e_exportacao_so_admin`), `frontend/src/paginas/Inadimplencia.test.tsx` ("quem não é admin vê só quantidades").
+### 2026-12-10 — Financeiro: turma e ciclo = os do Dashboard Comercial (substitui o cadastro por ciclo do #269)
+- **Pedido:** a data da turma é a janela de **entrada** (início e fim), não o início das aulas. Usar de base a mesma turma e ciclo do Dashboard Comercial.
+- **Regra:** `sincronizar_turmas_comerciais` espelha `turmas_comercial` + `ciclos_comercial` em `fin_turmas_calendario` (chave `com-<id>`, `codigo_turma` = "26.1 · Março", `inicio_aulas`/`fim_previsto` = início/fim da entrada). Mudou nome, nível ou data: nova revisão, mantendo a 1ª competência informada no Financeiro. Turma apagada no comercial deixa de valer. Registros `ciclo-*` do #269 deixam de valer.
+- **Vínculo:** `vincular_turmas_comerciais` liga graduação e pós pela data de confirmação, preferindo o mesmo nível; sem turma do nível, vale a da data (igual a `_resolve_turma` do comercial). Vínculo manual não é tocado.
+- **Quando roda:** botão "Atualizar turmas do Dashboard Comercial" (`POST /api/financeiro/turmas/comercial`, P_REG) e no fim de `sincronizar_matriculas`.
+- **No Financeiro só se informa** a 1ª competência de cobrança de uma turma (revisão com motivo). A duração média do planejamento ignora as turmas `com-`/`ciclo-` (janela de entrada não é duração de curso).
+- **Não muda:** tabela (sem migração), turmas manuais antigas, `_competencia`.
 
 ### 2026-12-10 — Campanhas: acesso da Vanessa Mikami pelo código
 - **Modelo usado:** Claude Opus 5.5.

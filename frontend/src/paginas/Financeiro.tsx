@@ -113,13 +113,12 @@ function EscopoRegra({ r }: { r: Livre }) {
     </div>
   );
 }
-const CAMPOS_TURMA: CampoForm[] = [
-  { nome: "ciclo", rotulo: "Ciclo", obrigatorio: true, dica: "2026/2", ajuda: "vale para toda graduação e pós deste ciclo" },
-  { nome: "inicio_aulas", rotulo: "Início das aulas", tipo: "date", obrigatorio: true },
-  { nome: "fim_previsto", rotulo: "Fim previsto", tipo: "date" },
+const camposTurma = (turmas: Livre[]): CampoForm[] => [
+  { nome: "chave", rotulo: "Turma", obrigatorio: true,
+    opcoes: [["", "escolha"], ...turmas.map((t) => [String(t.chave), `${t.codigo_turma} (${t.nivel})`] as [string, string])] },
   { nome: "primeira_competencia", rotulo: "1ª competência de cobrança", tipo: "month" },
   { nome: "periodicidade", rotulo: "Periodicidade", opcoes: [["mensal", "mensal"], ["semestral", "semestral"]] },
-  { nome: "motivo", rotulo: "Motivo (obrigatório ao alterar)" },
+  { nome: "motivo", rotulo: "Motivo (obrigatório)", obrigatorio: true },
 ];
 const CAMPOS_CUSTO: CampoForm[] = [
   { nome: "competencia", rotulo: "Competência", tipo: "month", obrigatorio: true },
@@ -238,22 +237,38 @@ export function Configuracoes({ perm, parametros, avisar, recarregarStatus, so }
         )}
       </Cartao>
 
-      <Cartao titulo="Calendário acadêmico (ciclos)" nota='A turma é o ciclo da matrícula (ex.: 2026/2): a mesma data vale para todos os cursos e polos de graduação e pós. Salvar um ciclo que já existe cria nova revisão (a anterior fica preservada). Curso e polo ficam nos filtros.'>
+      <Cartao titulo="Calendário acadêmico (turmas do Dashboard Comercial)" nota='As turmas e ciclos são os mesmos do Dashboard Comercial: a matrícula de graduação ou pós entra na turma cuja janela (início → fim da entrada) contém a data de confirmação, de preferência do mesmo nível. Para criar ou mudar datas, edite no Dashboard Comercial e clique em Atualizar turmas. Aqui só se informa a 1ª competência de cobrança.'>
         {perm.financeiro_regras && (
-          <Formulario campos={CAMPOS_TURMA} botao="Salvar ciclo" ocupado={ocupado} aoEnviar={async (v, f) => {
-            let impacto: Livre | null = null;
-            const ok = await rodar(async () => { impacto = (await req(`${B}/turmas`, v)).data?.impacto; });
-            if (ok) {
-              f.reset();
-              const i = impacto as Livre | null;
-              avisar(i?.requer_reprocessamento ? `Nova revisão. ${i.matriculas_vinculadas} matrículas vinculadas: reprocesse para aplicar.`
-                : `Ciclo salvo. ${i?.matriculas_vinculadas ?? 0} matrículas de graduação e pós vinculadas.`, "ok");
-            }
-          }} />
+          <div className="flex flex-col gap-3">
+            <div>
+              <button type="button" className="controle" disabled={ocupado} onClick={async () => {
+                let r: Livre | null = null;
+                const ok = await rodar(async () => { r = (await req(`${B}/turmas/comercial`, {})).data as Livre; });
+                const x = r as Livre | null;
+                if (ok && x) avisar(x.aviso ? String(x.aviso) : `${x.turmas} turmas do comercial (${x.criadas} novas, ${x.revisadas} alteradas, ${x.removidas} removidas). ${x.matriculas_vinculadas} matrículas religadas.`, "ok");
+              }}>Atualizar turmas do Dashboard Comercial</button>
+            </div>
+            {(d?.turmas || []).length > 0 && (
+              <details>
+                <summary className="cursor-pointer text-sm">Informar a 1ª competência de cobrança de uma turma</summary>
+                <div className="mt-2">
+                  <Formulario campos={camposTurma(d?.turmas || [])} botao="Salvar" ocupado={ocupado} aoEnviar={async (v, f) => {
+                    let impacto: Livre | null = null;
+                    const ok = await rodar(async () => { impacto = (await req(`${B}/turmas`, v)).data?.impacto; });
+                    if (ok) {
+                      f.reset();
+                      const i = impacto as Livre | null;
+                      avisar(`Turma revisada. ${i?.matriculas_vinculadas ?? 0} matrículas nela: reprocesse para aplicar.`, "ok");
+                    }
+                  }} />
+                </div>
+              </details>
+            )}
+          </div>
         )}
-        <Tabela linhas={d?.turmas || []} vazio={q.isLoading ? "Carregando…" : "Nenhum ciclo cadastrado."} colunas={[
-          ["Ciclo", (t) => String(t.chave).startsWith("ciclo-") ? t.codigo_turma : `${t.codigo_turma} (${t.nivel} / ${t.modalidade}, antiga)`],
-          ["Revisão", (t) => `r${t.revisao}`], ["Aulas", (t) => `${t.inicio_aulas} → ${t.fim_previsto || "?"}`],
+        <Tabela linhas={d?.turmas || []} vazio={q.isLoading ? "Carregando…" : "Nenhuma turma. Clique em Atualizar turmas do Dashboard Comercial."} colunas={[
+          ["Ciclo · turma", (t) => t.codigo_turma], ["Nível", (t) => t.nivel],
+          ["Entrada", (t) => `${t.inicio_aulas} → ${t.fim_previsto || "?"}`], ["Revisão", (t) => `r${t.revisao}`],
           ["1ª competência", (t) => t.primeira_competencia ? String(t.primeira_competencia).slice(0, 7) : <Selo tom="warn">desconhecida</Selo>],
         ]} />
       </Cartao>

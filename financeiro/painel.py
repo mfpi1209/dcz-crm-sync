@@ -644,20 +644,21 @@ def preparacao(cur, corte: date) -> dict:
     cur.execute("""SELECT COUNT(*) FILTER (WHERE turma_chave IS NULL), COUNT(*) FILTER (WHERE a.id IS NULL)
                    FROM fin_matriculas m LEFT JOIN fin_atribuicoes a ON a.matricula_id = m.id AND a.vigente WHERE m.valida""")
     sem_turma, sem_atrib = cur.fetchone()
-    cur.execute("""SELECT m.ciclo, COUNT(*) FROM fin_matriculas m
-                   WHERE m.valida AND m.turma_chave IS NULL AND m.ciclo IS NOT NULL AND m.nivel ILIKE '%gradua%'
-                   GROUP BY 1 ORDER BY 1""")
-    ciclos_falta = [f"{c} ({n_})" for c, n_ in cur.fetchall()]
+    cur.execute("""SELECT to_char(MIN(m.data_confirmacao), 'DD/MM/YYYY'), to_char(MAX(m.data_confirmacao), 'DD/MM/YYYY'), COUNT(*)
+                   FROM fin_matriculas m
+                   WHERE m.valida AND m.turma_chave IS NULL AND m.data_confirmacao IS NOT NULL AND m.nivel ILIKE '%gradua%'""")
+    d0, d1, n_fora = cur.fetchone()
+    fora_txt = f"{n_fora} matrículas confirmadas entre {d0} e {d1} sem turma no comercial" if n_fora else ""
     config = [
         {"item": "Regras de comissão publicadas", "valor": regras, "ok": regras > 0,
          "dica": "sem regra publicada a comissão apurada não é calculada (a reportada continua valendo)",
          "acao": {"area": "admin", "sub": "config"}},
         {"item": "Calendário acadêmico (turmas)", "valor": turmas, "ok": turmas > 0,
-         "dica": "um registro por ciclo (ex.: 2026/2) com o início das aulas e das cobranças; vale para toda graduação e pós",
+         "dica": "as turmas e ciclos são os do Dashboard Comercial (Atualizar turmas traz o cadastro de lá)",
          "acao": {"area": "admin", "sub": "config"}},
         {"item": "Matrículas sem turma", "valor": sem_turma, "ok": sem_turma == 0,
-         "dica": ("cadastre no calendário o ciclo " + ", ".join(ciclos_falta)) if ciclos_falta
-                 else "a turma vem do ciclo da matrícula; cadastre o ciclo no calendário",
+         "dica": (f"{fora_txt}: cadastre a turma no Dashboard Comercial e clique em Atualizar turmas") if fora_txt
+                 else "a turma vem da data de confirmação e das turmas do Dashboard Comercial",
          "acao": {"area": "admin", "sub": "config"}},
         {"item": "Matrículas sem atribuição de canal", "valor": sem_atrib, "ok": sem_atrib == 0,
          "dica": "gere a atribuição para separar Google, Meta e demais origens", "acao": {"area": "admin", "sub": "config"}},
