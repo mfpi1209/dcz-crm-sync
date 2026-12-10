@@ -153,18 +153,6 @@ def hoje(cur, agora: datetime, dia: date | None = None) -> dict:
         r = cur.fetchone()
         mes_anterior = {"disponivel": True, "dia": dia_mes.isoformat(), "total": int((r or (0,))[0] or 0)}
 
-    # Matrículas do dia (data da matrícula) por canal que converteu: último toque, senão a origem do lead.
-    cur.execute(
-        """
-        SELECT COALESCE(NULLIF(origem_ultima, ''), origem_lead, 'pendente'), count(DISTINCT rgm)
-        FROM leads_midia
-        WHERE NOT cancelado AND COALESCE(rgm, '') <> '' AND matricula_em = %s
-        GROUP BY 1 ORDER BY 2 DESC
-        """,
-        (dia_hoje,),
-    )
-    mat_origem = [{"origem": o, "matriculas": int(n)} for o, n in cur.fetchall()]
-
     # Evolução diária desde o início dos dados: leads criados (dia em BRT) e matrículas (data da matrícula).
     # Uma linha por dia; o front agrupa por semana/mês e compara com o período anterior.
     cur.execute(
@@ -195,7 +183,6 @@ def hoje(cur, agora: datetime, dia: date | None = None) -> dict:
     return {
         "dia": dia_hoje.isoformat(),
         "mes_anterior": mes_anterior,
-        "matriculas_por_origem": mat_origem,
         "evolucao": evolucao,
         "e_hoje": e_hoje,
         "por_hora": total,

@@ -50,7 +50,6 @@ const HOJE = {
     const d = new Date(Date.UTC(2026, 9, 1 + i));
     return { dia: d.toISOString().slice(0, 10), leads: 10 + (i % 7), matriculas: i % 3 };
   }),
-  matriculas_por_origem: [{ origem: "google", matriculas: 3 }, { origem: "meta", matriculas: 1 }, { origem: "organico", matriculas: 0 }],
 };
 const FUNIL = {
   ok: true,
@@ -188,16 +187,6 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     expect(screen.getByText("os leads começam em 01/10/2026")).toBeTruthy();
   });
 
-  it("Hoje: leads por dia em barras empilhadas por origem, em ordem fixa", async () => {
-    abrir();
-    await screen.findByTestId("hoje-total");
-    await waitFor(() => expect(graficos.some((g) => g.config.type === "bar")).toBe(true));
-    const barras = graficos.find((g) => g.config.type === "bar")!;
-    expect(barras.config.data.labels).toEqual(["09/12", "10/12"]);
-    expect(barras.config.data.datasets.map((d: any) => d.label)).toEqual(["Google Ads", "Meta Ads", "Aguardando origem"]);
-    expect(barras.config.data.datasets[0].data).toEqual([6, 3]);
-    expect(screen.getByTestId("hoje-dia-legenda").textContent).toContain("Google Ads");
-  });
 
   it("Hoje: evolução por dia com leads e matrículas, atual × período anterior", async () => {
     abrir();
@@ -213,18 +202,15 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     expect(screen.getByText(/Atualizado às/)).toBeTruthy();
   });
 
-  it("Hoje: matrículas por origem em rosca, sem as origens dos leads, cursos e atendentes", async () => {
+  it("Hoje: sem leads por dia, matrículas por origem, origens dos leads, cursos e atendentes", async () => {
     abrir();
     await screen.findByTestId("hoje-total");
-    await waitFor(() => expect(graficos.some((g) => g.config.type === "doughnut")).toBe(true));
-    const legenda = screen.getByTestId("matriculas-origem");
-    expect(within(legenda).getByText("Google Ads")).toBeTruthy();
-    expect(within(legenda).getByText("3 · 75,0%")).toBeTruthy();
-    expect(within(legenda).queryByText("Orgânico")).toBeNull();
+    expect(screen.queryByTestId("hoje-por-dia")).toBeNull();
+    expect(screen.queryByTestId("matriculas-origem")).toBeNull();
     expect(screen.queryByTestId("origens-legenda")).toBeNull();
-    expect(screen.queryByText(/Origem: hoje/)).toBeNull();
     expect(screen.queryAllByTestId("curso-linha")).toHaveLength(0);
     expect(screen.queryByText("Leads recebidos por atendente")).toBeNull();
+    expect(graficos.some((g) => g.config.type === "doughnut" || g.config.type === "bar")).toBe(false);
   });
 
   it("Hoje: conversão por canal e Google Ads por site (vindos da Mídia)", async () => {

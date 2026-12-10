@@ -17,8 +17,6 @@ export interface Hoje {
   mes_anterior?: Indisponivel | { disponivel: true; dia: string; total: number };
   /** Leads (dia de entrada, BRT) e matrículas (dia da matrícula) por dia, desde 01/10/2026 até o dia mostrado. */
   evolucao?: { dia: string; leads: number; matriculas: number }[];
-  /** Matrículas do dia por origem (último toque; sem toque, a origem do lead). */
-  matriculas_por_origem?: { origem: string; matriculas: number }[];
   recebidos_por_atendente: { atendente: string; recebidos: number; tocados: number | null }[];
   fila: Indisponivel | { disponivel: true; itens: { atendente: string; leads: number; espera_max_s: number }[] };
   mediana_primeiro_contato: Indisponivel | { disponivel: true; hoje_s: number | null; semanas_anteriores_s: Record<string, number> };

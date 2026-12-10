@@ -4,6 +4,11 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: Dashboard sem "Leads por dia" e sem "Matrículas por origem"
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** tirar esses dois blocos do Dashboard.
+- **Regra:** os dois cards saíram. A rota `/hoje` não devolve mais `matriculas_por_origem` (a consulta foi retirada). O `por_dia` continua, porque alimenta o card "Leads no mês (D-30)". A série diária fica na Evolução.
+
 ### 2026-12-10 — Campanhas: mês anterior, indicação só sem campanha e ajustes de leitura
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** Dashboard com "Mês anterior" no lugar de "Ano anterior". No Detalhamento: renomear "Matrículas por canal que converteu" para "Matrículas por canal", tirar o quadro "Funil" e deixar claro que cada barra é de leads POR semana. Na aba Campanhas, só a seta na conversão, sem o texto "acima/perto/abaixo da média". No Rastreio, o gráfico de formulários e WhatsApp em barras horizontais. "Indicação de consultor" aparecia em campanhas do Meta.

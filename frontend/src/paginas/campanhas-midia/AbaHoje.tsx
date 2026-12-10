@@ -1,12 +1,11 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { api } from "../../api";
-import { fmtNum, infoOrigem, ORIGENS_POR_DIA, resumoHoje } from "./calculo";
+import { fmtNum, resumoHoje } from "./calculo";
 import { CartoesConversao } from "./Conversao";
 import { Evolucao } from "./Evolucao";
-import { BarrasEmpilhadas, Rosca, type PilhaDia } from "./Graficos";
 import type { Hoje, Midia } from "./tipos";
-import { Cartao, corTexto2, Erro, EsqueletoAba, hojeISO, Icone, INICIO_DADOS, Kpi, Variacao } from "./ui";
+import { corTexto2, Erro, EsqueletoAba, hojeISO, Icone, INICIO_DADOS, Kpi, Variacao } from "./ui";
 
 const antes = (iso: string) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
@@ -27,15 +26,6 @@ export function AbaHoje() {
   const nomeAntes = passado ? "Dia anterior" : "Ontem";
 
   const resumo = useMemo(() => (d ? resumoHoje(d.por_hora) : null), [d]);
-  const matriculas = useMemo(() => (d?.matriculas_por_origem ?? []).filter((m) => m.matriculas > 0)
-    .map((m) => ({ ...m, ...infoOrigem(m.origem) })).sort((a, b) => b.matriculas - a.matriculas), [d]);
-  const pilhasDia = useMemo<PilhaDia[]>(() => (d?.por_dia ?? []).map((x) => ({ rotulo: ddmm(x.dia), valores: x.por_origem })), [d]);
-  const origensDia = useMemo(() => {
-    const presentes = new Set((d?.por_dia ?? []).flatMap((x) => Object.keys(x.por_origem).filter((k) => x.por_origem[k] > 0)));
-    const fixas = ORIGENS_POR_DIA.filter((k) => presentes.has(k));
-    const extras = [...presentes].filter((k) => !(ORIGENS_POR_DIA as readonly string[]).includes(k)).sort();
-    return [...fixas, ...extras].map((k) => ({ chave: k, ...infoOrigem(k) }));
-  }, [d]);
   const totalDias = (d?.por_dia ?? []).reduce((a, x) => a + x.total, 0);
 
   if (q.isError) return <Erro e={q.error} />;
@@ -43,7 +33,6 @@ export function AbaHoje() {
 
   const hora = Math.max((d.por_hora.hoje?.length ?? 1) - 1, 0);
   const mes = d.mes_anterior;
-  const totalMat = matriculas.reduce((a, m) => a + m.matriculas, 0) || 1;
 
   const seletorDia = (
     <div className="flex flex-wrap items-center gap-3 text-sm" data-testid="hoje-seletor">
@@ -80,42 +69,6 @@ export function AbaHoje() {
 
       <Evolucao dias={d.evolucao ?? []} acao={!passado && <span className="text-xs" style={corTexto2}>Atualizado às {hhmm(q.dataUpdatedAt)} · a cada 15 min</span>} />
 
-
-      <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">
-        <Cartao
-          className="lg:col-span-3"
-          titulo={passado ? `Leads por dia (30 dias até ${nomeDia})` : "Leads por dia (últimos 30 dias)"}
-          icone="bar_chart"
-          acao={<span className="text-xs tabular-nums" style={corTexto2}>{fmtNum(totalDias)} leads{passado ? "" : " · hoje até agora"}</span>}
-        >
-          <div className="flex flex-wrap gap-x-4 gap-y-1 text-xs" style={corTexto2} data-testid="hoje-dia-legenda">
-            {origensDia.map((o) => (
-              <span key={o.chave} className="flex items-center gap-1.5"><span className="inline-block w-2.5 h-2.5 rounded-sm" style={{ background: `var(${o.cor})` }} />{o.rotulo}</span>
-            ))}
-          </div>
-          <div className="h-64" data-testid="hoje-por-dia">
-            {pilhasDia.length
-              ? <BarrasEmpilhadas dias={pilhasDia} canais={origensDia} descricao="Leads criados por dia nos últimos 30 dias, empilhados por origem" />
-              : <p className="text-sm" style={corTexto2}>Sem leads nos últimos 30 dias.</p>}
-          </div>
-        </Cartao>
-        <Cartao titulo={passado ? `Matrículas por origem em ${nomeDia}` : "Matrículas por origem hoje"} icone="donut_large" className="lg:col-span-2">
-          {!matriculas.length ? <p className="text-sm" style={corTexto2}>{passado ? "Nenhuma matrícula neste dia." : "Nenhuma matrícula hoje ainda."}</p> : (
-            <div className="flex items-center gap-5">
-              <div className="w-36 h-36 shrink-0"><Rosca rotulos={matriculas.map((m) => m.rotulo)} valores={matriculas.map((m) => m.matriculas)} cores={matriculas.map((m) => m.cor)} descricao="Participação de cada origem nas matrículas do dia" /></div>
-              <ul className="flex-1 flex flex-col gap-2 min-w-0" data-testid="matriculas-origem">
-                {matriculas.map((m) => (
-                  <li key={m.origem} className="flex items-center justify-between gap-2 text-sm">
-                    <span className="flex items-center gap-2 min-w-0"><span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: `var(${m.cor})` }} /><span className="truncate">{m.rotulo}</span></span>
-                    <span className="tabular-nums shrink-0" style={corTexto2}>{`${fmtNum(m.matriculas)} · ${fmtNum((m.matriculas / totalMat) * 100, 1)}%`}</span>
-                  </li>
-                ))}
-              </ul>
-            </div>
-          )}
-          <p className="text-xs" style={corTexto2}>Matrículas feitas no dia, pela origem do último toque antes da matrícula (sem toque, a origem do lead).</p>
-        </Cartao>
-      </div>
 
       {midia.data ? <CartoesConversao d={midia.data} /> : midia.isError ? <Erro e={midia.error} /> : null}
     </div>
