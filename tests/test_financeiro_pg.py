@@ -250,3 +250,28 @@ def test_comissao_revisada_nao_entra_de_novo(cur):
     assert cur.fetchone()[0] == 1                                   # a reportada não somou
     cur.execute("SELECT detalhes->>'nova_comissao_centavos' FROM fin_pendencias WHERE tipo = 'comissao_revisada' AND status = 'aberta'")
     assert cur.fetchone()[0] == "9999"
+
+
+def test_turma_por_ciclo_vale_para_graduacao_e_pos(cur):
+    ids = {}
+    for rgm, nivel, ciclo in [("901", "Graduação", "2026/2"), ("902", "Pós-Graduação", "2026/2"),
+                              ("903", "Graduação", "2026/1"), ("904", "Técnico", "2026/2")]:
+        ids[rgm] = _matricula(cur, rgm)
+        cur.execute("UPDATE fin_matriculas SET nivel = %s, ciclo = %s, polo = 'POLO X', curso = 'QUALQUER' WHERE id = %s",
+                    (nivel, ciclo, ids[rgm]))
+    manual, _ = repo.salvar_turma(cur, {"nivel": "GRAD", "modalidade": "EAD", "codigo_turma": "especial",
+                                        "inicio_aulas": date(2026, 8, 3)}, "teste", None)
+    repo.vincular_turma(cur, [ids["903"]], manual["chave"], "teste", "decisão manual")
+    with pytest.raises(ValueError):
+        repo.salvar_turma(cur, {"ciclo": "2026-2", "inicio_aulas": date(2026, 8, 3)}, "teste", None)
+    t, imp_ = repo.salvar_turma(cur, {"ciclo": "2026/2", "inicio_aulas": date(2026, 8, 3),
+                                      "primeira_competencia": date(2026, 8, 1)}, "teste", None)
+    assert t["chave"] == "ciclo-2026/2" and t["nivel"] == "todos" and t["curso"] is None and t["polo"] is None
+    assert imp_["vinculadas_agora"] == 2 and imp_["matriculas_vinculadas"] == 2
+    cur.execute("SELECT rgm, turma_chave FROM fin_matriculas WHERE id = ANY(%s) ORDER BY rgm", (list(ids.values()),))
+    assert cur.fetchall() == [("901", "ciclo-2026/2"), ("902", "ciclo-2026/2"), ("903", manual["chave"]), ("904", None)]
+    # mesmo ciclo de novo = revisão (pede motivo) e mantém o vínculo
+    with pytest.raises(ValueError):
+        repo.salvar_turma(cur, {"ciclo": "2026/2", "inicio_aulas": date(2026, 8, 10)}, "teste", None)
+    t2, imp2 = repo.salvar_turma(cur, {"ciclo": "2026/2", "inicio_aulas": date(2026, 8, 10)}, "teste", "data corrigida")
+    assert t2["revisao"] == 2 and imp2["matriculas_vinculadas"] == 2 and imp2["requer_reprocessamento"]

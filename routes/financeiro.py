@@ -148,7 +148,8 @@ def fin_turma_salvar():
     d = _corpo()
 
     def f(cur):
-        for c in ("nivel", "modalidade", "codigo_turma", "inicio_aulas"):
+        obrig = ("ciclo", "inicio_aulas") if d.get("ciclo") or "nivel" not in d else ("nivel", "modalidade", "codigo_turma", "inicio_aulas")
+        for c in obrig:
             if not d.get(c):
                 raise ValueError(f"Campo obrigatório: {c}")
         dd = {**d, "inicio_aulas": _data(d["inicio_aulas"]), "fim_previsto": _data(d.get("fim_previsto")),
