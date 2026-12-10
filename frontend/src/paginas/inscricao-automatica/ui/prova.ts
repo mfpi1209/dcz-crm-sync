@@ -110,3 +110,21 @@ export function textoFollowup(s: ItemAcompanhamento["situacao"]): string | null 
   const dia = d.toLocaleDateString("pt-BR", { day: "2-digit", month: "2-digit", timeZone: "America/Sao_Paulo" });
   return `${p.quem === "aluno" ? "mensagem ao aluno" : "aviso ao atendente"} ${p.passo}/${p.total} em ${dia}`;
 }
+
+/** Grupos do filtro "Resultado" da Fila, a partir do rótulo que a coluna Resultado mostra. */
+export const GRUPOS_RESULTADO = [
+  { valor: "aguardando_prova", nome: "Aguardando prova", rotulos: ["Prova liberada", "Abriu a prova", "Abriu e não concluiu"] },
+  { valor: "nao_abriu", nome: "Não abriu a prova", rotulos: ["Não abriu"] },
+  { valor: "aguardando_resultado", nome: "Aguardando resultado (sem prova)", rotulos: ["Pré-inscrito", "Inscrito", "Aguardando nota do ENEM", "Lista de espera"] },
+  { valor: "aprovado", nome: "Aprovado", rotulos: ["Aprovado", "Convocado"] },
+  { valor: "reprovado", nome: "Reprovado / não aprovado", rotulos: ["Reprovado", "Não aprovado", "Não classificado"] },
+  { valor: "desistente", nome: "Desistente / ausente", rotulos: ["Desistente", "Ausente"] },
+  { valor: "matriculado", nome: "Matriculado", rotulos: ["Matriculado"] },
+] as const;
+
+/** Grupo do resultado da inscrição para o filtro; "" quando não há resultado (não inscrita, ensaio, fora do acompanhamento). */
+export function grupoDoResultado(j: Job, acomp: Acompanhamento): string {
+  const r = resultadoProva(j, acomp);
+  if (!r) return "";
+  return GRUPOS_RESULTADO.find((g) => (g.rotulos as readonly string[]).includes(r[1]))?.valor ?? "";
+}
