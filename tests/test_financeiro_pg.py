@@ -285,12 +285,13 @@ def test_turma_vem_do_dashboard_comercial(cur):
     chave = cur.fetchone()[0]
     with pytest.raises(ValueError):
         repo.salvar_turma(cur, {"chave": chave, "primeira_competencia": date(2026, 9, 1)}, "teste", None)
-    repo.salvar_turma(cur, {"chave": chave, "primeira_competencia": date(2026, 9, 1)}, "teste", "boleto em setembro")
+    repo.salvar_turma(cur, {"chave": chave, "primeiro_pagamento": date(2026, 9, 10)}, "teste", "boleto em setembro")
     cur.execute("UPDATE turmas_comercial SET dt_fim = '2026-08-20' WHERE nome = 'Agosto' AND nivel = 'Graduação'")
     r = repo.sincronizar_turmas_comerciais(cur, "teste")
     assert r["revisadas"] == 1
-    cur.execute("SELECT revisao, primeira_competencia, fim_previsto FROM fin_turmas_calendario WHERE chave = %s AND vigente", (chave,))
-    assert cur.fetchone() == (3, date(2026, 9, 1), date(2026, 8, 20))
+    cur.execute("""SELECT revisao, primeira_competencia, primeiro_pagamento, fim_previsto
+                   FROM fin_turmas_calendario WHERE chave = %s AND vigente""", (chave,))
+    assert cur.fetchone() == (3, date(2026, 9, 1), date(2026, 9, 10), date(2026, 8, 20))
     # turma apagada no comercial deixa de valer e a matrícula fica sem turma
     cur.execute("DELETE FROM turmas_comercial WHERE nome = 'Setembro'")
     assert repo.sincronizar_turmas_comerciais(cur, "teste")["removidas"] == 1
