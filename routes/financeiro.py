@@ -617,6 +617,28 @@ def fin_sim_rapida():
         return jsonify({"ok": False, "error": str(e)}), 400
 
 
+@financeiro_bp.route("/api/financeiro/mes")
+@exige_pagina(P_DASH, P_CONS)
+def fin_resultado_mes():
+    """Resultado do mês do repasse (mês do pagamento do aluno): repasse − despesas do mês, com os 6 meses anteriores."""
+    def f(cur):
+        ultimo = painel.ultimo_mes_repasse(cur)
+        m = mes_str(request.args.get("mes")) or ultimo or date.today().replace(day=1)
+        chave = painel.chave_cache("mes", m)
+        r = painel.com_cache(chave, lambda: _calc_mes(m), forcar=request.args.get("fresh") == "1")
+        return {**r, "ultimo_mes_com_repasse": ultimo.strftime("%Y-%m") if ultimo else None}
+    return _tx(f)
+
+
+def _calc_mes(m):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            return painel.resultado_mes(cur, m)
+    finally:
+        conn.close()
+
+
 @financeiro_bp.route("/api/financeiro/dash/<visao>")
 @exige_pagina(P_DASH, P_CONS)
 def fin_dash(visao):

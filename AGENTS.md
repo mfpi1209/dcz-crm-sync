@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Financeiro / Visão geral: filtro principal = mês do repasse
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o filtro que importa é o mês do repasse ("repasse de novembro → o resultado"); o filtro de coorte de matrículas fica em segundo plano.
+- **Regra:** mês do repasse = **mês do pagamento do aluno** (como vem o relatório da instituição), não a data em que o dinheiro caiu. `GET /api/financeiro/mes?mes=AAAA-MM` (`painel.resultado_mes`, cache de 5 min): repasse = comissão reportada vigente dos pagamentos do mês; despesas = `fin_custos` ativos com competência no mês; resultado = repasse − despesas; alunos pagantes = RGMs distintos; matrículas novas = confirmadas no mês; 6 meses de série. Escopo empresa toda (sem filtros de polo/curso). Sem relatório → repasse nulo; sem despesa lançada → despesas e resultado nulos (nunca zero); sem mídia lançada → aviso de despesas incompletas. Sem `mes`, abre no último mês com relatório.
+- **Tela:** a Visão geral abre no cartão "Resultado do repasse de <mês>" (◀ ▶, Último repasse, Recalcular). A análise por coorte (barra Matrículas de/até, Dados até, Canal, Mais filtros e os indicadores CAC/LTV/permanência/payback) fica num bloco recolhido e só calcula quando aberto. Vida útil, Rentabilidade e Marketing seguem com a barra de coorte no topo.
+- **Testes:** `tests/test_financeiro_pg.py::test_resultado_do_mes_do_repasse`, `frontend/src/paginas/financeiro/Modulo.test.tsx` ("visão geral abre no resultado do mês do repasse…").
 ### 2026-12-10 — Campanhas: aba Rastreio sobre o Supabase `campanhas_google`
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** uma página com todo o rastreio dos leads dos sites (Cruzeiro EAD, Eduit, ead.eduit, soead): o que veio de campanha, o que é orgânico (sem rastro = orgânico), recadastros e qual canal levou a matrícula.
