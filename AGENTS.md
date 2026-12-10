@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: acesso da Vanessa Mikami pelo código
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** liberar a página Campanhas (`campanhas_midia`) para `mikami@eduit.com.br`.
+- **Regra:** `db.CAMPANHAS_MIDIA_ALLOWLIST` + `_ensure_campanhas_midia_page()` no boot (`app.py`): grava `campanhas_midia` em `user_permissions` para quem tem o login na lista (`username` ou `email_cruzeiro`). **Só concede, nunca revoga**: tirar alguém da lista não remove o acesso, e isso se faz na tela de Configurações.
+- **Não muda:** a aba Conferência (`/api/campanhas-midia/aceite`) continua só admin. Para outros usuários, a tela de Permissões segue sendo o caminho.
+
 ### 2026-12-09 — Financeiro: piloto liberado só por login (FINANCEIRO_USUARIOS)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** liberar o módulo financeiro só para uma conta.

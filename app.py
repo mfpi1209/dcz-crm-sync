@@ -352,6 +352,7 @@ from db import (
     _ensure_bwipo_sync_page,
     _ensure_bwipo_comercial_page,
     _ensure_precos_bwipo_page,
+    _ensure_campanhas_midia_page,
 )
 
 _ensure_schedules_table()
@@ -389,6 +390,7 @@ _ensure_financeiro_tables()
 _ensure_bwipo_sync_page()
 _ensure_bwipo_comercial_page()
 _ensure_precos_bwipo_page()
+_ensure_campanhas_midia_page()
 
 try:
     from routes.academico_interacoes import _ensure_claim_table
