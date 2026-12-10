@@ -275,13 +275,13 @@ def test_turma_vem_do_dashboard_comercial(cur):
     assert (r["turmas"], r["criadas"], r["revisadas"]) == (3, 3, 0)
     cur.execute("SELECT f.rgm, t.codigo_turma, t.nivel FROM fin_matriculas f LEFT JOIN fin_turmas_calendario t "
                 "ON t.chave = f.turma_chave AND t.vigente WHERE f.id = ANY(%s) ORDER BY f.rgm", (list(ids.values()),))
-    assert cur.fetchall() == [("901", "26.2 · Agosto", "Graduação"), ("902", "26.2 · Agosto", "Pós-Graduação"),
-                              ("903", "26.2 · Setembro", "Graduação"),   # sem turma de pós em setembro: vale a da data
+    assert cur.fetchall() == [("901", "2026/2 · Agosto", "Graduação"), ("902", "2026/2 · Agosto", "Pós-Graduação"),
+                              ("903", "2026/2 · Setembro", "Graduação"),   # sem turma de pós em setembro: vale a da data
                               ("904", None, None), ("905", None, None), ("906", "especial", "GRAD")]
     # rodar de novo sem mudança não cria revisão
     assert repo.sincronizar_turmas_comerciais(cur, "teste")["criadas"] == 0
     # 1ª competência informada no Financeiro sobrevive a uma mudança de data no comercial
-    cur.execute("SELECT chave FROM fin_turmas_calendario WHERE vigente AND codigo_turma = '26.2 · Agosto' AND nivel = 'Graduação'")
+    cur.execute("SELECT chave FROM fin_turmas_calendario WHERE vigente AND codigo_turma = '2026/2 · Agosto' AND nivel = 'Graduação'")
     chave = cur.fetchone()[0]
     with pytest.raises(ValueError):
         repo.salvar_turma(cur, {"chave": chave, "primeira_competencia": date(2026, 9, 1)}, "teste", None)

@@ -13,7 +13,7 @@ from . import MOTOR_VERSAO
 from . import importador as imp
 from . import metricas as mt
 from . import regras as rg
-from .normaliza import chave_texto, mes, meses_entre, soma_meses
+from .normaliza import chave_texto, mes, meses_entre, rotulo_ciclo, soma_meses
 from .vinculo import checar_alocacao, sugerir_fifo, vincular
 
 _SQL_DIR = os.path.join(os.path.dirname(os.path.dirname(os.path.abspath(__file__))), "sql")
@@ -173,7 +173,7 @@ def sincronizar_turmas_comerciais(cur, usuario) -> dict:
         ini, fim = min(ini, fim), max(ini, fim)
         chave = f"{PREFIXO_COMERCIAL}{tid}"
         vistas.add(chave)
-        codigo = f"{ciclo_nome} · {nome}" if ciclo_nome else nome
+        codigo = f"{rotulo_ciclo(ciclo_nome)} · {nome}" if ciclo_nome else nome
         ant = atuais.get(chave)
         if ant and (ant["codigo_turma"], ant["nivel"], ant["inicio_aulas"], ant["fim_previsto"]) == (codigo, nivel, ini, fim):
             continue

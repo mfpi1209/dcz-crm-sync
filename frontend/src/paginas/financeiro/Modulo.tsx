@@ -270,7 +270,7 @@ function ResultadoDoMes({ fresh, irPara, aoRecalcular }: { fresh: number; irPara
           <label><span className="rotulo">Ciclo</span>
             <select className="controle" value={ciclo} onChange={(e) => { setCiclo(e.target.value); setMes(""); }}>
               <option value="">últimos 6 meses</option>
-              {ciclos.map((c) => <option key={String(c.nome)} value={String(c.nome)}>{String(c.nome)}</option>)}
+              {ciclos.map((c) => <option key={String(c.nome)} value={String(c.nome)}>{String(c.rotulo || c.nome)}</option>)}
             </select></label>
           <button type="button" className="controle" aria-label="Mês anterior" disabled={!atual || (!!piso && atual <= piso)} onClick={() => setMes(somaMes(atual, -1))}>◀</button>
           <label><span className="rotulo">Repasse de</span>
@@ -291,7 +291,7 @@ function ResultadoDoMes({ fresh, irPara, aoRecalcular }: { fresh: number; irPara
           ))}
           {cic && (
             <div className="caixa-aviso" data-tom="neutral" role="status" aria-label="Total do ciclo">
-              <b>Ciclo {String(cic.nome)}</b> ({mesExtenso(String(cic.inicio))} a {mesExtenso(String(cic.fim))}):
+              <b>Ciclo {String(cic.rotulo || cic.nome)}</b> ({mesExtenso(String(cic.inicio))} a {mesExtenso(String(cic.fim))}):
               {" "}repasse <b>{reais(tot.repasse_centavos, "sem relatório")}</b>
               {" "}· despesas <b>{reais(tot.despesas_centavos, "não lançadas")}</b>
               {" "}· resultado <b>{reais(tot.resultado_centavos, "desconhecido")}</b>
@@ -314,8 +314,8 @@ function ResultadoDoMes({ fresh, irPara, aoRecalcular }: { fresh: number; irPara
           </div>
           <div className="grid gap-5 xl:grid-cols-2">
             <div>
-              <p className="rotulo mb-2">{cic ? `Meses do ciclo ${cic.nome}` : "Últimos 6 meses"}</p>
-              <GraficoFin tipo="bar" descricao={cic ? `Repasse, despesas e resultado dos meses do ciclo ${cic.nome}` : "Repasse, despesas e resultado dos últimos 6 meses"} rotulos={serie.map((x) => String(x.mes))} series={[
+              <p className="rotulo mb-2">{cic ? `Meses do ciclo ${cic.rotulo || cic.nome}` : "Últimos 6 meses"}</p>
+              <GraficoFin tipo="bar" descricao={cic ? `Repasse, despesas e resultado dos meses do ciclo ${cic.rotulo || cic.nome}` : "Repasse, despesas e resultado dos últimos 6 meses"} rotulos={serie.map((x) => String(x.mes))} series={[
                 { rotulo: "Repasse", dados: serie.map((x) => emReais(x.repasse_centavos)) },
                 { rotulo: "Despesas", dados: serie.map((x) => emReais(x.despesas_centavos)) },
                 { rotulo: "Resultado", dados: serie.map((x) => emReais(x.resultado_centavos)) },

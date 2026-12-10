@@ -22,7 +22,7 @@ from decimal import Decimal
 
 from . import MOTOR_VERSAO
 from . import metricas as mt
-from .normaliza import chave_texto, mes, meses_entre, soma_meses
+from .normaliza import chave_texto, mes, meses_entre, rotulo_ciclo, soma_meses
 
 FILTROS = ("polo", "curso", "modalidade", "nivel", "instituicao_codigo", "canal", "campanha")
 MIDIA = {"midia_google": "google", "midia_meta": "meta", "midia_outros": None}
@@ -743,7 +743,7 @@ def ciclos_comerciais(cur) -> list[dict]:
         return []
     cur.execute("""SELECT nome, dt_inicio, dt_fim FROM ciclos_comercial
                    WHERE dt_inicio IS NOT NULL AND dt_fim IS NOT NULL ORDER BY dt_inicio DESC, nome DESC""")
-    return [{"nome": n, "inicio": mes(i).strftime("%Y-%m"), "fim": mes(max(i, fi)).strftime("%Y-%m")}
+    return [{"nome": n, "rotulo": rotulo_ciclo(n), "inicio": mes(i).strftime("%Y-%m"), "fim": mes(max(i, fi)).strftime("%Y-%m")}
             for n, i, fi in cur.fetchall()]
 
 

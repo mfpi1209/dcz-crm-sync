@@ -89,7 +89,7 @@ describe("Módulo financeiro redesenhado", () => {
     const pedidos: string[] = [];
     const bloco = (mes: string) => ({ mes, tem_relatorio: true, repasse_centavos: 150000, alunos_pagantes: 10, repasse_medio_centavos: 15000,
       pago_alunos_centavos: 500000, despesas_centavos: 50000, resultado_centavos: 100000, matriculas_novas: 3 });
-    const ciclos = [{ nome: "26.1", inicio: "2026-01", fim: "2026-06" }, { nome: "25.2", inicio: "2025-07", fim: "2025-12" }];
+    const ciclos = [{ nome: "26.1", rotulo: "2026/1", inicio: "2026-01", fim: "2026-06" }, { nome: "25.2", rotulo: "2025/2", inicio: "2025-07", fim: "2025-12" }];
     servidor((url) => {
       pedidos.push(url);
       if (url.endsWith("/status")) return STATUS({ financeiro_dashboards: true });
@@ -109,9 +109,9 @@ describe("Módulo financeiro redesenhado", () => {
     fireEvent.change(sel, { target: { value: "26.1" } });
     await waitFor(() => expect(pedidos.some((u) => u.includes("/mes?ciclo=26.1"))).toBe(true));
     const total = await screen.findByLabelText("Total do ciclo");
-    expect(total.textContent).toContain("Ciclo 26.1");
+    expect(total.textContent).toContain("Ciclo 2026/1");
     expect(total.textContent).toContain("R$");
-    expect(screen.getByText("Meses do ciclo 26.1")).toBeTruthy();
+    expect(screen.getByText("Meses do ciclo 2026/1")).toBeTruthy();
     expect(screen.queryByText("Último repasse")).toBeNull();
   });
 
