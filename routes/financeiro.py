@@ -621,21 +621,34 @@ def fin_sim_rapida():
 @financeiro_bp.route("/api/financeiro/mes")
 @exige_pagina(P_DASH, P_CONS)
 def fin_resultado_mes():
-    """Resultado do mês do repasse (mês do pagamento do aluno): repasse − despesas do mês, com os 6 meses anteriores."""
+    """Resultado do mês do repasse (mês do pagamento do aluno): repasse − despesas do mês.
+    Sem ciclo: os 6 meses até o mês. Com ciclo (do Dashboard Comercial): os meses do ciclo e o total dele."""
     def f(cur):
         ultimo = painel.ultimo_mes_repasse(cur)
-        m = mes_str(request.args.get("mes")) or ultimo or date.today().replace(day=1)
-        chave = painel.chave_cache("mes", m)
-        r = painel.com_cache(chave, lambda: _calc_mes(m), forcar=request.args.get("fresh") == "1")
-        return {**r, "ultimo_mes_com_repasse": ultimo.strftime("%Y-%m") if ultimo else None}
+        ciclos = painel.ciclos_comerciais(cur)
+        nome = (request.args.get("ciclo") or "").strip()
+        ciclo = next((c for c in ciclos if c["nome"] == nome), None)
+        if nome and not ciclo:
+            raise ValueError(f"Ciclo não encontrado: {nome}")
+        m = mes_str(request.args.get("mes"))
+        ini = fim = None
+        if ciclo:
+            ini, fim = mes_str(ciclo["inicio"]), mes_str(ciclo["fim"])
+            if not m or not (ini <= m <= fim):   # sem mês (ou fora do ciclo): o último do ciclo com relatório
+                m = max(ini, min(fim, ultimo)) if ultimo else fim
+        m = m or ultimo or date.today().replace(day=1)
+        chave = painel.chave_cache("mes", m, ini, fim)
+        r = painel.com_cache(chave, lambda: _calc_mes(m, ini, fim), forcar=request.args.get("fresh") == "1")
+        return {**r, "ultimo_mes_com_repasse": ultimo.strftime("%Y-%m") if ultimo else None,
+                "ciclos": ciclos, "ciclo": ciclo}
     return _tx(f)
 
 
-def _calc_mes(m):
+def _calc_mes(m, ini=None, fim=None):
     conn = get_conn()
     try:
         with conn.cursor() as cur:
-            return painel.resultado_mes(cur, m)
+            return painel.resultado_mes(cur, m, ini, fim)
     finally:
         conn.close()
 

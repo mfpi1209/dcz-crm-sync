@@ -258,6 +258,7 @@ export const TUTORIAL_MODULO: Pagina = {
       serve: "Resultado de cada mês do repasse: quanto entrou de repasse, quanto foi gasto e o que sobrou. Embaixo, recolhida, a análise por coorte de matrículas (CAC, LTV, permanência e payback).",
       passos: [
         "Em Repasse de, escolha o mês (ou use ◀ ▶). Repasse de novembro = comissão dos pagamentos que os alunos fizeram em novembro, como vem no relatório da instituição. A tela abre no último mês com relatório importado.",
+        "Em Ciclo, escolha um ciclo do Dashboard Comercial (ex.: 26.1): a tela passa a mostrar só os meses de repasse daquele ciclo e o total dele (repasse, despesas e resultado). Em \"últimos 6 meses\" volta ao normal.",
         "Resultado do mês = repasse − despesas lançadas com competência no mês (mídia, equipe, ferramentas…). Sem despesa lançada, o resultado fica desconhecido, não zero. A tabela dos últimos 6 meses leva a qualquer mês com um clique.",
         "Análise por coorte de matrículas (embaixo): abra para ver os indicadores por turma de matrícula. Escolha o período em Matrículas de/até e clique em Aplicar. Mais filtros abre polo, curso, modalidade, nível, instituição e campanha (digite para buscar).",
         "A seta ao lado de cada número compara com o período anterior; verde é bom, vermelho é ruim (no CAC, subir é ruim).",

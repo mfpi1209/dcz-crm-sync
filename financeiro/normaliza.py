@@ -114,6 +114,16 @@ def soma_meses(d: date, n: int) -> date:
     return date(t // 12, t % 12 + 1, 1)
 
 
+def rotulo_ciclo(nome: str | None) -> str:
+    """Nome do ciclo num formato só: '26.1', '2026.1', '26/1', '2026-1' → '2026/1'. Outro formato fica como veio."""
+    t = (nome or "").strip()
+    m = re.fullmatch(r"(\d{2}|\d{4})\s*[./-]\s*([12])", t)
+    if not m:
+        return t
+    ano = m.group(1) if len(m.group(1)) == 4 else f"20{m.group(1)}"
+    return f"{ano}/{m.group(2)}"
+
+
 def meses_entre(m0: date, m1: date) -> int:
     return (m1.year - m0.year) * 12 + (m1.month - m0.month)
 
