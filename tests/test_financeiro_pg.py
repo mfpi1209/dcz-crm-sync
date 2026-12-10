@@ -275,24 +275,67 @@ def test_turma_vem_do_dashboard_comercial(cur):
     assert (r["turmas"], r["criadas"], r["revisadas"]) == (3, 3, 0)
     cur.execute("SELECT f.rgm, t.codigo_turma, t.nivel FROM fin_matriculas f LEFT JOIN fin_turmas_calendario t "
                 "ON t.chave = f.turma_chave AND t.vigente WHERE f.id = ANY(%s) ORDER BY f.rgm", (list(ids.values()),))
-    assert cur.fetchall() == [("901", "26.2 · Agosto", "Graduação"), ("902", "26.2 · Agosto", "Pós-Graduação"),
-                              ("903", "26.2 · Setembro", "Graduação"),   # sem turma de pós em setembro: vale a da data
+    assert cur.fetchall() == [("901", "2026/2 · Agosto", "Graduação"), ("902", "2026/2 · Agosto", "Pós-Graduação"),
+                              ("903", "2026/2 · Setembro", "Graduação"),   # sem turma de pós em setembro: vale a da data
                               ("904", None, None), ("905", None, None), ("906", "especial", "GRAD")]
     # rodar de novo sem mudança não cria revisão
     assert repo.sincronizar_turmas_comerciais(cur, "teste")["criadas"] == 0
     # 1ª competência informada no Financeiro sobrevive a uma mudança de data no comercial
-    cur.execute("SELECT chave FROM fin_turmas_calendario WHERE vigente AND codigo_turma = '26.2 · Agosto' AND nivel = 'Graduação'")
+    cur.execute("SELECT chave FROM fin_turmas_calendario WHERE vigente AND codigo_turma = '2026/2 · Agosto' AND nivel = 'Graduação'")
     chave = cur.fetchone()[0]
     with pytest.raises(ValueError):
         repo.salvar_turma(cur, {"chave": chave, "primeira_competencia": date(2026, 9, 1)}, "teste", None)
-    repo.salvar_turma(cur, {"chave": chave, "primeira_competencia": date(2026, 9, 1)}, "teste", "boleto em setembro")
+    repo.salvar_turma(cur, {"chave": chave, "primeiro_pagamento": date(2026, 9, 10)}, "teste", "boleto em setembro")
     cur.execute("UPDATE turmas_comercial SET dt_fim = '2026-08-20' WHERE nome = 'Agosto' AND nivel = 'Graduação'")
     r = repo.sincronizar_turmas_comerciais(cur, "teste")
     assert r["revisadas"] == 1
-    cur.execute("SELECT revisao, primeira_competencia, fim_previsto FROM fin_turmas_calendario WHERE chave = %s AND vigente", (chave,))
-    assert cur.fetchone() == (3, date(2026, 9, 1), date(2026, 8, 20))
+    cur.execute("""SELECT revisao, primeira_competencia, primeiro_pagamento, fim_previsto
+                   FROM fin_turmas_calendario WHERE chave = %s AND vigente""", (chave,))
+    assert cur.fetchone() == (3, date(2026, 9, 1), date(2026, 9, 10), date(2026, 8, 20))
     # turma apagada no comercial deixa de valer e a matrícula fica sem turma
     cur.execute("DELETE FROM turmas_comercial WHERE nome = 'Setembro'")
     assert repo.sincronizar_turmas_comerciais(cur, "teste")["removidas"] == 1
     cur.execute("SELECT turma_chave FROM fin_matriculas WHERE id = %s", (ids["903"],))
     assert cur.fetchone()[0] is None
+
+
+def test_resultado_do_mes_do_repasse(cur):
+    from financeiro import painel
+    _regras(cur)
+    _matricula(cur, "42410339", "18")
+    _importar(cur, CAB, [L1, L2])
+    m = painel.ultimo_mes_repasse(cur)
+    assert m is not None
+    r = painel.resultado_mes(cur, m)
+    a = r["atual"]
+    # repasse = comissão reportada dos pagamentos do mês; sem despesa lançada o resultado é desconhecido, não zero
+    assert a["tem_relatorio"] and a["repasse_centavos"] == 6000 and a["alunos_pagantes"] == 1
+    assert a["despesas_centavos"] is None and a["resultado_centavos"] is None
+    assert any("Nenhuma despesa" in x for x in r["avisos"])
+    cur.execute("""INSERT INTO fin_custos (competencia, classe, natureza, valor_centavos, criado_por)
+                   VALUES (%s, 'equipe_comercial', 'recorrente', 2500, 'teste')""", (m,))
+    r = painel.resultado_mes(cur, m)
+    assert (r["atual"]["despesas_centavos"], r["atual"]["resultado_centavos"]) == (2500, 3500)
+    assert any("mídia" in x for x in r["avisos"])                 # sem mídia lançada: despesas incompletas
+    assert r["despesas_por_classe"][0]["rotulo"] == "Equipe comercial"
+    # mês sem relatório fica sem repasse (não zero)
+    vazio = painel.resultado_mes(cur, date(2020, 1, 1))["atual"]
+    assert not vazio["tem_relatorio"] and vazio["repasse_centavos"] is None
+
+
+def test_resultado_por_ciclo_soma_os_meses_do_ciclo(cur):
+    from financeiro import painel
+    _regras(cur)
+    _matricula(cur, "42410339", "18")
+    _importar(cur, CAB, [L1, L2])
+    m = painel.ultimo_mes_repasse(cur)
+    ini, fim = painel.soma_meses(m, -2), painel.soma_meses(m, 3)
+    cur.execute("""INSERT INTO fin_custos (competencia, classe, natureza, valor_centavos, criado_por)
+                   VALUES (%s, 'midia_google', 'aquisicao_direto', 1000, 'teste'), (%s, 'ferramentas', 'recorrente', 700, 'teste')""",
+                (m, ini))
+    r = painel.resultado_mes(cur, m, ini, fim)
+    assert [x["mes"] for x in r["serie"]][0] == ini.strftime("%Y-%m") and len(r["serie"]) == 6
+    t = r["total"]
+    # repasse e despesas somam o que existe; resultado só com os meses completos (repasse e despesa)
+    assert (t["repasse_centavos"], t["despesas_centavos"], t["resultado_centavos"]) == (6000, 1700, 5000)
+    assert (t["meses"], t["meses_com_relatorio"], t["meses_completos"]) == (6, 1, 1)

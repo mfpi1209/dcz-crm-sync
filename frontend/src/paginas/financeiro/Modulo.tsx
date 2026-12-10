@@ -93,7 +93,7 @@ export function ModuloFinanceiro({ area: inicial }: { area?: Area }) {
   const [fresh, setFresh] = useState(0);
   const [detalhe, setDetalhe] = useState<{ titulo: string; m: Livre } | null>(null);
   const abrir = (titulo: string, m: Livre | null | undefined) => m && setDetalhe({ titulo, m });
-  const comFiltro = ["visao", "vida", "rentabilidade", "marketing"].includes(area);
+  const comFiltro = ["vida", "rentabilidade", "marketing"].includes(area);   // na Visão geral a barra fica na análise por coorte
   // CSV respeita filtros E a dimensão escolhida na área
   const exportar: [string, string | null] = area === "visao" ? ["executiva", null] : area === "vida" ? ["permanencia", null]
     : area === "rentabilidade" ? ["rentabilidade", dimRent] : [DIMS_ORIGEM.includes(dimMkt) ? "canal" : "rentabilidade", dimMkt];
@@ -121,7 +121,15 @@ export function ModuloFinanceiro({ area: inicial }: { area?: Area }) {
           {comFiltro && <BarraFiltros valor={filtros} aoAplicar={(f) => { setFiltros(f); setFresh(0); }} aoRecalcular={() => setFresh(Date.now())}
             exportar={exportar} />}
           <ComoUsar pagina={TUTORIAL_MODULO} aba={area} nomeAba={AREAS.find(([k]) => k === area)?.[1]} />
-          {area === "visao" && <AreaVisao filtros={filtros} fresh={fresh} abrir={abrir} irPara={irPara} />}
+          {area === "visao" && (
+            <>
+              <ResultadoDoMes fresh={fresh} irPara={irPara} aoRecalcular={() => setFresh(Date.now())} />
+              <AnaliseCoorte barra={<BarraFiltros valor={filtros} aoAplicar={(f) => { setFiltros(f); setFresh(0); }}
+                aoRecalcular={() => setFresh(Date.now())} exportar={exportar} />}>
+                <AreaVisao filtros={filtros} fresh={fresh} abrir={abrir} irPara={irPara} />
+              </AnaliseCoorte>
+            </>
+          )}
           {area === "vida" && <AreaVida filtros={filtros} fresh={fresh} abrir={abrir} />}
           {area === "rentabilidade" && <AreaRentabilidade filtros={filtros} fresh={fresh} abrir={abrir} dim={dimRent} setDim={setDimRent} />}
           {area === "marketing" && <AreaMarketing filtros={filtros} fresh={fresh} abrir={abrir} dim={dimMkt} setDim={setDimMkt} irPara={irPara} />}
@@ -220,6 +228,130 @@ function Cobertura1({ d }: { d?: Livre }) {
 
 // ── 1. Visão executiva ─────────────────────────────────────────────────────
 const EVOLUCOES: [string, string][] = [["matriculas", "Matrículas"], ["cac", "CAC"], ["ltv", "LTV"], ["contribuicao", "Contribuição"], ["retorno", "Retorno s/ aquisição"]];
+
+// ── 1. Visão geral: resultado do mês do repasse (principal) + análise por coorte (recolhida) ──
+const somaMes = (m: string, n: number) => {
+  const [a, mm] = m.split("-").map(Number);
+  const t = a * 12 + (mm - 1) + n;
+  return `${Math.floor(t / 12)}-${String((t % 12) + 1).padStart(2, "0")}`;
+};
+const NOME_MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
+const mesExtenso = (m: string) => `${NOME_MES[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}`;
+
+function ResultadoDoMes({ fresh, irPara, aoRecalcular }: { fresh: number; irPara: IrPara; aoRecalcular: () => void }) {
+  const [mes, setMes] = useState("");
+  const [ciclo, setCiclo] = useState("");
+  const q = useQuery({
+    queryKey: ["financeiro", "mes", ciclo, mes, fresh],
+    queryFn: () => req(`${B}/mes?${new URLSearchParams({ ...(ciclo ? { ciclo } : {}), ...(mes ? { mes } : {}), ...(fresh ? { fresh: "1" } : {}) })}`)
+      .then((j) => j.data as Livre),
+  });
+  const d = q.data;
+  const atual: string = mes || d?.mes || "";
+  const a: Livre = d?.atual || {};
+  const p: Livre = d?.anterior || {};
+  const variacao = (k: string) => {
+    if (nulo(a[k]) || nulo(p[k]) || !Number(p[k])) return null;
+    return { anterior: p[k], variacao_pct: Math.round(((Number(a[k]) - Number(p[k])) / Math.abs(Number(p[k]))) * 1000) / 10 };
+  };
+  const reais = (v: unknown, vazio: string) => (nulo(v) ? vazio : centavos(v));
+  const serie: Livre[] = d?.serie || [];
+  const ultimo = d?.ultimo_mes_com_repasse as string | undefined;
+  const cic: Livre | null = d?.ciclo || null;
+  const ciclos: Livre[] = d?.ciclos || [];
+  const tot: Livre = d?.total || {};
+  const piso = cic ? String(cic.inicio) : "";
+  const teto = cic ? String(cic.fim) : ultimo || "";
+  return (
+    <Cartao titulo={atual ? `Resultado do repasse de ${mesExtenso(atual)}` : "Resultado do mês do repasse"}
+      nota="Repasse do mês = comissão dos pagamentos que os alunos fizeram no mês, como vem no relatório da instituição. Resultado = repasse − despesas lançadas com competência no mês (mídia, equipe, ferramentas…). Empresa toda; as setas comparam com o mês anterior."
+      acoes={
+        <div className="flex flex-wrap items-end gap-2">
+          <label><span className="rotulo">Ciclo</span>
+            <select className="controle" value={ciclo} onChange={(e) => { setCiclo(e.target.value); setMes(""); }}>
+              <option value="">últimos 6 meses</option>
+              {ciclos.map((c) => <option key={String(c.nome)} value={String(c.nome)}>{String(c.rotulo || c.nome)}</option>)}
+            </select></label>
+          <button type="button" className="controle" aria-label="Mês anterior" disabled={!atual || (!!piso && atual <= piso)} onClick={() => setMes(somaMes(atual, -1))}>◀</button>
+          <label><span className="rotulo">Repasse de</span>
+            <input type="month" className="controle" value={atual} min={piso || undefined} max={cic ? teto : undefined}
+              onChange={(e) => e.target.value && setMes(e.target.value)} /></label>
+          <button type="button" className="controle" aria-label="Próximo mês" disabled={!atual || (!!teto && atual >= teto)} onClick={() => setMes(somaMes(atual, 1))}>▶</button>
+          {!cic && ultimo && atual !== ultimo && <button type="button" className="controle" onClick={() => setMes(ultimo)}>Último repasse</button>}
+          <button type="button" className="controle" title="Calcula de novo agora, sem esperar o cache de 5 minutos" onClick={aoRecalcular}>Recalcular</button>
+        </div>
+      }>
+      {q.isLoading || q.isError || !d ? <Estado carregando={q.isLoading} erro={q.isError ? textoErro(q.error) : null} /> : (
+        <div className="flex flex-col gap-4">
+          {(d.avisos || []).map((t: string) => (
+            <div key={t} className="caixa-aviso" data-tom="warn" role="status">{t}{" "}
+              {t.includes("Importação") && <button type="button" className="underline" onClick={() => irPara("admin", "importacao")}>importar</button>}
+              {(t.includes("despesa") || t.includes("mídia")) && <button type="button" className="underline" onClick={() => irPara("receitas")}>lançar despesas</button>}
+            </div>
+          ))}
+          {cic && (
+            <div className="caixa-aviso" data-tom="neutral" role="status" aria-label="Total do ciclo">
+              <b>Ciclo {String(cic.rotulo || cic.nome)}</b> ({mesExtenso(String(cic.inicio))} a {mesExtenso(String(cic.fim))}):
+              {" "}repasse <b>{reais(tot.repasse_centavos, "sem relatório")}</b>
+              {" "}· despesas <b>{reais(tot.despesas_centavos, "não lançadas")}</b>
+              {" "}· resultado <b>{reais(tot.resultado_centavos, "desconhecido")}</b>
+              {" "}· {Number(tot.matriculas_novas || 0).toLocaleString("pt-BR")} matrículas novas.
+              {Number(tot.meses_completos) < Number(tot.meses) && (
+                <span style={{ color: "var(--text-muted)" }}> O resultado soma só os {tot.meses_completos} de {tot.meses} meses com repasse e despesas lançados.</span>
+              )}
+            </div>
+          )}
+          <div className="fin-kpis-exec">
+            <KpiDestaque destaque titulo="Repasse do mês" texto={reais(a.repasse_centavos, "sem relatório")} variacao={variacao("repasse_centavos")}
+              sub={nulo(a.pago_alunos_centavos) ? undefined : <>alunos pagaram {centavos(a.pago_alunos_centavos)}</>} />
+            <KpiDestaque destaque titulo="Despesas do mês" texto={reais(a.despesas_centavos, "não lançadas")} variacao={variacao("despesas_centavos")} inverso />
+            <KpiDestaque destaque titulo="Resultado do mês" texto={reais(a.resultado_centavos, "desconhecido")} variacao={variacao("resultado_centavos")}
+              sub={nulo(a.resultado_centavos) ? "falta repasse ou despesas" : `mês anterior: ${reais(p.resultado_centavos, "—")}`} />
+            <KpiDestaque destaque titulo="Alunos pagantes" texto={nulo(a.alunos_pagantes) ? "sem relatório" : Number(a.alunos_pagantes).toLocaleString("pt-BR")}
+              variacao={variacao("alunos_pagantes")} />
+            <KpiDestaque destaque titulo="Repasse médio por aluno" texto={reais(a.repasse_medio_centavos, "sem relatório")} variacao={variacao("repasse_medio_centavos")} />
+            <KpiDestaque destaque titulo="Matrículas novas no mês" texto={Number(a.matriculas_novas || 0).toLocaleString("pt-BR")} variacao={variacao("matriculas_novas")} />
+          </div>
+          <div className="grid gap-5 xl:grid-cols-2">
+            <div>
+              <p className="rotulo mb-2">{cic ? `Meses do ciclo ${cic.rotulo || cic.nome}` : "Últimos 6 meses"}</p>
+              <GraficoFin tipo="bar" descricao={cic ? `Repasse, despesas e resultado dos meses do ciclo ${cic.rotulo || cic.nome}` : "Repasse, despesas e resultado dos últimos 6 meses"} rotulos={serie.map((x) => String(x.mes))} series={[
+                { rotulo: "Repasse", dados: serie.map((x) => emReais(x.repasse_centavos)) },
+                { rotulo: "Despesas", dados: serie.map((x) => emReais(x.despesas_centavos)) },
+                { rotulo: "Resultado", dados: serie.map((x) => emReais(x.resultado_centavos)) },
+              ]} />
+            </div>
+            <div className="flex flex-col gap-3">
+              <p className="rotulo">Despesas do mês</p>
+              <Tabela<Livre> linhas={d.despesas_por_classe || []} vazio="Nenhuma despesa lançada neste mês." colunas={[
+                ["Despesa", (x) => x.rotulo], ["Valor", (x) => centavos(x.valor_centavos)],
+              ]} />
+            </div>
+          </div>
+          <Tabela linhas={[...serie].reverse()} chave={(x) => String(x.mes)} colunas={[
+            ["Mês do repasse", (x) => <button type="button" className="underline" onClick={() => setMes(String(x.mes))}>{mesExtenso(String(x.mes))}</button>],
+            ["Repasse", (x) => reais(x.repasse_centavos, "sem relatório")],
+            ["Despesas", (x) => reais(x.despesas_centavos, "não lançadas")],
+            ["Resultado", (x) => reais(x.resultado_centavos, "—")],
+            ["Alunos pagantes", (x) => (nulo(x.alunos_pagantes) ? "—" : Number(x.alunos_pagantes).toLocaleString("pt-BR"))],
+            ["Matrículas novas", (x) => Number(x.matriculas_novas || 0).toLocaleString("pt-BR")],
+          ]} />
+        </div>
+      )}
+    </Cartao>
+  );
+}
+
+/** Análise por coorte de matrículas: em segundo plano, só calcula quando aberta. */
+function AnaliseCoorte({ barra, children }: { barra: ReactNode; children: ReactNode }) {
+  const [aberto, setAberto] = useState(false);
+  return (
+    <details className="cartao p-4" open={aberto} onToggle={(e) => setAberto((e.target as HTMLDetailsElement).open)}>
+      <summary className="cursor-pointer font-semibold">Análise por coorte de matrículas (CAC, LTV, permanência, payback)</summary>
+      {aberto && <div className="mt-3 flex flex-col gap-4">{barra}{children}</div>}
+    </details>
+  );
+}
 
 function AreaVisao({ filtros, fresh, abrir, irPara }: PropsArea & { irPara: IrPara }) {
   const q = useDash("executiva", filtros, fresh);

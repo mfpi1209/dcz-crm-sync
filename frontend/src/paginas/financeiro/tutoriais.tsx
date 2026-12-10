@@ -34,7 +34,7 @@ export const TUTORIAL_FINANCEIRO: Pagina = {
         "Regras de comissão: cada regra diz o % que a Eduit ganha (ex.: 30% EAD, 25% demais). Toda regra nasce como rascunho.",
         "Antes de publicar uma regra, clique em Simular: mostra quantos pagamentos mudam e quanto muda a comissão. Só então Publicar.",
         "Para mudar uma regra publicada, crie uma nova com a data de início; a antiga continua valendo para o passado.",
-        "Calendário: as turmas e ciclos são os do Dashboard Comercial. Clique em Atualizar turmas do Dashboard Comercial; a matrícula entra na turma pela data de confirmação. Aqui só se informa a 1ª competência de cobrança (opcional).",
+        "Calendário: as turmas e ciclos são os do Dashboard Comercial. Clique em Atualizar turmas do Dashboard Comercial; a matrícula entra na turma pela data de confirmação. Aqui só se informa a data do 1º pagamento de cada turma (opcional): ela define o mês de cada parcela.",
         "Gasto de mídia do mês: escolha o mês e digite o total gasto no Google Ads e no Meta (como aparece nas plataformas). Clique em Lançar gasto do mês.",
         "Custos de aquisição e manutenção: lance equipe comercial, ferramentas, atendimento etc. Entram no CAC completo e no LTV de contribuição.",
         "Parâmetros e bases: depois de importar, clique em Sincronizar matrículas (traz os alunos do painel) e em Gerar atribuição (traz a campanha de cada aluno do Bwipo).",
@@ -255,9 +255,12 @@ export const TUTORIAL_MODULO: Pagina = {
   ],
   abas: {
     visao: {
-      serve: "Resumo executivo: 6 números principais (matrículas, CAC operacional, LTV de contribuição, resultado, permanência e payback), evolução por coorte e comparação com o período anterior na mesma maturidade.",
+      serve: "Resultado de cada mês do repasse: quanto entrou de repasse, quanto foi gasto e o que sobrou. Embaixo, recolhida, a análise por coorte de matrículas (CAC, LTV, permanência e payback).",
       passos: [
-        "Escolha o período em Matrículas de/até e clique em Aplicar. Mais filtros abre polo, curso, modalidade, nível, instituição e campanha (digite para buscar).",
+        "Em Repasse de, escolha o mês (ou use ◀ ▶). Repasse de novembro = comissão dos pagamentos que os alunos fizeram em novembro, como vem no relatório da instituição. A tela abre no último mês com relatório importado.",
+        "Em Ciclo, escolha um ciclo do Dashboard Comercial (ex.: 26.1): a tela passa a mostrar só os meses de repasse daquele ciclo e o total dele (repasse, despesas e resultado). Em \"últimos 6 meses\" volta ao normal.",
+        "Resultado do mês = repasse − despesas lançadas com competência no mês (mídia, equipe, ferramentas…). Sem despesa lançada, o resultado fica desconhecido, não zero. A tabela dos últimos 6 meses leva a qualquer mês com um clique.",
+        "Análise por coorte de matrículas (embaixo): abra para ver os indicadores por turma de matrícula. Escolha o período em Matrículas de/até e clique em Aplicar. Mais filtros abre polo, curso, modalidade, nível, instituição e campanha (digite para buscar).",
         "A seta ao lado de cada número compara com o período anterior; verde é bom, vermelho é ruim (no CAC, subir é ruim).",
         "Os demais indicadores ficam em \"Mais indicadores\". Na Evolução por coorte, troque entre matrículas, CAC, LTV, contribuição e retorno.",
         "O padrão é o último mês fechado (o mês corrente ainda não tem relatório de repasse).",

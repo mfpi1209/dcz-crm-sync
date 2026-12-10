@@ -20,6 +20,25 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Site:** nomes amigáveis (Cruzeiro EAD, Eduit, ead.eduit, soead) pelo `contact_source`, depois `utm_source`, depois domínio do referrer; `ead.eduit` é testado antes de Eduit.
 - **O que não muda:** período maduro de 10 dias, atribuição e cache de 3 min das rotas.
 
+### 2026-12-10 — Financeiro / Visão geral: filtro de ciclo no resultado do mês do repasse
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** filtro de ciclo; no ciclo 2026/2 aparecem os meses de repasse dele, no 2026/1 os dele, e assim por diante.
+- **Regra:** os ciclos são os do Dashboard Comercial (`ciclos_comercial`, `dt_inicio`/`dt_fim`; `painel.ciclos_comerciais`). O ciclo é uma **janela de meses do repasse** (mês do pagamento do aluno dentro do ciclo); **não** filtra alunos que entraram naquele ciclo. `GET /api/financeiro/mes?ciclo=<nome>&mes=` devolve a série com os meses do ciclo, o `total` (repasse e despesas somam o que existe; resultado soma só os meses completos, com repasse e despesa; `meses_completos` diz quantos) e `ciclos`. Sem `mes` (ou mês fora do ciclo), abre no último mês do ciclo que já tem relatório. Sem ciclo, continua com os 6 meses até o mês.
+- **Nome padronizado:** `normaliza.rotulo_ciclo` mostra todo ciclo como `AAAA/S` ('26.1', '2026.1', '26/1' → '2026/1'; outro formato fica como veio). Vale no filtro (`rotulo`; o valor enviado continua o `nome` original) e no código das turmas do calendário (`2026/2 · Agosto`). Na primeira "Atualizar turmas" depois disso, cada turma cujo nome mudou ganha uma revisão (a data do 1º pagamento é mantida). O cadastro do Dashboard Comercial não é alterado.
+- **Tela:** select "Ciclo" (padrão "últimos 6 meses") antes de "Repasse de"; com ciclo, ◀ ▶ e o campo de mês ficam presos ao ciclo, aparece a faixa "Total do ciclo" e o gráfico vira "Meses do ciclo <nome>".
+- **Testes:** `tests/test_financeiro_pg.py::test_resultado_por_ciclo_soma_os_meses_do_ciclo`, `frontend/src/paginas/financeiro/Modulo.test.tsx` ("filtro de ciclo pede os meses do ciclo e mostra o total dele").
+### 2026-12-10 — Financeiro: data do 1º pagamento de cada turma
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** informar a data completa do 1º pagamento de cada turma, no lugar do mês ("1ª competência").
+- **Regra:** nova coluna `fin_turmas_calendario.primeiro_pagamento DATE` (`ALTER ... ADD COLUMN IF NOT EXISTS` em `sql/financeiro_up.sql`). Em `salvar_turma`, quando ela vem, a `primeira_competencia` passa a ser o mês dela (o cálculo da competência de cada parcela continua igual: 1ª competência + parcela − 1). A data é carregada nas revisões feitas por "Atualizar turmas do Dashboard Comercial". Na tela, o campo é "Data do 1º pagamento" (obrigatório no formulário) e a coluna "1º pagamento" mostra dd/mm/aaaa com um botão Editar em cada linha (abre a data na própria linha e pede o motivo ao salvar); uma turma antiga que só tem o mês aparece como "mês MM/AAAA".
+- **O que não muda:** revisão com motivo e auditoria; `primeira_competencia` continua no banco e na API.
+- **Testes:** `tests/test_financeiro_pg.py::test_turma_vem_do_dashboard_comercial`.
+### 2026-12-10 — Financeiro / Visão geral: filtro principal = mês do repasse
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o filtro que importa é o mês do repasse ("repasse de novembro → o resultado"); o filtro de coorte de matrículas fica em segundo plano.
+- **Regra:** mês do repasse = **mês do pagamento do aluno** (como vem o relatório da instituição), não a data em que o dinheiro caiu. `GET /api/financeiro/mes?mes=AAAA-MM` (`painel.resultado_mes`, cache de 5 min): repasse = comissão reportada vigente dos pagamentos do mês; despesas = `fin_custos` ativos com competência no mês; resultado = repasse − despesas; alunos pagantes = RGMs distintos; matrículas novas = confirmadas no mês; 6 meses de série. Escopo empresa toda (sem filtros de polo/curso). Sem relatório → repasse nulo; sem despesa lançada → despesas e resultado nulos (nunca zero); sem mídia lançada → aviso de despesas incompletas. Sem `mes`, abre no último mês com relatório.
+- **Tela:** a Visão geral abre no cartão "Resultado do repasse de <mês>" (◀ ▶, Último repasse, Recalcular). A análise por coorte (barra Matrículas de/até, Dados até, Canal, Mais filtros e os indicadores CAC/LTV/permanência/payback) fica num bloco recolhido e só calcula quando aberto. Vida útil, Rentabilidade e Marketing seguem com a barra de coorte no topo.
+- **Testes:** `tests/test_financeiro_pg.py::test_resultado_do_mes_do_repasse`, `frontend/src/paginas/financeiro/Modulo.test.tsx` ("visão geral abre no resultado do mês do repasse…").
 ### 2026-12-10 — Campanhas: aba Rastreio sobre o Supabase `campanhas_google`
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** uma página com todo o rastreio dos leads dos sites (Cruzeiro EAD, Eduit, ead.eduit, soead): o que veio de campanha, o que é orgânico (sem rastro = orgânico), recadastros e qual canal levou a matrícula.
