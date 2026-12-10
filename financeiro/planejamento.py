@@ -135,7 +135,8 @@ def sugerir_premissas(cur, de: date, ate: date, corte: date, filtros: dict) -> d
                                     "nenhum repasse conciliado")
     cur.execute("""SELECT AVG((EXTRACT(YEAR FROM fim_previsto) - EXTRACT(YEAR FROM inicio_aulas)) * 12
                               + EXTRACT(MONTH FROM fim_previsto) - EXTRACT(MONTH FROM inicio_aulas) + 1), COUNT(*)
-                   FROM fin_turmas_calendario WHERE vigente AND fim_previsto IS NOT NULL""")
+                   FROM fin_turmas_calendario
+                   WHERE vigente AND fim_previsto IS NOT NULL AND chave NOT LIKE 'com-%%' AND chave NOT LIKE 'ciclo-%%'""")
     dur, n_t = cur.fetchone()
     s["duracao_meses"] = _sug(int(_q(dur, "1")) if dur is not None else None, "estimativa",
                               f"média de {n_t} turmas do calendário (início das aulas → fim previsto)",

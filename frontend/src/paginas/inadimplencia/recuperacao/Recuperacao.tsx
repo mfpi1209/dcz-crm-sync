@@ -93,6 +93,8 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
 
   const resumo = resumoQ.data;
   const pctEsp = resumo?.pct_repasse_especulado ?? 30;
+  // Só admin vê valores (R$, repasse, lista de alunos): o servidor diz se a resposta veio completa.
+  const completo = resumo?.completo === true;
   const pos = resumo?.posicao ?? null;
   const opcoesLista = (pos?.tabela ?? []).flatMap((t) => {
     const pontos = resumo?.series.find((s) => s.competencia === t.competencia)?.pontos ?? [];
@@ -112,7 +114,7 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
               {fmtData(r.data)}
             </label>
           ))}
-          {ultimaRodada && (
+          {ultimaRodada && completo && (
             <button type="button" className="controle text-xs" disabled={apagar.isPending} onClick={pedirApagar}>
               {`Apagar última rodada (${fmtData(ultimaRodada.data)})`}
             </button>
@@ -172,12 +174,16 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
       ) : (
         <>
           <p className="text-xs -mb-3" style={{ color: "var(--text-muted)" }}>Posição em {fmtData(pos.data)}</p>
-          <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
-            <Indicador rotulo="Devendo" valor={fmt(pos.cartoes.alunos_devendo)} rodape={`${reais(pos.cartoes.repasse_aberto)} de repasse em aberto`} />
+          <div className={`grid grid-cols-2 ${completo ? "lg:grid-cols-5" : "lg:grid-cols-4"} gap-4`}>
+            <Indicador
+              rotulo="Devendo"
+              valor={fmt(pos.cartoes.alunos_devendo)}
+              rodape={completo ? `${reais(pos.cartoes.repasse_aberto)} de repasse em aberto` : "alunos com fatura em aberto"}
+            />
             <Indicador rotulo="Pagaram" valor={fmt(pos.cartoes.pagaram)} rodape="desde a rodada anterior" />
             <Indicador rotulo="Saíram do curso" valor={fmt(pos.cartoes.sairam)} rodape="desde a rodada anterior" />
             <Indicador rotulo="Sem matrícula encontrada" valor={fmt(pos.cartoes.sem_matricula)} rodape="fora do Matriculados" />
-            {pos.cartoes.repasse_recuperado >= 1_000_000 ? (
+            {!completo ? null : pos.cartoes.repasse_recuperado >= 1_000_000 ? (
               <Indicador
                 rotulo="Repasse recuperado"
                 valor={`R$ ${(pos.cartoes.repasse_recuperado / 1_000_000).toFixed(2).replace(".", ",")} mi`}
@@ -190,11 +196,15 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
 
           <div className="text-xs flex flex-col gap-1" style={{ color: "var(--text-muted)" }}>
             <p>“Pagou” inclui acordos e renegociações: a planilha não diferencia.</p>
-            <p>{`Repasse em aberto é especulação: ${pctEsp}% de repasse sobre o valor em aberto (que inclui juros).`}</p>
-            <p>
-              Repasse recuperado é o valor real da planilha de comissão, só de quem saiu da inadimplência pagando (quem
-              saiu de vários meses tem o repasse dividido entre eles). O teto por mês é a dívida × % real de repasse do aluno.
-            </p>
+            {completo && (
+              <>
+                <p>{`Repasse em aberto é especulação: ${pctEsp}% de repasse sobre o valor em aberto (que inclui juros).`}</p>
+                <p>
+                  Repasse recuperado é o valor real da planilha de comissão, só de quem saiu da inadimplência pagando (quem
+                  saiu de vários meses tem o repasse dividido entre eles). O teto por mês é a dívida × % real de repasse do aluno.
+                </p>
+              </>
+            )}
           </div>
 
           <QuadrosPorMes
@@ -203,6 +213,9 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
             resumo={resumo}
             metrica={{ campo: "alunos_devendo", formatar: fmt, melhorQuando: "cai", variacao: "pct" }}
           />
+          {/* Daqui para baixo há valores do que a empresa ganha: só admin (10/12/2026). O servidor nem manda os campos. */}
+          {completo && (
+          <>
           <QuadrosPorMes
             titulo="Repasse em aberto (R$)"
             icone="payments"
@@ -274,6 +287,8 @@ export function Recuperacao({ seletor }: { seletor: ReactNode }) {
 
           {opcoesLista.length > 0 && (
             <ListaAlunos key={`${pos.data}|${opcoesLista.map((o) => `${o.competencia}:${o.rodadaId}`).join(",")}`} opcoes={opcoesLista} />
+          )}
+          </>
           )}
         </>
       )}

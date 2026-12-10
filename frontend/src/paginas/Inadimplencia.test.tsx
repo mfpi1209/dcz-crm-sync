@@ -787,6 +787,7 @@ const H_RESUMO = {
     }],
   },
   pct_repasse_especulado: 30,
+  completo: true,
 };
 const H_ALUNOS = {
   alunos: [{ rgm: "50000001", nome: "Ana", polo: "Polo", curso: "ADM", competencia: "2026-08", valor_aberto: 0, valor_anterior: 100, situacao: "pagou", situacao_matriculado: "EM CURSO" }],
@@ -945,6 +946,39 @@ describe("Inadimplência: seletor Atual | Histórico", () => {
     await screen.findByRole("group", { name: "Repasse recuperado" });
     expect(cartao("Repasse recuperado").getByText("R$ 1,48 mi")).toBeTruthy();
     expect(cartao("Repasse recuperado").getByText("R$ 1.481.267,74 · planilha de comissão")).toBeTruthy();
+  });
+
+  it("quem não é admin vê só quantidades: cartões sem valores e só o bloco Alunos devendo", async () => {
+    const semValores = {
+      rodadas: H_RESUMO.rodadas,
+      competencias: H_RESUMO.competencias,
+      series: [{ competencia: "2026-08", label: "Agosto/2026", pontos: [
+        { rodada_id: 1, data: "2026-12-09", competencia: "2026-08", alunos_devendo: 10, pct_recuperado_alunos: 0 },
+        { rodada_id: 2, data: "2027-01-09", competencia: "2026-08", alunos_devendo: 7, pct_recuperado_alunos: 30 },
+      ] }],
+      posicao: {
+        data: "2027-01-09",
+        cartoes: { alunos_devendo: 7, pagaram: 3, sairam: 1, sem_matricula: 0, entraram: 0 },
+        tabela: [{ competencia: "2026-08", label: "Agosto/2026", base_alunos: 10, alunos_devendo: 7, pagaram_total: 3,
+                   sairam_total: 1, sem_matricula_total: 0, pct_recuperado_alunos: 30 }],
+      },
+      completo: false,
+    };
+    await abrirHistorico(semValores);
+    await screen.findByRole("group", { name: "Devendo" });
+    expect(cartao("Devendo").getByText("7")).toBeTruthy();
+    expect(cartao("Devendo").queryByText(/R\$/)).toBeNull();
+    expect(screen.getByRole("group", { name: "Pagaram" })).toBeTruthy();
+    expect(screen.queryByRole("group", { name: "Repasse recuperado" })).toBeNull();
+    expect(screen.getByRole("region", { name: "Alunos devendo" })).toBeTruthy();
+    expect(screen.queryByRole("region", { name: "Repasse em aberto (R$)" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "% recuperado" })).toBeNull();
+    expect(screen.queryByRole("table", { name: "Recuperação por competência" })).toBeNull();
+    expect(screen.queryByRole("region", { name: "Alunos" })).toBeNull();
+    expect(screen.queryByRole("button", { name: /Apagar última rodada/ })).toBeNull();
+    expect(screen.queryByText(/Repasse/)).toBeNull();
+    expect(screen.queryByText(/R\$/)).toBeNull();
+    expect(urlsHistorico("alunos")).toEqual([]);
   });
 
   it("notas sobre acordos e juros ficam visíveis", async () => {

@@ -63,6 +63,8 @@ export interface Resumo {
     tabela: LinhaTabela[];
   };
   pct_repasse_especulado: number;
+  /** false para quem não é admin: o servidor tira os valores (R$, repasse) da resposta. */
+  completo?: boolean;
 }
 
 export interface AlunoHistorico {
