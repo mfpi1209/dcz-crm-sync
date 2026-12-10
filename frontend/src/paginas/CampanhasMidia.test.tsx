@@ -68,9 +68,10 @@ const it_ = (chave: string, leads: number, matriculas: number, matLeads = 0) => 
 });
 const MIDIA = {
   ok: true,
-  google: { por_campanha: [it_("camp-a", 100, 2, 7), it_("camp-b", 50, 9)], por_curso: [], por_modalidade: [] },
+  google: { por_campanha: [it_("camp-a", 100, 2, 7), it_("camp-b", 50, 9)], por_curso: [], por_modalidade: [], por_site: [it_("cruzeirodosul.edu.br", 120, 10), it_("(sem site)", 30, 1)] },
   meta: { por_anuncio: [it_("ad-1", 10, 1)], por_conjunto: [it_("conj-1", 10, 1)], por_campanha: [it_("meta-c", 10, 1)], por_curso: [], por_modalidade: [] },
   whatsapp_site: { fonte: "leads_midia.ref", conversas_com_ref: 4, por_ref: [it_("site-home", 4, 1)], por_curso: [], por_modalidade: [] },
+  periodo: { maduras_ini: "2026-10-01", maduras_fim: "2026-11-29", maturando_ini: "2026-11-30", maturando_fim: "2026-12-10", dias_maturacao: 10 },
 };
 const ACEITE = {
   ok: true,
@@ -192,6 +193,28 @@ describe("Campanhas (Hoje, Funil, Mídia, Conferência)", () => {
     fireEvent.click(screen.getByRole("button", { name: "Google Ads" }));
     fireEvent.change(screen.getByRole("searchbox"), { target: { value: "CAMP-A" } });
     expect(screen.getAllByTestId("ranking-linha")).toHaveLength(1);
+  });
+
+  it("Mídia: mostra o período considerado (data de entrada do lead)", async () => {
+    abrir();
+    await aba("Mídia");
+    const p = await screen.findByTestId("midia-periodo");
+    expect(p.textContent).toContain("01/10/2026 a 29/11/2026");
+    expect(p.textContent).toContain("matrículas até hoje");
+    expect(p.textContent).toContain("30/11/2026 a 10/12/2026");
+  });
+
+  it("Mídia: dimensão Site no Google e no Meta, não no WhatsApp", async () => {
+    abrir();
+    await aba("Mídia");
+    await screen.findAllByTestId("ranking-linha");
+    fireEvent.click(screen.getByRole("button", { name: "Site" }));
+    const linhas = screen.getAllByTestId("ranking-linha");
+    expect(within(linhas[0]).getAllByRole("cell")[0].textContent).toBe("cruzeirodosul.edu.br");
+    fireEvent.click(screen.getByRole("button", { name: "Meta Ads" }));
+    expect(screen.getByRole("button", { name: "Site" })).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "WhatsApp do site" }));
+    expect(screen.queryByRole("button", { name: "Site" })).toBeNull();
   });
 
   it("Mídia: clicar no cabeçalho reordena", async () => {

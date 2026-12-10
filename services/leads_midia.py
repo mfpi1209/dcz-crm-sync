@@ -18,6 +18,7 @@ CHAVES_MIDIA: tuple[str, ...] = (
     "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term",
     "gclid", "ctwa_clid", "meta_ad_id",
     "ad_campanha_nome", "ad_conjunto_nome", "ad_nome",
+    "referrer",  # página de onde o lead veio (bwipo_contact_ads.referrer): dá o site na aba Mídia
 )
 
 # Chaves que têm coluna de segundo toque (`<chave>_2`).
@@ -71,6 +72,7 @@ CREATE INDEX IF NOT EXISTS idx_leads_midia_origem ON leads_midia (origem_lead);
 CREATE INDEX IF NOT EXISTS idx_leads_midia_utm_campaign ON leads_midia (utm_campaign);
 CREATE INDEX IF NOT EXISTS idx_leads_midia_meta_ad ON leads_midia (meta_ad_id);
 CREATE INDEX IF NOT EXISTS idx_leads_midia_rgm ON leads_midia (rgm);
+ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS referrer TEXT;
 """
 
 

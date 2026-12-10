@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas, aba Mídia: período na tela e dimensão Site
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** dizer na tela qual prazo entra na conta e de qual site são as campanhas.
+- **Período:** `leads_midia_painel.periodo(hoje)` vai na resposta de `/api/campanhas-midia/midia` (`periodo`). Corte pela **data de entrada do lead**: maduras = do início da janela de 12 semanas (nunca antes de 01/10/2026, início da `leads_midia`) até o domingo da última semana fechada há 10 dias; matrículas desses leads contam **até hoje**; maturando = dia seguinte até hoje. A faixa aparece no topo da aba.
+- **Site:** `referrer` (de `bwipo_contact_ads`) entrou em `CHAVES_MIDIA`: gravado na criação, nunca sobrescrito; a coluna é criada com `ALTER TABLE ... ADD COLUMN IF NOT EXISTS` e o job preenche as linhas antigas na próxima rodada. Site = domínio do referrer sem esquema e sem `www` (`_SITE`, regex no SQL); sem domínio → `(sem site)`. Dimensão `por_site` no Google e no Meta; não no WhatsApp do site.
+- **Não muda:** regra dos 10 dias, contagem de matrícula por RGM distinto, demais dimensões.
+
 ### 2026-12-10 — Campanhas: acesso da Vanessa Mikami pelo código
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** liberar a página Campanhas (`campanhas_midia`) para `mikami@eduit.com.br`.

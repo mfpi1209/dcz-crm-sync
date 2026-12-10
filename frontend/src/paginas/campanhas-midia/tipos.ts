@@ -23,10 +23,13 @@ export interface Funil {
 
 export interface Lado { leads: number; matriculas: number; taxa: number | null }
 export interface ItemMidia { chave: string; maduras: Lado; maturando: Lado }
+/** Datas (AAAA-MM-DD) que a aba Mídia considera, pela data de entrada do lead. */
+export interface Periodo { maduras_ini: string; maduras_fim: string; maturando_ini: string; maturando_fim: string; dias_maturacao: number }
 export interface Midia {
   google: Record<string, ItemMidia[]>;
   meta: Record<string, ItemMidia[]>;
   whatsapp_site: Record<string, unknown> & { fonte: string; conversas_com_ref: number };
+  periodo?: Periodo;
 }
 
 export interface ItemAceite {

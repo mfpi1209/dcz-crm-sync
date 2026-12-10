@@ -171,11 +171,11 @@ SEM_NOVA = date(2026, 12, 7)      # ainda maturando
 
 
 def _meta_rows():
-    # (semana, ad_id, ad_nome, conjunto, campanha, curso, modalidade, leads, matriculas)
+    # (semana, ad_id, ad_nome, conjunto, campanha, curso, modalidade, site, leads, matriculas)
     return [
-        (SEM_MADURA, "ad1", "A1", "S1", "C1", "Adm", "grad", 10, 1),
-        (SEM_MADURA, "ad2", "A2", "S1", "C1", "Adm", "grad", 5, 0),
-        (SEM_MADURA, "ad3", "A3", "S2", "C1", "Dir", None, 3, 1),
+        (SEM_MADURA, "ad1", "A1", "S1", "C1", "Adm", "grad", "(sem site)", 10, 1),
+        (SEM_MADURA, "ad2", "A2", "S1", "C1", "Adm", "grad", "cruzeirodosul.edu.br", 5, 0),
+        (SEM_MADURA, "ad3", "A3", "S2", "C1", "Dir", None, "(sem site)", 3, 1),
     ]
 
 
@@ -192,7 +192,7 @@ def test_midia_meta_soma_por_conjunto_e_campanha():
 
 
 def test_midia_google_semana_nova_nao_entra_na_taxa_madura():
-    rows = [(SEM_NOVA, "camp-x", "Adm", "grad", 8, 2)]
+    rows = [(SEM_NOVA, "camp-x", "Adm", "grad", "(sem site)", 8, 2)]
     r = lp.midia(_Cur([("origem_lead = 'google'", rows)]), HOJE_M)["google"]["por_campanha"][0]
     assert r["maduras"] == {"leads": 0, "matriculas": 0, "taxa": None}
     assert r["maturando"] == {"leads": 8, "matriculas": 2, "taxa": 0.25}
@@ -234,3 +234,52 @@ def test_matriculas_contam_por_rgm_e_nao_por_negocio():
     for s in com_matricula:
         assert "count(matricula_em)" not in s
         assert "count(DISTINCT rgm) FILTER (WHERE matricula_em IS NOT NULL)" in s
+
+
+# ---------------------------------------------------------------- Mídia: site e período (10/12/2026)
+
+
+def test_midia_agrupa_por_site_no_google_e_no_meta():
+    g = [
+        (SEM_MADURA, "camp-a", "Adm", "grad", "cruzeirodosul.edu.br", 10, 2),
+        (SEM_MADURA, "camp-b", "Adm", "grad", "cruzeirodosul.edu.br", 5, 1),
+        (SEM_MADURA, "camp-c", "Adm", "grad", "(sem site)", 4, 0),
+    ]
+    cur = _Cur([("origem_lead = 'google'", g), ("origem_lead = 'meta'", _meta_rows())])
+    r = lp.midia(cur, HOJE_M)
+    site_g = {i["chave"]: i["maduras"]["leads"] for i in r["google"]["por_site"]}
+    assert site_g == {"cruzeirodosul.edu.br": 15, "(sem site)": 4}
+    site_m = {i["chave"]: i["maduras"]["leads"] for i in r["meta"]["por_site"]}
+    assert site_m == {"(sem site)": 13, "cruzeirodosul.edu.br": 5}
+    assert all("referrer" in s for s in cur.sqls if "origem_lead = 'google'" in s or "origem_lead = 'meta'" in s)
+
+
+def test_site_tira_esquema_e_www_e_exige_dominio():
+    assert "referrer" in lp._SITE and "www" in lp._SITE and "(sem site)" in lp._SITE
+
+
+def test_periodo_da_midia_hoje_10_12():
+    p = lp.periodo(date(2026, 12, 10))
+    assert p == {
+        "maduras_ini": "2026-10-01", "maduras_fim": "2026-11-29",
+        "maturando_ini": "2026-11-30", "maturando_fim": "2026-12-10",
+        "dias_maturacao": 10,
+    }
+
+
+def test_periodo_segue_a_regra_da_semana_madura():
+    for d in range(1, 29):
+        hoje = date(2026, 12, d)
+        fim = date.fromisoformat(lp.periodo(hoje)["maduras_fim"])
+        assert fim.weekday() == 6
+        assert lp.semana_madura(fim - timedelta(days=6), hoje)
+        assert not lp.semana_madura(fim + timedelta(days=1), hoje)
+
+
+def test_periodo_comeca_na_janela_quando_ela_passa_do_corte():
+    p = lp.periodo(date(2027, 3, 3))
+    assert p["maduras_ini"] == "2026-12-14"  # segunda-feira da 1ª das 12 semanas
+
+
+def test_midia_devolve_o_periodo():
+    assert lp.midia(_Cur([]), HOJE_M)["periodo"] == lp.periodo(HOJE_M)

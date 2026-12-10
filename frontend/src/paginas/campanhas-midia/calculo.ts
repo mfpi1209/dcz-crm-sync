@@ -120,7 +120,10 @@ export const CANAIS = {
 export type Canal = keyof typeof CANAIS;
 
 export const DIMENSOES: Record<Canal, [string, string][]> = {
-  google: [["por_campanha", "Campanha"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
-  meta: [["por_campanha", "Campanha"], ["por_conjunto", "Conjunto"], ["por_anuncio", "Anúncio"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
+  google: [["por_campanha", "Campanha"], ["por_site", "Site"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
+  meta: [["por_campanha", "Campanha"], ["por_conjunto", "Conjunto"], ["por_anuncio", "Anúncio"], ["por_site", "Site"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
   whatsapp: [["por_ref", "Referência"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
 };
+
+/** AAAA-MM-DD -> DD/MM/AAAA (sem fuso: a data já vem no dia de São Paulo). */
+export const fmtData = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
