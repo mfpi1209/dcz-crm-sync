@@ -96,3 +96,68 @@ def test_pct_valor_usa_valor_da_primeira_rodada():
 def test_situacao_por_rgm_em_curso_vence():
     assert situacao_por_rgm([("1", "TRANCADO"), ("1", "EM CURSO"), ("2", ""), ("2", "CANCELADO")]) == {
         "1": "EM CURSO", "2": "CANCELADO"}
+
+# ── Repasse recuperado (planilha de comissão, 09/12/2026) ─────────────────
+
+from datetime import date as _d
+
+from services.inad_historico import DividaPaga, Pagamento, pct_da_descricao, repasse_recuperado
+
+
+def _pg(rgm, dia, comissao, pct=30.0):
+    return Pagamento(rgm=rgm, data=_d(2026, 11, dia), valor_comissao=comissao, pct=pct)
+
+
+def test_pct_da_descricao():
+    assert pct_da_descricao("Comissão por percentual de 30.00% -> Padrão") == 30.0
+    assert pct_da_descricao("Comissão por percentual de 25.00% -> CEB") == 25.0
+    assert pct_da_descricao("qualquer coisa") is None
+
+
+def test_um_mes_so_leva_todo_o_repasse_ate_o_limite_da_divida():
+    dividas = [DividaPaga("1", "2026-08", 200.0, _d(2026, 8, 31))]
+    r = repasse_recuperado(dividas, {"1": [_pg("1", 10, 45.0)]}, _d(2026, 12, 9))
+    assert r == {"2026-08": {"repasse": 45.0, "sem_comissao": 0}}
+
+
+def test_limite_corta_a_mensalidade_corrente_paga_junto():
+    """Pagou agosto (dívida 200, 30% = 60) e a mensalidade de novembro no mesmo mês: só 60 contam."""
+    dividas = [DividaPaga("1", "2026-08", 200.0, _d(2026, 8, 31))]
+    r = repasse_recuperado(dividas, {"1": [_pg("1", 5, 60.0), _pg("1", 20, 55.0)]}, _d(2026, 12, 9))
+    assert r["2026-08"]["repasse"] == 60.0
+
+
+def test_saiu_de_varios_meses_divide_na_proporcao_da_divida():
+    dividas = [DividaPaga("1", "2026-08", 300.0, _d(2026, 8, 31)), DividaPaga("1", "2026-09", 100.0, _d(2026, 9, 30))]
+    r = repasse_recuperado(dividas, {"1": [_pg("1", 10, 80.0)]}, _d(2026, 12, 9))
+    assert r["2026-08"]["repasse"] == 60.0 and r["2026-09"]["repasse"] == 20.0
+
+
+def test_pagamento_antes_da_base_ou_depois_da_rodada_nao_conta():
+    dividas = [DividaPaga("1", "2026-11", 200.0, _d(2026, 11, 30))]
+    r = repasse_recuperado(dividas, {"1": [_pg("1", 15, 50.0)]}, _d(2026, 12, 9))
+    assert r == {"2026-11": {"repasse": 0.0, "sem_comissao": 1}}
+    dividas = [DividaPaga("2", "2026-08", 200.0, _d(2026, 8, 31))]
+    r = repasse_recuperado(dividas, {"2": [_pg("2", 15, 50.0)]}, _d(2026, 11, 10))
+    assert r["2026-08"] == {"repasse": 0.0, "sem_comissao": 1}
+
+
+def test_quem_pagou_sem_comissao_na_planilha_conta_como_sem_comissao():
+    dividas = [DividaPaga("1", "2026-08", 200.0, _d(2026, 8, 31)), DividaPaga("2", "2026-08", 100.0, _d(2026, 8, 31))]
+    r = repasse_recuperado(dividas, {"1": [_pg("1", 10, 30.0)], "2": [_pg("2", 10, 0.0, pct=0.0)]}, _d(2026, 12, 9))
+    assert r["2026-08"] == {"repasse": 30.0, "sem_comissao": 1}
+
+def test_pagamento_so_divide_entre_meses_com_base_anterior_a_ele():
+    """Saiu de agosto (base 31/08) e de novembro (base 30/11); pagou em 15/11: só agosto pode receber."""
+    dividas = [DividaPaga("1", "2026-08", 300.0, _d(2026, 8, 31)), DividaPaga("1", "2026-11", 100.0, _d(2026, 11, 30))]
+    r = repasse_recuperado(dividas, {"1": [_pg("1", 15, 80.0)]}, _d(2026, 12, 9))
+    assert r["2026-08"] == {"repasse": 80.0, "sem_comissao": 0}
+    assert r["2026-11"] == {"repasse": 0.0, "sem_comissao": 1}
+
+def test_corte_da_inadimplencia_e_dia_25_ou_a_segunda_seguinte():
+    """Regra da empresa (09/12): passou do dia 25 (ou da segunda seguinte, se o 25 cai no fim de semana), está inadimplente."""
+    from services.inad_historico import corte_inadimplencia
+
+    assert corte_inadimplencia("2026-11") == _d(2026, 11, 25)  # quarta
+    assert corte_inadimplencia("2026-04") == _d(2026, 4, 27)   # 25 é sábado
+    assert corte_inadimplencia("2026-01") == _d(2026, 1, 26)   # 25 é domingo

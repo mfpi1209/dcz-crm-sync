@@ -31,6 +31,15 @@ export interface TentativaAnterior {
   bloqueio?: { orderId: string; inscricaoSIAA?: string | null; forma?: string; ciclo?: string } | null;
 }
 
+export type EstadoTratativa = "em_analise" | "revisado" | "resolvido";
+
+export interface Tratativa {
+  estado: EstadoTratativa | "pendente";
+  por?: string | null;
+  em?: string | null;
+  nota?: string | null;
+}
+
 export interface Job {
   id: string;
   status: string;
@@ -55,6 +64,10 @@ export interface Job {
   resumo?: { primeiroNome?: string; cpf?: string; curso?: string; polo?: string; forma?: string };
   /** Marcada por um admin como "não vinculou ao SIAA": libera reescrever a inscrição na loja. */
   naoVinculou?: { orderId: string; inscricaoSIAA?: string | null; por?: string | null; em?: string | null; motivo?: string | null } | null;
+  /** Tratativa da equipe (painel): em análise, revisado ou resolvido; sem ela, pendente. */
+  tratativa?: Tratativa | null;
+  /** Histórico das marcações de tratativa (últimas 20). */
+  tratativas?: Tratativa[];
   /** Tirada da lista; só aparece em Fila > Arquivados. */
   arquivado?: { por?: string | null; em?: string | null } | null;
   resultado?: { orderId?: string; polo?: string; linkAluno?: string; linkTipo?: string; inscricaoSIAA?: string; numeroInscricao?: string };

@@ -9,7 +9,7 @@ import { type PontoResumo, type Resumo, dataCurta } from "./tipos";
  * quadros diferentes não se comparam. Usado em "Alunos devendo", "Valor em aberto" e "% recuperado".
  */
 export interface Metrica {
-  campo: "alunos_devendo" | "valor_aberto" | "pct_recuperado_alunos";
+  campo: "alunos_devendo" | "valor_aberto" | "repasse_aberto" | "pct_recuperado_alunos";
   formatar: (v: number) => string;
   /** "cai": queda é boa (devendo, valor). "sobe": alta é boa (% recuperado). */
   melhorQuando: "cai" | "sobe";
@@ -24,7 +24,7 @@ export interface Metrica {
 /** O valor não quebra no meio ("R$" e número juntos); a linha só quebra na seta. */
 const inteiro = (s: string) => s.replace(/ /g, " ");
 
-export function QuadrosPorMes({ titulo, icone, resumo, metrica }: { titulo: string; icone: string; resumo: Resumo; metrica: Metrica }) {
+export function QuadrosPorMes({ titulo, icone, resumo, metrica, nota }: { titulo: string; icone: string; resumo: Resumo; metrica: Metrica; nota?: string }) {
   const cores = paleta();
   return (
     <Cartao titulo={titulo} icone={icone}>
@@ -34,7 +34,7 @@ export function QuadrosPorMes({ titulo, icone, resumo, metrica }: { titulo: stri
         ))}
       </div>
       <p className="text-xs mt-3" style={{ color: "var(--text-muted)" }}>
-        Cada quadro tem a própria escala, para a variação do mês aparecer.
+        {nota ? `${nota} ` : ""}Cada quadro tem a própria escala, para a variação do mês aparecer.
       </p>
     </Cartao>
   );

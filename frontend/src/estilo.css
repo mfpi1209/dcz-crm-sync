@@ -60,6 +60,14 @@
   --grafico-regresso: #f59e0b;
   --grafico-recompra: #06b6d4;
   --grafico-total: #2563eb;
+  /* Campanhas: cor fixa por canal (validada para daltonismo; mesma ordem nos dois temas). */
+  --canal-meta: #3b82f6;
+  --canal-google: #f59e0b;
+  --canal-siaa: #a855f7;
+  --canal-whatsapp: #06b6d4;
+  --canal-organico: #ec4899;
+  --canal-outras: #94a3b8;
+  --canal-pendente: #cbd5e1;
 
   /* Etapas do funil de vendas (mesmas cores do painel atual, nos dois temas). */
   --funil-sem_resposta: #f43f5e;
@@ -126,6 +134,14 @@
   --grafico-regresso: #fbbf24;
   --grafico-recompra: #22d3ee;
   --grafico-total: #93c5fd;
+  /* Campanhas: âmbar e ciano um tom abaixo para caber na faixa de luminosidade do fundo escuro. */
+  --canal-meta: #3b82f6;
+  --canal-google: #d97706;
+  --canal-siaa: #a855f7;
+  --canal-whatsapp: #0891b2;
+  --canal-organico: #ec4899;
+  --canal-outras: #6b7d97;
+  --canal-pendente: #475569;
 }
 
 /* Barras de rolagem e controles nativos seguem o tema (sem a barra branca do

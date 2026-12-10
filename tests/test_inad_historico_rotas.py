@@ -43,6 +43,22 @@ class Memoria:
         self.gravado: dict[tuple[int, str], dict] = {}
         self.bases: dict[str, tuple[int, date, list[dict]]] = {}  # relatórios da aba Atual por competência
 
+    recalculos = 0
+    comissao: list = []
+
+    def recalcular_repasse(self, cur):
+        self.recalculos += 1
+
+    def gravar_comissao(self, cur, linhas, arquivo, usuario):
+        novas = [l for l in linhas if l not in self.comissao]
+        self.comissao.extend(novas)
+        return len(novas)
+
+    def resumo_comissao(self, cur):
+        datas = sorted(l["data_pgto"] for l in self.comissao)
+        return {"pagamentos": len(self.comissao), "de": datas[0].isoformat() if datas else None,
+                "ate": datas[-1].isoformat() if datas else None, "enviado_em": None}
+
     def base_da_atual(self, cur, competencia, antes_de):
         b = self.bases.get(competencia)
         return b if b and b[1] < antes_de else None
@@ -99,8 +115,9 @@ class _Conn:
 @pytest.fixture
 def mem(monkeypatch):
     m = Memoria()
+    m.comissao = []
     for nome in ("rodada_do_dia", "ultima_rodada", "alunos_da_rodada_anterior", "matriculados_do_momento",
-                 "gravar_competencia", "base_da_atual"):
+                 "gravar_competencia", "base_da_atual", "recalcular_repasse", "gravar_comissao", "resumo_comissao"):
         monkeypatch.setattr(dbh, nome, getattr(m, nome))
     monkeypatch.setattr(rota, "get_conn", lambda: _Conn())
     monkeypatch.setattr(rota, "_hoje", lambda: date(2026, 12, 9))
@@ -352,3 +369,67 @@ def test_reenvio_no_mesmo_dia_nao_cria_outra_base(cli, mem):
     d = _envia(cli, [("ago.xlsx", _planilha([("2", AGO, 60.0)]))]).get_json()
     assert sorted(mem.rodadas.values()) == [date(2026, 10, 8), date(2026, 12, 9)]
     assert d["arquivos"][0]["base"] is None and d["arquivos"][0]["pagaram"] == 1  # comparou com a base já gravada
+
+# ── Comissão / repasse (09/12/2026) ──────────────────────────────────────
+
+CAB_COMISSAO = ["Código Instituição", "Nome Instituição", "RGM Aluno", "Nome  do Aluno", "Curso", "Nr. Titulo",
+                "Tipo Titulo", "Data Pgto", "Tipo Pgto.", "Descrição Comissão", "Valor Pago", "Valor Comissão"]
+
+
+def _planilha_comissao(linhas) -> io.BytesIO:
+    wb = openpyxl.Workbook()
+    ws = wb.active
+    ws.append(CAB_COMISSAO)
+    for rgm, dia, pct, pago, comissao in linhas:
+        ws.append([18, "UNICID", int(rgm), "Fulano", "ADM", "26205/06", "MENSALIDADE", datetime(2026, 11, dia), "PIX",
+                   f"Comissão por percentual de {pct:.2f}% -> Padrão", pago, comissao])
+    buf = io.BytesIO()
+    wb.save(buf)
+    buf.seek(0)
+    return buf
+
+
+def test_comissao_upload_le_a_planilha_grava_e_recalcula(cli, mem):
+    arq = _planilha_comissao([("50000001", 10, 30, 200.0, 60.0), ("50000002", 20, 0, 150.0, 0)])
+    r = cli.post("/api/inadimplencia/historico/comissao", data={"file": (arq, "comissao.xlsx")},
+                 content_type="multipart/form-data")
+    d = r.get_json()
+    assert r.status_code == 200 and d["linhas"] == 2 and d["novas"] == 2
+    assert d["comissao"]["de"] == "2026-11-10" and d["comissao"]["ate"] == "2026-11-20"
+    assert mem.recalculos == 1
+    l0 = mem.comissao[0]
+    assert l0["rgm"] == "50000001" and l0["pct"] == 30.0 and l0["valor_comissao"] == 60.0
+    assert l0["data_pgto"] == date(2026, 11, 10) and l0["titulo"] == "26205/06" and l0["forma"] == "PIX"
+    assert "nome" not in " ".join(l0)  # sem o nome do aluno
+
+
+def test_comissao_formato_errado_400(cli, mem):
+    r = cli.post("/api/inadimplencia/historico/comissao", data={"file": (_planilha([("1", AGO, 1.0)]), "x.xlsx")},
+                 content_type="multipart/form-data")
+    assert r.status_code == 400 and "comissão" in r.get_json()["error"].lower() and not mem.comissao
+
+
+def test_comissao_exige_pagina_update(cli, mem, monkeypatch):
+    with cli.session_transaction() as s:
+        s.update(role="consultor", user_id=5)
+    monkeypatch.setattr(permissoes, "tem_alguma_pagina", lambda *p: "inadimplencia" in p)
+    r = cli.post("/api/inadimplencia/historico/comissao",
+                 data={"file": (_planilha_comissao([("50000001", 10, 30, 200.0, 60.0)]), "c.xlsx")},
+                 content_type="multipart/form-data")
+    assert r.status_code == 403 and not mem.comissao
+
+
+def test_upload_da_rodada_recalcula_o_repasse(cli, mem):
+    _envia(cli, [("ago.xlsx", _planilha([("1", AGO, 100.0)]))])
+    assert mem.recalculos == 1
+
+
+def test_resumo_traz_repasse_em_aberto_30_e_repasse_recuperado():
+    linhas = [_linha(1, "2026-12-09", "2026-08", alunos_devendo=7, valor_aberto=1000.0, repasse_recuperado=80.0,
+                     pagou_sem_comissao=2)]
+    d = rota.montar_resumo(linhas)
+    assert d["series"][0]["pontos"][0]["repasse_aberto"] == 300.0
+    t = d["posicao"]["tabela"][0]
+    assert t["repasse_aberto"] == 300.0 and t["repasse_recuperado"] == 80.0 and t["pagou_sem_comissao"] == 2
+    assert d["posicao"]["cartoes"]["repasse_aberto"] == 300.0 and d["posicao"]["cartoes"]["repasse_recuperado"] == 80.0
+    assert d["pct_repasse_especulado"] == 30

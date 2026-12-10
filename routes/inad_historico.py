@@ -26,6 +26,8 @@ from services.inad_historico import SITUACOES, agregar_por_aluno, classificar, r
 inad_historico_bp = Blueprint("inad_historico", __name__)
 
 _EXTENSOES = (".xlsx", ".xlsm")
+# Repasse em aberto é especulação: valor em aberto × este % (pedido do usuário, 09/12/2026).
+PCT_REPASSE_ESPECULADO = 30
 _FORMATO_ERRADO = "Use a planilha 'Alunos com mensalidade em aberto'."
 
 
@@ -148,6 +150,8 @@ def api_inad_historico_upload():
         shutil.rmtree(pasta, ignore_errors=True)
 
     ok = rodada_id is not None
+    if ok:
+        _recalcular_repasse()
     corpo = {"ok": ok, "rodada": {"id": rodada_id, "data": data.isoformat()} if ok else None, "arquivos": resultados}
     if not ok:
         corpo["error"] = "; ".join(f"{a['nome']}: {a['erro']}" for a in resultados)
@@ -185,7 +189,14 @@ def _com_leitura(func):
 
 
 def montar_resumo(linhas: list[dict]) -> dict:
-    """Séries por competência e a posição na data mais recente do filtro."""
+    """Séries por competência e a posição na data mais recente do filtro.
+
+    Repasse (09/12/2026): ``repasse_aberto`` é especulação (valor em aberto × PCT_REPASSE_ESPECULADO);
+    ``repasse_recuperado`` é real, da planilha de comissão (recalculado no upload).
+    """
+    linhas = [{**l, "repasse_aberto": round((l.get("valor_aberto") or 0) * PCT_REPASSE_ESPECULADO / 100, 2),
+               "repasse_recuperado": l.get("repasse_recuperado") or 0, "pagou_sem_comissao": l.get("pagou_sem_comissao") or 0}
+              for l in linhas]
     linhas = sorted(linhas, key=lambda l: (l["data"], l["competencia"]))
     rodadas = sorted({(l["rodada_id"], l["data"]) for l in linhas}, key=lambda r: r[1])
     comps = sorted({l["competencia"] for l in linhas})
@@ -200,12 +211,14 @@ def montar_resumo(linhas: list[dict]) -> dict:
             "cartoes": {"alunos_devendo": soma("alunos_devendo"), "valor_aberto": soma("valor_aberto"),
                         "pagaram": soma("pagaram_rodada"), "valor_pago": soma("valor_pago_rodada"),
                         "sairam": soma("sairam_rodada"), "sem_matricula": soma("sem_matricula_rodada"),
-                        "entraram": soma("entraram_rodada"), "valor_recuperado": soma("valor_recuperado")},
+                        "entraram": soma("entraram_rodada"), "valor_recuperado": soma("valor_recuperado"),
+                        "repasse_aberto": soma("repasse_aberto"), "repasse_recuperado": soma("repasse_recuperado"),
+                        "pagou_sem_comissao": soma("pagou_sem_comissao")},
             "tabela": [{**l, "label": _rotulo(l["competencia"])} for l in ultimas],
         }
     return {"rodadas": [{"id": r, "data": d} for r, d in rodadas],
             "competencias": [{"value": c, "label": _rotulo(c)} for c in comps],
-            "series": series, "posicao": posicao}
+            "series": series, "posicao": posicao, "pct_repasse_especulado": PCT_REPASSE_ESPECULADO}
 
 
 @inad_historico_bp.route("/api/inadimplencia/historico/rodadas")
@@ -273,3 +286,105 @@ def api_inad_historico_apagar(rodada_id: int):
     finally:
         conn.close()
     return jsonify({"ok": True})
+
+
+# ── Comissão (repasse da faculdade, 09/12/2026) ─────────────────────────────────────────────────
+
+_CABECALHO_COMISSAO = {
+    "rgmaluno": "rgm", "nrtitulo": "titulo", "tipotitulo": "tipo_titulo", "datapgto": "data_pgto",
+    "tipopgto": "forma", "descricaocomissao": "descricao", "valorpago": "valor_pago", "valorcomissao": "valor_comissao",
+}
+_FORMATO_COMISSAO = ("Use a planilha de comissão (colunas RGM Aluno, Nr. Titulo, Data Pgto, Tipo Pgto., "
+                     "Descrição Comissão, Valor Pago e Valor Comissão).")
+
+
+def _chave(texto) -> str:
+    import unicodedata
+
+    t = unicodedata.normalize("NFKD", str(texto or "")).encode("ascii", "ignore").decode().lower()
+    return "".join(ch for ch in t if ch.isalnum())
+
+
+def ler_comissao(caminho: str) -> list[dict]:
+    """Pagamentos da planilha "Comissão Detalhado": só o que o cálculo usa (sem nome do aluno)."""
+    import openpyxl
+
+    from services.inad_historico import pct_da_descricao
+
+    wb = openpyxl.load_workbook(caminho, read_only=True, data_only=True)
+    try:
+        linhas = wb.worksheets[0].iter_rows(values_only=True)
+        cab = next(linhas, None) or ()
+        idx = {_CABECALHO_COMISSAO[_chave(h)]: i for i, h in enumerate(cab) if _chave(h) in _CABECALHO_COMISSAO}
+        if not {"rgm", "data_pgto", "valor_comissao"} <= set(idx):
+            raise ValueError(_FORMATO_COMISSAO)
+        pega = lambda r, k: r[idx[k]] if k in idx and idx[k] < len(r) else None
+        out = []
+        for r in linhas:
+            rgm, dia = pega(r, "rgm"), pega(r, "data_pgto")
+            if rgm in (None, "") or not isinstance(dia, (datetime, date)):
+                continue
+            rgm = str(int(rgm)) if isinstance(rgm, (int, float)) else str(rgm).strip()
+            out.append({
+                "rgm": rgm, "titulo": str(pega(r, "titulo") or "").strip(),
+                "tipo_titulo": str(pega(r, "tipo_titulo") or "").strip(),
+                "data_pgto": dia.date() if isinstance(dia, datetime) else dia,
+                "forma": str(pega(r, "forma") or "").strip(), "pct": pct_da_descricao(pega(r, "descricao")),
+                "valor_pago": round(float(pega(r, "valor_pago") or 0), 2),
+                "valor_comissao": round(float(pega(r, "valor_comissao") or 0), 2),
+            })
+        if not out:
+            raise ValueError(_FORMATO_COMISSAO)
+        return out
+    finally:
+        wb.close()
+
+
+def _recalcular_repasse() -> None:
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            dbh.recalcular_repasse(cur)
+        conn.commit()
+    finally:
+        conn.close()
+
+
+@inad_historico_bp.route("/api/inadimplencia/historico/comissao", methods=["GET"])
+@exige_pagina("update", "inadimplencia")
+def api_inad_historico_comissao_info():
+    return jsonify({"comissao": _com_leitura(dbh.resumo_comissao)})
+
+
+@inad_historico_bp.route("/api/inadimplencia/historico/comissao", methods=["POST"])
+@exige_pagina("update")
+def api_inad_historico_comissao():
+    f = request.files.get("file")
+    if not f or not f.filename or not f.filename.lower().endswith(_EXTENSOES):
+        return jsonify({"ok": False, "error": "Envie a planilha de comissão (.xlsx)."}), 400
+    pasta = tempfile.mkdtemp(prefix="inad_com_")
+    try:
+        caminho = os.path.join(pasta, Path(f.filename).name)
+        f.save(caminho)
+        try:
+            linhas = ler_comissao(caminho)
+        except ValueError as e:
+            return jsonify({"ok": False, "error": str(e)}), 400
+        except Exception:
+            current_app.logger.exception("inad_historico: planilha de comissão ilegível")
+            return jsonify({"ok": False, "error": _FORMATO_COMISSAO}), 400
+    finally:
+        shutil.rmtree(pasta, ignore_errors=True)
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            novas = dbh.gravar_comissao(cur, linhas, Path(f.filename).name, session.get("username"))
+            dbh.recalcular_repasse(cur)
+            resumo = dbh.resumo_comissao(cur)
+        conn.commit()
+    except Exception:
+        conn.rollback()
+        raise
+    finally:
+        conn.close()
+    return jsonify({"ok": True, "linhas": len(linhas), "novas": novas, "comissao": resumo})

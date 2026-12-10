@@ -14,6 +14,7 @@ dessa primeira rodada, porque o valor da planilha cresce com juros a cada mês.
 from __future__ import annotations
 
 from dataclasses import dataclass
+from datetime import date
 from typing import Iterable
 
 SITUACOES = ("devendo", "pagou", "saiu", "sem_matricula", "entrou")
@@ -155,3 +156,73 @@ def resumir(alunos: list[AlunoRodada]) -> dict[str, float | int]:
         "pct_recuperado_alunos": _pct(len(rec_base), len(base)),
         "pct_recuperado_valor": _pct(sum(a.valor_base or 0 for a in rec_base), base_valor),
     }
+
+# ── Repasse recuperado (planilha de comissão da faculdade, 09/12/2026) ─────────────────────────────
+#
+# A planilha não diz qual mensalidade foi paga. Regra do usuário: quem saiu de UMA lista da
+# inadimplência pagou aquele mês; quem saiu de VÁRIAS pagou todas (o repasse se divide na proporção
+# da dívida de cada mês). Só entra quem ficou como "pagou" (evasão fica de fora). Cada mês tem o teto
+# dívida × % real do aluno, para a mensalidade corrente paga no mesmo período não virar "recuperado".
+
+
+@dataclass(frozen=True)
+class DividaPaga:
+    rgm: str
+    competencia: str
+    valor: float  # valor da fatura em atraso na última rodada em que o aluno apareceu
+    base: date    # pagamentos só contam depois desta data (base da competência)
+
+
+@dataclass(frozen=True)
+class Pagamento:
+    rgm: str
+    data: date
+    valor_comissao: float
+    pct: float | None
+
+
+def corte_inadimplencia(competencia: str) -> date:
+    """Dia a partir do qual a fatura da competência está em atraso: dia 25, ou a segunda-feira seguinte
+    quando o 25 cai no fim de semana (regra da empresa, 09/12/2026). Pagamento depois disso é pagamento
+    de dívida em atraso, mesmo que o relatório da aba Atual ainda mostre o aluno (compensação)."""
+    from datetime import timedelta
+
+    d = date(int(competencia[:4]), int(competencia[5:7]), 25)
+    return d + timedelta(days={5: 2, 6: 1}.get(d.weekday(), 0))
+
+
+def pct_da_descricao(texto: str | None) -> float | None:
+    """'Comissão por percentual de 30.00% -> Padrão' → 30.0."""
+    import re
+
+    m = re.search(r"(\d+(?:[.,]\d+)?)\s*%", texto or "")
+    return float(m.group(1).replace(",", ".")) if m else None
+
+
+def repasse_recuperado(dividas: list[DividaPaga], pagamentos: dict[str, list[Pagamento]],
+                       ate: date) -> dict[str, dict[str, float | int]]:
+    """{competencia: {"repasse": R$ atribuído, "sem_comissao": alunos sem repasse na planilha}}."""
+    por_aluno: dict[str, list[DividaPaga]] = {}
+    for d in dividas:
+        por_aluno.setdefault(d.rgm, []).append(d)
+    out: dict[str, dict[str, float | int]] = {}
+    for d in dividas:
+        out.setdefault(d.competencia, {"repasse": 0.0, "sem_comissao": 0})
+    for rgm, ds in por_aluno.items():
+        validos = [p for p in pagamentos.get(rgm, []) if p.data <= ate and p.valor_comissao > 0]
+        pct = max((p.pct for p in validos if p.pct is not None), default=None)
+        recebido = {d.competencia: 0.0 for d in ds}
+        for p in validos:
+            # Um pagamento só pode quitar mês que já estava em atraso na data dele (base anterior ao pagamento).
+            aptos = [d for d in ds if d.base < p.data]
+            peso = sum(d.valor or 1 for d in aptos)
+            for d in aptos:
+                recebido[d.competencia] += p.valor_comissao * (d.valor or 1) / peso
+        for d in ds:
+            parte = recebido[d.competencia]
+            if pct is not None:
+                parte = min(parte, d.valor * pct / 100)
+            if parte <= 0:
+                out[d.competencia]["sem_comissao"] += 1
+            out[d.competencia]["repasse"] = round(out[d.competencia]["repasse"] + parte, 2)
+    return out
