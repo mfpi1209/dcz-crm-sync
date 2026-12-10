@@ -60,7 +60,8 @@ const FUNIL = {
     { etapa: "matricula", total: 3, taxa_desde_anterior: 0.12, disponivel: true },
   ],
   mediana_dias_entre_etapas: { criado_para_matricula: 6.5 },
-  leads_por_origem: { google: 40, meta: 10, organico: 5 },
+  leads_por_origem: { google: 40, meta: 10, organico: 5, outras: 8 },
+  outras_detalhe: [{ fonte: "chatgpt.com", leads: 6, matriculas: 1 }, { fonte: "utm_medium: cpc", leads: 2, matriculas: 0 }],
   atribuicao: {
     total: 4,
     por_origem: [
@@ -68,6 +69,7 @@ const FUNIL = {
       { origem: "meta", matriculas: 1, participacao: 0.25, primeiro_toque: 0 },
       { origem: "pendente", matriculas: 1, participacao: 0.25, primeiro_toque: 0 },
       { origem: "organico", matriculas: 0, participacao: 0, primeiro_toque: 1 },
+      { origem: "outras", matriculas: 1, participacao: 0.25, primeiro_toque: 0 },
     ],
     canais: { "1": 2, "2": 0, "3+": 1, sem_origem: 1 },
     caminhos: [{ caminho: ["organico", "google", "meta"], matriculas: 1 }],
@@ -317,6 +319,11 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     const organico = linhas.find((l) => l.textContent?.includes("Orgânico"))!;
     expect(within(organico).getByTestId("atrib-primeiro").textContent).toBe("1");
     expect(screen.getByTestId("atrib-canais-3+").textContent).toBe("1");
+    const outras = screen.getAllByTestId("atrib-outras");
+    expect(outras.map((l) => within(l).getAllByRole("cell").slice(0, 4).map((c) => c.textContent))).toEqual([
+      ["↳ chatgpt.com", "6", "1", "16,7%"],
+      ["↳ utm_medium: cpc", "2", "0", "0,0%"],
+    ]);
     expect(screen.getByTestId("atrib-caminho").textContent).toContain("Orgânico → Google Ads → Meta Ads");
   });
 
@@ -473,6 +480,8 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     expect(within(sites[0]).queryByText("92,5%")).toBeNull();
     expect(within(sites[0]).getAllByRole("cell")).toHaveLength(5);
     expect(screen.queryByTestId("rastreio-qualidade")).toBeNull();
+    expect(within(screen.getByTestId("rastreio-sites")).getByText("Recadastro")).toBeTruthy();
+    expect(screen.queryByText("Formulários por site")).toBeNull();
     expect(screen.queryByTestId("rastreio-campanhas")).toBeNull();
   });
 

@@ -35,6 +35,8 @@ export interface Funil {
   atribuicao?: Atribuicao;
   /** Leads criados no período por origem do lead. */
   leads_por_origem?: Record<string, number>;
+  /** "Outras" aberto pela fonte real (utm_source ou outro rastro): leads da janela e matrículas desses leads. */
+  outras_detalhe?: { fonte: string; leads: number; matriculas: number }[];
   /** Primeiro dia (AAAA-MM-DD) dos leads contados: início da janela de 12 semanas ou 01/10/2026. */
   desde?: string;
   /** Último dia (AAAA-MM-DD) dos leads contados. */

@@ -439,6 +439,14 @@ def test_funil_traz_leads_por_origem():
     assert r["leads_por_origem"] == {"google": 900, "meta": 40}
 
 
+def test_funil_abre_outras_pela_fonte_real():
+    cur = _Cur([("origem_lead = 'outras'", [("chatgpt.com", 40, 5), ("utm_medium: cpc", 6, 0)])])
+    r = lp.funil(cur, HOJE_M)
+    assert r["outras_detalhe"] == [{"fonte": "chatgpt.com", "leads": 40, "matriculas": 5}, {"fonte": "utm_medium: cpc", "leads": 6, "matriculas": 0}]
+    sql = next(q for q in cur.sqls if "origem_lead = 'outras'" in q)
+    assert "lower(trim(utm_source))" in sql and "(sem detalhe)" in sql
+
+
 def test_campanha_traz_o_site_principal():
     rows = [(date(2026, 11, 2), "camp", "c", "m", "Cruzeiro EAD", 10, 1), (date(2026, 11, 2), "camp", "c", "m", "Eduit", 3, 0)]
     itens = lp._com_site(lp._agregar(rows, 1, HOJE_M), rows, 1, 4)

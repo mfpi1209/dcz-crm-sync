@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { useMemo, useState } from "react";
+import { Fragment, useMemo, useState } from "react";
 import { api } from "../../api";
 import { fmtData, fmtNum, fmtPct, infoOrigem } from "./calculo";
 import type { Atribuicao, Funil, Semana } from "./tipos";
@@ -82,7 +82,7 @@ function TabelaSemanas({ itens, testid }: { itens: Semana[]; testid: string }) {
   );
 }
 
-function QuadroAtribuicao({ a, leads }: { a: Atribuicao; leads: Record<string, number> }) {
+function QuadroAtribuicao({ a, leads, outras = [] }: { a: Atribuicao; leads: Record<string, number>; outras?: Funil["outras_detalhe"] }) {
   const max = Math.max(...a.por_origem.map((o) => o.matriculas), 1);
   const totalLeads = Object.values(leads).reduce((x, y) => x + y, 0);
   const faixas: [keyof Atribuicao["canais"], string][] = [["1", "1 canal"], ["2", "2 canais"], ["3+", "3 ou mais"], ["sem_origem", "Sem origem registrada"]];
@@ -108,7 +108,8 @@ function QuadroAtribuicao({ a, leads }: { a: Atribuicao; leads: Record<string, n
             {a.por_origem.map((o) => {
               const info = infoOrigem(o.origem);
               return (
-                <tr key={o.origem} data-testid="atrib-linha" className="border-t" style={{ borderColor: "var(--border)" }}>
+                <Fragment key={o.origem}>
+                <tr data-testid="atrib-linha" className="border-t" style={{ borderColor: "var(--border)" }}>
                   <td className="py-2"><span className="flex items-center gap-2"><span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: `var(${info.cor})` }} />{info.rotulo}</span></td>
                   <td className="text-right tabular-nums" data-testid="atrib-leads">{leads[o.origem] == null ? "—" : fmtNum(leads[o.origem])}</td>
                   <td className="text-right font-semibold tabular-nums">{fmtNum(o.matriculas)}</td>
@@ -123,12 +124,23 @@ function QuadroAtribuicao({ a, leads }: { a: Atribuicao; leads: Record<string, n
                   </td>
                   <td className="text-right tabular-nums" style={corTexto2} data-testid="atrib-primeiro">{fmtNum(o.primeiro_toque)}</td>
                 </tr>
+                {o.origem === "outras" && (outras ?? []).map((x) => (
+                  <tr key={x.fonte} data-testid="atrib-outras" className="text-xs" style={corTexto2}>
+                    <td className="py-1 pl-5 truncate max-w-[14rem]" title={x.fonte}>↳ {x.fonte}</td>
+                    <td className="text-right tabular-nums">{fmtNum(x.leads)}</td>
+                    <td className="text-right tabular-nums">{fmtNum(x.matriculas)}</td>
+                    <td className="text-right tabular-nums">{fmtPct(x.leads ? x.matriculas / x.leads : null)}</td>
+                    <td colSpan={2} />
+                  </tr>
+                ))}
+                </Fragment>
               );
             })}
             {!a.por_origem.length && <tr><td colSpan={6} className="py-3 text-xs" style={corTexto2}>Nenhuma matrícula no período.</td></tr>}
           </tbody>
         </table>
         <p className="text-xs" style={corTexto2}>
+          {outras && outras.length > 0 && <>Abaixo de Outras, a fonte real do rastro (utm_source; sem ele, outro campo de rastro), com as matrículas desses leads. </>}
           Cada nova entrada da pessoa (negócio novo no CRM) conta desde 01/10/2026. Uma nova entrada no mesmo negócio passou a ser registrada em 10/12/2026.
         </p>
       </Cartao>
@@ -198,7 +210,7 @@ export function AbaFunil() {
         <Kpi rotulo="Tempo até a matrícula" icone="schedule" valor={mediana == null ? "—" : `${fmtNum(mediana, mediana % 1 ? 1 : 0)} ${mediana === 1 ? "dia" : "dias"}`} testid="funil-mediana" sub="mediana" />
       </div>
 
-      {d.atribuicao && <QuadroAtribuicao a={d.atribuicao} leads={d.leads_por_origem ?? {}} />}
+      {d.atribuicao && <QuadroAtribuicao a={d.atribuicao} leads={d.leads_por_origem ?? {}} outras={d.outras_detalhe} />}
 
       <Cartao titulo="Por que perdemos leads" icone="trending_down">
           {!motivos.length ? <p className="text-sm" style={corTexto2}>Nenhum lead perdido no período.</p> : (

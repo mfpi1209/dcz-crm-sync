@@ -301,6 +301,7 @@ def funil(cur, hoje: date, semanas: int = 12, ini_dia: date | None = None, fim_d
         "semanas": {"maduras": maduras, "maturando": maturando},
         "atribuicao": atribuicao(cur, ini, fim),
         "leads_por_origem": _leads_por_origem(cur, ini, fim),
+        "outras_detalhe": _outras_detalhe(cur, ini, fim),
         "desde": max(ini.date(), INICIO_DADOS).isoformat(),
         "ate": (fim - timedelta(days=1)).date().isoformat(),
     }
@@ -323,6 +324,31 @@ def _leads_por_origem(cur, ini, fim) -> dict:
         (ini, fim),
     )
     return {o: int(n) for o, n in cur.fetchall()}
+
+
+# O que é "Outras" de verdade: a fonte do rastro que não é Google nem Meta (utm_source como chatgpt.com, bing;
+# sem ela, o primeiro outro campo de rastro preenchido).
+_FONTE_OUTRAS = (
+    "COALESCE(NULLIF(lower(trim(utm_source)), ''), "
+    "'utm_medium: ' || NULLIF(trim(utm_medium), ''), 'utm_content: ' || NULLIF(trim(utm_content), ''), "
+    "'utm_term: ' || NULLIF(trim(utm_term), ''), 'anúncio: ' || NULLIF(trim(ad_campanha_nome), ''), "
+    "'(sem detalhe)')"
+)
+
+
+def _outras_detalhe(cur, ini, fim) -> list[dict]:
+    """Leads de origem "Outras" criados na janela, pela fonte real, com as matrículas desses leads."""
+    cur.execute(
+        f"""
+        SELECT {_FONTE_OUTRAS} AS fonte, count(*),
+               count(DISTINCT rgm) FILTER (WHERE matricula_em IS NOT NULL)
+        FROM leads_midia
+        WHERE NOT cancelado AND origem_lead = 'outras' AND criado_em >= %s AND criado_em < %s
+        GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15
+        """,
+        (ini, fim),
+    )
+    return [{"fonte": f, "leads": int(n), "matriculas": int(m)} for f, n, m in cur.fetchall()]
 
 
 def jornada(origens_negocios, canais_vistos) -> list[str]:

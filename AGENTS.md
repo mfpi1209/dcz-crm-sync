@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: "Outras" aberto pela fonte real; bloco "Recadastro" no Rastreio
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** mostrar o que "Outras" é de verdade no quadro "Matrículas por canal" (Detalhamento) e renomear "Formulários por site" para "Recadastro".
+- **Regra:** `/funil` devolve `outras_detalhe` (no máximo 15 linhas): os leads com `origem_lead = 'outras'` criados na janela, agrupados pela fonte. A fonte é o `utm_source` em minúsculas (chatgpt.com, bing…); sem ele, `utm_medium:`, `utm_content:`, `utm_term:` ou `anúncio:` com o valor; senão "(sem detalhe)". Cada linha traz os leads e as matrículas **desses leads** (RGMs distintos). Aparece em sub-linhas "↳" abaixo de Outras. As matrículas de Outras na linha principal continuam pelo último toque, então a soma das sub-linhas pode ser diferente.
+- **O que não muda:** a classificação em Outras e as outras abas.
+
 ### 2026-12-10 — Campanhas: Dashboard sem "Leads por dia" e sem "Matrículas por origem"
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** tirar esses dois blocos do Dashboard.

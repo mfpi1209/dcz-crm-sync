@@ -55,7 +55,7 @@ function Toques({ a, className }: { a: Rastreio["atribuicao"]; className?: strin
 
 function TabelaSites({ itens, className }: { itens: Rastreio["por_site"]; className?: string }) {
   return (
-    <Cartao titulo="Formulários por site" icone="language" testid="rastreio-sites" className={className}>
+    <Cartao titulo="Recadastro" icone="language" testid="rastreio-sites" className={className}>
       <div className="overflow-x-auto">
         <table className="w-full text-sm min-w-[520px]">
           <thead>
