@@ -166,10 +166,38 @@ def hoje(cur, agora: datetime, dia: date | None = None) -> dict:
     )
     mat_origem = [{"origem": o, "matriculas": int(n)} for o, n in cur.fetchall()]
 
+    # Evolução diária desde o início dos dados: leads criados (dia em BRT) e matrículas (data da matrícula).
+    # Uma linha por dia; o front agrupa por semana/mês e compara com o período anterior.
+    cur.execute(
+        f"""
+        SELECT {_LOCAL}::date AS dia, count(*) FROM leads_midia
+        WHERE NOT cancelado AND {_LOCAL}::date BETWEEN %s AND %s
+        GROUP BY 1
+        """,
+        (INICIO_DADOS, dia_hoje),
+    )
+    ev_leads = {d: int(n) for d, n in cur.fetchall()}
+    cur.execute(
+        """
+        SELECT matricula_em, count(DISTINCT rgm) FROM leads_midia
+        WHERE NOT cancelado AND COALESCE(rgm, '') <> '' AND matricula_em BETWEEN %s AND %s
+        GROUP BY 1
+        """,
+        (INICIO_DADOS, dia_hoje),
+    )
+    ev_mat = {d: int(n) for d, n in cur.fetchall()}
+    evolucao = [
+        {"dia": (INICIO_DADOS + timedelta(days=i)).isoformat(),
+         "leads": ev_leads.get(INICIO_DADOS + timedelta(days=i), 0),
+         "matriculas": ev_mat.get(INICIO_DADOS + timedelta(days=i), 0)}
+        for i in range(max((dia_hoje - INICIO_DADOS).days + 1, 0))
+    ]
+
     return {
         "dia": dia_hoje.isoformat(),
         "ano_anterior": ano_anterior,
         "matriculas_por_origem": mat_origem,
+        "evolucao": evolucao,
         "e_hoje": e_hoje,
         "por_hora": total,
         "por_dia": por_dia,

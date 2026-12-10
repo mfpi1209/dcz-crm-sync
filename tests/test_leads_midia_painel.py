@@ -414,6 +414,13 @@ def test_hoje_traz_ano_anterior_e_matriculas_por_origem():
     assert r["ano_anterior"]["disponivel"] is True and r["ano_anterior"]["dia"] == "2026-12-10"
 
 
+def test_hoje_traz_evolucao_diaria_desde_o_inicio():
+    cur = _Cur([("SELECT matricula_em, count(DISTINCT rgm)", [(date(2026, 10, 2), 3)])])
+    r = lp.hoje(cur, datetime(2026, 10, 3, 9, 30, tzinfo=lp.BRT))
+    assert [e["dia"] for e in r["evolucao"]] == ["2026-10-01", "2026-10-02", "2026-10-03"]
+    assert r["evolucao"][1]["matriculas"] == 3 and all(e["leads"] == 0 for e in r["evolucao"])
+
+
 def test_funil_traz_leads_por_origem():
     cur = _Cur([("SELECT COALESCE(origem_lead, 'pendente'), count(*) FROM leads_midia", [("google", 900), ("meta", 40)])])
     r = lp.funil(cur, HOJE_M)

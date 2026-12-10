@@ -3,20 +3,18 @@ import { useMemo, useState } from "react";
 import { api } from "../../api";
 import { fmtNum, infoOrigem, ORIGENS_POR_DIA, resumoHoje } from "./calculo";
 import { CartoesConversao } from "./Conversao";
-import { BarrasEmpilhadas, LinhaAcumulada, Rosca, type PilhaDia, type SerieLinha } from "./Graficos";
+import { Evolucao } from "./Evolucao";
+import { BarrasEmpilhadas, Rosca, type PilhaDia } from "./Graficos";
 import type { Hoje, Midia } from "./tipos";
-import { Cartao, corTexto2, Erro, EsqueletoAba, hojeISO, Icone, INICIO_DADOS, Kpi, Segmentos, Variacao } from "./ui";
+import { Cartao, corTexto2, Erro, EsqueletoAba, hojeISO, Icone, INICIO_DADOS, Kpi, Variacao } from "./ui";
 
 const antes = (iso: string) => { const d = new Date(`${iso}T12:00:00Z`); d.setUTCDate(d.getUTCDate() - 1); return d.toISOString().slice(0, 10); };
 const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 const hhmm = (t: number) => new Date(t).toLocaleTimeString("pt-BR", { hour: "2-digit", minute: "2-digit" });
 
-/** Leads de cada hora a partir da série acumulada. */
-const porHora = (a: number[]) => a.map((v, i) => v - (i ? a[i - 1] : 0));
 
 export function AbaHoje() {
   const [diaEscolhido, setDiaEscolhido] = useState("");
-  const [modo, setModo] = useState<"acumulado" | "hora">("acumulado");
   const q = useQuery({
     queryKey: ["camp-midia", "hoje", diaEscolhido],
     queryFn: () => api<Hoje>(`/api/campanhas-midia/hoje${diaEscolhido ? `?dia=${diaEscolhido}` : ""}`),
@@ -31,16 +29,6 @@ export function AbaHoje() {
   const resumo = useMemo(() => (d ? resumoHoje(d.por_hora) : null), [d]);
   const matriculas = useMemo(() => (d?.matriculas_por_origem ?? []).filter((m) => m.matriculas > 0)
     .map((m) => ({ ...m, ...infoOrigem(m.origem) })).sort((a, b) => b.matriculas - a.matriculas), [d]);
-  const series = useMemo<SerieLinha[]>(() => {
-    if (!d) return [];
-    const f = modo === "hora" ? porHora : (a: number[]) => a;
-    return [
-      { rotulo: nomeDia, dados: f(d.por_hora.hoje ?? []), cor: "--grafico-novos", destaque: true },
-      { rotulo: nomeAntes, dados: f(d.por_hora.ontem ?? []), cor: "--grafico-texto" },
-      { rotulo: "7 dias antes", dados: f(d.por_hora["semana_-1"] ?? []), cor: "--grafico-texto-fraco", tracejada: true },
-    ];
-  }, [d, modo, nomeDia, nomeAntes]);
-  const rotulos = useMemo(() => series[0]?.dados.map((_, h) => `${h}h`) ?? [], [series]);
   const pilhasDia = useMemo<PilhaDia[]>(() => (d?.por_dia ?? []).map((x) => ({ rotulo: ddmm(x.dia), valores: x.por_origem })), [d]);
   const origensDia = useMemo(() => {
     const presentes = new Set((d?.por_dia ?? []).flatMap((x) => Object.keys(x.por_origem).filter((k) => x.por_origem[k] > 0)));
@@ -90,31 +78,7 @@ export function AbaHoje() {
             : (ano?.motivo ?? "sem dados do ano anterior")} />
       </div>
 
-      <Cartao
-        titulo={modo === "hora" ? "Leads em cada hora" : "Leads acumulados ao longo do dia"}
-        icone="show_chart"
-        acao={
-          <div className="flex items-center gap-3">
-            {!passado && <span className="text-xs" style={corTexto2}>Atualizado às {hhmm(q.dataUpdatedAt)} · a cada 15 min</span>}
-            <Segmentos rotulo="Modo do gráfico" valor={modo} aoMudar={setModo} opcoes={[{ valor: "acumulado", rotulo: "Acumulado" }, { valor: "hora", rotulo: "Por hora" }]} />
-          </div>
-        }
-      >
-        <p className="text-xs -mt-2" style={corTexto2} data-testid="hoje-grafico-explica">
-          {modo === "hora"
-            ? "Quantos leads entraram em cada hora do dia. Mostra os horários de pico."
-            : `Cada ponto é o total de leads do dia até aquela hora (às 10h, todos os leads de 0h a 10h). Se a linha azul está acima da cinza, ${passado ? "o dia" : "hoje"} está na frente ${passado ? "do dia anterior" : "de ontem"} naquele horário.`}
-        </p>
-        <div className="flex flex-wrap gap-4 text-xs" style={corTexto2}>
-          {series.map((s) => (
-            <span key={s.rotulo} className="flex items-center gap-1.5">
-              <span className="inline-block w-4 h-0.5" style={{ background: `var(${s.cor})`, height: s.destaque ? 3 : 2, borderTop: s.tracejada ? `2px dashed var(${s.cor})` : undefined, ...(s.tracejada ? { background: "transparent" } : {}) }} />
-              {s.rotulo}
-            </span>
-          ))}
-        </div>
-        <div className="h-72"><LinhaAcumulada rotulos={rotulos} series={series} descricao={`Leads ${modo === "hora" ? "por hora" : "acumulados por hora"}: ${nomeDia.toLowerCase()}, ${nomeAntes.toLowerCase()} e 7 dias antes`} /></div>
-      </Cartao>
+      <Evolucao dias={d.evolucao ?? []} acao={!passado && <span className="text-xs" style={corTexto2}>Atualizado às {hhmm(q.dataUpdatedAt)} · a cada 15 min</span>} />
 
 
       <div className="grid grid-cols-1 lg:grid-cols-5 gap-4">

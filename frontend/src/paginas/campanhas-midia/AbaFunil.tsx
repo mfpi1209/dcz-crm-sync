@@ -12,11 +12,10 @@ const ddmm = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}`;
 
 interface BarraSemana { rotulo: string; taxa: number | null; leads: number; matriculas: number; provisoria: boolean }
 
-/** Semanas em linhas: barra de leads e barra de matrículas (cada uma na sua escala) e a conversão. Mouseover destaca a linha. */
+/** Semanas em linhas: a barra é o total de leads (mesma escala para todas) e o trecho verde, os que já se matricularam. Mouseover destaca a linha. */
 function SemanasLinhas({ semanas }: { semanas: BarraSemana[] }) {
   const [foco, setFoco] = useState<number | null>(null);
   const maxLeads = Math.max(...semanas.map((s) => s.leads), 1);
-  const maxMat = Math.max(...semanas.map((s) => s.matriculas), 1);
   if (!semanas.length) return <p className="text-sm" style={corTexto2}>Nenhuma semana no período.</p>;
   return (
     <div className="flex flex-col gap-1" data-testid="semanas-linhas" onMouseLeave={() => setFoco(null)}>
@@ -26,19 +25,17 @@ function SemanasLinhas({ semanas }: { semanas: BarraSemana[] }) {
         const alfa = s.provisoria ? 0.45 : 1;
         return (
           <div key={s.rotulo} data-testid="semana-linha" onMouseEnter={() => setFoco(i)} onFocus={() => setFoco(i)} tabIndex={0}
-            className="relative grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-3 text-sm rounded-md px-2 py-1.5 transition-opacity outline-none"
+            className="relative grid grid-cols-[4.5rem_1fr_4.5rem] items-center gap-3 text-sm rounded-md px-2 py-2 transition-opacity outline-none"
             style={{ background: ativo ? "var(--surface-variant)" : undefined, opacity: apagado ? 0.55 : 1 }}
             aria-label={`Semana de ${s.rotulo}: ${s.leads} leads, ${s.matriculas} matrículas, conversão ${fmtPct(s.taxa)}`}>
             <span className="tabular-nums" style={s.provisoria ? corTexto2 : undefined}>{s.rotulo}</span>
-            <div className="flex flex-col gap-1">
-              <div className="flex items-center gap-2">
-                <div className="h-2.5 rounded-full" style={{ width: `${(s.leads / maxLeads) * 100}%`, minWidth: s.leads ? 4 : 0, background: "var(--grafico-novos)", opacity: alfa }} />
-                <span className="text-xs tabular-nums" style={corTexto2}>{fmtNum(s.leads)}</span>
+            <div className="flex items-center gap-3 min-w-0">
+              <div className="h-5 rounded-md overflow-hidden flex" style={{ width: `${(s.leads / maxLeads) * 100}%`, minWidth: s.leads ? 6 : 0, background: "var(--grafico-novos)", opacity: alfa }}
+                data-testid="semana-barra">
+                <div className="h-full" style={{ width: `${s.leads ? (s.matriculas / s.leads) * 100 : 0}%`, minWidth: s.matriculas ? 3 : 0, background: "var(--positivo)", borderRight: s.matriculas ? "2px solid var(--bg-card)" : undefined }}
+                  data-testid="semana-barra-matriculas" />
               </div>
-              <div className="flex items-center gap-2">
-                <div className="h-2.5 rounded-full" style={{ width: `${(s.matriculas / maxMat) * 100}%`, minWidth: s.matriculas ? 4 : 0, background: "var(--positivo)", opacity: alfa }} />
-                <span className="text-xs tabular-nums" style={corTexto2}>{fmtNum(s.matriculas)}</span>
-              </div>
+              <span className="text-xs tabular-nums whitespace-nowrap" style={corTexto2}>{fmtNum(s.leads)} leads · <b style={{ color: "var(--text-primary)" }}>{fmtNum(s.matriculas)}</b> matrículas</span>
             </div>
             <span className="text-right font-semibold tabular-nums">{fmtPct(s.taxa)}</span>
             {ativo && (
@@ -53,10 +50,10 @@ function SemanasLinhas({ semanas }: { semanas: BarraSemana[] }) {
         );
       })}
       <div className="flex flex-wrap gap-4 text-xs pt-2" style={corTexto2}>
-        <span className="flex items-center gap-1.5"><span className="inline-block w-3 h-2 rounded-full" style={{ background: "var(--grafico-novos)" }} />Leads</span>
-        <span className="flex items-center gap-1.5"><span className="inline-block w-3 h-2 rounded-full" style={{ background: "var(--positivo)" }} />Matrículas</span>
+        <span className="flex items-center gap-1.5"><span className="inline-block w-3 h-2 rounded-sm" style={{ background: "var(--grafico-novos)" }} />Leads que não se matricularam</span>
+        <span className="flex items-center gap-1.5"><span className="inline-block w-3 h-2 rounded-sm" style={{ background: "var(--positivo)" }} />Matrículas (parte dos leads)</span>
         <span>Barras claras: semana maturando (fechou há menos de 10 dias)</span>
-        <span>Leads e matrículas têm escalas próprias; compare pela conversão.</span>
+        <span>O comprimento da barra é o total de leads da semana; o verde é a fatia que virou matrícula.</span>
       </div>
     </div>
   );
@@ -253,7 +250,7 @@ export function AbaFunil() {
 
       <Cartao titulo="Leads × matrículas de cada semana" icone="bar_chart">
         <p className="text-xs -mt-2" style={corTexto2} data-testid="semanas-explica">
-          Uma linha por semana de entrada do lead (a data é a segunda-feira): leads que entraram, quantos já se matricularam e a conversão.
+          Uma linha por semana de entrada do lead (a data é a segunda-feira). A barra inteira são os leads que entraram; o trecho verde, quantos deles já se matricularam; à direita, a conversão.
           Passe o mouse para ver os números. Linhas claras são semanas recentes: ainda tem lead se decidindo, então a matrícula vai subir.
         </p>
         <SemanasLinhas semanas={barras} />

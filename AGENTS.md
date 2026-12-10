@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: Evolução por dia no Hoje e barra proporcional nas semanas do Funil
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o gráfico do Hoje tem que ser de leads **por dia**, não acumulado ao longo do dia, seguindo a referência "Evolução" (métrica, granularidade, atual × período anterior). As barras de leads × matrículas das semanas no Funil estavam erradas: as matrículas apareciam quase do tamanho dos leads.
+- **Hoje:** a rota `/hoje` devolve `evolucao` (uma linha por dia desde 01/10/2026 até o dia mostrado). Os leads contam pelo dia de entrada em BRT e as matrículas pelo `matricula_em`, como RGMs distintos. O card "Evolução" (`Evolucao.tsx`) substitui o gráfico acumulado por hora e os botões Acumulado/Por hora. Métricas: Leads, Matrículas, Leads × Matrículas (dois painéis com o mouse sincronizado e eixo de largura fixa, para os pontos ficarem alinhados) e Conversão (matrículas ÷ leads do mesmo período, não por coorte). Granularidade: Dia (30), Semana (12) ou Mês (12), agrupada no navegador. O período anterior são os N períodos imediatamente antes, tracejados; antes de 01/10/2026 não há dado e a linha some. Quadros de resumo: total, média e pico, com a variação contra o período anterior. Os KPIs do topo (hoje × ontem até a mesma hora) continuam.
+- **Funil:** cada semana virou uma barra só, todas na mesma escala. O comprimento é o total de leads da semana e o trecho verde no começo é a fatia que se matriculou. Saíram as duas barras com escalas próprias, que enganavam.
+- **O que não muda:** "Leads por dia (30 dias)" por origem, maturação de 10 dias, cache de 3 min.
+
 ### 2026-12-10 — Campanhas: segunda rodada da Mikami (Hoje, Funil, Mídia, Rastreio, aba Cursos e atendentes)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** reorganizar as abas de Campanhas conforme a lista da Mikami.

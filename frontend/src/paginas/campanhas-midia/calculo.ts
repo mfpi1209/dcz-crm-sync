@@ -211,3 +211,33 @@ export function entradasPorDia(
   for (const c of cliques) { add(c.dia, "whats_campanha", c.google + c.meta + c.outras); add(c.dia, "whats_organico", c.organico); }
   return [...m.entries()].map(([dia, valores]) => ({ dia, valores }));
 }
+
+/** Evolução (aba Hoje): grão, quantos períodos mostrar e a série do período anterior alinhada. */
+export type GraoEvolucao = "dia" | "semana" | "mes";
+export type MetricaEvolucao = "leads" | "matriculas" | "leads_matriculas" | "conversao";
+export const PERIODOS_EVOLUCAO: Record<GraoEvolucao, number> = { dia: 30, semana: 12, mes: 12 };
+
+export interface PontoEvolucao { rotulo: string; inicio: string; leads: number; matriculas: number }
+
+/** Agrupa a série diária no grão e devolve os últimos N períodos e os N anteriores (null onde não há dado). */
+export function evolucaoPorGrao(dias: { dia: string; leads: number; matriculas: number }[], grao: GraoEvolucao) {
+  const grupos: PontoEvolucao[] = grao === "dia"
+    ? dias.map((d) => ({ rotulo: `${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}`, inicio: d.dia, leads: d.leads, matriculas: d.matriculas }))
+    : agruparPorPeriodo(dias.map((d) => ({ dia: d.dia, valores: { leads: d.leads, matriculas: d.matriculas } })), grao)
+      .map((g) => ({ rotulo: g.rotulo, inicio: g.inicio, leads: g.valores.leads ?? 0, matriculas: g.valores.matriculas ?? 0 }));
+  const n = PERIODOS_EVOLUCAO[grao];
+  const atual = grupos.slice(-n);
+  const fim = grupos.length - atual.length;
+  const anterior: (PontoEvolucao | null)[] = atual.map((_, i) => {
+    const j = fim - atual.length + i;
+    return j >= 0 ? grupos[j] : null;
+  });
+  return { atual, anterior };
+}
+
+/** Valor da métrica num ponto (conversão em %: matrículas ÷ leads do mesmo período). */
+export function valorMetrica(p: PontoEvolucao | null, m: "leads" | "matriculas" | "conversao"): number | null {
+  if (!p) return null;
+  if (m === "conversao") return p.leads ? (p.matriculas / p.leads) * 100 : null;
+  return p[m];
+}

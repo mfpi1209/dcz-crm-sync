@@ -46,6 +46,10 @@ const HOJE = {
   fila: { disponivel: false, motivo: "primeiro contato não é entregue pelo Bwipo" },
   mediana_primeiro_contato: { disponivel: false, motivo: "primeiro contato não é entregue pelo Bwipo" },
   ano_anterior: { disponivel: false, dia: "2025-12-10", motivo: "os leads começam em 01/10/2026" },
+  evolucao: Array.from({ length: 70 }, (_, i) => {
+    const d = new Date(Date.UTC(2026, 9, 1 + i));
+    return { dia: d.toISOString().slice(0, 10), leads: 10 + (i % 7), matriculas: i % 3 };
+  }),
   matriculas_por_origem: [{ origem: "google", matriculas: 3 }, { origem: "meta", matriculas: 1 }, { origem: "organico", matriculas: 0 }],
 };
 const FUNIL = {
@@ -194,13 +198,17 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     expect(screen.getByTestId("hoje-dia-legenda").textContent).toContain("Google Ads");
   });
 
-  it("Hoje: gráfico de linhas acumuladas com hoje destacado, ontem e há 7 dias", async () => {
+  it("Hoje: evolução por dia com leads e matrículas, atual × período anterior", async () => {
     abrir();
-    await screen.findByTestId("hoje-total");
-    await waitFor(() => expect(graficos.some((g) => g.config.type === "line")).toBe(true));
-    const linha = graficos.find((g) => g.config.type === "line")!;
-    expect(linha.config.data.datasets.map((d: any) => d.label)).toEqual(["Hoje", "Ontem", "7 dias antes"]);
-    expect(linha.config.data.datasets[0].fill).toBe(true);
+    await screen.findByTestId("evolucao");
+    await waitFor(() => expect(graficos.filter((g) => g.config.type === "line")).toHaveLength(2));
+    const [leads, mats] = graficos.filter((g) => g.config.type === "line");
+    expect(leads.config.data.labels).toHaveLength(30);
+    expect(leads.config.data.labels.at(-1)).toBe("09/12");
+    expect(leads.config.data.datasets.map((d: any) => d.label)).toEqual(["Leads", "Leads (período anterior)"]);
+    expect(leads.config.data.datasets[1].borderDash).toEqual([4, 4]);
+    expect(mats.config.data.datasets[0].label).toBe("Matrículas");
+    expect(screen.getByTestId("evolucao-total-leads").textContent).toBe(String(leads.config.data.datasets[0].data.reduce((a: number, b: number) => a + b, 0)));
     expect(screen.getByText(/Atualizado às/)).toBeTruthy();
   });
 
@@ -338,6 +346,10 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     expect(screen.getByTestId("semanas-explica").textContent).toContain("já se matricularam");
     const semanas = screen.getAllByTestId("semana-linha");
     expect(semanas.map((x) => x.textContent?.slice(0, 5))).toEqual(["23/11", "07/12"]);
+    const barra = within(semanas[0]).getByTestId("semana-barra");
+    expect(barra.style.width).toBe("100%");
+    expect(within(barra).getByTestId("semana-barra-matriculas").style.width).toBe("10%");
+    expect(within(semanas[1]).getByTestId("semana-barra").style.width).toBe("25%");
     fireEvent.mouseEnter(semanas[1]);
     expect(screen.getByTestId("semana-dica").textContent).toContain("5 leads · 1 matrículas");
     expect(screen.getByTestId("semana-dica").textContent).toContain("provisório");
@@ -373,16 +385,22 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     await waitFor(() => expect(screen.getByText("Leads hoje")).toBeTruthy());
   });
 
-  it("Hoje: o gráfico troca entre acumulado e por hora, com explicação", async () => {
+  it("Hoje: evolução troca métrica e granularidade", async () => {
     abrir();
-    await screen.findByTestId("hoje-total");
-    expect(screen.getByTestId("hoje-grafico-explica").textContent).toContain("total de leads do dia até aquela hora");
-    fireEvent.click(screen.getByRole("button", { name: "Por hora" }));
+    await screen.findByTestId("evolucao");
+    fireEvent.click(screen.getByRole("button", { name: "Semana" }));
     await waitFor(() => {
-      const linha = [...graficos].reverse().find((g) => g.config.type === "line")!;
-      expect(linha.config.data.datasets[0].data).toEqual([0, 2, 3]);
+      const l = [...graficos].reverse().find((g) => g.config.type === "line")!;
+      expect(l.config.data.labels).toHaveLength(11);
     });
-    expect(screen.getByText("Leads em cada hora")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Mês" }));
+    await waitFor(() => expect([...graficos].reverse().find((g) => g.config.type === "line")!.config.data.labels).toEqual(["10/2026", "11/2026", "12/2026"]));
+    fireEvent.click(screen.getByRole("button", { name: "Leads" }));
+    expect(screen.queryByTestId("evolucao-painel-matriculas")).toBeNull();
+    expect(screen.getByText("Média por mês")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Conversão" }));
+    expect(screen.getByTestId("evolucao-painel-conversao")).toBeTruthy();
+    expect(screen.getByText(/Ainda não há período anterior/)).toBeTruthy();
   });
 
   it("Mídia: mostra o período considerado (data de entrada do lead)", async () => {
