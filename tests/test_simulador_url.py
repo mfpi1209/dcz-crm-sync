@@ -111,3 +111,75 @@ def test_senha_errada_ou_ausente_avisa_sem_pedir_login(monkeypatch):
 def test_app_registra_o_blueprint():
     texto = (Path(simulador.__file__).resolve().parents[1] / "app.py").read_text(encoding="utf-8")
     assert "app.register_blueprint(simulador_bp)" in texto
+
+
+def _cliente_acad(monkeypatch, paginas_da_pessoa, senha="segredo-acad", url="https://acad.example/"):
+    c = _cliente(monkeypatch, paginas_da_pessoa)
+    if senha is None:
+        monkeypatch.delenv("SIMULADOR_ACADEMICO_SUPERVISOR_PASSWORD", raising=False)
+    else:
+        monkeypatch.setenv("SIMULADOR_ACADEMICO_SUPERVISOR_PASSWORD", senha)
+    c.application.config["SIMULADOR_ACADEMICO_URL"] = url
+    return c
+
+
+def test_academico_url_usa_o_servico_proprio(monkeypatch):
+    r = _cliente_acad(monkeypatch, {"simulador_academico"}).get("/api/simulador/academico/url")
+    assert r.status_code == 200
+    assert r.get_json() == {
+        "url": "https://acad.example",
+        "avaliacao": "https://acad.example/05_avaliacao_academica.html?painel=1",
+        "resultados": False,
+    }
+
+
+def test_academico_sem_endereco_configurado(monkeypatch):
+    r = _cliente_acad(monkeypatch, {"simulador_academico"}, url="").get("/api/simulador/academico/url")
+    assert r.get_json()["avaliacao"] == ""
+
+
+def test_academico_url_sem_permissao_e_com_supervisor_academico(monkeypatch):
+    assert _cliente_acad(monkeypatch, {"simulador_comercial"}).get("/api/simulador/academico/url").status_code == 403
+    r = _cliente_acad(monkeypatch, {"simulador_academico", "simulador_academico_supervisor"}).get("/api/simulador/academico/url")
+    assert r.get_json()["resultados"] is True
+
+
+def test_resultados_academicos_usam_servico_e_senha_proprios(monkeypatch):
+    chamadas = []
+
+    def falso_get(url, headers=None, timeout=None):
+        chamadas.append((url, headers["Authorization"]))
+        return _Resp(200, b"<script>fetch('/api/supervisor/results')</script>", "text/html")
+
+    monkeypatch.setattr(simulador.requests, "get", falso_get)
+    r = _cliente_acad(monkeypatch, {"simulador_academico_supervisor"}).get("/simulador/academico/resultados")
+    assert r.status_code == 200
+    assert chamadas == [("https://acad.example/supervisor.html", _basic("segredo-acad"))]
+    assert "'/simulador/academico/api/supervisor/results'" in r.get_data(as_text=True)
+
+
+def test_permissoes_de_resultados_nao_se_misturam(monkeypatch):
+    monkeypatch.setattr(simulador.requests, "get", lambda *a, **k: _Resp(200, b"<html>x</html>", "text/html"))
+    assert _cliente_acad(monkeypatch, {"simulador_academico_supervisor"}).get("/simulador/resultados").status_code == 403
+    assert _cliente_acad(monkeypatch, {"simulador_comercial_supervisor"}).get("/simulador/academico/resultados").status_code == 403
+    assert _cliente_acad(monkeypatch, {"simulador_academico"}).get("/simulador/academico/resultados").status_code == 403
+
+
+def test_resultados_academicos_sem_senha_avisam(monkeypatch):
+    r = _cliente_acad(monkeypatch, {"simulador_academico_supervisor"}, senha=None).get("/simulador/academico/resultados")
+    assert r.status_code == 503
+    assert "SIMULADOR_ACADEMICO_SUPERVISOR_PASSWORD" in r.get_data(as_text=True)
+
+
+def test_repasse_academico_vai_para_o_servico_academico(monkeypatch):
+    enviados = []
+
+    def falso_post(url, data=None, timeout=None, headers=None):
+        enviados.append((url, headers["Authorization"]))
+        return _Resp(200, b'{"ok":true}')
+
+    monkeypatch.setattr(simulador.requests, "post", falso_post)
+    r = _cliente_acad(monkeypatch, {"simulador_academico_supervisor"}).post(
+        "/simulador/academico/api/supervisor/release", data=b'{"id":"x"}')
+    assert r.status_code == 200
+    assert enviados == [("https://acad.example/api/supervisor/release", _basic("segredo-acad"))]

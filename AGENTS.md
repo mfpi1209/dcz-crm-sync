@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Aba Avaliação Acadêmica (serviço próprio: repo treinamento_acad)
+- **Modelos usados:** Claude Sonnet 5.5 (aba) e Claude Opus 5.5 (serviço separado).
+- **Pedido:** aba irmã da Avaliação Comercial, no grupo Acadêmico. O simulador acadêmico é um app próprio (repo privado `gustavonb011/treinamento_acad`, mesmo modelo do Treinamento comercial, com SQLite no volume do serviço); não usa o banco do painel nem o do Treinamento comercial.
+- **Regra:** página `simulador_academico` e permissão sem tela `simulador_academico_supervisor` ("Avaliação Acadêmica · Resultados"). `GET /api/simulador/academico/url` devolve `{url, avaliacao, resultados}` com `avaliacao = <SIMULADOR_ACADEMICO_URL>/05_avaliacao_academica.html?painel=1`. Resultados: `/simulador/academico/resultados` e o repasse `/simulador/academico/api/supervisor/*`, com a senha `SIMULADOR_ACADEMICO_SUPERVISOR_PASSWORD` (igual à `SUPERVISOR_PASSWORD` do serviço acadêmico). As permissões de resultados das duas áreas não se misturam. `routes/simulador.py` passou a ter a configuração por área (`AREAS`); as rotas e respostas da comercial ficaram iguais.
+- **Variáveis novas:** `SIMULADOR_ACADEMICO_URL` (sem padrão: vazia, a aba mostra o iframe vazio) e `SIMULADOR_ACADEMICO_SUPERVISOR_PASSWORD`.
+- **O que não muda:** a Avaliação Comercial (`SIMULADOR_URL`, `SIMULADOR_SUPERVISOR_PASSWORD`, `/simulador/resultados`).
+
 ### 2026-12-07 — Atualizar do funil da home dispara o Incremental do Bwipo
 - **Modelo usado:** Claude Opus 5.5.
 - **Problema:** "Novos leads hoje" (e o ganho de ontem) saem do espelho `bwipo_deals` desde 02/10, e o espelho só andava com o botão Incremental. Em 07/12 às 16h50 a home mostrava 234 (último Incremental às 12h25) e o Bwipo, 465.

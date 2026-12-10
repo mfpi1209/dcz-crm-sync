@@ -51,3 +51,30 @@ describe("Avaliação Comercial", () => {
     expect(screen.queryByTitle("Avaliação Comercial")).toBeNull();
   });
 });
+
+describe("Avaliação Acadêmica", () => {
+  const AC = `${BASE}/05_avaliacao_academica.html?painel=1`;
+  const abrirAc = (resposta = () => json({ url: BASE, avaliacao: AC, resultados: true })) =>
+    abrirTela("simulador_academico", (c) => (c.url === "/api/simulador/academico/url" ? resposta() : undefined));
+
+  it("chama a URL acadêmica e mostra o iframe", async () => {
+    const ch = abrirAc();
+    const quadro = (await screen.findByTitle("Avaliação Acadêmica")) as HTMLIFrameElement;
+    expect(quadro.getAttribute("src")).toBe(AC);
+    expect(ch.some((c) => c.url === "/api/simulador/academico/url")).toBe(true);
+    expect(ch.some((c) => c.url === "/api/simulador/url")).toBe(false);
+    expect(screen.getByText("Acadêmico · Avaliação Acadêmica")).toBeTruthy();
+  });
+
+  it("Resultados abre a central do serviço acadêmico", async () => {
+    abrirAc();
+    const r = await screen.findByRole("link", { name: "Resultados" });
+    expect(r.getAttribute("href")).toBe("/simulador/academico/resultados");
+  });
+
+  it("Resultados só aparece com a permissão", async () => {
+    abrirAc(() => json({ url: BASE, avaliacao: AC, resultados: false }));
+    await screen.findByRole("link", { name: "Abrir em nova aba" });
+    expect(screen.queryByRole("link", { name: "Resultados" })).toBeNull();
+  });
+});

@@ -13,6 +13,7 @@ const ICONES: Record<string, string> = {
   siaa_sessao: "key",
   telas_aposentadas: "inventory_2",
   simulador_comercial: "school",
+  simulador_academico: "school",
   minha_performance: "insights",
   meus_atendimentos: "support_agent",
   bwipo_comercial: "monitoring",

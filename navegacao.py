@@ -52,7 +52,7 @@ TELAS_FRONT_NOVO = frozenset({
     "materias_alunos", "meta-campaigns", "meus_atendimentos", "meus_chamados_ti",
     "minha_performance", "motor_ativacoes", "page_views", "pipeline", "precos_bwipo",
     "premiacao_admin", "premiacoes_internas", "profile", "recadastros", "recomendacao_cursos",
-    "rematricula", "repasse", "schedule", "search", "siaa_consulta", "siaa_sessao", "simulador_comercial",
+    "rematricula", "repasse", "schedule", "search", "siaa_consulta", "siaa_sessao", "simulador_academico", "simulador_comercial",
     "solicitacoes_ti", "subir_blog", "sync", "telas_aposentadas", "tracker_tarefas", "update",
     "vocacional",
 })
@@ -63,7 +63,7 @@ GRUPOS: dict[str, tuple[str, ...]] = {
     "academico": (
         "ativacoes", "motor_ativacoes", "distribuicao", "intelligence", "inadimplencia",
         "feedback", "macro_email", "meus_atendimentos", "rematricula",
-        "disparador_whatsapp", "academico_interacoes",
+        "disparador_whatsapp", "academico_interacoes", "simulador_academico",
     ),
     "ferramentas": (
         "comparar_cursos", "recomendacao_cursos", "localizacao_polos", "info_cursos",

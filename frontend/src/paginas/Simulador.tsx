@@ -10,10 +10,18 @@ import { FerramentaIframe } from "./ferramentas/FerramentaIframe";
  * Resultados (só com a permissão `simulador_comercial_supervisor`) abre /simulador/resultados, a
  * central do supervisor servida pelo painel, sem pedir senha. Abrir em nova aba abre a avaliação.
  */
-export function Simulador() {
+type Area = "comercial" | "academico";
+
+const AREAS = {
+  comercial: { rotulo: "Comercial · Avaliação Comercial", titulo: "Avaliação Comercial", rota: "/api/simulador/url", chave: "simulador-url", resultados: "/simulador/resultados" },
+  academico: { rotulo: "Acadêmico · Avaliação Acadêmica", titulo: "Avaliação Acadêmica", rota: "/api/simulador/academico/url", chave: "simulador-academico-url", resultados: "/simulador/academico/resultados" },
+} as const;
+
+export function Simulador({ area = "comercial" }: { area?: Area } = {}) {
+  const a = AREAS[area];
   const dados = useQuery({
-    queryKey: ["simulador-url"],
-    queryFn: () => api<{ url: string; avaliacao?: string; resultados?: boolean }>("/api/simulador/url"),
+    queryKey: [a.chave],
+    queryFn: () => api<{ url: string; avaliacao?: string; resultados?: boolean }>(a.rota),
     staleTime: Infinity,
     refetchOnWindowFocus: false,
   });
@@ -23,13 +31,13 @@ export function Simulador() {
     <div className="flex flex-col h-full w-full">
       <div className="flex items-center justify-between gap-3 px-4 md:px-6 pt-2 pb-1">
         <p className="text-[10px] font-bold uppercase tracking-[0.2em]" style={{ color: "var(--primary)" }}>
-          Comercial · Avaliação Comercial
+          {a.rotulo}
         </p>
         {avaliacao && (
           <div className="flex items-center gap-1 shrink-0">
             {dados.data?.resultados && (
               <a
-                href="/simulador/resultados"
+                href={a.resultados}
                 target="_blank"
                 rel="noopener"
                 className="botao-texto"
@@ -55,8 +63,13 @@ export function Simulador() {
             {dados.error.message}
           </p>
         )}
-        {dados.data && <FerramentaIframe titulo="Avaliação Comercial" url={avaliacao} />}
+        {dados.data && <FerramentaIframe titulo={a.titulo} url={avaliacao} />}
       </div>
     </div>
   );
+}
+
+/** 08/12: Avaliação Acadêmica (página `simulador_academico`), mesma tela, outra página do serviço. */
+export function SimuladorAcademico() {
+  return <Simulador area="academico" />;
 }
