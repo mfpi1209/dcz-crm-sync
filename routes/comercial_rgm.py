@@ -30,7 +30,7 @@ import psycopg2.extras
 from flask import Blueprint, request, jsonify, session, g, has_request_context
 
 from helpers import normalize_polo_display
-from services import leads_rgm
+from services import consultor_interno, leads_rgm
 
 from services.atividade_kommo import (
     horas_media_por_consultor,
@@ -2686,6 +2686,20 @@ def _fetch_kommo_user_names(user_ids):
     missing = [uid for uid in user_ids if uid not in user_map]
     if not missing:
         return user_map
+
+    # Consultor interno (10/12, só no Bwipo): nome vem do painel, nunca da API do Kommo.
+    if any(consultor_interno.eh_interno(u) for u in missing):
+        try:
+            conn = _pg()
+            cur = conn.cursor()
+            user_map.update(consultor_interno.nomes(cur, missing))
+            cur.close()
+            conn.close()
+        except Exception as e:
+            logger.warning("fetch user names consultor_interno: %s", e)
+        missing = [uid for uid in user_ids if uid not in user_map]
+        if not missing:
+            return user_map
 
     try:
         conn = _pg_kommo()

@@ -4,6 +4,18 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Consultor interno: consultor que só existe no Bwipo ganha um número no lugar do Kommo ID
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** criar logins para consultores novos. Quem não tem conta no Kommo não tinha o que pôr no campo "Kommo user ID", e sem ele a Minha Performance, as metas, as equipes e o PIX não enxergam a pessoa. Em 10/12, 7 consultoras do Bwipo com vendas estavam sem vínculo (Thalyta 53 negócios, Marina 45, Ariadne 38, Luana 38, Jaqueline 37, Dayane 35, Karolaine 35).
+- **Por que não usar o ID do Bwipo no campo:** o ID do Bwipo é texto de 25 caracteres (`cmu2t8ad7…`), e o `kommo_user_id` é inteiro no `app_users` e em mais 10 tabelas. Trocar o número de quem já existe faria a pessoa perder o histórico (em 10/12: 21.766 vendas com dono do Kommo, 210 metas de campanha, 93 membros de equipe, 193 decisões de conflito, 14.264 linhas de `kommo_leads_dia`).
+- **Regra (`services/consultor_interno.py`):** tabela `consultor_interno (id BIGINT PK, bwipo_user_id UNIQUE, nome, email, criado_em, criado_por)`, criada na primeira criação. Os números começam em **900.000.000**; os IDs do Kommo vão de 8,2 a 15,4 milhões, e o `integer` do Postgres comporta até 2,1 bilhões. O usuário do Bwipo é ligado ao número em `bwipo_kommo_user_depara` com `match_type = 'interno'`. O `_rebuild_user_depara` (sync de agentes) **não sobrescreve** `interno`, como já não sobrescrevia `manual`. Quem já está ligado a um consultor é recusado. Criar de novo devolve o mesmo número. `LOCK TABLE` impede dois cliques de gerar o mesmo número. A leitura (`listar`, `nomes`) usa `to_regclass` e devolve vazio sem a tabela.
+- **Rota:** `POST /api/bwipo/painel/consultor-interno {bwipo_user_id}` (só admin). Resposta `{ok, id, nome, novo}`, ou 400 com a mensagem. Remonta a `bwipo_painel_base`.
+- **Onde o interno aparece:** Editar consultores (`/api/bwipo/painel/consultores`, campo `interno`; "Interno #N" no lugar de "Kommo #N"; botão "Criar consultor interno" nos responsáveis do Bwipo sem consultor). Lista de agentes da Minha Performance e da Premiação (`/api/minha-performance/agentes`, `_com_internos`). Cálculo da meta diária. Nome exibido (`_kommo_user_display_name`). Nome do dono da venda (`_fetch_kommo_user_names`, resolvido antes da API do Kommo, que nunca é chamada para interno). O campo "Kommo user ID" do cadastro de usuário ganhou uma dica.
+- **Uso:** Dashboard Comercial Bwipo → Mais ferramentas → Editar consultores → "Criar consultor interno" no responsável → colocar o número no campo "Kommo user ID" do login da pessoa.
+- **O que não muda:** quem já tem Kommo ID; a ordem do dono da venda (manual > Bwipo tombado > Kommo > Bwipo > Admin). O interno entra pelo passo "dono no Bwipo", como já entrava pelo nome. O ranking do Dashboard do Supervisor continua lendo só o Kommo e não mostra interno.
+- **Conferido:** o SQL rodou no Postgres de produção dentro de uma transação desfeita (ROLLBACK): a Thalyta recebeu 900000000, a segunda chamada devolveu o mesmo número e a Rahi (ligada ao Kommo 15352480) foi recusada; nada ficou gravado.
+- **Testes:** `tests/test_consultor_interno.py` (18) e `tests/test_consultor_interno_js.py` (harness `tests/js/consultor_interno_harness.js`).
+
 ### 2026-12-10 — Campanhas: orgânico só sem NENHUM rastro
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** validar os números com a regra do comercial: sem nada de rastro = orgânico; qualquer informação de rastro = pago.
