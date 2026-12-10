@@ -574,6 +574,29 @@ def fin_opcoes():
     return _tx(f)
 
 
+@financeiro_bp.route("/api/financeiro/preparacao")
+@exige_pagina(*TODAS, P_DASH, P_SIM)
+def fin_preparacao():
+    """Central de preparação: fontes, configurações, pendências e indicadores habilitados (só leitura)."""
+    try:
+        corte = date.fromisoformat(request.args.get("data_corte") or date.today().isoformat())
+    except ValueError:
+        return jsonify({"ok": False, "error": "Data de corte inválida."}), 400
+    return _tx(lambda cur: painel.preparacao(cur, corte))
+
+
+@financeiro_bp.route("/api/financeiro/custos/midia-sugestao")
+@exige_pagina(P_REG)
+def fin_midia_sugestao():
+    """Gasto de mídia que as integrações já trazem no mês (Meta), para conferir antes de lançar. Não grava."""
+    def f(cur):
+        comp = mes_str(request.args.get("competencia"))
+        if not comp:
+            raise ValueError("Informe o mês.")
+        return painel.sugestao_midia(cur, comp)
+    return _tx(f)
+
+
 @financeiro_bp.route("/api/financeiro/simulador/rapida", methods=["POST"])
 @exige_pagina(P_SIM)
 def fin_sim_rapida():
@@ -581,7 +604,7 @@ def fin_sim_rapida():
     from financeiro import simulador as sim_
     d = _corpo()
     try:
-        return jsonify({"ok": True, "data": _seguro(sim_.rapida(d.get("orcamento"), d.get("cac"), d.get("ltv")))})
+        return jsonify({"ok": True, "data": _seguro(sim_.rapida(d.get("orcamento"), d.get("cac"), d.get("ltv"), d.get("horizonte_meses"), d.get("meta_ltv_cac")))})
     except ValueError as e:
         return jsonify({"ok": False, "error": str(e)}), 400
 

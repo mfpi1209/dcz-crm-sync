@@ -4,6 +4,18 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Financeiro: revisão pós-#267 (executivo, três relógios, central de preparação)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** evoluir o módulo aprovado (sem reconstruir): visão executiva enxuta, vida útil por semestre e mesma maturidade, simuladores com cenários, central de preparação, marketing por 6 dimensões, correções de datas do caixa. Relatório em `docs/financeiro_v2.md`.
+- **Caixa pela data do recebimento:** `fatos.caixa` é somado por `date_trunc(fin_repasses_recebidos.data_recebimento)`, não mais pelo mês do pagamento do aluno. Payback e LTV realizado usam esse relógio.
+- **Duplicidade pela conciliação:** mês só com relatório (estimado) soma o caixa recebido nele + a comissão reportada **ainda não conciliada** (`fatos.pendente`, pelo mês do pagamento). Baixa conciliada até o corte sai da estimativa. Mês com extrato conferido = só caixa. Mês sem nada, mas com caixa conciliado, = caixa parcial. Nada é puxado para trás.
+- **Três relógios na tela:** `painel.relogios` (global) separa comissão por mês de pagamento, por competência (`l.competencia`, hoje vazia nos relatórios) e caixa por data de recebimento (conciliado e total).
+- **Semestre:** `painel.semestre_de` = jan–jun .1, jul–dez .2 pelo mês da confirmação. `semestres()` só tem Mi quando todas as coortes do semestre chegaram em Mi.
+- **Central de preparação:** `GET /api/financeiro/preparacao` (só leitura). Repasses (extrato) são **opcionais**: sem eles LTV e payback ficam "estimado". `GET /api/financeiro/custos/midia-sugestao` (P_REG) lê `meta_campaigns` e **não grava**. Google não tem gasto integrado.
+- **Simulação rápida:** `rapida(orc, cac, ltv, horizonte_meses=24, meta_ltv_cac=3)` devolve os cenários conservador (CAC +20%, LTV −15%), base e otimista (CAC −15%, LTV +15%). As respostas do front usam número de sequência (resposta velha é ignorada).
+- **Front:** padrão dos filtros = último mês fechado. CSV leva `dim`. Filtro ativo aparece como etiqueta removível. Selo novo "reportado".
+- **Não muda:** rotas, permissões, regras versionadas, `FINANCEIRO_USUARIOS`, o caso obrigatório da rápida.
+
 ### 2026-12-10 — Financeiro: redesenho em 7 áreas (Inteligência Financeira)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** redesenho completo do módulo (navegação, visual claro/escuro, simuladores) e correção dos itens da auditoria. Sem merge e sem deploy até aprovação visual. Relatório em `docs/financeiro_redesenho.md`.

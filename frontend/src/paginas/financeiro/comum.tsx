@@ -93,9 +93,10 @@ export const NOMES_METRICA: Record<string, string> = {
 export const nomeMetrica = (k: string) => NOMES_METRICA[k] || String(k).replace(/_/g, " ");
 
 /** Natureza do número: realizado, estimativa, projeção, indisponível ou premissa manual. */
-export type Natureza = "realizado" | "estimativa" | "projecao" | "indisponivel" | "manual";
+export type Natureza = "realizado" | "reportado" | "estimativa" | "projecao" | "indisponivel" | "manual";
 const NATUREZAS: Record<Natureza, [string, string, "ok" | "warn" | "bad" | "neutral"]> = {
   realizado: ["✓", "realizado", "ok"],
+  reportado: ["▤", "reportado", "neutral"],
   estimativa: ["◐", "estimativa", "warn"],
   projecao: ["◆", "projeção", "neutral"],
   indisponivel: ["⊘", "indisponível", "neutral"],
@@ -108,6 +109,25 @@ export function SeloNatureza({ natureza, titulo }: { natureza: Natureza; titulo?
       style={natureza === "projecao" ? { color: "var(--primary)" } : natureza === "manual" ? { borderStyle: "dashed", borderWidth: 1 } : undefined}>
       <span aria-hidden>{icone}</span> {texto}
     </span>
+  );
+}
+
+/** Legenda única dos selos (revisão 10/12/2026): o que cada natureza de valor quer dizer. */
+export const SIGNIFICADO_NATUREZA: Record<Natureza, string> = {
+  realizado: "caixa conferido ou fato comprovado",
+  reportado: "informado pela instituição no relatório, ainda não é caixa",
+  estimativa: "calculado com premissa (ex.: a instituição paga o que reporta)",
+  projecao: "futuro simulado a partir de premissas",
+  indisponivel: "falta dado: nunca é tratado como zero",
+  manual: "premissa digitada por você",
+};
+export function LegendaNaturezas({ so }: { so?: Natureza[] }) {
+  const lista = so || (["realizado", "reportado", "estimativa", "projecao", "indisponivel"] as Natureza[]);
+  return (
+    <details className="text-xs" style={{ color: "var(--text-muted)" }}>
+      <summary className="cursor-pointer inline-flex flex-wrap items-center gap-2">Como ler os valores: {lista.map((x) => <SeloNatureza key={x} natureza={x} />)}</summary>
+      <ul className="mt-2 grid gap-1 sm:grid-cols-2">{lista.map((x) => <li key={x}><SeloNatureza natureza={x} /> {SIGNIFICADO_NATUREZA[x]}</li>)}</ul>
+    </details>
   );
 }
 

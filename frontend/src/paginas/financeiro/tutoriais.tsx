@@ -248,28 +248,33 @@ export const TUTORIAL_MODULO: Pagina = {
     "Inteligência Financeira em sete áreas. Escolha a área na barra de cima; o período e os filtros valem para Visão geral, Vida útil, " +
     "Rentabilidade e Marketing. Clique em qualquer número para ver a conta (numerador, denominador e motivo). " + SELOS,
   rotina: [
+    "Comece pela Administração → Central de preparação: ela mostra o que falta e leva direto à tela de cada ação.",
     "Todo mês: importe o relatório de repasse em Administração → Importação e lance o gasto de mídia em Receitas e despesas.",
     "Depois: confira a Visão geral (setas comparam com o período anterior de mesmo tamanho).",
     "Para decidir orçamento: Simuladores → Simulação rápida; para um plano detalhado, Simulação avançada.",
   ],
   abas: {
     visao: {
-      serve: "Resumo executivo: matrículas, investimento, CAC, comissão, repasse, LTV, permanência, payback e resultado após aquisição.",
+      serve: "Resumo executivo: 6 números principais (matrículas, CAC operacional, LTV de contribuição, resultado, permanência e payback), evolução por coorte e comparação com o período anterior na mesma maturidade.",
       passos: [
         "Escolha o período em Matrículas de/até e clique em Aplicar. Mais filtros abre polo, curso, modalidade, nível, instituição e campanha (digite para buscar).",
         "A seta ao lado de cada número compara com o período anterior; verde é bom, vermelho é ruim (no CAC, subir é ruim).",
+        "Os demais indicadores ficam em \"Mais indicadores\". Na Evolução por coorte, troque entre matrículas, CAC, LTV, contribuição e retorno.",
+        "O padrão é o último mês fechado (o mês corrente ainda não tem relatório de repasse).",
         "A cascata mostra o caminho da entrada até o resultado; se um passo não tem dado, ela para ali.",
       ],
       atencao: [
         "\"Sem dados\" não é zero: falta lançar custo, importar relatório ou conciliar repasse. O texto embaixo diz o que falta.",
-        "O gráfico por mês de pagamento ignora polo/curso/canal quando há filtro: ele mostra o selo \"todos os segmentos\".",
+        "Selos: realizado (caixa conferido), reportado (relatório da instituição), estimado, projeção e indisponível. Abra \"Como ler os valores\".",
       ],
     },
     vida: {
       serve: "Quanto tempo o aluno fica e paga: mapa das coortes (M0, M1…), curvas de permanência e contribuição acumulada.",
       passos: [
         "No mapa, cada linha é um mês de matrícula; a cor mais forte = mais alunos pagando. Troque entre Pagaram no mês e Ativos.",
-        "Clique numa célula para ver a conta. Marque até três coortes para comparar as curvas.",
+        "No mapa, troque entre Pagamentos observados, Permanência acadêmica e Permanência financeira (esta precisa do calendário de cobranças).",
+        "Clique numa célula para ver a conta. Compare até três coortes mensais ou três semestres; \"mesma maturidade\" corta as curvas no mês que todas já viveram.",
+        "A tabela de cobertura mostra, mês a mês, se a entrada é caixa conferido (✓), estimativa (◐) ou sem dado (⊘).",
         "Embaixo, a permanência por modalidade, curso, polo ou nível.",
       ],
       atencao: ["Célula hachurada com \"?\" = sem dado. Nunca é tratada como evasão."],
@@ -283,27 +288,30 @@ export const TUTORIAL_MODULO: Pagina = {
     },
     marketing: {
       serve: "Retorno da mídia por canal, campanha e anúncio; CAC de mídia × operacional.",
-      passos: ["Troque entre Canal, Campanha e Anúncio. O ranking traz gasto, CAC, LTV, retorno sobre aquisição e resultado."],
+      passos: ["Troque entre Canal, Campanha, Anúncio, Polo, Curso e Modalidade. Ordene o ranking por matrículas, menor CAC ou maior LTV/CAC.",
+        "O CSV baixa a tabela da dimensão escolhida, com os filtros aplicados."],
       atencao: ["Sem gasto de mídia lançado no mês, o CAC fica sem dados (não zero)."],
     },
     receitas: {
       serve: "O dinheiro: comissão reportada × apurada × recebida por mês, conciliação de repasses e lançamento de custos.",
       passos: [
+        "Três datas separadas: mês do pagamento do aluno, competência da comissão e data em que o repasse chegou. Caixa e payback usam só a data do recebimento.",
         "Confira o saldo a receber por mês.",
         "Concilie o extrato em Repasses.",
-        "Lance o gasto de mídia do mês (Google, Meta, outras). Plataforma em branco fica sem dado, não zero.",
+        "Lance o gasto de mídia do mês (Google, Meta, outras). \"Buscar o gasto nas integrações\" traz o valor da Meta para conferir. Plataforma em branco fica sem dado, não zero.",
       ],
     },
     simuladores: {
       serve: "Simulação rápida (3 números) e avançada (plano completo com cenários, metas e exportação).",
       passos: [
         "Rápida: mexa nos controles de orçamento, CAC e LTV; o resultado recalcula sozinho. Ex.: R$ 75.000, CAC R$ 120 e LTV R$ 430 dão 625 matrículas e R$ 193.750 após aquisição.",
-        "Avançada: preencha as premissas (ou Usar histórico) e clique em Simular. Mudar uma premissa marca o resultado como desatualizado até simular de novo.",
+        "Rápida: ajuste o horizonte do LTV e a meta de LTV/CAC; os cenários conservador, base e otimista mostram as premissas usadas. \"Restaurar valores iniciais\" volta ao exemplo.",
+        "Avançada: comece pelos grupos 2 e 3 (os demais começam fechados) e clique em Simular. Mudar uma premissa marca o resultado como desatualizado e recalcula sozinho.",
       ],
       atencao: ["Tudo nos simuladores é projeção, nunca resultado realizado."],
     },
     admin: {
-      serve: "Operação: importação de relatórios, pendências, regras de comissão, calendário, cobertura, qualidade dos dados e auditoria.",
+      serve: "Central de preparação (o que falta e onde resolver), importação, pendências, regras de comissão e calendário, cobertura, qualidade dos dados e auditoria.",
       passos: [
         "Importação: envie o relatório, confira a prévia e publique. Linha com comissão alterada pela instituição vira pendência \"comissão revisada\" (não duplica).",
         "Pendências: resolva com motivo. Regras: rascunho → simular → publicar.",
