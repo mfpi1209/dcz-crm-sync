@@ -526,6 +526,27 @@ def chaves_existentes(cur, chaves):
     return {r[0] for r in cur.fetchall()}
 
 
+def preencher_chave_base(cur) -> int:
+    """Pagamentos gravados antes da chave_base (10/12/2026): calcula a partir da linha normalizada."""
+    cur.execute("""SELECT p.id, l.normalizado FROM fin_pagamentos_aluno p JOIN fin_linhas_importadas l ON l.id = p.linha_id
+                   WHERE p.chave_base IS NULL""")
+    linhas = [(imp.chave_base(n), pid) for pid, n in cur.fetchall()]
+    if linhas:
+        execute_values(cur, "UPDATE fin_pagamentos_aluno p SET chave_base = v.b FROM (VALUES %s) v(b, id) WHERE p.id = v.id",
+                       linhas, page_size=5000)
+    return len(linhas)
+
+
+def bases_existentes(cur, bases) -> dict:
+    """chave_base → comissão reportada vigente (centavos) dos pagamentos já gravados."""
+    if not bases:
+        return {}
+    cur.execute("""SELECT p.chave_base, l.valor_centavos FROM fin_pagamentos_aluno p
+                   LEFT JOIN fin_lancamentos_comissao l ON l.pagamento_id = p.id AND l.tipo = 'reportada' AND l.vigente
+                   WHERE p.chave_base = ANY(%s)""", (list(bases),))
+    return {b: v for b, v in cur.fetchall()}
+
+
 def gravar_previa(cur, imp_id, previa, ja_publicado_id=None):
     if not previa.get("ok"):
         cur.execute("UPDATE fin_importacoes SET status = 'erro', erros = %s WHERE id = %s",
@@ -569,7 +590,7 @@ def publicar_importacao(cur, imp_id, usuario):
     if not imp_ or imp_[0]["status"] != "previa":
         raise ValueError("Só uma prévia pode ser publicada.")
     imp_ = imp_[0]
-    cur.execute("SELECT id, n_linha, chave_evento, status, normalizado FROM fin_linhas_importadas WHERE importacao_id = %s",
+    cur.execute("SELECT id, n_linha, chave_evento, status, normalizado, erro FROM fin_linhas_importadas WHERE importacao_id = %s",
                 (imp_id,))
     linhas = _rows(cur)
     validas = [l for l in linhas if l["status"] == "valida"]
@@ -612,13 +633,14 @@ def publicar_importacao(cur, imp_id, usuario):
             cob_id[r[1]] = r[0]
 
     # 2) pagamentos (idempotentes pela chave do evento)
-    pags = [(l["chave_evento"], imp.FONTE_REPASSE, imp_id, l["id"], l["mid"], l["vinc"] if l["mid"] else None, cob_id.get(l["idf"]),
+    pags = [(l["chave_evento"], imp.chave_base(l["normalizado"]), imp.FONTE_REPASSE, imp_id, l["id"], l["mid"],
+             l["vinc"] if l["mid"] else None, cob_id.get(l["idf"]),
              l["normalizado"]["instituicao_codigo"], l["normalizado"]["rgm"], l["normalizado"]["data_pagamento"],
              l["normalizado"]["valor_pago"], l["comp"], l["normalizado"]["rubrica"], l["normalizado"]["tipo_pagamento"],
              l["normalizado"]["natureza"], l["normalizado"]["categoria_comissao"]) for l in validas]
     pag_id = {}
     if pags:
-        for r in execute_values(cur, """INSERT INTO fin_pagamentos_aluno (chave_evento, fonte, importacao_id, linha_id, matricula_id,
+        for r in execute_values(cur, """INSERT INTO fin_pagamentos_aluno (chave_evento, chave_base, fonte, importacao_id, linha_id, matricula_id,
                                 vinculo, cobranca_id, instituicao_codigo, rgm, data_pagamento, valor_recebido_centavos, competencia,
                                 rubrica, tipo_pagamento, natureza, categoria_comissao) VALUES %s
                                 ON CONFLICT (chave_evento) DO NOTHING RETURNING id, chave_evento""", pags, page_size=2000, fetch=True):
@@ -678,6 +700,16 @@ def publicar_importacao(cur, imp_id, usuario):
     if lancs:
         execute_values(cur, """INSERT INTO fin_lancamentos_comissao (pagamento_id, matricula_id, tipo, valor_centavos, percentual,
                        regra_id, competencia, data_referencia, fonte, importacao_id, calculo_versao) VALUES %s""", lancs, page_size=2000)
+    revisadas = {imp.chave_base(l["normalizado"]): l for l in linhas
+                 if l["status"] == "ja_importada" and (l.get("erro") or "").startswith(imp.REVISADA)}
+    if revisadas:
+        cur.execute("SELECT chave_base, id FROM fin_pagamentos_aluno WHERE chave_base = ANY(%s)", (list(revisadas),))
+        for base, pid_ in cur.fetchall():
+            l = revisadas[base]
+            pend.append(("comissao_revisada", "pagamento", str(pid_), imp_id,
+                         Json({"n_linha": l["n_linha"], "nova_comissao_centavos": l["normalizado"].get("valor_comissao"),
+                               "detalhe": l["erro"]})))
+        resumo["comissao_revisada"] = len(revisadas)
     for l in linhas:
         if l["status"] == "duplicada_arquivo":
             pend.append(("duplicidade_suspeita", "linha_importada", str(l["id"]), imp_id, Json({"n_linha": l["n_linha"]})))

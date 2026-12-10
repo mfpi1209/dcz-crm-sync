@@ -18,12 +18,13 @@ export const B = "/api/financeiro";
 export type Livre = Record<string, any>;
 
 /** GET/POST com a regra das rotas do financeiro: {ok: false, error} também é erro. */
-export async function req<T = Livre>(caminho: string, corpo?: unknown, metodo?: string): Promise<T> {
+export async function req<T = Livre>(caminho: string, corpo?: unknown, metodo?: string, sinal?: AbortSignal): Promise<T> {
   const init: RequestInit = corpo === undefined
     ? { method: metodo || "GET" }
     : corpo instanceof FormData
       ? { method: metodo || "POST", body: corpo }
       : { method: metodo || "POST", body: JSON.stringify(corpo), headers: { "Content-Type": "application/json" } };
+  if (sinal) init.signal = sinal;
   const j = await api<Livre>(caminho, init);
   if (j && j.ok === false) throw new Error(j.error || "Falha na operação");
   return j as T;
@@ -117,7 +118,7 @@ export function naturezaDe(m: Livre | null | undefined): Natureza {
   return m.cobertura === "validado" ? "realizado" : "estimativa";
 }
 
-export function Cartao({ titulo, nota, children, acoes }: { titulo?: string; nota?: ReactNode; children: ReactNode; acoes?: ReactNode }) {
+export function Cartao({ titulo, nota, children, acoes }: { titulo?: ReactNode; nota?: ReactNode; children: ReactNode; acoes?: ReactNode }) {
   return (
     <section className="cartao p-5 flex flex-col gap-3">
       {(titulo || acoes) && (
@@ -358,6 +359,11 @@ export function GraficoFin({ tipo = "line", rotulos, series, formato = "brl", de
     });
     return () => g.destroy();
   }, [tipo, rotulos, series, formato, tema]);
+  if (!series.some((x) => x.dados.some((v) => !nulo(v)))) return (
+    <p className="text-sm py-6 text-center" role="status" style={{ color: "var(--text-muted)" }}>
+      Sem dados para este gráfico no período (valores desconhecidos não são desenhados como zero).
+    </p>
+  );
   return (
     <div style={{ height: altura }}>
       <canvas ref={tela} role="img" aria-label={descricao} />

@@ -241,3 +241,73 @@ export const TUTORIAL_SIMULADOR: Pagina = {
     },
   },
 };
+
+/** Tutorial do módulo redesenhado (10/12/2026): uma entrada por área. */
+export const TUTORIAL_MODULO: Pagina = {
+  intro:
+    "Inteligência Financeira em sete áreas. Escolha a área na barra de cima; o período e os filtros valem para Visão geral, Vida útil, " +
+    "Rentabilidade e Marketing. Clique em qualquer número para ver a conta (numerador, denominador e motivo). " + SELOS,
+  rotina: [
+    "Todo mês: importe o relatório de repasse em Administração → Importação e lance o gasto de mídia em Receitas e despesas.",
+    "Depois: confira a Visão geral (setas comparam com o período anterior de mesmo tamanho).",
+    "Para decidir orçamento: Simuladores → Simulação rápida; para um plano detalhado, Simulação avançada.",
+  ],
+  abas: {
+    visao: {
+      serve: "Resumo executivo: matrículas, investimento, CAC, comissão, repasse, LTV, permanência, payback e resultado após aquisição.",
+      passos: [
+        "Escolha o período em Matrículas de/até e clique em Aplicar. Mais filtros abre polo, curso, modalidade, nível, instituição e campanha (digite para buscar).",
+        "A seta ao lado de cada número compara com o período anterior; verde é bom, vermelho é ruim (no CAC, subir é ruim).",
+        "A cascata mostra o caminho da entrada até o resultado; se um passo não tem dado, ela para ali.",
+      ],
+      atencao: [
+        "\"Sem dados\" não é zero: falta lançar custo, importar relatório ou conciliar repasse. O texto embaixo diz o que falta.",
+        "O gráfico por mês de pagamento ignora polo/curso/canal quando há filtro: ele mostra o selo \"todos os segmentos\".",
+      ],
+    },
+    vida: {
+      serve: "Quanto tempo o aluno fica e paga: mapa das coortes (M0, M1…), curvas de permanência e contribuição acumulada.",
+      passos: [
+        "No mapa, cada linha é um mês de matrícula; a cor mais forte = mais alunos pagando. Troque entre Pagaram no mês e Ativos.",
+        "Clique numa célula para ver a conta. Marque até três coortes para comparar as curvas.",
+        "Embaixo, a permanência por modalidade, curso, polo ou nível.",
+      ],
+      atencao: ["Célula hachurada com \"?\" = sem dado. Nunca é tratada como evasão."],
+    },
+    rentabilidade: {
+      serve: "Quanto cada segmento devolve: CAC × LTV, bolhas, curva de payback e ranking.",
+      passos: [
+        "Escolha o agrupamento (polo, curso, modalidade…). Bolha mais alta e mais à esquerda = melhor (LTV alto, CAC baixo).",
+        "Na curva de payback, escolha a coorte: o ponto em que a contribuição acumulada passa a linha do custo é o payback.",
+      ],
+    },
+    marketing: {
+      serve: "Retorno da mídia por canal, campanha e anúncio; CAC de mídia × operacional.",
+      passos: ["Troque entre Canal, Campanha e Anúncio. O ranking traz gasto, CAC, LTV, retorno sobre aquisição e resultado."],
+      atencao: ["Sem gasto de mídia lançado no mês, o CAC fica sem dados (não zero)."],
+    },
+    receitas: {
+      serve: "O dinheiro: comissão reportada × apurada × recebida por mês, conciliação de repasses e lançamento de custos.",
+      passos: [
+        "Confira o saldo a receber por mês.",
+        "Concilie o extrato em Repasses.",
+        "Lance o gasto de mídia do mês (Google, Meta, outras). Plataforma em branco fica sem dado, não zero.",
+      ],
+    },
+    simuladores: {
+      serve: "Simulação rápida (3 números) e avançada (plano completo com cenários, metas e exportação).",
+      passos: [
+        "Rápida: mexa nos controles de orçamento, CAC e LTV; o resultado recalcula sozinho. Ex.: R$ 75.000, CAC R$ 120 e LTV R$ 430 dão 625 matrículas e R$ 193.750 após aquisição.",
+        "Avançada: preencha as premissas (ou Usar histórico) e clique em Simular. Mudar uma premissa marca o resultado como desatualizado até simular de novo.",
+      ],
+      atencao: ["Tudo nos simuladores é projeção, nunca resultado realizado."],
+    },
+    admin: {
+      serve: "Operação: importação de relatórios, pendências, regras de comissão, calendário, cobertura, qualidade dos dados e auditoria.",
+      passos: [
+        "Importação: envie o relatório, confira a prévia e publique. Linha com comissão alterada pela instituição vira pendência \"comissão revisada\" (não duplica).",
+        "Pendências: resolva com motivo. Regras: rascunho → simular → publicar.",
+      ],
+    },
+  },
+};

@@ -188,3 +188,18 @@ def test_reutiliza_as_funcoes_do_motor(monkeypatch):
     monkeypatch.setattr(mt, "payback", lambda *a, **k: chamadas.append(a) or original(*a, **k))
     sim.simular(BASE)
     assert chamadas, "payback do simulador deve vir de metricas.payback"
+
+
+def test_simulacao_rapida_caso_obrigatorio():
+    """Redesenho 10/12/2026: R$ 75.000, CAC R$ 120, LTV R$ 430 → 625 mat., R$ 268.750, R$ 193.750, 3,58x."""
+    from decimal import Decimal
+    from financeiro import simulador as s
+    r = s.rapida(75000, 120, 430)
+    assert (r["matriculas"], r["contribuicao"], r["resultado_apos_aquisicao"], r["ltv_cac"]) == (
+        625, Decimal("268750.00"), Decimal("193750.00"), Decimal("3.58"))
+    assert r["natureza"] == "hipotese_simplificada"
+    assert s.rapida(1000, 300, 100)["matriculas"] == 3                     # não existe meia matrícula
+    import pytest
+    for args in ((None, 120, 430), (75000, 0, 430), (-1, 120, 430)):
+        with pytest.raises(ValueError):
+            s.rapida(*args)

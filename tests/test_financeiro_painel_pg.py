@@ -249,3 +249,21 @@ def test_midia_so_google_fica_parcial(cur):
     assert repo.lancar_midia_mes(cur, AGO, {"meta": 20000}, "teste")["faltam"] == []
     cur.execute("SELECT status FROM fin_cobertura WHERE fonte = 'custos_midia' AND competencia = %s", (AGO,))
     assert cur.fetchone()[0] == "completo"
+
+
+def test_executiva_traz_cascata_evolucao_comparacao_e_escopo(cur):
+    """Redesenho 10/12/2026: dados prontos para a Visão geral (o front não calcula)."""
+    _regras(cur)
+    _matr(cur, "42410339", "POLO X", "google", "camp-g")
+    painel.limpar_cache()
+    e = painel.montar(cur, "executiva", {}, AGO, AGO, CORTE, None)
+    assert [p["rotulo"].split(" (")[0] for p in e["cascata"]] == [
+        "Entrada", "Custos recorrentes", "Contribuição", "Mídia", "Aquisição direta", "Aquisição indireta", "Resultado após aquisição"]
+    assert e["cascata"][-1]["valor"] is None                         # sem custos: desconhecido, nunca zero
+    assert e["evolucao"][0]["matriculas"] == 1 and e["comparacao"]["matriculas_validas"] == 0
+    assert e["comparacao"]["indicadores"]["cac_midia"]["variacao_pct"] is None
+    assert e["escopo_por_mes_pagamento"] == "recorte"
+    painel.limpar_cache()
+    assert painel.montar(cur, "executiva", {"polo": "POLO X"}, AGO, AGO, CORTE, None)["escopo_por_mes_pagamento"] == "global"
+    c = painel.montar(cur, "ltv", {}, AGO, AGO, CORTE, None)["coortes"][0]
+    assert "custo_aquisicao_centavos" in c and "contribuicao_acumulada_centavos" in c["serie"][0]

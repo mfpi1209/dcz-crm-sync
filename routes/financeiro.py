@@ -343,8 +343,11 @@ def fin_importacao_previa():
         prev = imp.preparar(cab, linhas, set())
         if prev.get("ok"):
             chaves = repo.chaves_existentes(cur, [l["chave_evento"] for l in prev["linhas"] if l["chave_evento"]])
-            if chaves:
-                prev = imp.preparar(cab, linhas, chaves)
+            repo.preencher_chave_base(cur)
+            bases = repo.bases_existentes(cur, [imp.chave_base(l["normalizado"]) for l in prev["linhas"]
+                                                if l["chave_evento"] and l["chave_evento"] not in chaves])
+            if chaves or bases:
+                prev = imp.preparar(cab, linhas, chaves, bases)
         imp.anexar_conferencia(prev, conferencia)
         repo.gravar_previa(cur, imp_id, prev, ja)
     threading.Thread(target=_rodar, args=(processar, imp_id), daemon=True).start()
@@ -552,6 +555,35 @@ def _dash_dados(visao):
         finally:
             conn.close()
     return painel.com_cache(chave, calcular, forcar=request.args.get("fresh") == "1")
+
+
+@financeiro_bp.route("/api/financeiro/opcoes")
+@exige_pagina(P_DASH, P_CONS, P_SIM)
+def fin_opcoes():
+    """Valores existentes para os filtros (polo, curso, modalidade, nível, instituição, campanha)."""
+    def f(cur):
+        out = {}
+        for col in ("polo", "curso", "modalidade", "nivel", "instituicao_codigo"):
+            cur.execute(f"""SELECT DISTINCT {col} FROM fin_matriculas WHERE valida AND COALESCE({col}, '') <> ''
+                            ORDER BY 1 LIMIT 2000""")
+            out[col] = [r[0] for r in cur.fetchall()]
+        cur.execute("""SELECT DISTINCT campanha FROM fin_atribuicoes WHERE vigente AND COALESCE(campanha, '') <> ''
+                       ORDER BY 1 LIMIT 2000""")
+        out["campanha"] = [r[0] for r in cur.fetchall()]
+        return out
+    return _tx(f)
+
+
+@financeiro_bp.route("/api/financeiro/simulador/rapida", methods=["POST"])
+@exige_pagina(P_SIM)
+def fin_sim_rapida():
+    """Hipótese simplificada (orçamento, CAC, LTV); sem banco e sem gravar nada."""
+    from financeiro import simulador as sim_
+    d = _corpo()
+    try:
+        return jsonify({"ok": True, "data": _seguro(sim_.rapida(d.get("orcamento"), d.get("cac"), d.get("ltv")))})
+    except ValueError as e:
+        return jsonify({"ok": False, "error": str(e)}), 400
 
 
 @financeiro_bp.route("/api/financeiro/dash/<visao>")

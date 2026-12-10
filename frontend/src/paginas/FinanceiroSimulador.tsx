@@ -1,5 +1,5 @@
 import { useQuery } from "@tanstack/react-query";
-import { type ReactNode, useState } from "react";
+import { type ReactNode, useEffect, useRef, useState } from "react";
 import {
   Abas, Aviso, baixar, Cartao, DetalheMetrica, GraficoFin, Kpi, type Livre, mes, type Natureza, naturezaDe, nulo, numero, reais, req, SeloNatureza,
   Tabela, textoErro, valorDe, valorMetrica, ValorSinal,
@@ -72,7 +72,7 @@ const DIST_PADRAO = (): Dist => ({
 const natOrigem = (o: Livre | string | undefined): [Natureza, string] =>
   typeof o === "string" ? [o as Natureza, ""] : [(o?.natureza || "manual") as Natureza, o?.base || ""];
 
-export function FinanceiroSimulador() {
+export function FinanceiroSimulador({ embutido }: { embutido?: boolean } = {}) {
   const status = useQuery({ queryKey: ["financeiro", "status"], queryFn: () => req("/api/financeiro/status") });
   const podeSalvar = !!status.data?.permissoes?.financeiro_simulador;
   const semPerm = podeSalvar ? undefined : "Precisa da permissão Planejamento e Simulação";
@@ -93,6 +93,11 @@ export function FinanceiroSimulador() {
   const [aba, setAba] = useState<Aba>("resumo");
   const [detalhe, setDetalhe] = useState<Livre | null>(null);
   const [ocupado, setOcupado] = useState(false);
+  // auditoria item 3: mudar premissa marca o resultado como desatualizado e recalcula (300 ms de espera,
+  // a requisição anterior é cancelada); resposta velha nunca sobrescreve a nova.
+  const [desatualizado, setDesatualizado] = useState(false);
+  const emVoo = useRef<AbortController | null>(null);
+  const primeira = useRef(true);
 
   const salvos = useQuery({
     queryKey: ["financeiro", "cenarios"], enabled: aba === "salvos" || aba === "metas",
@@ -135,20 +140,35 @@ export function FinanceiroSimulador() {
   }
 
   async function simular(c = corpo()) {
+    emVoo.current?.abort();
+    const ctl = new AbortController();
+    emVoo.current = ctl;
     setOcupado(true);
     setMsg({ t: "Simulando…" });
     try {
-      const u = (await req(`${S}/simular`, c)).data;
+      const u = (await req(`${S}/simular`, c, "POST", ctl.signal)).data;
+      if (ctl.signal.aborted) return false;
       setUltimo(u);
+      setDesatualizado(false);
       setMsg({ t: `Simulado: ${u.inicio}, ${u.horizonte_meses} meses · simulador ${u.simulador_versao} · motor ${u.motor_versao}` });
       return true;
     } catch (e) {
-      setMsg({ t: textoErro(e), erro: true });
+      if (ctl.signal.aborted) return false;
+      setMsg({ t: `${textoErro(e)} O resultado abaixo é das premissas anteriores.`, erro: true });
       return false;
     } finally {
-      setOcupado(false);
+      if (emVoo.current === ctl) setOcupado(false);
     }
   }
+
+  useEffect(() => {
+    if (primeira.current) { primeira.current = false; return; }
+    if (!ultimo) return;          // ainda não simulou: nada a recalcular
+    setDesatualizado(true);
+    const t = window.setTimeout(() => { simular(); }, 800);
+    return () => window.clearTimeout(t);
+  }, [p, segs, saz, cen, dist]); // eslint-disable-line react-hooks/exhaustive-deps
+  useEffect(() => () => emVoo.current?.abort(), []);
 
   async function usarHistorico(filtros: Record<string, string>) {
     setHistMsg("Calculando…");
@@ -158,12 +178,23 @@ export function FinanceiroSimulador() {
       const novoP = { ...p };
       const novaOrigem = { ...origem };
       let n = 0;
+      // auditoria item 4: premissa que veio de um histórico anterior e agora não tem base é limpa
+      // (não fica o número velho como se fosse do novo recorte); o que foi digitado à mão fica.
+      const doHistorico = (k: string) => origem[k] && typeof origem[k] === "object" && origem[k].natureza !== "manual";
       Object.entries(s).forEach(([k, x]) => {
-        if (k === "segmentos" || k === "curva_pagantes_pct" || nulo(x?.valor)) return;
+        if (k === "segmentos" || k === "curva_pagantes_pct") return;
+        if (nulo(x?.valor)) {
+          if (doHistorico(k)) { novoP[k] = ""; novaOrigem[k] = { natureza: "indisponivel", base: x?.motivo || "sem base no histórico" }; }
+          return;
+        }
         novoP[k] = String(x.valor);
         novaOrigem[k] = { natureza: x.natureza, base: x.base };
         n++;
       });
+      if (!s.curva_pagantes_pct?.valor && doHistorico("curva_pagantes_pct")) {
+        novoP.curva_pagantes_pct = "";
+        novaOrigem.curva_pagantes_pct = { natureza: "indisponivel", base: s.curva_pagantes_pct?.motivo || "sem base no histórico" };
+      }
       if (s.curva_pagantes_pct?.valor) {
         novoP.curva_pagantes_pct = s.curva_pagantes_pct.valor.join("; ");
         novaOrigem.curva_pagantes_pct = { natureza: s.curva_pagantes_pct.natureza, base: s.curva_pagantes_pct.base, pontos: s.curva_pagantes_pct.pontos };
@@ -175,6 +206,9 @@ export function FinanceiroSimulador() {
         })));
         novaOrigem.segmentos = { natureza: "estimativa", base: "participação realizada; mensalidade e comissão estimadas do histórico" };
         n++;
+      } else if (doHistorico("segmentos")) {
+        setSegs([{ nome: "", participacao_pct: "", mensalidade: "", comissao_pct: "" }]);
+        novaOrigem.segmentos = { natureza: "indisponivel", base: "sem base no histórico deste recorte" };
       }
       setP(novoP);
       setOrigem(novaOrigem);
@@ -384,12 +418,12 @@ export function FinanceiroSimulador() {
 
   return (
     <div className="max-w-7xl mx-auto flex flex-col gap-5">
-      <header>
+      {!embutido && <header>
         <h1 className="text-2xl font-bold">Planejamento e Simulação</h1>
         <p className="text-sm" style={{ color: "var(--text-muted)" }}>
           Projeções a partir de premissas. Os cálculos vêm do mesmo motor dos dashboards; nada aqui é resultado realizado.
         </p>
-      </header>
+      </header>}
 
       <Cartao>
         <div className="flex flex-wrap items-center gap-2 text-xs" style={{ color: "var(--text-muted)" }}>
@@ -521,10 +555,16 @@ export function FinanceiroSimulador() {
         </form>
       </Cartao>
 
+      {desatualizado && ultimo && (
+        <div className="caixa-aviso" data-tom="warn" role="status">
+          {ocupado ? "Recalculando com as premissas novas…" : "As premissas mudaram: o resultado abaixo é da simulação anterior."}
+          {!ocupado && <button type="button" className="controle ml-2" onClick={() => simular()}>Simular agora</button>}
+        </div>
+      )}
       <Abas abas={ABAS} atual={aba} aoTrocar={setAba} rotulo="Visões do simulador" />
       <ComoUsar pagina={TUTORIAL_SIMULADOR} aba={aba} nomeAba={ABAS.find(([k]) => k === aba)?.[1]} />
       {naProjecao && (ultimo!.avisos || []).length > 0 && <Aviso>{ultimo!.avisos.map((a: string) => <div key={a}>• {a}</div>)}</Aviso>}
-      {visao()}
+      <div className={desatualizado ? "fin-recalc" : undefined}>{visao()}</div>
       {detalhe && <DetalheMetrica titulo={nome(String(detalhe.nome || "").replace(/_projetad[oa]$/, ""))} m={detalhe} aoFechar={() => setDetalhe(null)} />}
     </div>
   );
@@ -532,10 +572,10 @@ export function FinanceiroSimulador() {
 
 function Grupo({ titulo, children, largo }: { titulo: ReactNode; children: ReactNode; largo?: boolean }) {
   return (
-  <fieldset className="flex flex-col gap-2 p-3 rounded-xl" style={{ border: "1px solid var(--border-subtle)", gridColumn: largo ? "1 / -1" : undefined }}>
-    <legend className="text-sm font-semibold px-1">{titulo}</legend>
-    {children}
-  </fieldset>
+  <details open className="flex flex-col gap-2 p-3 rounded-xl" style={{ border: "1px solid var(--border-subtle)", gridColumn: largo ? "1 / -1" : undefined }}>
+    <summary className="text-sm font-semibold px-1 cursor-pointer">{titulo}</summary>
+    <div className="flex flex-col gap-2 mt-2">{children}</div>
+  </details>
   );
 }
 

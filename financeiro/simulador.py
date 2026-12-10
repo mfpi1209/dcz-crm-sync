@@ -539,3 +539,26 @@ def simular(premissas: dict, distribuicao: dict | None = None) -> dict:
         "cac_maximo": cac_maximo(P, u), "sensibilidade": sensibilidade(P), "cenarios": cenarios(P),
         "distribuicao": distribuir(P, distribuicao), "resumo": resumo(P),
     }
+
+
+def rapida(orcamento, cac, ltv) -> dict:
+    """Simulação rápida (redesenho 10/12/2026): hipótese simplificada, não é a projeção mensal.
+
+    matrículas = orçamento ÷ CAC operacional (inteiro, para baixo: não existe meia matrícula);
+    contribuição = matrículas × LTV de contribuição; resultado = contribuição − orçamento; LTV/CAC = LTV ÷ CAC.
+    Ex.: R$ 75.000, CAC R$ 120, LTV R$ 430 → 625 matrículas, R$ 268.750, R$ 193.750, 3,58x.
+    """
+    o, c, l_ = _brl(orcamento, "orçamento"), _brl(cac, "CAC operacional"), _brl(ltv, "LTV de contribuição")
+    if o is None or c is None or l_ is None:
+        raise ValueError("Informe orçamento, CAC e LTV.")
+    if o < 0 or l_ < 0:
+        raise ValueError("Orçamento e LTV não podem ser negativos.")
+    if c <= 0:
+        raise ValueError("CAC precisa ser maior que zero.")
+    n = (o / c).to_integral_value(rounding="ROUND_DOWN")          # valores em centavos (_brl)
+    contrib = n * l_
+    return {"natureza": "hipotese_simplificada",
+            "matriculas": int(n), "contribuicao": _reais(contrib), "resultado_apos_aquisicao": _reais(contrib - o),
+            "ltv_cac": (l_ / c).quantize(Decimal("0.01"), rounding=ROUND_HALF_UP),
+            "investimento_usado": _reais(n * c),
+            "observacao": "hipótese simplificada: todo o orçamento vira matrícula ao CAC informado e cada uma gera o LTV informado"}
