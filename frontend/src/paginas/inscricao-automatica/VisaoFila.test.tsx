@@ -133,6 +133,29 @@ describe("Visão geral", () => {
     expect(chamadas.some((c) => c.url === "orq/fila?limite=100")).toBe(true);
   });
 
+  it("filtros nas últimas inscrições: situação, polo e busca, na URL e no link da fila completa", async () => {
+    abrir();
+    expect(await screen.findByText("Maria")).toBeTruthy();
+    const ultimas = screen.getByRole("region", { name: "Últimas inscrições" });
+    fireEvent.change(within(ultimas).getByRole("combobox", { name: "Polo" }), { target: { value: "Sul" } });
+    await waitFor(() => expect(within(ultimas).queryByText("Maria")).toBeNull());
+    expect(within(ultimas).getByText("João")).toBeTruthy();
+    expect(screen.getByTestId("local").textContent).toContain("polo=Sul");
+    expect(within(ultimas).getByRole("link", { name: "Ver a fila completa" }).getAttribute("href")).toBe("/inscricao_automatica/fila?polo=Sul");
+    fireEvent.click(within(ultimas).getByRole("button", { name: "Limpar filtros" }));
+    expect(await within(ultimas).findByText("Maria")).toBeTruthy();
+
+    fireEvent.change(within(ultimas).getByRole("combobox", { name: "Situação" }), { target: { value: "sucesso" } });
+    await waitFor(() => expect(within(ultimas).queryByText("João")).toBeNull());
+    expect(within(ultimas).getByText("Maria")).toBeTruthy();
+    expect(chamadas.filter((c) => c.url.startsWith("orq/fila?")).every((c) => c.url === "orq/fila?limite=100")).toBe(true);
+    fireEvent.change(within(ultimas).getByLabelText("Buscar por nome, CPF ou nº SIAA"), { target: { value: "nina" } });
+    await waitFor(() => expect(within(ultimas).queryByText("Maria")).toBeNull());
+    expect(within(ultimas).getByText("Nina")).toBeTruthy();
+    fireEvent.click(within(ultimas).getByRole("button", { name: "Limpar filtros" }));
+    await waitFor(() => expect(screen.getByTestId("local").textContent).toBe("/inscricao_automatica/visao-geral"));
+  });
+
   it("operar não vê o botão de ligar/desligar nem recolocar motor", async () => {
     abrir();
     await screen.findByText("Ligada");
@@ -536,7 +559,7 @@ describe("Fila: Arquivados", () => {
 });
 
 describe("Fila: filtros", () => {
-  const SEM = { tratativa: "", resultado: "", forma: "", periodo: "", motor: "" };
+  const SEM = { tratativa: "", resultado: "", forma: "", polo: "", periodo: "", motor: "" };
   const agora = new Date("2026-12-09T15:00:00");
   it("regras puras: tratativa (pendente = terminada sem marca), forma, motor e período", () => {
     const resolvido: Job = { ...JOBS[1], tratativa: { estado: "resolvido", por: "Ana" } };
@@ -553,6 +576,14 @@ describe("Fila: filtros", () => {
     expect(passaNosFiltros(JOBS[0], { ...SEM, periodo: "hoje" }, agora)).toBe(false); // 30/11
     expect(passaNosFiltros(JOBS[0], { ...SEM, periodo: "30d" }, agora)).toBe(true);
     expect(passaNosFiltros(JOBS[1], { ...SEM, periodo: "7d" }, agora)).toBe(false); // sem data
+  });
+
+  it("polo: o usado no pedido vale; sem ele, o pedido pelo crm1", () => {
+    expect(passaNosFiltros(JOBS[0], { ...SEM, polo: "Centro" }, agora)).toBe(true);
+    expect(passaNosFiltros(JOBS[1], { ...SEM, polo: "Centro" }, agora)).toBe(false);
+    const trocado: Job = { ...JOBS[0], resultado: { ...JOBS[0].resultado, polo: "Norte" } };
+    expect(passaNosFiltros(trocado, { ...SEM, polo: "Norte" }, agora)).toBe(true);
+    expect(passaNosFiltros(trocado, { ...SEM, polo: "Centro" }, agora)).toBe(false);
   });
 
   it("resultado: aprovado, aguardando prova, matriculado e inscrição sem resultado", () => {
