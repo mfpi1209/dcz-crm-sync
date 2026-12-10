@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Financeiro: editar custo e cancelar repasse
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** "tudo q eu colocar tem como excluir ou editar?". Faltavam Editar nos custos e Cancelar no repasse lançado.
+- **Editar custo** (`POST /api/financeiro/custos/<id>/editar`, permissão de regras, motivo obrigatório): corrige valor e/ou competência. Nada é sobrescrito: o custo antigo fica inativo, entra um novo com os mesmos dados e a correção, e a auditoria grava antes/depois. Gasto de mídia do mês (`fonte = midia_mensal`) corrige só o valor; trocar o mês é relançar no Gasto de mídia do mês.
+- **Cancelar repasse** (`POST /api/financeiro/repasses/<id>/cancelar`, permissão de conciliar, motivo obrigatório): situação vira `cancelado` (já prevista no schema) e sai das contas, que só leem `confirmado`. Com alocação ativa não cancela: desfazer a conciliação antes. O índice único de documento passou a ignorar cancelados (`uq_fin_repasse_doc_ativo`), para relançar o mesmo documento certo.
+- **O que não muda:** Desativar custo continua; nada é apagado de verdade no módulo.
+
 ### 2026-12-10 — Avaliação Comercial vira o portal "Academia de Polos" (Trilha comercial + Simulações completas + Supervisão)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** juntar na aba Avaliação Comercial a trilha de 5 dias ("Academia Comercial", que estava num site do ChatGPT) e o simulador do Treinamento, **com o visual e as funções iguais** ao portal "Academia de Polos" que o GPT publicou (`academia-de-polos-cruzeiro…chatgpt.site` e `/supervisao.html`).
@@ -16,7 +23,6 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **O que não muda:** permissões, `SIMULADOR_URL`, `SIMULADOR_SUPERVISOR_PASSWORD` e a AV03. O progresso feito no site do ChatGPT **não** foi migrado. O painel da trilha do GPT (`/supervisao`, com login do ChatGPT) não pôde ser visto; o "Progresso da trilha" é o da central do Treinamento.
 - **Deploy:** primeiro o merge da `trilha-comercial` na `main` do Treinamento (rebuild do `treinmento`), depois o painel.
 - **Testes:** `tests/test_simulador_url.py` (portal, supervisão com/sem permissão, nome na URL, repasse da trilha) e `Simulador.test.tsx`. No Treinamento: `tests/test_trilha.py`.
-
 
 ### 2026-12-10 — Todas as telas ocupam a largura toda (zoom reduzido)
 - **Modelo usado:** Claude Opus 5.5.
