@@ -17,6 +17,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **Deploy:** primeiro o merge da `trilha-comercial` na `main` do Treinamento (rebuild do `treinmento`), depois o painel.
 - **Testes:** `tests/test_simulador_url.py` (portal, supervisão com/sem permissão, nome na URL, repasse da trilha) e `Simulador.test.tsx`. No Treinamento: `tests/test_trilha.py`.
 
+
+### 2026-12-10 — Todas as telas ocupam a largura toda (zoom reduzido)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** com zoom reduzido, as telas ficavam presas à esquerda com espaço vazio ao lado (Dashboard, Campanhas e as outras).
+- **Regra:** a largura é da estrutura, não de cada página. Uma regra em `estilo.css` (`.tela-entra :is(.max-w-4xl … .max-w-7xl):not([role="dialog"])`) tira esses limites dentro da área de conteúdo, inclusive nas sub-telas. Modais (`role="dialog"`) e limites pequenos (campos, colunas, avisos `max-w-xl`) ficam como estão.
+- **Página nova:** não precisa de `max-w-*` no container; se puser 4xl a 7xl, a regra anula.
 ### 2026-12-10 — Consultor interno: consultor que só existe no Bwipo ganha um número no lugar do Kommo ID
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** criar logins para consultores novos. Quem não tem conta no Kommo não tinha o que pôr no campo "Kommo user ID", e sem ele a Minha Performance, as metas, as equipes e o PIX não enxergam a pessoa. Em 10/12, 7 consultoras do Bwipo com vendas estavam sem vínculo (Thalyta 53 negócios, Marina 45, Ariadne 38, Luana 38, Jaqueline 37, Dayane 35, Karolaine 35).
