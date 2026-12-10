@@ -194,12 +194,15 @@ def permanencia_financeira(obrig: list[dict | None], coorte_m0: date, n: int, da
     nome = f"permanencia_financeira_M{n}"
     if not atingiu(coorte_m0, n, data_corte):
         return res(nome, None, UN_PCT, motivo="coorte não atingiu", status="nao_atingiu")
-    if not obrig or any(o is None for o in obrig):
+    conhecidas = [o for o in (obrig or []) if o is not None]
+    if not conhecidas:
         return res(nome, None, UN_PCT, motivo="sem base de cobrança (obrigação esperada desconhecida)")
-    esperadas = [o for o in obrig if o.get("esperada")]
+    esperadas = [o for o in conhecidas if o.get("esperada")]
     total = sum(1 for o in esperadas if o.get("paga") == "total")
     parcial = sum(1 for o in esperadas if o.get("paga") == "parcial")
-    return razao(nome, total, len(esperadas), UN_PCT, pagas_parcialmente=parcial)
+    sem_base = len(obrig) - len(conhecidas)   # matrícula sem turma/1º pagamento: fica fora da base, e a cobertura diz
+    return razao(nome, total, len(esperadas), UN_PCT, "parcial" if sem_base else "validado",
+                 pagas_parcialmente=parcial, sem_base_de_cobranca=sem_base)
 
 
 def pagantes_observados(n_pagantes, base_coorte, coorte_m0: date, n: int, data_corte: date, cobertura: str | None):

@@ -4,6 +4,16 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Financeiro: comparar ciclos, fechamento mensal, permanência por turma e conciliação parcial
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** comparar até três ciclos; margem, despesas, comissão reportada, resultado mensal e acumulado por ciclo; fechamento mensal com checklist (provisório × conferido); permanência financeira de verdade, pelas turmas e ciclos reais do Dashboard Comercial; conciliação parcial sem duplicar nem sumir receita; separar reportada, recebido e estimado; cobertura nas comparações. Histórico de 6 meses de repasses **não** é obrigatório.
+- **Conciliação parcial:** a estimativa (comissão reportada ainda não recebida) agora desconta só o valor conciliado do pagamento (`GREATEST(reportada − conciliado, 0)`); antes, qualquer conciliação tirava o pagamento inteiro e a diferença sumia. No resumo de conciliação, o que foi conciliado em lançamento reprocessado (não vigente) continua contando, uma vez, pelo pagamento.
+- **Resultado do mês:** cada mês traz `repasse_centavos` (comissão reportada), `repasse_recebido_centavos` (conciliado com caixa confirmado, pelo mês do pagamento), `repasse_a_receber_centavos`, `caixa_no_mes_centavos`, `margem_pct` (resultado ÷ reportada) e `fechamento` (provisorio | conferido | alterado_apos_fechamento). Total do período avisa quando há meses incompletos.
+- **Fechamento:** tabela `fin_fechamento_mes` (sem linha = provisório). `POST /api/financeiro/fechamento/fechar|reabrir` (permissão de regras, motivo, auditoria). Obrigatório: relatório importado, mídia Google+Meta lançada, outras despesas lançadas. Repasse recebido é opcional. A foto dos valores fica gravada; se algo mudar depois, o mês aparece "mudou após conferir".
+- **Comparar ciclos:** `GET /api/financeiro/ciclos/comparar?ciclos=a,b,c` (máx. 3, ciclos do `ciclos_comercial`). Alinha pelo mês do ciclo. O acumulado para no primeiro mês incompleto. A coluna "comparável" soma só os N primeiros meses completos em todos os ciclos.
+- **Permanência financeira:** esperada pelo calendário da turma a partir do 1º pagamento (semestral a cada 6 meses). O `fim_previsto` da turma do Dashboard Comercial é o fim da janela de entrada, não do curso: não encerra a cobrança; paga = pagamento com competência da parcela no mês (rematrícula conta). Cancelada/transferida continua esperada (é a perda); concluída sai. Matrícula sem turma/1º pagamento fica fora da base, com cobertura parcial. Nova tabela "Permanência financeira por turma". A comparação "Semestres" virou "Ciclos": o ciclo da coorte vem do cadastro real; sem ciclo cadastrado, cai no semestre.
+- **O que não muda:** visual e estrutura do módulo; resultado = comissão reportada − despesas; nulo continua desconhecido (nunca zero).
+
 ### 2026-12-10 — Financeiro: editar custo e cancelar repasse
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** "tudo q eu colocar tem como excluir ou editar?". Faltavam Editar nos custos e Cancelar no repasse lançado.

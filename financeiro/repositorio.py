@@ -1061,9 +1061,12 @@ def conciliacao_resumo(cur, ini=None, fim=None):
                    FROM fin_pagamentos_aluno p
                    LEFT JOIN fin_lancamentos_comissao la ON la.pagamento_id = p.id AND la.tipo = 'apurada' AND la.vigente
                    LEFT JOIN fin_lancamentos_comissao lr ON lr.pagamento_id = p.id AND lr.tipo = 'reportada' AND lr.vigente
-                   LEFT JOIN LATERAL (SELECT SUM(c.valor_centavos) v FROM fin_conciliacoes_repasse c
-                                      JOIN fin_repasses_recebidos r ON r.id = c.repasse_id AND r.situacao = 'confirmado'
-                                      WHERE c.ativo AND c.lancamento_id IN (la.id, lr.id)) ca ON TRUE
+                   -- revisão 10/12/2026: o que foi conciliado em QUALQUER lançamento do pagamento (inclusive versão
+                   -- antiga, reprocessada) conta uma vez; antes sumia quando o lançamento deixava de ser vigente
+                   LEFT JOIN (SELECT lc.pagamento_id, SUM(c.valor_centavos) v FROM fin_conciliacoes_repasse c
+                              JOIN fin_repasses_recebidos r ON r.id = c.repasse_id AND r.situacao = 'confirmado'
+                              JOIN fin_lancamentos_comissao lc ON lc.id = c.lancamento_id
+                              WHERE c.ativo GROUP BY 1) ca ON ca.pagamento_id = p.id
                    WHERE (%s::date IS NULL OR p.data_pagamento >= %s) AND (%s::date IS NULL OR p.data_pagamento <= %s)
                    GROUP BY 1 ORDER BY 1""", (fora, inst, fora, inst, ini, ini, fim, fim))
     out = _rows(cur)
@@ -1071,6 +1074,41 @@ def conciliacao_resumo(cur, ini=None, fim=None):
         base = r["comissao_reportada"] if r["comissao_reportada"] is not None else r["comissao_apurada"]
         r["saldo_a_repassar_estimado"] = None if base is None else base - (r["repasse_alocado"] or 0)
     return out
+
+
+# ── fechamento mensal ───────────────────────────────────────────────────────
+def fechar_mes(cur, competencia, usuario, motivo):
+    """Marca o mês como conferido, com foto dos valores. Exige os itens obrigatórios do checklist.
+    Se algo mudar depois, a tela mostra "alterado após o fechamento" (a foto não muda sozinha)."""
+    from . import painel
+    m = mes(competencia)
+    r = painel.resultado_mes(cur, m, m, m)
+    faltam = [i["rotulo"] for i in r["checklist"] if i["obrigatorio"] and not i["ok"]]
+    if faltam:
+        raise ValueError("Falta para conferir o mês: " + "; ".join(faltam) + ".")
+    a = r["atual"]
+    cur.execute("""INSERT INTO fin_fechamento_mes (competencia, status, checklist, repasse_centavos, despesas_centavos,
+                   resultado_centavos, conferido_por, conferido_em, motivo)
+                   VALUES (%s, 'conferido', %s, %s, %s, %s, %s, NOW(), %s)
+                   ON CONFLICT (competencia) DO UPDATE SET status = 'conferido', checklist = EXCLUDED.checklist,
+                       repasse_centavos = EXCLUDED.repasse_centavos, despesas_centavos = EXCLUDED.despesas_centavos,
+                       resultado_centavos = EXCLUDED.resultado_centavos, conferido_por = EXCLUDED.conferido_por,
+                       conferido_em = NOW(), motivo = EXCLUDED.motivo""",
+                (m, Json(r["checklist"]), a["repasse_centavos"], a["despesas_centavos"], a["resultado_centavos"],
+                 usuario, motivo))
+    auditar(cur, usuario, "fechamento", m.isoformat(), "conferir", motivo, None,
+            {"repasse_centavos": a["repasse_centavos"], "despesas_centavos": a["despesas_centavos"],
+             "resultado_centavos": a["resultado_centavos"]})
+    return {"competencia": m.isoformat(), "status": "conferido"}
+
+
+def reabrir_mes(cur, competencia, usuario, motivo):
+    m = mes(competencia)
+    cur.execute("UPDATE fin_fechamento_mes SET status = 'reaberto' WHERE competencia = %s AND status = 'conferido' RETURNING 1", (m,))
+    if not cur.fetchone():
+        raise ValueError("Mês não está conferido.")
+    auditar(cur, usuario, "fechamento", m.isoformat(), "reabrir", motivo)
+    return {"competencia": m.isoformat(), "status": "provisorio"}
 
 
 # ── cobertura ───────────────────────────────────────────────────────────────
