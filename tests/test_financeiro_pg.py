@@ -42,7 +42,10 @@ def _importar(cur, cab, linhas, nome="r.xlsx"):
     iid, ja = repo.criar_importacao(cur, imp.FONTE_REPASSE, imp.FORMATO_REPASSE, nome, imp.hash_arquivo(conteudo), "teste")
     prev = imp.preparar(cab, linhas, set())
     ch = repo.chaves_existentes(cur, [l["chave_evento"] for l in prev["linhas"] if l["chave_evento"]])
-    repo.gravar_previa(cur, iid, imp.preparar(cab, linhas, ch), ja)
+    repo.preencher_chave_base(cur)                      # o mesmo caminho da rota de prévia
+    bases = repo.bases_existentes(cur, [imp.chave_base(l["normalizado"]) for l in prev["linhas"]
+                                        if l["chave_evento"] and l["chave_evento"] not in ch])
+    repo.gravar_previa(cur, iid, imp.preparar(cab, linhas, ch, bases), ja)
     return iid, repo.publicar_importacao(cur, iid, "teste")
 
 
@@ -227,3 +230,23 @@ def test_historico_de_matriculas_liga_veteranos(cur):
     assert historico.gravar(cur, cab, linhas, "teste", "de novo")["gravadas"] == 0
     with pytest.raises(ValueError, match="obrigatórias"):
         historico.previa(cur, ["NOME"], [["x"]])
+
+
+def test_comissao_revisada_nao_entra_de_novo(cur):
+    """Auditoria 10/12/2026: a instituição corrige a comissão de uma baixa num relatório posterior.
+    A chave do evento muda (inclui a comissão), mas a baixa é a mesma: não soma de novo, vira pendência."""
+    _regras(cur)
+    _matricula(cur, "42410339", "18")
+    _importar(cur, CAB, [L1])
+    i = next(k for k, c in enumerate(CAB) if "Valor" in c and "Comiss" in c)
+    l1b = list(L1)
+    l1b[i] = "99,99"
+    iid, r = _importar(cur, CAB, [l1b], nome="r2.xlsx")
+    cur.execute("SELECT totais FROM fin_importacoes WHERE id = %s", (iid,))
+    assert cur.fetchone()[0]["comissao_revisada"] == 1
+    cur.execute("SELECT COUNT(*) FROM fin_pagamentos_aluno")
+    assert cur.fetchone()[0] == 1                                   # não entrou de novo
+    cur.execute("SELECT COUNT(*) FROM fin_lancamentos_comissao WHERE tipo = 'reportada' AND vigente")
+    assert cur.fetchone()[0] == 1                                   # a reportada não somou
+    cur.execute("SELECT detalhes->>'nova_comissao_centavos' FROM fin_pendencias WHERE tipo = 'comissao_revisada' AND status = 'aberta'")
+    assert cur.fetchone()[0] == "9999"

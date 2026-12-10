@@ -63,7 +63,7 @@ export function Financeiro() {
   );
 }
 
-type PropsAba = { perm: Perm; avisar: (t: string, tom?: "ok" | "bad" | "warn") => void };
+export type PropsAba = { perm: Perm; avisar: (t: string, tom?: "ok" | "bad" | "warn") => void };
 
 const S1 = "1. A regra", S2 = "2. Quando vale", S3 = "3. Para quais pagamentos (em branco = todos)", S4 = "4. Desempate e registro";
 const CAMPOS_REGRA: CampoForm[] = [
@@ -142,7 +142,8 @@ const CAMPOS_CUSTO: CampoForm[] = [
   { nome: "descricao", rotulo: "Descrição" },
 ];
 
-function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba & { parametros: Livre; recarregarStatus: () => void }) {
+/** so: "custos" = só gasto de mídia e custos (área Receitas e despesas); "config" = o resto (Administração). */
+export function Configuracoes({ perm, parametros, avisar, recarregarStatus, so }: PropsAba & { parametros: Livre; recarregarStatus: () => void; so?: "custos" | "config" }) {
   const q = useQuery({
     queryKey: ["financeiro", "config"],
     queryFn: async () => {
@@ -189,6 +190,7 @@ function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba 
   const d = q.data;
   return (
     <div className="flex flex-col gap-5">
+      {so !== "custos" && <>
       <Cartao titulo="Regras de comissão" nota="Quanto a Eduit ganha de cada pagamento. Toda regra nasce como rascunho: Simule para ver o impacto e só então Publique.">
         <Tabela linhas={d?.regras || []} vazio={q.isLoading ? "Carregando…" : "Nenhuma regra."} colunas={[
           ["Regra", (r) => (
@@ -260,6 +262,8 @@ function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba 
         ]} />
       </Cartao>
 
+      </>}
+      {so !== "config" && <>
       <Cartao titulo="Gasto de mídia do mês"
         nota="O total gasto no mês em cada plataforma, como aparece no Google Ads e no Gerenciador de Anúncios do Meta. Deixe em branco a plataforma que não souber (não vira zero). Lançar o mesmo mês de novo substitui o anterior. É isso que libera o CAC de mídia do mês.">
         {perm.financeiro_regras ? (
@@ -290,6 +294,8 @@ function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba 
         ]} />
       </Cartao>
 
+      </>}
+      {so !== "custos" && <>
       <Cartao titulo="Parâmetros e bases">
         <ul className="text-sm flex flex-col gap-1">
           {Object.entries(parametros).map(([k, v]) => (
@@ -324,11 +330,12 @@ function Configuracoes({ perm, parametros, avisar, recarregarStatus }: PropsAba 
           )}
         </div>
       </Cartao>
+      </>}
     </div>
   );
 }
 
-function Importacao({ perm, avisar }: PropsAba) {
+export function Importacao({ perm, avisar }: PropsAba) {
   const q = useQuery({ queryKey: ["financeiro", "importacoes"], queryFn: async () => (await req(`${B}/importacoes`)).data as Livre[] });
   const andando = (q.data || []).some((i) => ["processando", "publicando"].includes(i.status));
   // Enquanto a prévia/publicação roda em thread no servidor, atualiza a cada 4 s (como a antiga).
@@ -483,7 +490,7 @@ function ResumoLote({ t, erros }: { t: Livre; erros: string[] }) {
   );
 }
 
-function Pendencias({ perm, avisar }: PropsAba) {
+export function Pendencias({ perm, avisar }: PropsAba) {
   const [tipo, setTipo] = useState("");
   const q = useQuery({
     queryKey: ["financeiro", "pendencias", tipo],
@@ -525,7 +532,7 @@ function Pendencias({ perm, avisar }: PropsAba) {
   );
 }
 
-function Repasses({ perm, avisar }: PropsAba) {
+export function Repasses({ perm, avisar }: PropsAba) {
   const q = useQuery({
     queryKey: ["financeiro", "repasses"],
     queryFn: async () => {
@@ -609,7 +616,7 @@ function Repasses({ perm, avisar }: PropsAba) {
   );
 }
 
-function Cobertura({ perm, avisar }: PropsAba) {
+export function Cobertura({ perm, avisar }: PropsAba) {
   const q = useQuery({ queryKey: ["financeiro", "cobertura"], queryFn: async () => (await req(`${B}/cobertura`)).data as Livre[] });
   const enviar = useEnvio(avisar);
   return (
@@ -632,7 +639,7 @@ function Cobertura({ perm, avisar }: PropsAba) {
   );
 }
 
-function Metricas({ perm, avisar }: PropsAba) {
+export function Metricas({ perm, avisar }: PropsAba) {
   const [r, setR] = useState<Livre | null>(null);
   const [ocupado, setOcupado] = useState(false);
   async function calcular(v: Record<string, string>, gravar: boolean) {

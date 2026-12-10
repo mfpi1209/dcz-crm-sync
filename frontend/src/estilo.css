@@ -1794,3 +1794,31 @@ a.fonte-chip:hover { border-color: var(--primary); color: var(--primary); }
   padding: 0.5rem 0;
   border-bottom: 1px solid var(--border-subtle);
 }
+
+/* ── Financeiro: redesenho (10/12/2026) ─────────────────────────────────── */
+.fin-areas { display: flex; gap: .25rem; overflow-x: auto; padding: .25rem; border-radius: 14px; background: var(--surface-variant); }
+.fin-areas button { display: inline-flex; align-items: center; gap: .4rem; white-space: nowrap; padding: .5rem .9rem; border-radius: 10px;
+  font-size: .85rem; font-weight: 600; color: var(--text-secondary); transition: background .15s, color .15s; }
+.fin-areas button:hover { color: var(--text-primary); }
+.fin-areas button[aria-current="page"] { background: var(--bg-card); color: var(--primary); box-shadow: var(--shadow); }
+.fin-areas .material-symbols-outlined { font-size: 18px; }
+.fin-filtros { display: flex; flex-wrap: wrap; align-items: end; gap: .6rem; }
+.fin-filtros label { display: flex; flex-direction: column; gap: .2rem; min-width: 130px; }
+.fin-sub { display: inline-flex; gap: .25rem; padding: .2rem; border-radius: 10px; border: 1px solid var(--border-subtle); }
+.fin-sub button { padding: .3rem .7rem; border-radius: 8px; font-size: .8rem; color: var(--text-secondary); }
+.fin-sub button[aria-pressed="true"] { background: var(--primary); color: var(--texto-sobre-cor, #fff); }
+.kpi-destaque { border-left: 4px solid var(--primary); }
+.fin-kpis { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); }
+.fin-kpis-destaque { display: grid; gap: .75rem; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); }
+.esqueleto { background: linear-gradient(90deg, var(--surface-variant) 25%, var(--bg-elevated) 50%, var(--surface-variant) 75%);
+  background-size: 200% 100%; animation: fin-brilho 1.2s infinite; }
+@keyframes fin-brilho { to { background-position: -200% 0; } }
+.mapa-calor { border-collapse: separate; border-spacing: 3px; }
+.mapa-calor th { font-weight: 600; color: var(--text-secondary); padding: 0 .35rem; }
+.celula-calor { min-width: 46px; height: 30px; border-radius: 6px; font-weight: 600; color: var(--text-primary);
+  border: 1px solid var(--border-subtle); }
+.celula-calor[data-vazio] { color: var(--text-muted); background: repeating-linear-gradient(45deg, transparent 0 4px, var(--surface-variant) 4px 8px); }
+.celula-calor:hover { outline: 2px solid var(--primary); }
+.fin-recalc { opacity: .55; transition: opacity .2s; }
+.fin-slider { width: 100%; accent-color: var(--primary); }
+.fin-num-grande { font-family: var(--font-headline, inherit); font-weight: 800; font-size: 1.9rem; line-height: 1.1; }

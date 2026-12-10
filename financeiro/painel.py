@@ -18,6 +18,7 @@ import threading
 import time
 from collections import defaultdict
 from datetime import date
+from decimal import Decimal
 
 from . import MOTOR_VERSAO
 from . import metricas as mt
@@ -72,10 +73,13 @@ def carregar(cur, filtros: dict, de: date, ate: date, corte: date) -> dict:
                        WHERE natureza = 'pagamento' AND matricula_id = ANY(%s) AND data_pagamento <= %s GROUP BY 1""", (ids, corte))
         for mid, v in cur.fetchall():
             fatos[mid]["recebido"] = v
-        cur.execute("""SELECT l.matricula_id, date_trunc('month', r.data_recebimento)::date, SUM(c.valor_centavos)
+        # caixa no mês do pagamento do aluno (redesenho 10/12/2026): mesmo relógio da estimativa, então um mês
+        # nunca soma caixa e comissão reportada da mesma baixa
+        cur.execute("""SELECT l.matricula_id, date_trunc('month', p.data_pagamento)::date, SUM(c.valor_centavos)
                        FROM fin_conciliacoes_repasse c
                        JOIN fin_repasses_recebidos r ON r.id = c.repasse_id AND r.situacao = 'confirmado'
                        JOIN fin_lancamentos_comissao l ON l.id = c.lancamento_id
+                       JOIN fin_pagamentos_aluno p ON p.id = l.pagamento_id
                        WHERE c.ativo AND l.matricula_id = ANY(%s) AND r.data_recebimento <= %s GROUP BY 1, 2""", (ids, corte))
         for mid, m_, v in cur.fetchall():
             fatos[mid]["caixa"][m_] += v
@@ -237,7 +241,7 @@ def indicadores(d: dict, membros: list[dict], total: bool = False) -> dict:
     return {
         "matriculas_validas": n, "matriculas_midia": n_midia,
         "custos_centavos": {"midia": midia, "aquisicao_direto": diretos, "aquisicao_indireto": indiretos,
-                            "recorrente": _soma_opcional(rec)},
+                            "aquisicao_total": custo_aq, "recorrente": _soma_opcional(rec)},
         "indicadores": {
             "cac_midia": mt.cac_midia(midia, n_midia, cob_midia),
             "custo_midia_por_matricula_total": mt.custo_midia_por_matricula(midia, n, cob_midia),
@@ -251,6 +255,10 @@ def indicadores(d: dict, membros: list[dict], total: bool = False) -> dict:
             "margem_contribuicao": _marca(mt.margem_contribuicao(receita_caixa, _soma_opcional(rec), ltv_c["cobertura"]), estimado),
             "resultado_apos_aquisicao": _marca(mt.resultado_apos_aquisicao(contrib, custo_aq, mt.confianca(
                 cob_rep + _cob_lista(d, "custos_recorrentes", meses_obs) + [cob_aq])), estimado),
+            "retorno_sobre_aquisicao": _marca(mt.razao(
+                "retorno_sobre_aquisicao", contrib, custo_aq, mt.UN_RAZAO,
+                mt.confianca(cob_rep + _cob_lista(d, "custos_recorrentes", meses_obs) + [cob_aq]),
+                observacao="contribuição ÷ custo de aquisição; 1,0 = empatou"), estimado),
             "permanencia_academica_atual": perm,
             **mt.meses_pagos(meses_pagos, estado, [f["id"] for f in membros], _cob_obs(cob_rel)),
         },
@@ -286,8 +294,10 @@ def coortes(d: dict) -> list[dict]:
         base = indicadores(sub, membros, total=True)   # a coorte tem todas as matrículas do mês
         custo_aq = _soma_opcional([base["custos_centavos"][k_] for k_ in ("midia", "aquisicao_direto", "aquisicao_indireto")])
         cob_rel = _cob_lista(d, "relatorio_repasse", meses_)
-        serie = []
+        serie, ent_acum, con_acum = [], 0, 0
         for i, m_ in enumerate(meses_):
+            ent_acum = None if ent_acum is None or caixa[i] is None else ent_acum + caixa[i]
+            con_acum = None if con_acum is None or caixa[i] is None or rec[i] is None else con_acum + caixa[i] - rec[i]
             est = [mt.estado_academico(f["eventos"], mt.fim_do_mes(m_)) for f in membros]
             pagantes = sum(1 for f in membros if f["reportada"].get(m_, 0) > 0)
             serie.append({
@@ -299,10 +309,11 @@ def coortes(d: dict) -> list[dict]:
                 "repasse_caixa_centavos": caixa[i], "entrada_estimada": estimado_mes(d, m_),
                 "custo_recorrente_centavos": rec[i],
                 "comissao_reportada_centavos": sum(f["reportada"].get(m_, 0) for f in membros),
+                "entrada_acumulada_centavos": ent_acum, "contribuicao_acumulada_centavos": con_acum,
             })
         cob_pb = mt.confianca(cob_rep + _cob_lista(d, "custos_recorrentes", meses_))
         out.append({
-            "coorte": m0.isoformat(), **base,
+            "coorte": m0.isoformat(), **base, "custo_aquisicao_centavos": custo_aq,
             "payback_contribuicao_caixa": _marca(mt.payback(caixa, custo_aq, rec, cob_pb), estimado),
             "payback_bruto_caixa": _marca(mt.payback(caixa, custo_aq, None, mt.confianca(cob_rep)), estimado),
             "serie": serie,
@@ -312,6 +323,57 @@ def coortes(d: dict) -> list[dict]:
 
 # ── visões ─────────────────────────────────────────────────────────────────
 VISOES = ("executiva", "cac", "permanencia", "ltv", "payback", "canal", "rentabilidade", "qualidade")
+
+
+def _cascata(tot: dict) -> list[dict]:
+    """Da entrada ao resultado após aquisição (centavos). Passo desconhecido fica None: a cascata para ali."""
+    t, c = tot["totais_centavos"], tot["custos_centavos"]
+    entrada = t["repasse_caixa"] if t["repasse_caixa"] is not None else t["entradas_estimadas"]
+    rec = c["recorrente"]
+    contrib = None if entrada is None or rec is None else entrada - rec
+    aq = c["aquisicao_total"]
+    res_ = None if contrib is None or aq is None else contrib - aq
+    neg = lambda v: None if v is None else -v  # noqa: E731
+    passos = [
+        {"rotulo": "Entrada" + (" (estimada)" if t["repasse_caixa"] is None and entrada is not None else ""), "valor": entrada, "tipo": "total"},
+        {"rotulo": "Custos recorrentes", "valor": neg(rec), "tipo": "delta"},
+        {"rotulo": "Contribuição", "valor": contrib, "tipo": "total"},
+        {"rotulo": "Mídia", "valor": neg(c["midia"]), "tipo": "delta"},
+        {"rotulo": "Aquisição direta", "valor": neg(c["aquisicao_direto"]), "tipo": "delta"},
+        {"rotulo": "Aquisição indireta", "valor": neg(c["aquisicao_indireto"]), "tipo": "delta"},
+        {"rotulo": "Resultado após aquisição", "valor": res_, "tipo": "total"},
+    ]
+    # barra flutuante pronta (de → até); depois de um passo desconhecido nada é desenhado
+    corrente = 0
+    for p in passos:
+        if corrente is None or p["valor"] is None:
+            corrente, p["de"], p["ate"] = None, None, None
+        elif p["tipo"] == "total":
+            corrente, p["de"], p["ate"] = p["valor"], 0, p["valor"]
+        else:
+            p["de"], p["ate"] = corrente, corrente + p["valor"]
+            corrente = p["ate"]
+    return passos
+
+
+def _variacao(atual: dict, anterior: dict) -> dict:
+    out = {}
+    for k, m in atual.items():
+        a, b = (m or {}).get("valor"), ((anterior or {}).get(k) or {}).get("valor")
+        if a is None or b is None or not isinstance(a, (int, float, Decimal)) or Decimal(b) == 0:
+            out[k] = {"anterior": b, "variacao_pct": None}
+            continue
+        out[k] = {"anterior": b, "variacao_pct": ((Decimal(a) - Decimal(b)) * 100 / abs(Decimal(b))).quantize(Decimal("0.1"))}
+    return out
+
+
+def _evolucao(cs: list[dict]) -> list[dict]:
+    return [{"coorte": c["coorte"], "matriculas": c["matriculas_validas"],
+             "custo_aquisicao_centavos": c["custos_centavos"]["aquisicao_total"],
+             "cac_midia": c["indicadores"]["cac_midia"].get("valor"), "cac_completo": c["indicadores"]["cac_completo"].get("valor"),
+             "comissao_reportada_centavos": c["totais_centavos"]["comissao_reportada"],
+             "entrada_centavos": (c["serie"][-1]["entrada_acumulada_centavos"] if c["serie"] else None),
+             "contribuicao_centavos": (c["serie"][-1]["contribuicao_acumulada_centavos"] if c["serie"] else None)} for c in cs]
 
 
 def montar(cur, visao: str, filtros: dict, de: date, ate: date, corte: date, dim: str | None = None) -> dict:
@@ -326,7 +388,23 @@ def montar(cur, visao: str, filtros: dict, de: date, ate: date, corte: date, dim
     if visao == "executiva":
         from .repositorio import conciliacao_resumo
         tot = indicadores(d, list(d["fatos"].values()), total=True)
-        return {**ctx, "total": tot, "por_mes_pagamento": conciliacao_resumo(cur, de, corte),
+        cs = coortes(d)   # a mais antiga do recorte é a mais madura: referência do payback
+        # período anterior do mesmo tamanho, com a mesma maturidade (corte recuado o mesmo número de meses)
+        k = meses_entre(de, ate) + 1
+        de_a, ate_a = soma_meses(de, -k), soma_meses(de, -1)
+        corte_a = min(soma_meses(mes(corte), -k) + (corte - mes(corte)), mt.fim_do_mes(soma_meses(mes(corte), -k)))
+        d_a = carregar(cur, filtros, de_a, ate_a, corte_a)
+        d_a["filtros_ativos"] = d["filtros_ativos"]
+        tot_a = indicadores(d_a, list(d_a["fatos"].values()), total=True) if d_a["fatos"] else None
+        return {**ctx, "total": tot, "cascata": _cascata(tot), "evolucao": _evolucao(cs),
+                "payback_referencia": ({"coorte": cs[0]["coorte"], "metrica": cs[0]["payback_contribuicao_caixa"],
+                                        "metrica_bruta": cs[0]["payback_bruto_caixa"]} if cs else None),
+                "comparacao": {"coorte_de": de_a.isoformat(), "coorte_ate": ate_a.isoformat(), "data_corte": corte_a.isoformat(),
+                               "matriculas_validas": tot_a["matriculas_validas"] if tot_a else 0,
+                               "indicadores": _variacao(tot["indicadores"], tot_a["indicadores"] if tot_a else {})},
+                # o resumo por mês de pagamento não aceita filtro de segmento: escopo global, dito na tela
+                "escopo_por_mes_pagamento": "global" if d["filtros_ativos"] else "recorte",
+                "por_mes_pagamento": conciliacao_resumo(cur, de, corte),
                 "matriculas_por_coorte": [{"coorte": k, "n": v} for k, v in sorted(
                     _contar(d, "coorte").items())],
                 "avisos": _avisos(d)}

@@ -4,6 +4,18 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Financeiro: redesenho em 7 áreas (Inteligência Financeira)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** redesenho completo do módulo (navegação, visual claro/escuro, simuladores) e correção dos itens da auditoria. Sem merge e sem deploy até aprovação visual. Relatório em `docs/financeiro_redesenho.md`.
+- **Uma página só:** `frontend/src/paginas/financeiro/Modulo.tsx`. As rotas `financeiro`, `financeiro_dashboards` e `financeiro_simulador` continuam (permissões iguais) e abrem o módulo na área certa. No menu viram **um item só**, "Inteligência Financeira", que aponta para a primeira das três que a pessoa tem (`GRUPOS_FUNDIDOS` em `frontend/src/menu.ts`); `?area=` guarda a área. Área sem permissão some da barra.
+- **Caixa por mês de pagamento:** o gráfico "por mês de pagamento" soma o repasse pelo mês em que **o aluno pagou** (antes misturava reportada estimada com caixa conciliado de outro mês). Com filtro de segmento ele ignora o filtro e mostra o selo "todos os segmentos" (`escopo_por_mes_pagamento`).
+- **Comissão revisada:** `fin_pagamentos_aluno.chave_base` = chave do evento **sem** o valor da comissão. Linha nova com a mesma base e outro valor não entra como pagamento novo: vira `ja_importada` + pendência `comissao_revisada`. A chave de idempotência antiga não muda.
+- **Simulação rápida:** `POST /api/financeiro/simulador/rapida` (P_SIM), `simulador.rapida`: matrículas = orçamento ÷ CAC (para baixo), contribuição = matrículas × LTV. Caso obrigatório: 75.000 / 120 / 430 → 625, 268.750, 193.750, 3,58x.
+- **Simulador avançado:** mudar premissa marca o resultado como desatualizado e recalcula em 800 ms (AbortController; resposta velha descartada). "Usar histórico" limpa premissa que veio de histórico anterior e ficou sem base (o que foi digitado à mão fica).
+- **Lote preso:** no boot, lote em `processando`/`publicando` vira `erro` com nota (só no boot: não há job concorrente com 1 worker).
+- **Front sem fórmula continua:** cascata (`de`/`ate`), comparação (`variacao_pct`), payback de referência e acumulados vêm prontos de `painel.py`. Desconhecido = "sem dados" com o motivo, nunca zero; gráfico todo nulo mostra aviso em vez de eixo vazio.
+- **Não muda:** regras de comissão, versionamento, auditoria, permissões e a trava `FINANCEIRO_USUARIOS`.
+
 ### 2026-12-09 — Inadimplência / Histórico: repasse em aberto (especulação) e repasse recuperado (planilha de comissão)
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** na aba Histórico, os valores passam a ser de repasse da faculdade para a empresa. "Valor em aberto" vira **Repasse em aberto** = valor em aberto × 30% (fixo, com aviso de especulação; `PCT_REPASSE_ESPECULADO` em `routes/inad_historico.py`). "Valor recuperado" vira **Repasse recuperado**, com o valor real da planilha "Comissão Detalhado" (colunas RGM Aluno, Nr. Titulo, Tipo Titulo, Data Pgto, Tipo Pgto., Descrição Comissão, Valor Pago, Valor Comissão).
