@@ -74,10 +74,30 @@ export interface Rastreio {
     toques: { "1": number; "2": number; "3+": number; sem_rastro: number };
     passou_site: number;
     recadastrou: number;
+    /** Pessoas com clique no WhatsApp do site antes da matrícula (só com contact_id em ref-falou). */
+    clicou_whatsapp?: number;
     caminhos: { caminho: string[]; matriculas: number }[];
   };
+  cliques_whatsapp?: CliquesWhatsapp;
   qualidade: {
     utm_repetida: number; sem_site: number; sem_telefone: number; google_sem_gclid: number;
     pessoas_fora_do_crm: number; com_origem: number; origem_desde: string | null;
   };
 }
+
+/** Cliques no botão de WhatsApp dos sites (n8n whatsapp-clique). `conversaram` null = sem a tabela ref-falou. */
+export type CliquesWhatsapp = Indisponivel | {
+  disponivel: true;
+  desde: string | null;
+  total: number;
+  conversaram: number | null;
+  pct_conversaram: number | null;
+  com_campanha: number;
+  pct_com_campanha: number | null;
+  ligado_a_matricula: boolean;
+  por_canal: ContagemCanais;
+  por_dia: (ContagemCanais & { dia: string })[];
+  por_pagina: { pagina: string; cliques: number; conversaram: number | null }[];
+  por_campanha: { campanha: string; canal: string; cliques: number; conversaram: number | null }[];
+  por_site: { site: string; cliques: number; conversaram: number | null }[];
+};

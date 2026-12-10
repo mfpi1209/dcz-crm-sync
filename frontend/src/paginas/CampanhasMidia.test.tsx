@@ -124,6 +124,15 @@ const RASTREIO = {
     recadastrou: 3,
     caminhos: [{ caminho: ["organico", "google"], matriculas: 2 }],
   },
+  cliques_whatsapp: {
+    disponivel: true, desde: "2026-12-07T15:30:00+00:00", total: 40, conversaram: 12, pct_conversaram: 0.3,
+    com_campanha: 30, pct_com_campanha: 0.75, ligado_a_matricula: false,
+    por_canal: { google: 28, meta: 2, outras: 0, organico: 10 },
+    por_dia: [{ dia: "2026-12-09", google: 20, meta: 1, outras: 0, organico: 5 }, { dia: "2026-12-10", google: 8, meta: 1, outras: 0, organico: 5 }],
+    por_pagina: [{ pagina: "/grad-precos", cliques: 25, conversaram: 9 }, { pagina: "/", cliques: 15, conversaram: 3 }],
+    por_campanha: [{ campanha: "s_grad_estetica_semi", canal: "google", cliques: 20, conversaram: 7 }],
+    por_site: [{ site: "Cruzeiro EAD", cliques: 30, conversaram: 10 }],
+  },
   qualidade: { utm_repetida: 7, sem_site: 0, sem_telefone: 1, google_sem_gclid: 2, pessoas_fora_do_crm: 4, com_origem: 30, origem_desde: "2026-12-08T10:00:00+00:00" },
 };
 
@@ -358,6 +367,33 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Conferência)", () => {
     expect(screen.getAllByTestId("rastreio-campanha")).toHaveLength(1);
     fireEvent.click(screen.getByRole("button", { name: "7 dias" }));
     await waitFor(() => expect(chamadas.some((c) => c.url === "/api/campanhas-midia/rastreio?dias=7")).toBe(true));
+  });
+
+  it("Rastreio: cliques no WhatsApp com conversa, campanha, página e aviso de que ainda não entram nas matrículas", async () => {
+    abrir(false);
+    await aba("Rastreio");
+    expect((await screen.findByTestId("rastreio-whats-total")).textContent).toBe("40");
+    expect(screen.getByTestId("rastreio-whats-conversaram").textContent).toBe("30,0%");
+    expect(screen.getByTestId("rastreio-whats-campanha").textContent).toBe("75,0%");
+    const camp = screen.getAllByTestId("rastreio-whats-campanhas-linha")[0];
+    expect(within(camp).getByText("s_grad_estetica_semi")).toBeTruthy();
+    expect(within(camp).getByText("(35,0%)")).toBeTruthy();
+    expect(screen.getAllByTestId("rastreio-whats-paginas-linha")).toHaveLength(2);
+    expect(screen.getByTestId("rastreio-whats-nota").textContent).toContain("ainda não entram nas matrículas");
+    expect(screen.getByTestId("rastreio-whats-nota").textContent).toContain("07/12/2026");
+    const g = graficos.filter((x) => x.config.data.datasets[0]?.stack === "entradas");
+    expect(g.some((x) => JSON.stringify(x.config.data.datasets[0].data) === "[20,8]")).toBe(true);
+  });
+
+  it("Rastreio: sem a tabela de cliques mostra indisponível, sem zero", async () => {
+    abrirTela("campanhas_midia", (c) => {
+      if (c.url.startsWith("/api/campanhas-midia/hoje")) return json(HOJE);
+      if (c.url.startsWith("/api/campanhas-midia/rastreio")) return json({ ...RASTREIO, cliques_whatsapp: { disponivel: false, motivo: "tabela whatsapp_clique não encontrada no banco google_ads" } });
+      return undefined;
+    }, false);
+    await aba("Rastreio");
+    expect((await screen.findByTestId("rastreio-whats-indisponivel")).textContent).toContain("whatsapp_clique não encontrada");
+    expect(screen.queryByTestId("rastreio-whats-total")).toBeNull();
   });
 
   it("quem não é admin não vê a aba Conferência", async () => {

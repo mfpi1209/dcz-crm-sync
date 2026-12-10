@@ -54,13 +54,13 @@ def _camp(v) -> str:
 # ---------------------------------------------------------------------------
 
 def toques_da_pessoa(entradas: list[tuple], negocios: list[tuple]) -> list[dict]:
-    """entradas (criado_em, canal, campanha, site, recadastro); negocios (criado_em, origem, campanha).
+    """entradas (criado_em, canal, campanha, site, recadastro[, fonte]); negocios (criado_em, origem, campanha).
 
-    Negócio com origem pendente sai; negócio criado até 10 min depois de uma entrada é a mesma entrada.
-    Retorna os toques em ordem de data.
+    fonte = "site" (formulário, padrão) ou "whatsapp" (clique no botão do site). Negócio com origem pendente
+    sai; negócio criado até 10 min depois de uma entrada é a mesma entrada. Retorna os toques em ordem de data.
     """
     out = [{"em": e[0], "canal": e[1], "campanha": _camp(e[2]) if e[1] != "organico" else SEM_CAMPANHA,
-            "site": e[3], "fonte": "site", "recadastro": bool(e[4])} for e in entradas]
+            "site": e[3], "fonte": e[5] if len(e) > 5 else "site", "recadastro": bool(e[4])} for e in entradas]
     datas_site = [e[0] for e in entradas]
     for em, origem, campanha in negocios:
         if origem in _SEM_ORIGEM:
@@ -91,7 +91,7 @@ def atribuir(matriculas: list[tuple], entradas_por_tel: dict, negocios_por_tel: 
     por_site: Counter = Counter()
     toques_n = {"1": 0, "2": 0, "3+": 0, "sem_rastro": 0}
     caminhos: Counter = Counter()
-    passou_site = recadastrou = 0
+    passou_site = recadastrou = clicou_whatsapp = 0
     for _rgm, tel, matricula_em in matriculas:
         limite = datetime(matricula_em.year, matricula_em.month, matricula_em.day, tzinfo=BRT) + timedelta(days=1)
         ent = [e for e in entradas_por_tel.get(tel, []) if e[0] < limite]
@@ -112,6 +112,8 @@ def atribuir(matriculas: list[tuple], entradas_por_tel: dict, negocios_por_tel: 
             por_site[sites[-1]["site"]] += 1
         if any(t["recadastro"] for t in ts):
             recadastrou += 1
+        if any(t["fonte"] == "whatsapp" for t in ts):
+            clicou_whatsapp += 1
         n = len(ts)
         toques_n["1" if n == 1 else "2" if n == 2 else "3+"] += 1
         seq = caminho(ts)
@@ -126,11 +128,147 @@ def atribuir(matriculas: list[tuple], entradas_por_tel: dict, negocios_por_tel: 
         "toques": toques_n,
         "passou_site": passou_site,
         "recadastrou": recadastrou,
+        "clicou_whatsapp": clicou_whatsapp,
         "caminhos": [{"caminho": list(c), "matriculas": n}
                      for c, n in sorted(caminhos.items(), key=lambda x: (-x[1], x[0]))[:8]],
         "por_campanha": dict(por_campanha),
         "por_site": dict(por_site),
     }
+
+
+# ---------------------------------------------------------------------------
+# Cliques no botão de WhatsApp dos sites (n8n whatsapp-clique)
+# ---------------------------------------------------------------------------
+# O clique grava uma linha em `whatsapp_clique` (banco google_ads) com ref, utm (ou pt_utm_*, a utm guardada
+# pelo site), gclid/gbraid/wbraid, fbclid/fbc e a página. Quando a pessoa manda mensagem, o fluxo grava o ref
+# em `ref-falou` (= conversou). O clique não tem telefone: só liga a uma pessoa se `ref-falou` tiver contact_id.
+
+_COLS_CLIQUE = ("ref", "criado_em", "pagina", "utm_source", "pt_utm_source", "utm_campaign", "pt_utm_campaign",
+                "gclid", "gbraid", "wbraid", "fbclid", "fbc")
+SEM_PAGINA = "(sem página)"
+
+
+def _colunas(cur, tabela: str) -> set[str]:
+    cur.execute(
+        "SELECT column_name FROM information_schema.columns WHERE table_schema = 'public' AND table_name = %s",
+        (tabela,),
+    )
+    return {r[0] for r in cur.fetchall()}
+
+
+def canal_clique(src, camp, google: bool, meta: bool) -> str:
+    """Mesma regra do formulário; fbclid/fbc sem gclid é Meta."""
+    from services.entradas_site import classificar_canal
+
+    if meta and not google:
+        return "meta"
+    return classificar_canal(src, camp, "g" if google else None)
+
+
+def _expr_cliques(cols: set[str]) -> dict[str, str]:
+    def c(n):
+        return f"NULLIF(c.{n}, '')" if n in cols else "NULL::text"
+    return {
+        "src": f"COALESCE({c('utm_source')}, {c('pt_utm_source')})",
+        "camp": f"COALESCE({c('utm_campaign')}, {c('pt_utm_campaign')})",
+        "g": f"(COALESCE({c('gclid')}, {c('gbraid')}, {c('wbraid')}) IS NOT NULL)",
+        "f": f"(COALESCE({c('fbclid')}, {c('fbc')}) IS NOT NULL)",
+        "pag": f"COALESCE({c('pagina')}, '{SEM_PAGINA}')",
+    }
+
+
+def cliques(cur, a: datetime, b: datetime) -> dict:
+    cols = _colunas(cur, "whatsapp_clique")
+    if not {"ref", "criado_em"} <= cols:
+        return {"disponivel": False, "motivo": "tabela whatsapp_clique não encontrada no banco google_ads"}
+    cols_falou = _colunas(cur, "ref-falou")
+    tem_falou = "ref" in cols_falou
+    e = _expr_cliques(cols)
+    conversou = 'EXISTS (SELECT 1 FROM "ref-falou" r WHERE r.ref = c.ref)' if tem_falou else "FALSE"
+    cur.execute(
+        f"""
+        SELECT (c.criado_em AT TIME ZONE '{TZ_SQL}')::date, {e['src']}, {e['camp']}, {e['g']}, {e['f']}, {e['pag']},
+               {conversou}, count(*)
+        FROM whatsapp_clique c WHERE c.criado_em >= %s AND c.criado_em < %s
+        GROUP BY 1, 2, 3, 4, 5, 6, 7
+        """,
+        (a, b),
+    )
+    from services.entradas_site import classificar_site, sem_repeticao
+
+    total = conversaram = 0
+    por_canal: Counter = Counter()
+    dias_map: dict = {}
+    paginas: dict = defaultdict(lambda: [0, 0])
+    camps: dict = defaultdict(lambda: [0, 0])
+    sites: dict = defaultdict(lambda: [0, 0])
+    for dia, src, camp, g, f, pag, conv, n in cur.fetchall():
+        n = int(n)
+        src, camp = sem_repeticao(src), sem_repeticao(camp)
+        canal = canal_clique(src, camp, bool(g), bool(f))
+        total += n
+        conversaram += n if conv else 0
+        por_canal[canal] += n
+        d = dias_map.setdefault(dia, {"dia": dia.isoformat(), **{c: 0 for c in CANAIS}})
+        d[canal] += n
+        paginas[pag][0] += n
+        paginas[pag][1] += n if conv else 0
+        if canal != "organico":
+            k = (_camp(camp), canal)
+            camps[k][0] += n
+            camps[k][1] += n if conv else 0
+        site = classificar_site(None, src)
+        sites[site][0] += n
+        sites[site][1] += n if conv else 0
+    cur.execute("SELECT min(criado_em) FROM whatsapp_clique")
+    desde = (cur.fetchone() or (None,))[0]
+    ordem = lambda d: sorted(d.items(), key=lambda x: (-x[1][0], str(x[0])))  # noqa: E731
+    return {
+        "disponivel": True,
+        "desde": desde.isoformat() if desde else None,
+        "total": total,
+        "conversaram": conversaram if tem_falou else None,
+        "pct_conversaram": _taxa(conversaram, total) if tem_falou else None,
+        "com_campanha": total - por_canal.get("organico", 0),
+        "pct_com_campanha": _taxa(total - por_canal.get("organico", 0), total),
+        "ligado_a_matricula": "contact_id" in cols_falou,
+        "por_canal": {c: por_canal.get(c, 0) for c in CANAIS},
+        "por_dia": [dias_map[k] for k in sorted(dias_map)],
+        "por_pagina": [{"pagina": p, "cliques": v[0], "conversaram": v[1] if tem_falou else None}
+                       for p, v in ordem(paginas)[:15]],
+        "por_campanha": [{"campanha": k[0], "canal": k[1], "cliques": v[0], "conversaram": v[1] if tem_falou else None}
+                         for k, v in ordem(camps)[:30]],
+        "por_site": [{"site": k, "cliques": v[0], "conversaram": v[1] if tem_falou else None} for k, v in ordem(sites)],
+    }
+
+
+def cliques_das_pessoas(cur, tels: list[str]) -> dict:
+    """telefone -> [(criado_em, canal, campanha, site, False, "whatsapp")]. Só funciona com contact_id em ref-falou."""
+    out: dict = defaultdict(list)
+    if not tels:
+        return out
+    cols = _colunas(cur, "whatsapp_clique")
+    if not {"ref", "criado_em"} <= cols or "contact_id" not in _colunas(cur, "ref-falou"):
+        return out
+    from services.entradas_site import classificar_site, sem_repeticao
+
+    e = _expr_cliques(cols)
+    cur.execute(
+        f"""
+        SELECT DISTINCT l.telefone_norm, c.ref, c.criado_em, {e['src']}, {e['camp']}, {e['g']}, {e['f']}
+        FROM whatsapp_clique c
+        JOIN "ref-falou" r ON r.ref = c.ref
+        JOIN leads_midia l ON l.contact_id = r.contact_id::text
+        WHERE l.telefone_norm = ANY(%s) AND NOT l.cancelado
+        """,
+        (tels,),
+    )
+    for tel, _ref, em, src, camp, g, f in cur.fetchall():
+        src, camp = sem_repeticao(src), sem_repeticao(camp)
+        out[tel].append((em, canal_clique(src, camp, bool(g), bool(f)), camp, classificar_site(None, src), False, "whatsapp"))
+    for v in out.values():
+        v.sort(key=lambda x: x[0])
+    return out
 
 
 # ---------------------------------------------------------------------------
@@ -236,6 +374,8 @@ def rastreio(cur, hoje: date, dias: int = 30) -> dict:
         )
         for tel, em, origem, camp in cur.fetchall():
             negocios_por_tel[tel].append((em, origem, camp))
+        for tel, lista in cliques_das_pessoas(cur, tels).items():
+            entradas_por_tel[tel] = sorted(entradas_por_tel[tel] + lista, key=lambda x: x[0])
     atrib = atribuir(matriculas, entradas_por_tel, negocios_por_tel)
     mat_camp = atrib.pop("por_campanha")
     mat_site = atrib.pop("por_site")
@@ -277,6 +417,7 @@ def rastreio(cur, hoje: date, dias: int = 30) -> dict:
         ],
         "por_campanha": linhas_camp[:50],
         "atribuicao": atrib,
+        "cliques_whatsapp": cliques(cur, a, b),
         "qualidade": {
             "utm_repetida": int(dup), "sem_site": int(sem_site), "sem_telefone": int(sem_tel),
             "google_sem_gclid": int(google_sem_gclid),

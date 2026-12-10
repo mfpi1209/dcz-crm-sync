@@ -3,8 +3,8 @@ import { useMemo, useState } from "react";
 import { api } from "../../api";
 import { CANAIS_RASTREIO, filtrarPorTexto, fmtData, fmtDataHora, fmtNum, fmtPct, infoOrigem, PERIODOS_RASTREIO } from "./calculo";
 import { BarrasEmpilhadas, type PilhaDia } from "./Graficos";
-import type { Rastreio } from "./tipos";
-import { Cartao, corTexto2, Erro, EsqueletoAba, Icone, Kpi } from "./ui";
+import type { CliquesWhatsapp, Rastreio } from "./tipos";
+import { Cartao, corTexto2, Erro, EsqueletoAba, Icone, Indisponivel, Kpi } from "./ui";
 
 /**
  * Aba Rastreio: cada formulário enviado nos sites (Supabase campanhas_google, copiado a cada 5 min) e o que
@@ -67,7 +67,8 @@ function Atribuicao({ a }: { a: Rastreio["atribuicao"] }) {
           </tbody>
         </table>
         <p className="text-xs" style={corTexto2}>
-          {fmtNum(a.passou_site)} dessas pessoas preencheram formulário em algum site · {fmtNum(a.recadastrou)} voltaram e se cadastraram de novo antes de matricular.
+          {fmtNum(a.passou_site)} dessas pessoas preencheram formulário em algum site · {fmtNum(a.recadastrou)} voltaram e se cadastraram de novo antes de matricular
+          {a.clicou_whatsapp ? ` · ${fmtNum(a.clicou_whatsapp)} clicaram no WhatsApp do site` : ""}.
         </p>
       </Cartao>
       <Cartao titulo="Quantos toques até a matrícula" icone="alt_route" className="lg:col-span-2">
@@ -141,7 +142,7 @@ function TabelaSites({ itens }: { itens: Rastreio["por_site"] }) {
         </table>
       </div>
       <p className="text-xs" style={corTexto2}>
-        Site = origem do formulário (form-cruzeiro, form-eduit…); sem ela, a conta do Google Ads no utm_source. Botão de WhatsApp do site não passa por esta tabela.
+        Site = origem do formulário (form-cruzeiro, form-eduit…); sem ela, a conta do Google Ads no utm_source. Cliques no botão de WhatsApp estão no quadro próprio.
       </p>
     </Cartao>
   );
@@ -232,6 +233,94 @@ function Qualidade({ q, k }: { q: Rastreio["qualidade"]; k: Rastreio["kpis"] }) 
   );
 }
 
+function MiniTabela({ titulo, linhas, testid }: {
+  titulo: string; testid: string;
+  linhas: { chave: string; rotulo: string; canal?: string; cliques: number; conversaram: number | null }[];
+}) {
+  const comConversa = linhas.some((l) => l.conversaram != null);
+  return (
+    <div className="flex flex-col gap-1 min-w-0">
+      <h4 className="text-xs font-semibold" style={corTexto2}>{titulo}</h4>
+      <table className="w-full text-sm" data-testid={testid}>
+        <thead>
+          <tr className="text-xs" style={corTexto2}>
+            <th className="text-left font-medium py-1" />
+            <th className="text-right font-medium">Cliques</th>
+            {comConversa && <th className="text-right font-medium">Conversaram</th>}
+          </tr>
+        </thead>
+        <tbody>
+          {linhas.map((l) => (
+            <tr key={l.chave} className="border-t" style={borda} data-testid={`${testid}-linha`}>
+              <td className="py-1.5">
+                <span className="flex items-center gap-2 min-w-0">
+                  {l.canal && <Bolinha canal={l.canal} />}
+                  <span className="truncate max-w-[16rem]" title={l.rotulo}>{l.rotulo}</span>
+                </span>
+              </td>
+              <td className="text-right tabular-nums">{fmtNum(l.cliques)}</td>
+              {comConversa && (
+                <td className="text-right tabular-nums">
+                  {fmtNum(l.conversaram)} <span style={corTexto2}>({l.cliques ? fmtPct((l.conversaram ?? 0) / l.cliques) : "—"})</span>
+                </td>
+              )}
+            </tr>
+          ))}
+          {!linhas.length && <tr><td colSpan={3} className="py-2 text-xs" style={corTexto2}>Nenhum clique.</td></tr>}
+        </tbody>
+      </table>
+    </div>
+  );
+}
+
+function CliquesWhatsappCartao({ c, canais }: { c: CliquesWhatsapp; canais: { chave: string; rotulo: string; cor: string }[] }) {
+  if (!c.disponivel) {
+    return (
+      <Cartao titulo="Cliques no WhatsApp dos sites" icone="chat" testid="rastreio-whats">
+        <Indisponivel rotulo="Cliques" motivo={c.motivo} testid="rastreio-whats-indisponivel" />
+      </Cartao>
+    );
+  }
+  const pilhas: PilhaDia[] = c.por_dia.map((p) => ({ rotulo: ddmm(p.dia), valores: { google: p.google, meta: p.meta, outras: p.outras, organico: p.organico } }));
+  return (
+    <Cartao titulo="Cliques no WhatsApp dos sites" icone="chat" acao={<Legenda />} testid="rastreio-whats">
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div><div className="text-xs" style={corTexto2}>Cliques no botão</div><div className="text-2xl font-bold tabular-nums" data-testid="rastreio-whats-total">{fmtNum(c.total)}</div></div>
+        <div>
+          <div className="text-xs" style={corTexto2}>Mandaram mensagem</div>
+          <div className="text-2xl font-bold tabular-nums" data-testid="rastreio-whats-conversaram">{c.conversaram == null ? "—" : fmtPct(c.pct_conversaram)}</div>
+          <div className="text-xs" style={corTexto2}>{c.conversaram == null ? "sem a tabela ref-falou" : `${fmtNum(c.conversaram)} cliques viraram conversa`}</div>
+        </div>
+        <div>
+          <div className="text-xs" style={corTexto2}>Com campanha</div>
+          <div className="text-2xl font-bold tabular-nums" data-testid="rastreio-whats-campanha">{fmtPct(c.pct_com_campanha)}</div>
+          <div className="text-xs" style={corTexto2}>{fmtNum(c.com_campanha)} cliques · o resto é orgânico</div>
+        </div>
+      </div>
+      <div className="h-48">
+        {pilhas.length
+          ? <BarrasEmpilhadas dias={pilhas} canais={canais} descricao="Cliques no WhatsApp por dia, empilhados por canal" />
+          : <p className="text-xs" style={corTexto2}>Nenhum clique no período.</p>}
+      </div>
+      <div className="grid grid-cols-1 lg:grid-cols-3 gap-6">
+        <MiniTabela titulo="Por campanha" testid="rastreio-whats-campanhas"
+          linhas={c.por_campanha.map((x) => ({ chave: `${x.campanha}|${x.canal}`, rotulo: x.campanha, canal: x.canal, cliques: x.cliques, conversaram: x.conversaram }))} />
+        <MiniTabela titulo="Por página" testid="rastreio-whats-paginas"
+          linhas={c.por_pagina.map((x) => ({ chave: x.pagina, rotulo: x.pagina, cliques: x.cliques, conversaram: x.conversaram }))} />
+        <MiniTabela titulo="Por site" testid="rastreio-whats-sites"
+          linhas={c.por_site.map((x) => ({ chave: x.site, rotulo: x.site, cliques: x.cliques, conversaram: x.conversaram }))} />
+      </div>
+      <p className="text-xs" style={corTexto2} data-testid="rastreio-whats-nota">
+        {c.desde ? `Cliques registrados desde ${fmtData(c.desde.slice(0, 10))}. ` : ""}
+        Canal pela utm do clique (ou a guardada pelo site), gclid/gbraid = Google, fbclid/fbc = Meta.
+        {c.ligado_a_matricula
+          ? " Cliques de quem conversou entram nas matrículas pelo último toque."
+          : " Os cliques ainda não entram nas matrículas: o clique não traz telefone e a tabela ref-falou não guarda o contato."}
+      </p>
+    </Cartao>
+  );
+}
+
 export function AbaRastreio() {
   const [dias, setDias] = useState(30);
   const q = useQuery({ queryKey: ["camp-midia", "rastreio", dias], queryFn: () => api<Rastreio>(`/api/campanhas-midia/rastreio?dias=${dias}`) });
@@ -278,6 +367,8 @@ export function AbaRastreio() {
             </div>
           </Cartao>
 
+          {d.cliques_whatsapp && <CliquesWhatsappCartao c={d.cliques_whatsapp} canais={canais} />}
+
           <Atribuicao a={d.atribuicao} />
           <TabelaSites itens={d.por_site} />
           <TabelaCampanhas itens={d.por_campanha} />
@@ -285,7 +376,7 @@ export function AbaRastreio() {
 
           <p className="text-xs flex items-center gap-1.5" style={corTexto2}>
             <Icone nome="info" tamanho={14} />
-            Fonte: tabela campanhas_google do n8n (uma linha por formulário, recadastro incluído), copiada a cada 5 min e ligada ao CRM pelo telefone.
+            Fonte: formulários na tabela campanhas_google do n8n (uma linha por envio, recadastro incluído), copiada a cada 5 min e ligada ao CRM pelo telefone; cliques no WhatsApp na whatsapp_clique.
             Matrículas: SIAA, desde 01/10/2026.
           </p>
         </>

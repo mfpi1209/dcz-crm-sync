@@ -118,3 +118,84 @@ def test_rastreio_monta_resposta():
     _, params = cur.sqls[0]
     assert params[0] == datetime(2026, 12, 4, tzinfo=BRT)
     assert params[1] == datetime(2026, 12, 11, tzinfo=BRT)
+
+
+# ---------------------------------------------------------------- Cliques no WhatsApp
+
+def test_canal_clique():
+    assert rp.canal_clique("google_cruzeiroead", "s_grad", True, False) == "google"
+    assert rp.canal_clique(None, None, True, False) == "google"  # só gbraid/gclid
+    assert rp.canal_clique(None, None, False, True) == "meta"    # só fbc/fbclid
+    assert rp.canal_clique(None, None, False, False) == "organico"
+
+
+class _CurCliques(_Cur):
+    def __init__(self, respostas, cols_clique, cols_falou):
+        super().__init__(respostas)
+        self.cols = {"whatsapp_clique": cols_clique, "ref-falou": cols_falou}
+
+    def execute(self, sql, params=None):
+        if "information_schema.columns" in sql:
+            self.sqls.append((sql, params))
+            self._rows = [(c,) for c in self.cols.get(params[0], [])]
+            return
+        super().execute(sql, params)
+
+
+_A = datetime(2026, 12, 4, tzinfo=BRT)
+_B = datetime(2026, 12, 11, tzinfo=BRT)
+
+
+def test_cliques_sem_tabela_fica_indisponivel():
+    r = rp.cliques(_CurCliques([], [], []), _A, _B)
+    assert r["disponivel"] is False and "whatsapp_clique" in r["motivo"]
+
+
+def test_cliques_conta_canal_pagina_campanha_e_conversa():
+    cols = list(rp._COLS_CLIQUE)
+    cur = _CurCliques([
+        ("GROUP BY 1, 2, 3, 4, 5, 6, 7", [
+            (date(2026, 12, 9), "google_cruzeiroead", "s_grad,s_grad", True, False, "/grad-precos", True, 3),
+            (date(2026, 12, 9), "google_cruzeiroead", "s_grad", True, False, "/grad-precos", False, 2),
+            (date(2026, 12, 10), None, None, False, False, "/", False, 5),
+        ]),
+        ("SELECT min(criado_em) FROM whatsapp_clique", [(datetime(2026, 12, 7, 12, tzinfo=BRT),)]),
+    ], cols, ["id", "ref"])
+    r = rp.cliques(cur, _A, _B)
+    assert r["total"] == 10 and r["conversaram"] == 3 and r["pct_conversaram"] == 0.3
+    assert r["por_canal"] == {"google": 5, "meta": 0, "outras": 0, "organico": 5}
+    assert r["pct_com_campanha"] == 0.5
+    assert r["por_campanha"] == [{"campanha": "s_grad", "canal": "google", "cliques": 5, "conversaram": 3}]
+    assert {"pagina": "/grad-precos", "cliques": 5, "conversaram": 3} in r["por_pagina"]
+    assert {"site": "Cruzeiro EAD", "cliques": 5, "conversaram": 3} in r["por_site"]
+    assert r["ligado_a_matricula"] is False
+    assert r["por_dia"][1] == {"dia": "2026-12-10", "google": 0, "meta": 0, "outras": 0, "organico": 5}
+    # o EXISTS em "ref-falou" só entra quando a tabela existe
+    assert any('"ref-falou"' in s for s, _ in cur.sqls)
+
+
+def test_cliques_sem_ref_falou_nao_inventa_conversa():
+    cur = _CurCliques([("GROUP BY 1, 2, 3, 4, 5, 6, 7", [(date(2026, 12, 9), None, None, False, False, "/", False, 2)])],
+                      ["ref", "criado_em"], [])
+    r = rp.cliques(cur, _A, _B)
+    assert r["conversaram"] is None and r["pct_conversaram"] is None
+    assert r["por_pagina"][0]["conversaram"] is None
+    assert not any('"ref-falou"' in s for s, _ in cur.sqls if "information_schema" not in s)
+
+
+def test_clique_so_liga_a_pessoa_com_contact_id_no_ref_falou():
+    cols = list(rp._COLS_CLIQUE)
+    assert rp.cliques_das_pessoas(_CurCliques([], cols, ["id", "ref"]), ["11"]) == {}
+    cur = _CurCliques([("JOIN \"ref-falou\" r", [("11", "R1", _t(10), "google_eduit", "pm", True, False)])],
+                      cols, ["id", "ref", "contact_id"])
+    r = rp.cliques_das_pessoas(cur, ["11"])
+    assert r["11"] == [(_t(10), "google", "pm", "Eduit", False, "whatsapp")]
+
+
+def test_clique_no_whatsapp_vira_toque_e_negocio_logo_depois_e_o_mesmo():
+    ent = {"11": [(_t(10), "meta", "camp_ig", None, False, "whatsapp")]}
+    neg = {"11": [(_t(10, 10, 5), "organico", None)]}
+    r = rp.atribuir([("R1", "11", date(2026, 11, 12))], ent, neg)
+    assert r["por_canal"][0]["canal"] == "meta"
+    assert r["toques"]["1"] == 1
+    assert r["clicou_whatsapp"] == 1 and r["passou_site"] == 0  # passou_site = formulário
