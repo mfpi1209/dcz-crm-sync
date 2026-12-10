@@ -101,7 +101,7 @@ Menu **Financeiro → Dashboards Financeiros** (ou qualquer um dos três itens).
 
 ## 3. Funcionalidades preservadas
 
-- **Rotas e menu:** as três rotas antigas e os três itens de menu continuam, com as mesmas permissões (`financeiro_*`, `financeiro_dashboards`, `financeiro_simulador`).
+- **Rotas e menu:** as três rotas antigas continuam, com as mesmas permissões (`financeiro_*`, `financeiro_dashboards`, `financeiro_simulador`). No menu, as três viraram um item só, "Inteligência Financeira".
 - **Piloto:** a trava `FINANCEIRO_USUARIOS` não mudou.
 - **Regras de comissão:** versionamento, rascunho → simular → publicar, e motivo obrigatório.
 - **Importação:** prévia, publicação idempotente (a chave antiga não mudou), descarte, histórico de matrículas.
