@@ -339,3 +339,51 @@ def test_resultado_por_ciclo_soma_os_meses_do_ciclo(cur):
     # repasse e despesas somam o que existe; resultado só com os meses completos (repasse e despesa)
     assert (t["repasse_centavos"], t["despesas_centavos"], t["resultado_centavos"]) == (6000, 1700, 5000)
     assert (t["meses"], t["meses_com_relatorio"], t["meses_completos"]) == (6, 1, 1)
+
+
+def test_editar_custo_troca_o_lancamento_e_audita(cur):
+    c = repo.criar_custo(cur, {"competencia": date(2026, 11, 1), "classe": "ferramentas", "natureza": "recorrente",
+                               "valor_centavos": 10000, "descricao": "CRM"}, "teste")
+    novo = repo.editar_custo(cur, c["id"], 12500, date(2026, 12, 1), "teste", "valor errado")
+    ativos = repo.listar_custos(cur)
+    assert [x["id"] for x in ativos] == [novo["id"]]
+    assert novo["valor_centavos"] == 12500 and novo["competencia"] == date(2026, 12, 1) and novo["descricao"] == "CRM"
+    cur.execute("SELECT motivo, antes->>'valor_centavos', depois->>'valor_centavos' FROM fin_auditoria "
+                "WHERE entidade = 'custo' AND acao = 'editar'")
+    assert cur.fetchone() == ("valor errado", "10000", "12500")
+    with pytest.raises(ValueError, match="não encontrado"):
+        repo.editar_custo(cur, c["id"], 1, None, "teste", "x")   # o antigo já está inativo
+    with pytest.raises(ValueError, match="Nada mudou"):
+        repo.editar_custo(cur, novo["id"], 12500, None, "teste", "x")
+    # gasto de mídia do mês corrige o valor, mas não troca de mês
+    repo.lancar_midia_mes(cur, date(2026, 11, 1), {"google": 50000, "meta": 30000}, "teste")
+    g = next(x for x in repo.listar_custos(cur) if x["classe"] == "midia_google")
+    with pytest.raises(ValueError, match="não muda de mês"):
+        repo.editar_custo(cur, g["id"], 50000, date(2026, 10, 1), "teste", "x")
+    g2 = repo.editar_custo(cur, g["id"], 55000, None, "teste", "conferido no Ads")
+    assert g2["fonte"] == "midia_mensal" and g2["competencia"] == date(2026, 11, 1)
+
+
+def test_cancelar_repasse_so_sem_alocacao(cur):
+    _regras(cur)
+    _matricula(cur, "42410339", "18")
+    _importar(cur, CAB, [L1])
+    cur.execute("SELECT id FROM fin_lancamentos_comissao WHERE tipo = 'reportada'")
+    lid = cur.fetchone()[0]
+    rep = repo.criar_repasse(cur, {"data_recebimento": date(2026, 9, 20), "valor_centavos": 4000, "documento": "NF 1"}, "teste")
+    conc = repo.alocar(cur, rep["id"], [{"lancamento_id": lid, "valor_centavos": 4000}], "teste", "x")
+    assert conc["alocados"] == 1
+    with pytest.raises(ValueError, match="alocação ativa"):
+        repo.cancelar_repasse(cur, rep["id"], "teste", "lançado errado")
+    cur.execute("SELECT id FROM fin_conciliacoes_repasse WHERE repasse_id = %s", (rep["id"],))
+    repo.desfazer_alocacao(cur, cur.fetchone()[0], "teste", "x")
+    repo.confirmar_repasse(cur, rep["id"], "teste", "ok")
+    repo.cancelar_repasse(cur, rep["id"], "teste", "lançado errado")
+    cur.execute("SELECT situacao FROM fin_repasses_recebidos WHERE id = %s", (rep["id"],))
+    assert cur.fetchone()[0] == "cancelado"
+    assert next(r for r in repo.listar_repasses(cur) if r["id"] == rep["id"])["falta_alocar_centavos"] == 0
+    with pytest.raises(ValueError, match="já cancelado"):
+        repo.cancelar_repasse(cur, rep["id"], "teste", "x")
+    # o mesmo documento pode ser lançado de novo, agora certo
+    rep2 = repo.criar_repasse(cur, {"data_recebimento": date(2026, 9, 21), "valor_centavos": 3900, "documento": "NF 1"}, "teste")
+    assert rep2["id"] != rep["id"]

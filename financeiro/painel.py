@@ -53,11 +53,14 @@ def carregar(cur, filtros: dict, de: date, ate: date, corte: date) -> dict:
         p.append(filtros["campanha"])
     cur.execute(f"""SELECT m.id, date_trunc('month', m.data_confirmacao)::date AS coorte, m.polo, m.curso, m.modalidade,
                            m.nivel, m.instituicao_codigo, m.turma_chave, COALESCE(a.canal, '{SEM_ATRIB}') AS canal,
-                           a.campanha, a.tracking->>'anuncio' AS anuncio
+                           a.campanha, a.tracking->>'anuncio' AS anuncio,
+                           t.codigo_turma AS turma, t.primeira_competencia AS turma_cobranca_inicio,
+                           t.fim_previsto AS turma_fim, t.periodicidade AS turma_periodicidade
                     FROM fin_matriculas m LEFT JOIN fin_atribuicoes a ON a.matricula_id = m.id AND a.vigente
+                    LEFT JOIN fin_turmas_calendario t ON t.chave = m.turma_chave AND t.vigente
                     WHERE {' AND '.join(w)}""", p)
     fatos = {r["id"]: {**r, "eventos": [], "reportada": defaultdict(int), "pendente": defaultdict(int),
-                       "caixa": defaultdict(int), "recebido": 0}
+                       "caixa": defaultdict(int), "recebido": 0, "pagos": set()}
              for r in _rows(cur)}
     ids = list(fatos)
     if ids:
@@ -68,13 +71,18 @@ def carregar(cur, filtros: dict, de: date, ate: date, corte: date) -> dict:
         # EFETIVA do recebimento do repasse; estimativa = reportada ainda não conciliada (pelo mês do pagamento).
         # Uma baixa conciliada sai da estimativa e entra no caixa só no mês em que o dinheiro chegou: sem duplicar
         # e sem puxar caixa para trás.
-        cur.execute("""SELECT l.matricula_id, date_trunc('month', p.data_pagamento)::date, SUM(l.valor_centavos),
-                              SUM(l.valor_centavos) FILTER (WHERE NOT EXISTS (
-                                  SELECT 1 FROM fin_conciliacoes_repasse c
-                                  JOIN fin_repasses_recebidos r ON r.id = c.repasse_id AND r.situacao = 'confirmado'
-                                  JOIN fin_lancamentos_comissao l2 ON l2.id = c.lancamento_id
-                                  WHERE c.ativo AND l2.pagamento_id = l.pagamento_id AND r.data_recebimento <= %s))
+        # Conciliação parcial (revisão 10/12/2026): sai da estimativa só o valor já conciliado do pagamento
+        # (em qualquer lançamento dele, inclusive versão antiga reprocessada), nunca o pagamento inteiro.
+        # conciliado somado uma vez por pagamento (sem subconsulta por linha: o índice de lançamento é só do vigente)
+        cur.execute("""WITH conc AS (
+                           SELECT l2.pagamento_id, SUM(c.valor_centavos) AS v FROM fin_conciliacoes_repasse c
+                           JOIN fin_repasses_recebidos r ON r.id = c.repasse_id AND r.situacao = 'confirmado'
+                           JOIN fin_lancamentos_comissao l2 ON l2.id = c.lancamento_id
+                           WHERE c.ativo AND r.data_recebimento <= %s GROUP BY 1)
+                       SELECT l.matricula_id, date_trunc('month', p.data_pagamento)::date, SUM(l.valor_centavos),
+                              SUM(GREATEST(l.valor_centavos - COALESCE(conc.v, 0), 0))
                        FROM fin_lancamentos_comissao l JOIN fin_pagamentos_aluno p ON p.id = l.pagamento_id
+                       LEFT JOIN conc ON conc.pagamento_id = l.pagamento_id
                        WHERE l.vigente AND l.tipo = 'reportada' AND l.matricula_id = ANY(%s) AND p.data_pagamento <= %s
                        GROUP BY 1, 2""", (corte, ids, corte))
         for mid, m_, v, pend in cur.fetchall():
@@ -84,6 +92,12 @@ def carregar(cur, filtros: dict, de: date, ate: date, corte: date) -> dict:
                        WHERE natureza = 'pagamento' AND matricula_id = ANY(%s) AND data_pagamento <= %s GROUP BY 1""", (ids, corte))
         for mid, v in cur.fetchall():
             fatos[mid]["recebido"] = v
+        # mensalidade paga por competência da parcela (sem competência: mês do pagamento); rematrícula entra igual
+        cur.execute("""SELECT DISTINCT matricula_id, date_trunc('month', COALESCE(competencia, data_pagamento))::date
+                       FROM fin_pagamentos_aluno WHERE natureza = 'pagamento' AND valor_recebido_centavos > 0
+                       AND matricula_id = ANY(%s) AND data_pagamento <= %s""", (ids, corte))
+        for mid, m_ in cur.fetchall():
+            fatos[mid]["pagos"].add(m_)
         cur.execute("""SELECT l.matricula_id, date_trunc('month', r.data_recebimento)::date, SUM(c.valor_centavos)
                        FROM fin_conciliacoes_repasse c
                        JOIN fin_repasses_recebidos r ON r.id = c.repasse_id AND r.situacao = 'confirmado'
@@ -188,6 +202,55 @@ def natureza_mes(d, m_) -> str:
     if d["cob"].get(("repasses_eduit", m_)) in ("parcial", "completo"):
         return "realizado"
     return "estimado" if estimado_mes(d, m_) else "indisponivel"
+
+
+def obrigacao(f: dict, m_: date) -> dict | None:
+    """Mensalidade esperada da matrícula na competência m_, pelo calendário real da turma (data do 1º pagamento).
+
+    None = sem base (matrícula sem turma, ou turma sem data do 1º pagamento). Concluída no mês não deve mais.
+    Cancelada/transferida continua esperada: é exatamente a perda que a permanência financeira mede.
+    O fim da turma do Dashboard Comercial é o fim da janela de ENTRADA, não do curso: não encerra a cobrança.
+    """
+    ini = f.get("turma_cobranca_inicio")
+    if not ini:
+        return None
+    k = meses_entre(ini, m_)
+    esperada = k >= 0
+    if esperada and f.get("turma_periodicidade") == "semestral":
+        esperada = k % 6 == 0
+    if esperada and mt.estado_academico(f["eventos"], mt.fim_do_mes(m_)) == "concluido":
+        esperada = False
+    return {"esperada": esperada, "paga": "total" if m_ in f["pagos"] else None}
+
+
+def permanencia_turmas(d: dict) -> list[dict]:
+    """Permanência financeira por turma real do calendário (Dashboard Comercial), contada desde o 1º pagamento
+    da turma: M0 = mês do 1º pagamento. Cada ponto só existe quando o mês já terminou na data de corte."""
+    por = defaultdict(list)
+    for f in d["fatos"].values():
+        if f.get("turma") and f.get("turma_cobranca_inicio"):
+            por[(f["turma"], f["turma_cobranca_inicio"])].append(f)
+    sem_base = sum(1 for f in d["fatos"].values() if not f.get("turma_cobranca_inicio"))
+    out = []
+    for (turma, m0), membros in sorted(por.items(), key=lambda x: (x[0][1], x[0][0])):
+        serie, esperadas, pagas = [], 0, 0
+        for i in range(max(0, meses_entre(m0, mes(d["corte"])) + 1)):
+            m_ = soma_meses(m0, i)
+            obr = [obrigacao(f, m_) for f in membros]
+            pf = mt.permanencia_financeira(obr, m0, i, d["corte"])
+            if pf.get("status") == "nao_atingiu":
+                break
+            esp = [o for o in obr if o and o["esperada"]]
+            esperadas += len(esp)
+            pagas += sum(1 for o in esp if o["paga"] == "total")
+            est = [mt.estado_academico(f["eventos"], mt.fim_do_mes(m_)) for f in membros]
+            serie.append({"mes": f"M{i}", "competencia": m_.isoformat(), "permanencia_financeira": pf,
+                          "ativos": est.count("ativo"), "saidas": est.count("inativo")})
+        out.append({"turma": turma, "primeiro_pagamento": m0.isoformat(), "matriculas": len(membros),
+                    "meses_vividos": len(serie), "mensalidades_esperadas": esperadas, "mensalidades_pagas": pagas,
+                    "permanencia_financeira_acumulada": mt.razao("permanencia_financeira_acumulada", pagas, esperadas, mt.UN_PCT),
+                    "serie": serie})
+    return [{**t, "sem_base_de_cobranca": sem_base} for t in out] if out else []
 
 
 def entradas(d, membros, meses_) -> tuple[list, list, bool]:
@@ -325,7 +388,7 @@ def coortes(d: dict) -> list[dict]:
                 "permanencia_academica": mt.permanencia_academica(est, m0, i, d["corte"]),
                 "pagantes_por_mes_de_pagamento": mt.pagantes_observados(
                     pagantes, len(membros), m0, i, d["corte"], cob_rel[i]),
-                "permanencia_financeira": mt.permanencia_financeira([None], m0, i, d["corte"]),
+                "permanencia_financeira": mt.permanencia_financeira([obrigacao(f, m_) for f in membros], m0, i, d["corte"]),
                 "repasse_caixa_centavos": caixa[i], "entrada_estimada": estimado_mes(d, m_),
                 "custo_recorrente_centavos": rec[i],
                 "comissao_reportada_centavos": sum(f["reportada"].get(m_, 0) for f in membros),
@@ -420,12 +483,23 @@ def semestre_de(m0: date) -> str:
     return f"{m0.year}.{1 if m0.month <= 6 else 2}"
 
 
-def semestres(cs: list[dict]) -> list[dict]:
-    """Coortes somadas por semestre, mês a mês desde a matrícula (M0, M1…). Um ponto Mi só existe quando TODAS as
-    coortes do semestre já chegaram em Mi: assim se compara aluno com a mesma maturidade."""
+def ciclo_da_coorte(m0: date, ciclos: list[dict]) -> str:
+    """Ciclo comercial real (Dashboard Comercial) que contém o mês da coorte; sem ciclo cadastrado, o semestre."""
+    k = m0.strftime("%Y-%m")
+    for c in ciclos:                      # do mais recente ao mais antigo: em sobreposição vale o mais novo
+        if c["inicio"] <= k <= c["fim"]:
+            return c["rotulo"]
+    return semestre_de(m0)
+
+
+def semestres(cs: list[dict], ciclos: list[dict] | None = None) -> list[dict]:
+    """Coortes somadas pelo ciclo comercial real (revisão 10/12/2026; antes: jan–jun/jul–dez), mês a mês desde a
+    matrícula (M0, M1…). Um ponto Mi só existe quando TODAS as coortes do ciclo já chegaram em Mi: assim se compara
+    aluno com a mesma maturidade. A chave continua "semestre" (contrato da tela)."""
+    ciclos = ciclos or []
     por = defaultdict(list)
     for c in cs:
-        por[semestre_de(date.fromisoformat(c["coorte"]))].append(c)
+        por[ciclo_da_coorte(date.fromisoformat(c["coorte"]), ciclos)].append(c)
     out = []
     for sem, grupo in sorted(por.items()):
         n = sum(c["matriculas_validas"] for c in grupo)
@@ -444,11 +518,19 @@ def semestres(cs: list[dict]) -> list[dict]:
             pg_num = None if any(x.get("numerador") is None for x in pag) else sum(x["numerador"] for x in pag)
             pg = mt.razao(f"pagantes_observados_M{i}", pg_num, n, mt.UN_PCT,
                           "validado" if all(x.get("cobertura") == "validado" for x in pag) else "parcial")
+            fin = [p["permanencia_financeira"] for p in pts]
+            f_num = [x.get("numerador") for x in fin]
+            f_den = [x.get("denominador") for x in fin]
+            pfin = mt.razao(f"permanencia_financeira_M{i}", None if None in f_num else sum(f_num),
+                            None if None in f_den else sum(f_den), mt.UN_PCT,
+                            "validado" if all(x.get("cobertura") == "validado" for x in fin) else "parcial")
             serie.append({"mes": f"M{i}", "permanencia_academica": perm, "pagantes_observados": pg,
+                          "permanencia_financeira": pfin,
                           "contribuicao_acumulada_por_aluno_centavos": None if None in con or not n else sum(con) // n,
                           "entrada_acumulada_por_aluno_centavos": None if None in ent or not n else sum(ent) // n,
                           "estimado": any(p["natureza_entrada"] == "estimado" for p in pts)})
-        out.append({"semestre": sem, "coortes": [c["coorte"] for c in grupo], "matriculas": n, "maturidade_comum": k,
+        out.append({"semestre": sem, "tipo": "ciclo" if any(c["rotulo"] == sem for c in ciclos) else "semestre",
+                    "coortes": [c["coorte"] for c in grupo], "matriculas": n, "maturidade_comum": k,
                     "serie": serie})
     return out
 
@@ -526,7 +608,8 @@ def montar(cur, visao: str, filtros: dict, de: date, ate: date, corte: date, dim
                 "avisos": _avisos(d)}
     if visao in ("cac", "permanencia", "ltv", "payback"):
         cs = coortes(d)
-        return {**ctx, "coortes": cs, "semestres": semestres(cs), "avisos": _avisos(d)}
+        extra = {"turmas": permanencia_turmas(d)} if visao == "permanencia" else {}
+        return {**ctx, "coortes": cs, "semestres": semestres(cs, ciclos_comerciais(cur)), **extra, "avisos": _avisos(d)}
     if visao == "canal":
         dim = dim if dim in ("canal", "campanha", "anuncio") else "canal"
         return {**ctx, "dimensao": dim, "linhas": agrupar(d, dim), "avisos": _avisos(d)}
@@ -756,6 +839,18 @@ def _blocos(cur, ini: date, fim: date) -> tuple[dict, dict]:
                    WHERE l.vigente AND l.tipo = 'reportada' AND p.data_pagamento >= %s AND p.data_pagamento < %s
                    GROUP BY 1""", (ini, ate))
     rep = {m: (v, n) for m, v, n in cur.fetchall()}
+    # repasse efetivamente recebido: o que já foi conciliado com caixa confirmado, pelo mês do pagamento do aluno
+    cur.execute("""SELECT date_trunc('month', p.data_pagamento)::date, SUM(c.valor_centavos)
+                   FROM fin_conciliacoes_repasse c
+                   JOIN fin_repasses_recebidos r ON r.id = c.repasse_id AND r.situacao = 'confirmado'
+                   JOIN fin_lancamentos_comissao l ON l.id = c.lancamento_id
+                   JOIN fin_pagamentos_aluno p ON p.id = l.pagamento_id
+                   WHERE c.ativo AND p.data_pagamento >= %s AND p.data_pagamento < %s GROUP BY 1""", (ini, ate))
+    conciliado = dict(cur.fetchall())
+    cur.execute("""SELECT date_trunc('month', data_recebimento)::date, SUM(valor_centavos) FROM fin_repasses_recebidos
+                   WHERE situacao = 'confirmado' AND data_recebimento >= %s AND data_recebimento < %s GROUP BY 1""", (ini, ate))
+    caixa = dict(cur.fetchall())
+    fech = fechamentos(cur, ini, fim)
     cur.execute("""SELECT date_trunc('month', data_pagamento)::date, SUM(valor_recebido_centavos) FROM fin_pagamentos_aluno
                    WHERE natureza = 'pagamento' AND data_pagamento >= %s AND data_pagamento < %s GROUP BY 1""", (ini, ate))
     pago = dict(cur.fetchall())
@@ -782,7 +877,22 @@ def _blocos(cur, ini: date, fim: date) -> tuple[dict, dict]:
             "despesas_centavos": desp,
             "resultado_centavos": repasse - desp if repasse is not None and desp is not None else None,
             "matriculas_novas": novas.get(m, 0),
+            # reportada (relatório) × recebida (conciliada com caixa confirmado) × a receber (estimativa)
+            "repasse_recebido_centavos": conciliado.get(m, 0) if r else conciliado.get(m),
+            "repasse_a_receber_centavos": max(repasse - conciliado.get(m, 0), 0) if repasse is not None else None,
+            "caixa_no_mes_centavos": caixa.get(m),
         }
+        b = blocos[m]
+        b["margem_pct"] = (round(b["resultado_centavos"] * 1000 / repasse) / 10
+                           if b["resultado_centavos"] is not None and repasse else None)
+        f = fech.get(m)
+        if f and f["status"] == "conferido":
+            b["fechamento"] = ("conferido" if f["resultado_centavos"] == b["resultado_centavos"]
+                               and f["repasse_centavos"] == repasse and f["despesas_centavos"] == desp
+                               else "alterado_apos_fechamento")
+            b["conferido_por"], b["conferido_em"] = f["conferido_por"], f["conferido_em"]
+        else:
+            b["fechamento"] = "provisorio"
     return blocos, custos
 
 
@@ -823,11 +933,98 @@ def resultado_mes(cur, mes_: date, ini: date | None = None, fim: date | None = N
         "meses_com_relatorio": sum(1 for x in serie if x["tem_relatorio"]),
         "meses_completos": len(completos),
         "matriculas_novas": sum(x["matriculas_novas"] for x in serie),
+        "repasse_recebido_centavos": _soma(serie, "repasse_recebido_centavos"),
+        "meses_conferidos": sum(1 for x in serie if x["fechamento"] == "conferido"),
     }
+    total["margem_pct"] = (round(total["resultado_centavos"] * 1000 / _soma(completos, "repasse_centavos")) / 10
+                           if total["resultado_centavos"] is not None and _soma(completos, "repasse_centavos") else None)
+    if total["meses_completos"] < total["meses"]:
+        avisos.append(f"Total com {total['meses_completos']} de {total['meses']} meses completos (relatório e despesas). "
+                      "Os meses incompletos ficam fora do resultado acumulado.")
     return {"mes": mes_.strftime("%Y-%m"), "atual": atual, "anterior": anterior, "serie": serie, "total": total,
             "despesas_por_classe": [{"classe": c, "rotulo": CLASSES_CUSTO.get(c, c), "valor_centavos": v}
                                     for c, v in sorted(custos[mes_].items(), key=lambda x: -x[1])],
-            "avisos": avisos}
+            "avisos": avisos, "checklist": checklist_mes(cur, mes_, atual)}
+
+
+# ── fechamento mensal (revisão 10/12/2026) ──────────────────────────────────
+def fechamentos(cur, ini: date, fim: date) -> dict:
+    cur.execute("SELECT to_regclass('fin_fechamento_mes') IS NOT NULL")
+    if not cur.fetchone()[0]:
+        return {}
+    cur.execute("""SELECT competencia, status, resultado_centavos, repasse_centavos, despesas_centavos, conferido_por,
+                          to_char(conferido_em AT TIME ZONE 'America/Sao_Paulo', 'DD/MM/YYYY HH24:MI') AS conferido_em
+                   FROM fin_fechamento_mes WHERE competencia >= %s AND competencia <= %s""", (ini, fim))
+    return {r["competencia"]: r for r in _rows(cur)}
+
+
+def checklist_mes(cur, m: date, bloco: dict) -> list[dict]:
+    """O que precisa estar lançado para conferir o mês. Repasse recebido é opcional (o histórico não é obrigatório)."""
+    cur.execute("""SELECT classe FROM fin_custos WHERE ativo AND competencia = %s""", (m,))
+    classes = {r[0] for r in cur.fetchall()}
+    cur.execute("SELECT fonte, status FROM fin_cobertura WHERE competencia = %s AND escopo_chave = ''", (m,))
+    cob = dict(cur.fetchall())
+    midia = {"midia_google", "midia_meta"} <= classes or cob.get("custos_midia") == "completo"
+    return [
+        {"item": "relatorio", "rotulo": "Relatório de repasse importado", "ok": bool(bloco["tem_relatorio"]), "obrigatorio": True},
+        {"item": "midia", "rotulo": "Gasto de mídia (Google e Meta) lançado", "ok": midia, "obrigatorio": True},
+        {"item": "despesas", "rotulo": "Outras despesas do mês lançadas (equipe, ferramentas…)",
+         "ok": bool(classes - {"midia_google", "midia_meta", "midia_outros"}), "obrigatorio": True},
+        {"item": "repasse_recebido", "rotulo": "Repasse recebido registrado e conciliado (opcional)",
+         "ok": bool(bloco.get("repasse_recebido_centavos")), "obrigatorio": False},
+    ]
+
+
+def ciclos_comparados(cur, nomes: list[str]) -> dict:
+    """Até três ciclos do Dashboard Comercial lado a lado, alinhados pelo mês do ciclo (Mês 1, Mês 2…).
+
+    Para não tirar conclusão de período incompleto, a comparação justa soma só os primeiros N meses que estão
+    completos (relatório e despesas) em TODOS os ciclos escolhidos; o total de cada ciclo vem à parte."""
+    ciclos = {c["nome"]: c for c in ciclos_comerciais(cur)}
+    nomes = [n for n in dict.fromkeys(nomes) if n][:3]
+    falta = [n for n in nomes if n not in ciclos]
+    if falta:
+        raise ValueError(f"Ciclo não encontrado: {', '.join(falta)}")
+    from .normaliza import mes_str
+    out = []
+    for n in nomes:
+        c = ciclos[n]
+        ini, fim = mes_str(c["inicio"]), mes_str(c["fim"])
+        blocos, _ = _blocos(cur, ini, fim)
+        serie, acum, prefixo = [], 0, 0
+        for i, m in enumerate(_meses(ini, fim)):
+            b = blocos[m]
+            acum = None if acum is None or b["resultado_centavos"] is None else acum + b["resultado_centavos"]
+            if acum is not None:
+                prefixo = i + 1
+            serie.append({"mes_ciclo": i + 1, "mes": b["mes"], "repasse_centavos": b["repasse_centavos"],
+                          "repasse_recebido_centavos": b["repasse_recebido_centavos"],
+                          "despesas_centavos": b["despesas_centavos"], "resultado_centavos": b["resultado_centavos"],
+                          "margem_pct": b["margem_pct"], "resultado_acumulado_centavos": acum,
+                          "fechamento": b["fechamento"], "completo": b["resultado_centavos"] is not None})
+        completos = [x for x in serie if x["completo"]]
+        out.append({"nome": n, "rotulo": c["rotulo"], "inicio": c["inicio"], "fim": c["fim"], "meses": len(serie),
+                    "meses_completos": len(completos), "meses_completos_seguidos": prefixo,
+                    "meses_conferidos": sum(1 for x in serie if x["fechamento"] == "conferido"),
+                    "situacao": "completo" if len(completos) == len(serie) else "incompleto",
+                    "total": _total_ciclo(completos), "serie": serie})
+    n_comum = min((c["meses_completos_seguidos"] for c in out), default=0)
+    for c in out:
+        c["comparavel"] = _total_ciclo(c["serie"][:n_comum])
+    avisos = []
+    if len(out) > 1 and n_comum < max(c["meses"] for c in out):
+        avisos.append(f"Comparação justa só nos {n_comum} primeiros meses de cada ciclo: depois disso algum ciclo "
+                      "ainda não tem relatório ou despesas. Não compare os totais de ciclos incompletos." if n_comum else
+                      "Algum ciclo escolhido não tem nem o 1º mês completo (relatório e despesas): sem comparação justa.")
+    return {"ciclos": out, "meses_comparaveis": n_comum, "avisos": avisos}
+
+
+def _total_ciclo(serie: list[dict]) -> dict:
+    rep, desp = _soma(serie, "repasse_centavos"), _soma(serie, "despesas_centavos")
+    res = _soma(serie, "resultado_centavos")
+    return {"meses": len(serie), "repasse_centavos": rep, "despesas_centavos": desp, "resultado_centavos": res,
+            "repasse_recebido_centavos": _soma(serie, "repasse_recebido_centavos"),
+            "margem_pct": round(res * 1000 / rep) / 10 if res is not None and rep else None}
 
 
 def chave_cache(*partes) -> str:

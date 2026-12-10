@@ -234,7 +234,10 @@ CREATE TABLE IF NOT EXISTS fin_repasses_recebidos (
     confirmado_por   TEXT,
     confirmado_em    TIMESTAMPTZ
 );
-CREATE UNIQUE INDEX IF NOT EXISTS uq_fin_repasse_doc ON fin_repasses_recebidos (fonte, documento) WHERE documento IS NOT NULL;
+-- 10/12/2026: repasse cancelado não bloqueia relançar o mesmo documento.
+DROP INDEX IF EXISTS uq_fin_repasse_doc;
+CREATE UNIQUE INDEX IF NOT EXISTS uq_fin_repasse_doc_ativo ON fin_repasses_recebidos (fonte, documento)
+    WHERE documento IS NOT NULL AND situacao <> 'cancelado';
 
 CREATE TABLE IF NOT EXISTS fin_conciliacoes_repasse (
     id             BIGSERIAL PRIMARY KEY,
@@ -419,3 +422,16 @@ CREATE INDEX IF NOT EXISTS idx_fin_metas_ativas ON fin_metas (ativo, periodo_ini
 
 -- Data do 1º pagamento da turma (a 1ª competência passa a ser o mês dela).
 ALTER TABLE fin_turmas_calendario ADD COLUMN IF NOT EXISTS primeiro_pagamento DATE;
+
+-- 10/12/2026: fechamento financeiro mensal. Sem linha = provisório. Foto dos valores no momento da conferência.
+CREATE TABLE IF NOT EXISTS fin_fechamento_mes (
+    competencia        DATE PRIMARY KEY,               -- 1º dia do mês (mês do pagamento do aluno)
+    status             TEXT NOT NULL CHECK (status IN ('conferido','reaberto')),
+    checklist          JSONB NOT NULL DEFAULT '[]'::jsonb,
+    repasse_centavos   BIGINT,
+    despesas_centavos  BIGINT,
+    resultado_centavos BIGINT,
+    conferido_por      TEXT NOT NULL,
+    conferido_em       TIMESTAMPTZ NOT NULL DEFAULT NOW(),
+    motivo             TEXT
+);

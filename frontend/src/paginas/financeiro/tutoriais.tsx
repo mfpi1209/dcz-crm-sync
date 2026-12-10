@@ -275,8 +275,8 @@ export const TUTORIAL_MODULO: Pagina = {
       serve: "Quanto tempo o aluno fica e paga: mapa das coortes (M0, M1…), curvas de permanência e contribuição acumulada.",
       passos: [
         "No mapa, cada linha é um mês de matrícula; a cor mais forte = mais alunos pagando. Troque entre Pagaram no mês e Ativos.",
-        "No mapa, troque entre Pagamentos observados, Permanência acadêmica e Permanência financeira (esta precisa do calendário de cobranças).",
-        "Clique numa célula para ver a conta. Compare até três coortes mensais ou três semestres; \"mesma maturidade\" corta as curvas no mês que todas já viveram.",
+        "No mapa, troque entre Pagamentos observados, Permanência acadêmica e Permanência financeira (pelo calendário real da turma, a partir da data do 1º pagamento).",
+        "Clique numa célula para ver a conta. Compare até três coortes mensais ou três ciclos do Dashboard Comercial; \"mesma maturidade\" corta as curvas no mês que todas já viveram.",
         "A tabela de cobertura mostra, mês a mês, se a entrada é caixa conferido (✓), estimativa (◐) ou sem dado (⊘).",
         "Embaixo, a permanência por modalidade, curso, polo ou nível.",
       ],
