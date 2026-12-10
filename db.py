@@ -1880,6 +1880,39 @@ def _ensure_bwipo_sync_tables():
         logger.warning("Could not ensure bwipo_sync tables: %s", e)
 
 
+# Página Campanhas (`campanhas_midia`): além do admin e de quem recebe a permissão
+# na tela de Configurações, estes logins ganham acesso no boot. Só concede; nunca revoga.
+# Casados por username OU email_cruzeiro (minúsculo, trim).
+CAMPANHAS_MIDIA_ALLOWLIST = frozenset({
+    "mikami@eduit.com.br",  # Vanessa Mikami (pedido de 10/12/2026)
+})
+
+
+def _ensure_campanhas_midia_page():
+    """Concede `campanhas_midia` aos logins de CAMPANHAS_MIDIA_ALLOWLIST (idempotente, sem revogar)."""
+    try:
+        conn = get_conn()
+        with conn.cursor() as cur:
+            cur.execute(
+                """
+                INSERT INTO user_permissions (user_id, page)
+                SELECT u.id, 'campanhas_midia'
+                  FROM app_users u
+                 WHERE LOWER(TRIM(COALESCE(u.username, ''))) = ANY(%s)
+                    OR LOWER(TRIM(COALESCE(u.email_cruzeiro, ''))) = ANY(%s)
+                ON CONFLICT (user_id, page) DO NOTHING
+                """,
+                (sorted(CAMPANHAS_MIDIA_ALLOWLIST), sorted(CAMPANHAS_MIDIA_ALLOWLIST)),
+            )
+            n = cur.rowcount
+        conn.commit()
+        conn.close()
+        if n:
+            logger.info("Campanhas: permissão concedida a %s usuário(s) da lista", n)
+    except Exception as e:
+        logger.warning("Could not ensure campanhas_midia grants: %s", e)
+
+
 def _ensure_precos_bwipo_page():
     """Quem já atualiza preço no Kommo vê a página de preços do Bwipo."""
     try:

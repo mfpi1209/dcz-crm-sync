@@ -12,6 +12,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 - **No Financeiro só se informa** a 1ª competência de cobrança de uma turma (revisão com motivo). A duração média do planejamento ignora as turmas `com-`/`ciclo-` (janela de entrada não é duração de curso).
 - **Não muda:** tabela (sem migração), turmas manuais antigas, `_competencia`.
 
+### 2026-12-10 — Campanhas: acesso da Vanessa Mikami pelo código
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** liberar a página Campanhas (`campanhas_midia`) para `mikami@eduit.com.br`.
+- **Regra:** `db.CAMPANHAS_MIDIA_ALLOWLIST` + `_ensure_campanhas_midia_page()` no boot (`app.py`): grava `campanhas_midia` em `user_permissions` para quem tem o login na lista (`username` ou `email_cruzeiro`). **Só concede, nunca revoga**: tirar alguém da lista não remove o acesso, e isso se faz na tela de Configurações.
+- **Não muda:** a aba Conferência (`/api/campanhas-midia/aceite`) continua só admin. Para outros usuários, a tela de Permissões segue sendo o caminho.
+
 ### 2026-12-10 — Financeiro: turma = ciclo (calendário igual para graduação e pós)
 - **Pedido:** o calendário acadêmico não deve ter curso nem polo (são só filtros). A turma é por data, pelo ciclo, com a mesma regra para todos de graduação e pós.
 - **Regra:** `salvar_turma` com `ciclo` (AAAA/1 ou AAAA/2) grava a chave fixa `ciclo-AAAA/N` com nível/modalidade `todos` e sem curso/polo. Salvar o mesmo ciclo de novo = revisão (exige motivo).
