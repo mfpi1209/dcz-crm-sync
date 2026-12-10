@@ -258,6 +258,11 @@ def test_site_tira_esquema_e_www_e_exige_dominio():
     assert "referrer" in lp._SITE and "www" in lp._SITE and "(sem site)" in lp._SITE
 
 
+def test_site_usa_primeiro_a_origem_do_formulario():
+    # o n8n grava a origem do formulário (form-cruzeiro, form-eduit...) em contact.source; referrer não é enviado
+    assert lp._SITE.index("contact_source") < lp._SITE.index("referrer")
+
+
 def test_periodo_da_midia_hoje_10_12():
     p = lp.periodo(date(2026, 12, 10))
     assert p == {

@@ -303,9 +303,10 @@ _SEM_CURSO = "(sem curso)"
 _SEM_MODALIDADE = "(sem modalidade)"
 _SEM_UTM = "(sem utm_campaign)"
 _SEM_SITE = "(sem site)"
-# Site = domínio do referrer, sem esquema e sem "www". Precisa ter ponto (cara de domínio); o resto vira "(sem site)".
+# Site = origem do formulário (contact_source: form-cruzeiro, form-eduit..., gravada pelo n8n); sem ela, o domínio do
+# referrer sem esquema e sem "www" (precisa ter ponto). O resto vira "(sem site)".
 _SITE = (
-    "COALESCE(NULLIF(substring(lower(trim(referrer)) from "
+    "COALESCE(NULLIF(lower(trim(contact_source)), ''), NULLIF(substring(lower(trim(referrer)) from "
     "'^(?:[a-z][a-z0-9+.-]*://)?(?:www\\.)?([a-z0-9-]+(?:\\.[a-z0-9-]+)+)'), ''), "
     f"'{_SEM_SITE}')"
 )

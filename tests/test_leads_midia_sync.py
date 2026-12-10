@@ -140,6 +140,9 @@ def test_ler_fonte_sql_filtra_principal_e_corte_e_le_todos_os_negocios():
     assert lm.ler_fonte(c) == []
     assert "bwipo_contact_ads" in c.sql and "bwipo_painel_base" in c.sql
     assert "principal" in c.sql.lower()
+    # reativação move o negócio para outra fila: a SQL lê todos os pipelines e marca o Principal
+    assert "AS principal" in c.sql
+    assert "WHERE " + "(position('principal'" not in " ".join(c.sql.split())
     # sem filtro incremental: exclusão, matrícula do SIAA e origem coletada depois não mudam bwipo_deals.synced_at
     assert "synced_at" not in c.sql
 
@@ -290,3 +293,32 @@ def test_gravar_deixa_trocar_organico():
         ex.execute_values = orig
         lm.execute_values = orig
     assert "leads_midia.origem_lead IN ('pendente', 'organico')" in sql[0]
+
+
+
+# ---------------------------------------------------------------- Negócio reativado em outra fila (10/12/2026)
+
+
+def _sync(monkeypatch, fontes, existentes):
+    gravado = []
+    monkeypatch.setattr(lm, "get_conn", lambda: _Conn())
+    monkeypatch.setattr(lm, "get_google_ads_conn", lambda: _Conn())
+    monkeypatch.setattr(lm, "ensure_schema", lambda conn: None)
+    monkeypatch.setattr(lm, "ler_fonte", lambda cur: fontes)
+    monkeypatch.setattr(lm, "ler_existentes", lambda cur, numeros: {n: e for n, e in existentes.items() if n in numeros})
+    monkeypatch.setattr(lm, "enriquecer_google_ads", lambda cur, rgms: {})
+    monkeypatch.setattr(lm, "gravar", lambda cur, linhas: gravado.extend(linhas))
+    return lm.sincronizar(), gravado
+
+
+def test_negocio_que_saiu_do_principal_continua_sendo_atualizado(monkeypatch):
+    antes = lm.montar_linha(_fonte(number=101), None, None)
+    movido = _fonte(number=101, principal=False, pipeline_name="Ativações", rgm_norm="12345678", matricula_data=T1.date())
+    r, gravado = _sync(monkeypatch, [movido], {101: antes})
+    assert [l["numero_negocio"] for l in gravado] == [101]
+    assert gravado[0]["matricula_em"] == T1.date() and gravado[0]["funil"] == "Ativações"
+
+
+def test_negocio_que_nasceu_fora_do_principal_nao_entra(monkeypatch):
+    r, gravado = _sync(monkeypatch, [_fonte(number=202, principal=False, pipeline_name="Ativações")], {})
+    assert gravado == [] and r["lidos"] == 0

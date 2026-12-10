@@ -66,3 +66,12 @@ describe("Campanhas: cálculos", () => {
     expect(fmtPct(null)).toBe("—");
   });
 });
+
+describe("rotuloSite", () => {
+  it("nomeia a origem do formulário e mantém o resto como veio", async () => {
+    const { rotuloSite } = await import("./calculo");
+    expect(rotuloSite("form-cruzeiro")).toBe("Cruzeiro EAD (formulário)");
+    expect(rotuloSite("form-eduit")).toBe("Eduit (formulário)");
+    expect(rotuloSite("soead.com.br")).toBe("soead.com.br");
+  });
+});

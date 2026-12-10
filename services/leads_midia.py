@@ -18,7 +18,8 @@ CHAVES_MIDIA: tuple[str, ...] = (
     "utm_source", "utm_medium", "utm_campaign", "utm_content", "utm_term",
     "gclid", "ctwa_clid", "meta_ad_id",
     "ad_campanha_nome", "ad_conjunto_nome", "ad_nome",
-    "referrer",  # página de onde o lead veio (bwipo_contact_ads.referrer): dá o site na aba Mídia
+    "referrer",  # página de onde o lead veio (bwipo_contact_ads.referrer); o n8n do formulário não envia
+    "contact_source",  # origem do formulário (form-cruzeiro, form-eduit...): o n8n grava em contact.source
 )
 
 # Chaves que têm coluna de segundo toque (`<chave>_2`).
@@ -73,6 +74,7 @@ CREATE INDEX IF NOT EXISTS idx_leads_midia_utm_campaign ON leads_midia (utm_camp
 CREATE INDEX IF NOT EXISTS idx_leads_midia_meta_ad ON leads_midia (meta_ad_id);
 CREATE INDEX IF NOT EXISTS idx_leads_midia_rgm ON leads_midia (rgm);
 ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS referrer TEXT;
+ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS contact_source TEXT;
 ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS origem_ultima TEXT;
 ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS ultimo_toque_em TIMESTAMPTZ;
 ALTER TABLE leads_midia ADD COLUMN IF NOT EXISTS canais_vistos TEXT;
@@ -150,7 +152,10 @@ _SEL_ADS = ", ".join(f"a.{c} AS {c}" for c in bc._COLS)
 
 
 def ler_fonte(cur):
-    """Todos os negócios do Principal desde 01/10/2026, com origem de anúncio e matrícula do painel.
+    """Todos os negócios desde 01/10/2026, com origem de anúncio, matrícula do painel e `principal`.
+
+    Lê todos os pipelines: a reativação (n8n) move o negócio do Principal para outra fila, e a linha já
+    gravada precisa continuar recebendo matrícula e status. Linha nova só nasce do Principal (`sincronizar`).
 
     Sem filtro incremental: exclusão no Bwipo (is_deleted), matrícula do SIAA (bwipo_painel_base) e origem
     coletada depois (bwipo_contact_ads) não mudam `bwipo_deals.synced_at`. O conjunto é pequeno e só as
@@ -162,11 +167,11 @@ def ler_fonte(cur):
                upper(COALESCE(d.status, '')) AS status, d.pipeline_name, d.stage_name,
                d.owner_id, d.owner_name, d.lost_reason, d.rgm_norm, d.created_at, d.closed_at,
                d.is_deleted, b.data_matricula AS matricula_data, b.situacao AS matricula_situacao,
-               (a.contact_id IS NOT NULL) AS coletado, {_SEL_ADS}
+               (a.contact_id IS NOT NULL) AS coletado, ({bc._PRINCIPAL}) AS principal, {_SEL_ADS}
         FROM bwipo_deals d
         LEFT JOIN bwipo_contact_ads a ON a.contact_id = d.contact_id
         LEFT JOIN bwipo_painel_base b ON b.rgm = d.rgm_norm
-        WHERE {bc._PRINCIPAL} AND d.number IS NOT NULL AND d.created_at >= %s
+        WHERE d.number IS NOT NULL AND d.created_at >= %s
         ORDER BY d.created_at
         """,
         (CORTE,),
@@ -344,6 +349,9 @@ def sincronizar():
             existentes = {}
             for i in range(0, len(numeros), 5000):
                 existentes.update(ler_existentes(cur_ads, numeros[i:i + 5000]))
+            # fora do Principal só atualiza o que já nasceu nele (negócio reativado em outra fila)
+            por_numero = {n: f for n, f in por_numero.items() if f.get("principal", True) or n in existentes}
+            fontes = list(por_numero.values())
             extras = enriquecer_google_ads(cur_ads, [f.get("rgm_norm") for f in por_numero.values()])
             linhas = [
                 montar_linha(f, existentes.get(n), extras.get(f.get("rgm_norm")))

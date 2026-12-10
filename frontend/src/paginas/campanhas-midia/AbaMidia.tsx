@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { api } from "../../api";
-import { CANAIS, DIMENSOES, filtrar, fmtData, fmtNum, fmtPct, ordenar, tomConversao, totaisCanal, type Canal, type Coluna, type Tom } from "./calculo";
+import { CANAIS, DIMENSOES, filtrar, fmtData, fmtNum, fmtPct, rotuloSite, ordenar, tomConversao, totaisCanal, type Canal, type Coluna, type Tom } from "./calculo";
 import type { ItemMidia, Midia } from "./tipos";
 import { Cartao, corTexto2, Erro, EsqueletoAba, Icone, Kpi, Segmentos } from "./ui";
 
@@ -125,7 +125,7 @@ export function AbaMidia() {
                 const tom = whatsapp ? null : tomConversao(l.maduras.taxa, totais.taxa);
                 return (
                   <tr key={l.chave} data-testid="ranking-linha" className="border-b last:border-0" style={{ borderColor: "var(--border)" }}>
-                    <td className="py-2.5 pr-3 max-w-[18rem] truncate" title={l.chave}>{l.chave}</td>
+                    <td className="py-2.5 pr-3 max-w-[18rem] truncate" title={l.chave}>{dim === "por_site" ? rotuloSite(l.chave) : l.chave}</td>
                     <td className="py-2.5 pr-3 w-[30%]">
                       <div className="flex items-center gap-2">
                         <div className="flex-1 h-2 rounded-full overflow-hidden" style={{ background: "var(--surface-variant)" }}>

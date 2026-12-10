@@ -48,3 +48,9 @@ def test_referrer_e_chave_de_origem_e_tem_coluna_na_tabela_existente():
     from services import leads_midia as lm
     assert "referrer" in lm.CHAVES_MIDIA
     assert "ADD COLUMN IF NOT EXISTS referrer TEXT" in lm.DDL
+
+
+def test_origem_do_formulario_e_guardada():
+    from services import leads_midia as lm
+    assert "contact_source" in lm.CHAVES_MIDIA
+    assert "ADD COLUMN IF NOT EXISTS contact_source TEXT" in lm.DDL

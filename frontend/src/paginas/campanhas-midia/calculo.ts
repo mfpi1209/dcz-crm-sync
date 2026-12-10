@@ -127,3 +127,10 @@ export const DIMENSOES: Record<Canal, [string, string][]> = {
 
 /** AAAA-MM-DD -> DD/MM/AAAA (sem fuso: a data já vem no dia de São Paulo). */
 export const fmtData = (iso: string) => `${iso.slice(8, 10)}/${iso.slice(5, 7)}/${iso.slice(0, 4)}`;
+
+/** Nome da origem do formulário (campo `origem` que o n8n grava no contato). O que não está aqui aparece como veio. */
+const SITES: Record<string, string> = {
+  "form-cruzeiro": "Cruzeiro EAD (formulário)",
+  "form-eduit": "Eduit (formulário)",
+};
+export const rotuloSite = (chave: string) => SITES[chave] ?? chave;

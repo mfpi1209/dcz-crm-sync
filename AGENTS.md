@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Campanhas: site pela origem do formulário e negócio reativado em outra fila
+- **Modelo usado:** Claude Opus 5.5.
+- **Contexto (n8n da Cruzeiro, fluxo `criacao_lead_preco_v3_csv`):** o webhook recebe `origem` (form-cruzeiro, form-eduit...), `utm_*` e `gclid`. Lead novo: cria contato + negócio em "Sem resposta" com `trackedInfo` (utm e gclid) e `contact.source = origem`. Lead que já existe e está em fase fria: o negócio é **movido para outra fila** (outro pipeline), ganha nota, e a campanha da reentrada vai só para o Supabase (`campanhas_google` com `recadastro = true`). Não envia `fbclid` nem a URL da página.
+- **Site:** `contact_source` entrou em `CHAVES_MIDIA` (gravado na criação, nunca sobrescrito). `_SITE` usa primeiro `contact_source` e só depois o domínio do `referrer`. O front nomeia `form-cruzeiro` e `form-eduit`; o resto aparece como veio.
+- **Reativação:** `ler_fonte` lê negócios de todos os pipelines (flag `principal`); `sincronizar` só cria linha nova a partir do Principal, mas continua atualizando (matrícula, status, fila) a linha que já existe quando o negócio vai para outra fila. Antes, essas matrículas paravam de ser vistas.
+- **Pendente:** campanha da reentrada (último toque de quem volta pelo formulário) só existe no Supabase `campanhas_google`; o painel ainda não lê essa tabela.
+
 ### 2026-12-10 — Campanhas: rastro do formulário que chega depois da criação do lead
 - **Modelo usado:** Claude Opus 5.5.
 - **Contexto:** o n8n da Cruzeiro cria o lead do formulário em "Sem resposta", manda a ativação e só depois grava campanha/gclid nas informações rastreadas do contato. O coletor (`bwipo_contact_ads`, a cada 5 min) lia o contato uma vez só: se passasse antes do n8n, o lead virava "orgânico" para sempre.
