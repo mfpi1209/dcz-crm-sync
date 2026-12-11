@@ -4,6 +4,13 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-10 — Aba Avaliação Acadêmica (serviço próprio: repo treinamento_acad)
+- **Modelos usados:** Claude Sonnet 5.5 (aba) e Claude Opus 5.5 (serviço separado).
+- **Pedido:** aba irmã da Avaliação Comercial, no grupo Acadêmico. O simulador acadêmico é um app próprio (repo privado `gustavonb011/treinamento_acad`, mesmo modelo do Treinamento comercial, com SQLite no volume do serviço); não usa o banco do painel nem o do Treinamento comercial.
+- **Regra:** página `simulador_academico` e permissão sem tela `simulador_academico_supervisor` ("Avaliação Acadêmica · Resultados"). `GET /api/simulador/academico/url` devolve `{url, avaliacao, resultados}` com `avaliacao = <SIMULADOR_ACADEMICO_URL>/05_avaliacao_academica.html?painel=1`. Resultados: `/simulador/academico/resultados` e o repasse `/simulador/academico/api/supervisor/*`, com a senha `SIMULADOR_ACADEMICO_SUPERVISOR_PASSWORD` (igual à `SUPERVISOR_PASSWORD` do serviço acadêmico). As permissões de resultados das duas áreas não se misturam. As rotas e respostas da comercial ficaram como estão (o bloco acadêmico é separado, no fim de `routes/simulador.py`); a tela acadêmica vive em `frontend/src/paginas/SimuladorAcademico.tsx`, sem tocar em `Simulador.tsx`.
+- **Variáveis novas:** `SIMULADOR_ACADEMICO_URL` (sem padrão: vazia, a aba mostra o iframe vazio) e `SIMULADOR_ACADEMICO_SUPERVISOR_PASSWORD`.
+- **O que não muda:** a Avaliação Comercial (`SIMULADOR_URL`, `SIMULADOR_SUPERVISOR_PASSWORD`, `/simulador/resultados`).
+
 ### 2026-12-11 — Campanhas: Orgânico aberto por onde a pessoa entrou
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** mostrar alguma informação dentro de Orgânico, como foi feito com Google Ads e Outras.

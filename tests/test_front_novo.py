@@ -230,7 +230,7 @@ def test_no_painel_antigo_fica_so_atualizar_preco():
     """Fora do /app/: aposentadas, permissões sem tela e abas do Disparador; telas, só estas duas."""
     from helpers import ALL_PAGES
     aposentadas = {"auditoria_comercial", "macro_email", "comercial_rgm"}
-    so_permissao = {"chamados_marketing", "inscricao_automatica_admin", "simulador_comercial_supervisor",
+    so_permissao = {"chamados_marketing", "inscricao_automatica_admin", "simulador_comercial_supervisor", "simulador_academico_supervisor",
                     # 09/12: subpermissões do financeiro (a tela é a `financeiro`).
                     "financeiro_consultar", "financeiro_importar", "financeiro_conciliar", "financeiro_regras", "financeiro_reprocessar"}
     abas_disparador = {p for p in ALL_PAGES if p.startswith("disparador_whatsapp_")}

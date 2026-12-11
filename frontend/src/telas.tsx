@@ -31,6 +31,7 @@ const MotorAtivacoes = lazy(() => import("./paginas/MotorAtivacoes").then((m) =>
 const MateriasAlunos = lazy(() => import("./paginas/MateriasAlunos").then((m) => ({ default: m.MateriasAlunos })));
 const DisparadorWhatsapp = lazy(() => import("./paginas/DisparadorWhatsapp").then((m) => ({ default: m.DisparadorWhatsapp })));
 const Simulador = lazy(() => import("./paginas/Simulador").then((m) => ({ default: m.Simulador })));
+const SimuladorAcademico = lazy(() => import("./paginas/SimuladorAcademico").then((m) => ({ default: m.SimuladorAcademico })));
 const MatchInadimplentes = lazy(() => import("./paginas/MatchInadimplentes").then((m) => ({ default: m.MatchInadimplentes })));
 const AprovacaoPremiacoes = lazy(() => import("./paginas/AprovacaoPremiacoes").then((m) => ({ default: m.AprovacaoPremiacoes })));
 const AcademicoInteracoes = lazy(() => import("./paginas/AcademicoInteracoes").then((m) => ({ default: m.AcademicoInteracoes })));
@@ -178,6 +179,7 @@ export const TELAS_NOVAS: Record<string, ComponentType> = {
   inscricao_automatica: InscricaoAutomatica, // as 7 abas já estão aqui (desenvolvida no /app/ desde 30/11); aguarda aprovação
   telas_aposentadas: TelasAposentadas, // 02/12: tela nova (não é migração)
   simulador_comercial: Simulador, // 04/12: iframe do app do Treinamento, como na antiga
+  simulador_academico: SimuladorAcademico, // 08/12: irmã acadêmica, outra página do mesmo serviço
 };
 
 /** Telas que ocupam a área de conteúdo inteira, sem padding (ex.: ferramentas em iframe). */
@@ -188,6 +190,7 @@ export const TELAS_CHEIAS: ReadonlySet<string> = new Set([
   "info_cursos",
   "disparador_whatsapp",
   "simulador_comercial",
+  "simulador_academico",
 ]);
 
 export const NOMES_TELAS_NOVAS: ReadonlySet<string> = new Set(Object.keys(TELAS_NOVAS));
