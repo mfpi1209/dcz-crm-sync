@@ -4,6 +4,11 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-11 — Avaliação Acadêmica: erro dos Resultados visível (EasyPanel esconde 502/503)
+- **Pedido:** supervisor clicava em Resultados e via "Service is not reachable".
+- **Regra:** o proxy do EasyPanel troca qualquer 502/503 do painel por essa página e esconde o motivo. A central de Resultados acadêmica agora devolve o erro (URL/senha não configurada, senha diferente, simulador fora) como página comum (200); as APIs JSON dela usam 424. Não usar 502/503 em rota do painel que vai dentro de iframe.
+- **O que não muda:** rotas da Avaliação Comercial.
+
 ### 2026-12-11 — Avaliação Acadêmica: Resultados na mesma aba + liberação por categoria
 - **Pedido:** Resultados abria outra aba (e dava erro); liberar a aba para o time Acadêmico e Resultados para Supervisor Acadêmico.
 - **Regra:** Resultados abre em um 2º iframe na mesma aba (botão "Voltar ao simulador"; o treino em andamento fica montado). A categoria `Acadêmico` ganha `simulador_academico`; `Supervisor Acadêmico` ganha também `simulador_academico_supervisor` (`navegacao.paginas_por_categoria`, aplicado em `carregar_usuario` e `tem_alguma_pagina`). Admin segue vendo tudo; checkbox continua valendo para outras categorias.
