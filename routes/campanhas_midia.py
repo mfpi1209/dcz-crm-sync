@@ -108,8 +108,11 @@ def api_campanhas_midia_rastreio():
         dias = 30
     hoje = datetime.now(painel.BRT).date()
     ini, fim = _intervalo(hoje)
-    chave = f"rastreio:{ini}:{fim}" if (ini or fim) else f"rastreio:{dias}"
-    return _resposta(chave, lambda cur: rastreio_painel.rastreio(cur, hoje, dias, ini, fim))
+    tipo = request.args.get("tipo", "todos")
+    if tipo not in rastreio_painel.TIPOS:
+        tipo = "todos"
+    chave = (f"rastreio:{ini}:{fim}" if (ini or fim) else f"rastreio:{dias}") + f":{tipo}"
+    return _resposta(chave, lambda cur: rastreio_painel.rastreio(cur, hoje, dias, ini, fim, tipo))
 
 
 @campanhas_midia_bp.route("/api/campanhas-midia/aceite")

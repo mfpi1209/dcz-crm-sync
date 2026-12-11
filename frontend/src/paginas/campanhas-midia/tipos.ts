@@ -13,6 +13,10 @@ export interface Hoje {
   por_dia?: { dia: string; total: number; por_origem: Record<string, number> }[];
   por_origem: Record<string, Serie>;
   por_curso: Record<string, Serie>;
+  /** Leads do mesmo dia do mês anterior (31 → último dia do mês), até a mesma hora quando é hoje. */
+  mes_anterior?: Indisponivel | { disponivel: true; dia: string; total: number };
+  /** Leads (dia de entrada, BRT) e matrículas (dia da matrícula) por dia, desde 01/10/2026 até o dia mostrado. */
+  evolucao?: { dia: string; leads: number; matriculas: number }[];
   recebidos_por_atendente: { atendente: string; recebidos: number; tocados: number | null }[];
   fila: Indisponivel | { disponivel: true; itens: { atendente: string; leads: number; espera_max_s: number }[] };
   mediana_primeiro_contato: Indisponivel | { disponivel: true; hoje_s: number | null; semanas_anteriores_s: Record<string, number> };
@@ -29,6 +33,14 @@ export interface Atribuicao {
 }
 export interface Funil {
   atribuicao?: Atribuicao;
+  /** Leads criados no período por origem do lead. */
+  leads_por_origem?: Record<string, number>;
+  /** "Outras" aberto pela fonte real (utm_source ou outro rastro): leads da janela e matrículas desses leads. */
+  outras_detalhe?: { fonte: string; site?: string | null; leads: number; matriculas: number }[];
+  /** Google Ads aberto pelo site (mesma regra da aba Campanhas). */
+  google_detalhe?: { fonte: string; leads: number; matriculas: number }[];
+  /** Orgânico por onde entrou: indicação de consultor, site do formulário, WhatsApp do site, página ou origem no CRM. */
+  organico_detalhe?: { fonte: string; leads: number; matriculas: number }[];
   /** Primeiro dia (AAAA-MM-DD) dos leads contados: início da janela de 12 semanas ou 01/10/2026. */
   desde?: string;
   /** Último dia (AAAA-MM-DD) dos leads contados. */
@@ -40,7 +52,11 @@ export interface Funil {
 }
 
 export interface Lado { leads: number; matriculas: number; taxa: number | null }
-export interface ItemMidia { chave: string; maduras: Lado; maturando: Lado }
+export interface ItemMidia {
+  chave: string; maduras: Lado; maturando: Lado;
+  /** Só nas campanhas: site de onde veio a maior parte dos leads e em quantos sites ela apareceu. */
+  site?: string | null; sites?: number;
+}
 /** Datas (AAAA-MM-DD) que a aba Mídia considera, pela data de entrada do lead. */
 export interface Periodo {
   ini?: string; fim?: string; escolhido?: boolean;
@@ -82,7 +98,6 @@ export interface Rastreio {
   };
   por_dia: (ContagemCanais & { dia: string; recadastros: number })[];
   por_site: (ContagemCanais & { site: string; entradas: number; pessoas: number; recadastros: number; pct_rastreadas: number | null; matriculas: number })[];
-  por_campanha: { campanha: string; canal: string | null; site: string | null; entradas: number; pessoas: number; recadastros: number; matriculas: number }[];
   atribuicao: {
     total: number;
     por_canal: { canal: string; ultimo: number; participacao: number | null; primeiro: number }[];
@@ -94,10 +109,8 @@ export interface Rastreio {
     caminhos: { caminho: string[]; matriculas: number }[];
   };
   cliques_whatsapp?: CliquesWhatsapp;
-  qualidade: {
-    utm_repetida: number; sem_site: number; sem_telefone: number; google_sem_gclid: number;
-    pessoas_fora_do_crm: number; com_origem: number; origem_desde: string | null;
-  };
+  /** Filtro aplicado: todos, só campanha ou só orgânico (formulários e cliques). */
+  tipo?: "todos" | "campanha" | "organico";
 }
 
 /** Cliques no botão de WhatsApp dos sites (n8n whatsapp-clique). `conversaram` null = sem a tabela ref-falou. */

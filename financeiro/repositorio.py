@@ -454,6 +454,36 @@ def desativar_custo(cur, custo_id, usuario, motivo):
     auditar(cur, usuario, "custo", custo_id, "desativar", motivo)
 
 
+def editar_custo(cur, custo_id, valor_centavos_, competencia, usuario, motivo):
+    """Corrige valor e/ou competência de um custo (decisão de 10/12/2026).
+
+    Nada é sobrescrito: o custo antigo fica inativo e entra um novo com a correção, com auditoria antes/depois.
+    Gasto de mídia do mês (fonte midia_mensal) só corrige o valor; o mês dele se troca relançando o mês.
+    """
+    cur.execute("SELECT * FROM fin_custos WHERE id = %s AND ativo FOR UPDATE", (custo_id,))
+    antigo = _rows(cur)
+    if not antigo:
+        raise ValueError("Custo não encontrado.")
+    antigo = antigo[0]
+    if valor_centavos_ is None or valor_centavos_ < 0:
+        raise ValueError("Valor inválido.")
+    comp = mes(competencia) if competencia else antigo["competencia"]
+    if antigo["fonte"] == "midia_mensal" and comp != antigo["competencia"]:
+        raise ValueError("Gasto de mídia do mês não muda de mês: lance o mês certo no Gasto de mídia do mês.")
+    if valor_centavos_ == antigo["valor_centavos"] and comp == antigo["competencia"]:
+        raise ValueError("Nada mudou.")
+    cur.execute("UPDATE fin_custos SET ativo = FALSE WHERE id = %s", (custo_id,))
+    campos = ("data", "classe", "natureza", "canal", "campanha", "campanha_id", "fonte", "rateio_metodo", "descricao")
+    cur.execute("""INSERT INTO fin_custos (competencia, valor_centavos, escopo, id_externo, criado_por, """ + ", ".join(campos) + """)
+                   VALUES (%s, %s, %s, %s, %s, """ + ", ".join(["%s"] * len(campos)) + """) RETURNING *""",
+                (comp, valor_centavos_, Json(antigo["escopo"] or {}), antigo["id_externo"], usuario, *[antigo[c] for c in campos]))
+    novo = _rows(cur)[0]
+    auditar(cur, usuario, "custo", custo_id, "editar", motivo,
+            {"valor_centavos": antigo["valor_centavos"], "competencia": antigo["competencia"]},
+            {"novo_id": novo["id"], "valor_centavos": novo["valor_centavos"], "competencia": novo["competencia"]})
+    return novo
+
+
 # ── matrículas e atribuição (reuso das tabelas do painel) ──────────────────
 _EVENTO_SITUACAO = """CASE
     WHEN upper(b.situacao) LIKE 'EM CURSO%%' THEN 'ativa'
@@ -913,7 +943,7 @@ def listar_repasses(cur):
                    GROUP BY r.id ORDER BY r.data_recebimento DESC, r.id DESC LIMIT 500""")
     linhas = _rows(cur)
     for r in linhas:   # quanto do repasse ainda não foi ligado a pagamentos (a tela não faz conta)
-        r["falta_alocar_centavos"] = max(int(r["valor_centavos"]) - int(r["alocado_centavos"]), 0)
+        r["falta_alocar_centavos"] = 0 if r["situacao"] == "cancelado" else max(int(r["valor_centavos"]) - int(r["alocado_centavos"]), 0)
     return linhas
 
 
@@ -933,6 +963,24 @@ def confirmar_repasse(cur, rep_id, usuario, motivo):
     if not cur.fetchone():
         raise ValueError("Repasse não encontrado ou já confirmado.")
     auditar(cur, usuario, "repasse", rep_id, "confirmar", motivo)
+
+
+def cancelar_repasse(cur, rep_id, usuario, motivo):
+    """Repasse lançado errado sai das contas (situação 'cancelado'); a linha e a auditoria ficam (decisão de 10/12/2026).
+
+    Com alocação ativa não cancela: desfaça a conciliação antes, para não sobrar pagamento quitado por caixa que não existe.
+    """
+    cur.execute("SELECT situacao FROM fin_repasses_recebidos WHERE id = %s FOR UPDATE", (rep_id,))
+    row = cur.fetchone()
+    if not row:
+        raise ValueError("Repasse não encontrado.")
+    if row[0] == "cancelado":
+        raise ValueError("Repasse já cancelado.")
+    cur.execute("SELECT COUNT(*) FROM fin_conciliacoes_repasse WHERE repasse_id = %s AND ativo", (rep_id,))
+    if cur.fetchone()[0]:
+        raise ValueError("Este repasse tem alocação ativa. Desfaça a conciliação antes de cancelar.")
+    cur.execute("UPDATE fin_repasses_recebidos SET situacao = 'cancelado' WHERE id = %s", (rep_id,))
+    auditar(cur, usuario, "repasse", rep_id, "cancelar", motivo, {"situacao": row[0]}, {"situacao": "cancelado"})
 
 
 def _saldos_lanc(cur, ids):
@@ -1013,9 +1061,12 @@ def conciliacao_resumo(cur, ini=None, fim=None):
                    FROM fin_pagamentos_aluno p
                    LEFT JOIN fin_lancamentos_comissao la ON la.pagamento_id = p.id AND la.tipo = 'apurada' AND la.vigente
                    LEFT JOIN fin_lancamentos_comissao lr ON lr.pagamento_id = p.id AND lr.tipo = 'reportada' AND lr.vigente
-                   LEFT JOIN LATERAL (SELECT SUM(c.valor_centavos) v FROM fin_conciliacoes_repasse c
-                                      JOIN fin_repasses_recebidos r ON r.id = c.repasse_id AND r.situacao = 'confirmado'
-                                      WHERE c.ativo AND c.lancamento_id IN (la.id, lr.id)) ca ON TRUE
+                   -- revisão 10/12/2026: o que foi conciliado em QUALQUER lançamento do pagamento (inclusive versão
+                   -- antiga, reprocessada) conta uma vez; antes sumia quando o lançamento deixava de ser vigente
+                   LEFT JOIN (SELECT lc.pagamento_id, SUM(c.valor_centavos) v FROM fin_conciliacoes_repasse c
+                              JOIN fin_repasses_recebidos r ON r.id = c.repasse_id AND r.situacao = 'confirmado'
+                              JOIN fin_lancamentos_comissao lc ON lc.id = c.lancamento_id
+                              WHERE c.ativo GROUP BY 1) ca ON ca.pagamento_id = p.id
                    WHERE (%s::date IS NULL OR p.data_pagamento >= %s) AND (%s::date IS NULL OR p.data_pagamento <= %s)
                    GROUP BY 1 ORDER BY 1""", (fora, inst, fora, inst, ini, ini, fim, fim))
     out = _rows(cur)
@@ -1023,6 +1074,41 @@ def conciliacao_resumo(cur, ini=None, fim=None):
         base = r["comissao_reportada"] if r["comissao_reportada"] is not None else r["comissao_apurada"]
         r["saldo_a_repassar_estimado"] = None if base is None else base - (r["repasse_alocado"] or 0)
     return out
+
+
+# ── fechamento mensal ───────────────────────────────────────────────────────
+def fechar_mes(cur, competencia, usuario, motivo):
+    """Marca o mês como conferido, com foto dos valores. Exige os itens obrigatórios do checklist.
+    Se algo mudar depois, a tela mostra "alterado após o fechamento" (a foto não muda sozinha)."""
+    from . import painel
+    m = mes(competencia)
+    r = painel.resultado_mes(cur, m, m, m)
+    faltam = [i["rotulo"] for i in r["checklist"] if i["obrigatorio"] and not i["ok"]]
+    if faltam:
+        raise ValueError("Falta para conferir o mês: " + "; ".join(faltam) + ".")
+    a = r["atual"]
+    cur.execute("""INSERT INTO fin_fechamento_mes (competencia, status, checklist, repasse_centavos, despesas_centavos,
+                   resultado_centavos, conferido_por, conferido_em, motivo)
+                   VALUES (%s, 'conferido', %s, %s, %s, %s, %s, NOW(), %s)
+                   ON CONFLICT (competencia) DO UPDATE SET status = 'conferido', checklist = EXCLUDED.checklist,
+                       repasse_centavos = EXCLUDED.repasse_centavos, despesas_centavos = EXCLUDED.despesas_centavos,
+                       resultado_centavos = EXCLUDED.resultado_centavos, conferido_por = EXCLUDED.conferido_por,
+                       conferido_em = NOW(), motivo = EXCLUDED.motivo""",
+                (m, Json(r["checklist"]), a["repasse_centavos"], a["despesas_centavos"], a["resultado_centavos"],
+                 usuario, motivo))
+    auditar(cur, usuario, "fechamento", m.isoformat(), "conferir", motivo, None,
+            {"repasse_centavos": a["repasse_centavos"], "despesas_centavos": a["despesas_centavos"],
+             "resultado_centavos": a["resultado_centavos"]})
+    return {"competencia": m.isoformat(), "status": "conferido"}
+
+
+def reabrir_mes(cur, competencia, usuario, motivo):
+    m = mes(competencia)
+    cur.execute("UPDATE fin_fechamento_mes SET status = 'reaberto' WHERE competencia = %s AND status = 'conferido' RETURNING 1", (m,))
+    if not cur.fetchone():
+        raise ValueError("Mês não está conferido.")
+    auditar(cur, usuario, "fechamento", m.isoformat(), "reabrir", motivo)
+    return {"competencia": m.isoformat(), "status": "provisorio"}
 
 
 # ── cobertura ───────────────────────────────────────────────────────────────

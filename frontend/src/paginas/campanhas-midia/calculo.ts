@@ -131,8 +131,8 @@ export const CANAIS = {
 export type Canal = keyof typeof CANAIS;
 
 export const DIMENSOES: Record<Canal, [string, string][]> = {
-  google: [["por_campanha", "Campanha"], ["por_site", "Site"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
-  meta: [["por_campanha", "Campanha"], ["por_conjunto", "Conjunto"], ["por_anuncio", "Anúncio"], ["por_site", "Site"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
+  google: [["por_campanha", "Campanha"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
+  meta: [["por_campanha", "Campanha"], ["por_conjunto", "Conjunto"], ["por_anuncio", "Anúncio"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
   whatsapp: [["por_ref", "Referência"], ["por_curso", "Curso"], ["por_modalidade", "Modalidade"]],
 };
 
@@ -164,4 +164,80 @@ export function fmtDataHora(iso: string | null | undefined): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return "—";
   return d.toLocaleString("pt-BR", { timeZone: "America/Sao_Paulo", day: "2-digit", month: "2-digit", hour: "2-digit", minute: "2-digit" });
+}
+
+/** Grão do gráfico da aba Rastreio: semana (começa na segunda) ou mês. */
+export type Grao = "semana" | "mes";
+
+/** Início do período de um dia (AAAA-MM-DD): segunda-feira da semana ou dia 1 do mês. */
+export function inicioPeriodo(dia: string, grao: Grao): string {
+  if (grao === "mes") return `${dia.slice(0, 7)}-01`;
+  const d = new Date(`${dia}T12:00:00Z`);
+  d.setUTCDate(d.getUTCDate() - ((d.getUTCDay() + 6) % 7));
+  return d.toISOString().slice(0, 10);
+}
+
+/** Soma séries diárias (cada uma com as suas chaves) em semanas ou meses, em ordem de data. */
+export function agruparPorPeriodo(dias: { dia: string; valores: Record<string, number> }[], grao: Grao) {
+  const soma = new Map<string, Record<string, number>>();
+  for (const x of dias) {
+    const k = inicioPeriodo(x.dia, grao);
+    const alvo = soma.get(k) ?? {};
+    for (const [c, v] of Object.entries(x.valores)) alvo[c] = (alvo[c] ?? 0) + (v || 0);
+    soma.set(k, alvo);
+  }
+  return [...soma.entries()].sort(([a], [b]) => a.localeCompare(b)).map(([inicio, valores]) => ({
+    inicio, valores,
+    rotulo: grao === "mes" ? `${inicio.slice(5, 7)}/${inicio.slice(0, 4)}` : `${inicio.slice(8, 10)}/${inicio.slice(5, 7)}`,
+  }));
+}
+
+/** Séries do quadro "Formulários e WhatsApp" (ordem e cor fixas). */
+export const SERIES_ENTRADAS = [
+  { chave: "form_campanha", rotulo: "Formulário · campanha", cor: "--canal-google" },
+  { chave: "form_organico", rotulo: "Formulário · orgânico", cor: "--canal-organico" },
+  { chave: "whats_campanha", rotulo: "WhatsApp · campanha", cor: "--canal-whatsapp" },
+  { chave: "whats_organico", rotulo: "WhatsApp · orgânico", cor: "--canal-outras" },
+] as const;
+
+/** Junta formulários e cliques no WhatsApp por dia, separando campanha (google+meta+outras) de orgânico. */
+export function entradasPorDia(
+  forms: { dia: string; google: number; meta: number; outras: number; organico: number }[],
+  cliques: { dia: string; google: number; meta: number; outras: number; organico: number }[],
+) {
+  const m = new Map<string, Record<string, number>>();
+  const add = (dia: string, k: string, v: number) => { const r = m.get(dia) ?? {}; r[k] = (r[k] ?? 0) + v; m.set(dia, r); };
+  for (const f of forms) { add(f.dia, "form_campanha", f.google + f.meta + f.outras); add(f.dia, "form_organico", f.organico); }
+  for (const c of cliques) { add(c.dia, "whats_campanha", c.google + c.meta + c.outras); add(c.dia, "whats_organico", c.organico); }
+  return [...m.entries()].map(([dia, valores]) => ({ dia, valores }));
+}
+
+/** Evolução (aba Hoje): grão, quantos períodos mostrar e a série do período anterior alinhada. */
+export type GraoEvolucao = "dia" | "semana" | "mes";
+export type MetricaEvolucao = "leads" | "matriculas" | "leads_matriculas" | "conversao";
+export const PERIODOS_EVOLUCAO: Record<GraoEvolucao, number> = { dia: 30, semana: 12, mes: 12 };
+
+export interface PontoEvolucao { rotulo: string; inicio: string; leads: number; matriculas: number }
+
+/** Agrupa a série diária no grão e devolve os últimos N períodos e os N anteriores (null onde não há dado). */
+export function evolucaoPorGrao(dias: { dia: string; leads: number; matriculas: number }[], grao: GraoEvolucao) {
+  const grupos: PontoEvolucao[] = grao === "dia"
+    ? dias.map((d) => ({ rotulo: `${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}`, inicio: d.dia, leads: d.leads, matriculas: d.matriculas }))
+    : agruparPorPeriodo(dias.map((d) => ({ dia: d.dia, valores: { leads: d.leads, matriculas: d.matriculas } })), grao)
+      .map((g) => ({ rotulo: g.rotulo, inicio: g.inicio, leads: g.valores.leads ?? 0, matriculas: g.valores.matriculas ?? 0 }));
+  const n = PERIODOS_EVOLUCAO[grao];
+  const atual = grupos.slice(-n);
+  const fim = grupos.length - atual.length;
+  const anterior: (PontoEvolucao | null)[] = atual.map((_, i) => {
+    const j = fim - atual.length + i;
+    return j >= 0 ? grupos[j] : null;
+  });
+  return { atual, anterior };
+}
+
+/** Valor da métrica num ponto (conversão em %: matrículas ÷ leads do mesmo período). */
+export function valorMetrica(p: PontoEvolucao | null, m: "leads" | "matriculas" | "conversao"): number | null {
+  if (!p) return null;
+  if (m === "conversao") return p.leads ? (p.matriculas / p.leads) * 100 : null;
+  return p[m];
 }

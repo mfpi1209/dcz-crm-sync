@@ -264,6 +264,17 @@ def fin_custo_desativar(cid):
     return _tx(lambda cur: repo.desativar_custo(cur, cid, _usuario(), _motivo(d)))
 
 
+@financeiro_bp.route("/api/financeiro/custos/<int:cid>/editar", methods=["POST"])
+@exige_pagina(P_REG)
+def fin_custo_editar(cid):
+    d = _corpo()
+
+    def f(cur):
+        motivo = _motivo(d)
+        return repo.editar_custo(cur, cid, valor_centavos(d.get("valor")), mes_str(d.get("competencia")), _usuario(), motivo)
+    return _tx(f)
+
+
 @financeiro_bp.route("/api/financeiro/matriculas/sincronizar", methods=["POST"])
 @exige_pagina(P_REP)
 def fin_sync_matriculas():
@@ -455,6 +466,13 @@ def fin_repasse_confirmar(rid):
     return _tx(lambda cur: repo.confirmar_repasse(cur, rid, _usuario(), _motivo(d)))
 
 
+@financeiro_bp.route("/api/financeiro/repasses/<int:rid>/cancelar", methods=["POST"])
+@exige_pagina(P_CONC)
+def fin_repasse_cancelar(rid):
+    d = _corpo()
+    return _tx(lambda cur: repo.cancelar_repasse(cur, rid, _usuario(), _motivo(d)))
+
+
 @financeiro_bp.route("/api/financeiro/repasses/<int:rid>/sugestao")
 @exige_pagina(P_CONC)
 def fin_repasse_sugestao(rid):
@@ -641,6 +659,50 @@ def fin_resultado_mes():
         r = painel.com_cache(chave, lambda: _calc_mes(m, ini, fim), forcar=request.args.get("fresh") == "1")
         return {**r, "ultimo_mes_com_repasse": ultimo.strftime("%Y-%m") if ultimo else None,
                 "ciclos": ciclos, "ciclo": ciclo}
+    return _tx(f)
+
+
+@financeiro_bp.route("/api/financeiro/ciclos/comparar")
+@exige_pagina(P_DASH, P_CONS)
+def fin_ciclos_comparar():
+    """Até três ciclos do Dashboard Comercial lado a lado (?ciclos=26.2,26.1)."""
+    nomes = [n.strip() for n in (request.args.get("ciclos") or "").split(",") if n.strip()]
+
+    def f(cur):
+        if not nomes:
+            raise ValueError("Escolha ao menos um ciclo.")
+        chave = painel.chave_cache("ciclos", nomes[:3])
+        return painel.com_cache(chave, lambda: _calc_ciclos(nomes), forcar=request.args.get("fresh") == "1")
+    return _tx(f)
+
+
+def _calc_ciclos(nomes):
+    conn = get_conn()
+    try:
+        with conn.cursor() as cur:
+            return painel.ciclos_comparados(cur, nomes)
+    finally:
+        conn.close()
+
+
+@financeiro_bp.route("/api/financeiro/fechamento/<acao>", methods=["POST"])
+@exige_pagina(P_REG)
+def fin_fechamento(acao):
+    """Conferir (fechar) ou reabrir o mês do repasse. Motivo obrigatório; fica na auditoria."""
+    d = _corpo()
+
+    def f(cur):
+        m = mes_str(d.get("mes"))
+        if not m:
+            raise ValueError("Informe o mês.")
+        if acao == "fechar":
+            r = repo.fechar_mes(cur, m, _usuario(), _motivo(d))
+        elif acao == "reabrir":
+            r = repo.reabrir_mes(cur, m, _usuario(), _motivo(d))
+        else:
+            raise ValueError("Ação inválida.")
+        painel.limpar_cache()
+        return r
     return _tx(f)
 
 

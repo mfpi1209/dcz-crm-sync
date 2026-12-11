@@ -115,6 +115,43 @@ describe("Módulo financeiro redesenhado", () => {
     expect(screen.queryByText("Último repasse")).toBeNull();
   });
 
+  it("separa reportada, recebido e estimado; confere o mês e compara ciclos só no período comparável", async () => {
+    const pedidos: [string, RequestInit | undefined][] = [];
+    const bloco = (mes: string) => ({ mes, tem_relatorio: true, repasse_centavos: 600000, repasse_recebido_centavos: 250000,
+      repasse_a_receber_centavos: 350000, alunos_pagantes: 10, repasse_medio_centavos: 60000, despesas_centavos: 300000,
+      resultado_centavos: 300000, margem_pct: 50, matriculas_novas: 3, fechamento: "provisorio" });
+    const ciclos = [{ nome: "26.2", rotulo: "2026/2", inicio: "2026-07", fim: "2026-12" }, { nome: "26.1", rotulo: "2026/1", inicio: "2026-01", fim: "2026-06" }];
+    const ciclo = (nome: string, rotulo: string, meses: number) => ({ nome, rotulo, meses: 6, meses_completos: meses, meses_conferidos: 0,
+      situacao: meses === 6 ? "completo" : "incompleto", total: { repasse_centavos: 100, repasse_recebido_centavos: 50, despesas_centavos: 50, resultado_centavos: 50, margem_pct: 50 },
+      comparavel: { resultado_centavos: 40000, margem_pct: 40 }, serie: [] });
+    servidor((url, init) => {
+      pedidos.push([url, init]);
+      if (url.endsWith("/status")) return STATUS({ financeiro_dashboards: true });
+      if (url.includes("/ciclos/comparar")) return { ok: true, data: { ciclos: [ciclo("26.2", "2026/2", 2), ciclo("26.1", "2026/1", 6)],
+        meses_comparaveis: 2, avisos: ["Comparação justa só nos 2 primeiros meses de cada ciclo."] } };
+      if (url.includes("/fechamento/")) return { ok: true, data: { status: "conferido" } };
+      if (url.includes("/mes")) return { ok: true, data: { mes: "2026-11", ultimo_mes_com_repasse: "2026-11", ciclos, atual: bloco("2026-11"),
+        anterior: bloco("2026-10"), serie: [bloco("2026-11")], total: {}, despesas_por_classe: [], avisos: [],
+        checklist: [{ item: "relatorio", rotulo: "Relatório de repasse importado", ok: true, obrigatorio: true },
+                    { item: "repasse_recebido", rotulo: "Repasse recebido registrado e conciliado (opcional)", ok: false, obrigatorio: false }] } };
+      return { ok: true, data: {} };
+    });
+    vi.stubGlobal("prompt", () => "conferido com o extrato");
+    montar(<ModuloFinanceiro area="visao" />);
+    await screen.findByText("Resultado do repasse de novembro de 2026");
+    expect(screen.getAllByText("Comissão reportada").length).toBeGreaterThan(0);
+    expect(screen.getAllByText("Repasse recebido").length).toBeGreaterThan(0);
+    expect(screen.getByText("Resultado estimado")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Conferir mês" }));
+    await waitFor(() => expect(pedidos.some(([u]) => u.includes("/fechamento/fechar"))).toBe(true));
+    const [, init] = pedidos.find(([u]) => u.includes("/fechamento/fechar"))!;
+    expect(JSON.parse(String(init?.body))).toEqual({ mes: "2026-11", motivo: "conferido com o extrato" });
+    // comparação de ciclos: pede os dois mais recentes e avisa o período comparável
+    expect(await screen.findByText("Comparação justa só nos 2 primeiros meses de cada ciclo.")).toBeTruthy();
+    expect(pedidos.some(([u]) => decodeURIComponent(u).includes("/ciclos/comparar?ciclos=26.2,26.1"))).toBe(true);
+    expect(screen.getByText("Comparável (2 meses)")).toBeTruthy();
+  });
+
   it("trocar de área atualiza a URL", async () => {
     servidor((url) => (url.endsWith("/status") ? STATUS({ financeiro_dashboards: true, financeiro_simulador: true }) : { ok: true, data: {} }));
     montar(<ModuloFinanceiro area="visao" />);

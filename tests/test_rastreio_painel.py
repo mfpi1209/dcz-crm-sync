@@ -107,13 +107,9 @@ def test_rastreio_monta_resposta():
     assert r["por_site"][0]["pct_rastreadas"] == 0.7
     assert r["por_site"][0]["matriculas"] == 1
     # matrícula foi pelo Meta (último toque); a campanha Meta entra na tabela mesmo sem entrada no site
-    camps = {c["campanha"]: c for c in r["por_campanha"]}
-    assert camps["camp_meta"]["matriculas"] == 1 and camps["camp_meta"]["entradas"] == 0
-    assert camps["pm_grad"]["matriculas"] == 0
     assert r["atribuicao"]["por_canal"][0]["canal"] == "meta"
-    assert r["qualidade"]["utm_repetida"] == 2
-    assert r["qualidade"]["google_sem_gclid"] == 1
-    assert r["qualidade"]["pessoas_fora_do_crm"] == 2
+    # blocos "Por campanha" e "Qualidade" saíram da tela (10/12/2026)
+    assert "por_campanha" not in r and "qualidade" not in r and r["tipo"] == "todos"
     # período em BRT
     _, params = cur.sqls[0]
     assert params[0] == datetime(2026, 12, 4, tzinfo=BRT)
@@ -207,3 +203,22 @@ def test_periodo_com_datas_escolhidas():
     assert rp.periodo(hoje, 30, date(2026, 11, 1), date(2026, 11, 15)) == (date(2026, 11, 1), date(2026, 11, 15))
     assert rp.periodo(hoje, 30, date(2026, 9, 1), date(2027, 1, 1)) == (date(2026, 10, 1), hoje)
     assert rp.periodo(hoje, 30, date(2026, 12, 1), None) == (date(2026, 12, 1), hoje)
+
+
+def test_rastreio_filtra_campanha_ou_organico():
+    for tipo, trecho in (("campanha", "e.canal <> 'organico'"), ("organico", "e.canal = 'organico'")):
+        cur = _CurCliques([], ["ref", "criado_em"], [])
+        try:
+            rp.rastreio(cur, date(2026, 12, 10), 7, tipo=tipo)
+        except Exception:
+            pass  # o cursor falso não devolve linhas; só a SQL interessa
+        assert any(trecho in s for s, _ in cur.sqls if "FROM entradas_site e WHERE" in s)
+
+
+def test_cliques_filtram_pelo_tipo():
+    linhas = [(date(2026, 12, 9), "google_cruzeiroead", "s", True, False, False, "/", True, 3),
+              (date(2026, 12, 9), None, None, False, False, False, "/", False, 5)]
+    cols = list(rp._COLS_CLIQUE)
+    camp = rp.cliques(_CurCliques([("GROUP BY 1, 2, 3, 4, 5, 6, 7, 8", linhas)], cols, ["id", "ref"]), _A, _B, "campanha")
+    org = rp.cliques(_CurCliques([("GROUP BY 1, 2, 3, 4, 5, 6, 7, 8", linhas)], cols, ["id", "ref"]), _A, _B, "organico")
+    assert (camp["total"], org["total"]) == (3, 5)

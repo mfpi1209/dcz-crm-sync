@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { type ReactNode, useEffect, useMemo, useState } from "react";
 import {
-  B, baixar, Cartao, centavos, ComoUsar, DetalheMetrica, emReais, GraficoFin, LegendaNaturezas, type Livre, nomeMetrica, nulo, req,
+  B, baixar, Cartao, centavos, pedirMotivo, Selo, ComoUsar, DetalheMetrica, emReais, GraficoFin, LegendaNaturezas, type Livre, nomeMetrica, nulo, req,
   SeloNatureza, naturezaDe, Tabela, textoErro, valorMetrica,
 } from "./comum";
 import { Bolhas, Cascata, Estado, KpiDestaque, MapaCalor, SeloEscopo } from "./graficos";
@@ -238,7 +238,17 @@ const somaMes = (m: string, n: number) => {
 const NOME_MES = ["janeiro", "fevereiro", "março", "abril", "maio", "junho", "julho", "agosto", "setembro", "outubro", "novembro", "dezembro"];
 const mesExtenso = (m: string) => `${NOME_MES[Number(m.slice(5, 7)) - 1]} de ${m.slice(0, 4)}`;
 
-function ResultadoDoMes({ fresh, irPara, aoRecalcular }: { fresh: number; irPara: IrPara; aoRecalcular: () => void }) {
+function ResultadoDoMes(props: { fresh: number; irPara: IrPara; aoRecalcular: () => void }) {
+  const [ciclos, setCiclos] = useState<{ lista: Livre[]; ultimo?: string }>({ lista: [] });
+  return (
+    <>
+      <ResultadoDoMes1 {...props} aoCiclos={(lista, ultimo) => setCiclos({ lista, ultimo })} />
+      <CompararCiclos ciclos={ciclos.lista} ultimo={ciclos.ultimo} fresh={props.fresh} />
+    </>
+  );
+}
+
+function ResultadoDoMes1({ fresh, irPara, aoRecalcular, aoCiclos }: { fresh: number; irPara: IrPara; aoRecalcular: () => void; aoCiclos: (c: Livre[], ultimo?: string) => void }) {
   const [mes, setMes] = useState("");
   const [ciclo, setCiclo] = useState("");
   const q = useQuery({
@@ -259,6 +269,7 @@ function ResultadoDoMes({ fresh, irPara, aoRecalcular }: { fresh: number; irPara
   const ultimo = d?.ultimo_mes_com_repasse as string | undefined;
   const cic: Livre | null = d?.ciclo || null;
   const ciclos: Livre[] = d?.ciclos || [];
+  useEffect(() => { if (d?.ciclos) aoCiclos(d.ciclos, d.ultimo_mes_com_repasse); }, [d?.ciclos]); // eslint-disable-line react-hooks/exhaustive-deps
   const tot: Livre = d?.total || {};
   const piso = cic ? String(cic.inicio) : "";
   const teto = cic ? String(cic.fim) : ultimo || "";
@@ -295,6 +306,8 @@ function ResultadoDoMes({ fresh, irPara, aoRecalcular }: { fresh: number; irPara
               {" "}repasse <b>{reais(tot.repasse_centavos, "sem relatório")}</b>
               {" "}· despesas <b>{reais(tot.despesas_centavos, "não lançadas")}</b>
               {" "}· resultado <b>{reais(tot.resultado_centavos, "desconhecido")}</b>
+              {!nulo(tot.margem_pct) && <> · margem <b>{String(tot.margem_pct).replace(".", ",")}%</b></>}
+              {" "}· {Number(tot.meses_conferidos || 0)} de {tot.meses} meses conferidos
               {" "}· {Number(tot.matriculas_novas || 0).toLocaleString("pt-BR")} matrículas novas.
               {Number(tot.meses_completos) < Number(tot.meses) && (
                 <span style={{ color: "var(--text-muted)" }}> O resultado soma só os {tot.meses_completos} de {tot.meses} meses com repasse e despesas lançados.</span>
@@ -302,21 +315,27 @@ function ResultadoDoMes({ fresh, irPara, aoRecalcular }: { fresh: number; irPara
             </div>
           )}
           <div className="fin-kpis-exec">
-            <KpiDestaque destaque titulo="Repasse do mês" texto={reais(a.repasse_centavos, "sem relatório")} variacao={variacao("repasse_centavos")}
-              sub={nulo(a.pago_alunos_centavos) ? undefined : <>alunos pagaram {centavos(a.pago_alunos_centavos)}</>} />
+            <KpiDestaque destaque titulo="Comissão reportada" texto={reais(a.repasse_centavos, "sem relatório")} variacao={variacao("repasse_centavos")}
+              sub={nulo(a.pago_alunos_centavos) ? undefined : <>alunos pagaram {centavos(a.pago_alunos_centavos)} · é o que o relatório diz, não o caixa</>} />
+            <KpiDestaque destaque titulo="Repasse recebido" texto={reais(a.repasse_recebido_centavos, "sem relatório")}
+              sub={nulo(a.repasse_a_receber_centavos) ? "conciliado com caixa confirmado" : <>a receber (estimado): {centavos(a.repasse_a_receber_centavos)}</>} />
             <KpiDestaque destaque titulo="Despesas do mês" texto={reais(a.despesas_centavos, "não lançadas")} variacao={variacao("despesas_centavos")} inverso />
-            <KpiDestaque destaque titulo="Resultado do mês" texto={reais(a.resultado_centavos, "desconhecido")} variacao={variacao("resultado_centavos")}
-              sub={nulo(a.resultado_centavos) ? "falta repasse ou despesas" : `mês anterior: ${reais(p.resultado_centavos, "—")}`} />
+            <KpiDestaque destaque titulo={a.fechamento === "conferido" ? "Resultado conferido" : "Resultado estimado"} texto={reais(a.resultado_centavos, "desconhecido")} variacao={variacao("resultado_centavos")}
+              sub={nulo(a.resultado_centavos) ? "falta repasse ou despesas" : <><SituacaoMes f={a.fechamento} /> · mês anterior: {reais(p.resultado_centavos, "—")}</>} />
+            <KpiDestaque destaque titulo="Margem do mês" texto={nulo(a.margem_pct) ? "desconhecida" : `${String(a.margem_pct).replace(".", ",")}%`}
+              sub="resultado ÷ comissão reportada" />
             <KpiDestaque destaque titulo="Alunos pagantes" texto={nulo(a.alunos_pagantes) ? "sem relatório" : Number(a.alunos_pagantes).toLocaleString("pt-BR")}
               variacao={variacao("alunos_pagantes")} />
             <KpiDestaque destaque titulo="Repasse médio por aluno" texto={reais(a.repasse_medio_centavos, "sem relatório")} variacao={variacao("repasse_medio_centavos")} />
             <KpiDestaque destaque titulo="Matrículas novas no mês" texto={Number(a.matriculas_novas || 0).toLocaleString("pt-BR")} variacao={variacao("matriculas_novas")} />
           </div>
+          <FechamentoMes mes={atual} bloco={a} checklist={d.checklist || []} aoMudar={aoRecalcular} />
           <div className="grid gap-5 xl:grid-cols-2">
             <div>
               <p className="rotulo mb-2">{cic ? `Meses do ciclo ${cic.rotulo || cic.nome}` : "Últimos 6 meses"}</p>
               <GraficoFin tipo="bar" descricao={cic ? `Repasse, despesas e resultado dos meses do ciclo ${cic.rotulo || cic.nome}` : "Repasse, despesas e resultado dos últimos 6 meses"} rotulos={serie.map((x) => String(x.mes))} series={[
-                { rotulo: "Repasse", dados: serie.map((x) => emReais(x.repasse_centavos)) },
+                { rotulo: "Comissão reportada", dados: serie.map((x) => emReais(x.repasse_centavos)) },
+                { rotulo: "Repasse recebido", dados: serie.map((x) => emReais(x.repasse_recebido_centavos)) },
                 { rotulo: "Despesas", dados: serie.map((x) => emReais(x.despesas_centavos)) },
                 { rotulo: "Resultado", dados: serie.map((x) => emReais(x.resultado_centavos)) },
               ]} />
@@ -330,12 +349,127 @@ function ResultadoDoMes({ fresh, irPara, aoRecalcular }: { fresh: number; irPara
           </div>
           <Tabela linhas={[...serie].reverse()} chave={(x) => String(x.mes)} colunas={[
             ["Mês do repasse", (x) => <button type="button" className="underline" onClick={() => setMes(String(x.mes))}>{mesExtenso(String(x.mes))}</button>],
-            ["Repasse", (x) => reais(x.repasse_centavos, "sem relatório")],
+            ["Comissão reportada", (x) => reais(x.repasse_centavos, "sem relatório")],
+            ["Recebido", (x) => reais(x.repasse_recebido_centavos, "—")],
             ["Despesas", (x) => reais(x.despesas_centavos, "não lançadas")],
             ["Resultado", (x) => reais(x.resultado_centavos, "—")],
+            ["Margem", (x) => (nulo(x.margem_pct) ? "—" : `${String(x.margem_pct).replace(".", ",")}%`)],
+            ["Situação", (x) => <SituacaoMes f={x.fechamento} />],
             ["Alunos pagantes", (x) => (nulo(x.alunos_pagantes) ? "—" : Number(x.alunos_pagantes).toLocaleString("pt-BR"))],
             ["Matrículas novas", (x) => Number(x.matriculas_novas || 0).toLocaleString("pt-BR")],
           ]} />
+        </div>
+      )}
+    </Cartao>
+  );
+}
+
+const SITUACAO: Record<string, [string, "ok" | "warn" | "neutral", string]> = {
+  conferido: ["conferido", "ok", "mês fechado: valores conferidos"],
+  alterado_apos_fechamento: ["mudou após conferir", "warn", "algum valor mudou depois da conferência: reabra e confira de novo"],
+  provisorio: ["provisório", "neutral", "ainda não conferido: pode mudar"],
+};
+function SituacaoMes({ f }: { f?: string }) {
+  const [t, tom, tit] = SITUACAO[f || "provisorio"] || SITUACAO.provisorio;
+  return <Selo tom={tom} titulo={tit}>{t}</Selo>;
+}
+
+/** Fechamento do mês: checklist do que precisa estar lançado + conferir/reabrir (com motivo, auditado). */
+function FechamentoMes({ mes, bloco, checklist, aoMudar }: { mes: string; bloco: Livre; checklist: Livre[]; aoMudar: () => void }) {
+  const [msg, setMsg] = useState<string | null>(null);
+  const [ocupado, setOcupado] = useState(false);
+  const pronto = checklist.filter((i) => i.obrigatorio).every((i) => i.ok);
+  const conferido = bloco.fechamento === "conferido";
+  const agir = async (acao: "fechar" | "reabrir") => {
+    const motivo = pedirMotivo(acao === "fechar" ? "Conferência do mês (o que foi checado):" : "Motivo para reabrir o mês:");
+    if (!motivo) return setMsg("Operação cancelada: motivo obrigatório.");
+    setOcupado(true);
+    try {
+      await req(`${B}/fechamento/${acao}`, { mes, motivo });
+      setMsg(acao === "fechar" ? "Mês conferido." : "Mês reaberto: volta a ser provisório.");
+      aoMudar();
+    } catch (e) { setMsg(textoErro(e)); } finally { setOcupado(false); }
+  };
+  return (
+    <details className="caixa-aviso" data-tom={conferido ? "ok" : "neutral"} aria-label="Fechamento do mês">
+      <summary className="cursor-pointer text-sm font-semibold">
+        Fechamento de {mesExtenso(mes)}: <SituacaoMes f={bloco.fechamento} />
+        {bloco.conferido_por && <span className="font-normal" style={{ color: "var(--text-muted)" }}> por {String(bloco.conferido_por)} em {String(bloco.conferido_em)}</span>}
+      </summary>
+      <ul className="mt-2 text-sm flex flex-col gap-1">
+        {checklist.map((i) => (
+          <li key={String(i.item)}>{i.ok ? "✓" : i.obrigatorio ? "✗" : "○"} {String(i.rotulo)}</li>
+        ))}
+      </ul>
+      <div className="mt-2 flex flex-wrap items-center gap-2">
+        {conferido ? (
+          <button type="button" className="controle" disabled={ocupado} onClick={() => agir("reabrir")}>Reabrir mês</button>
+        ) : (
+          <button type="button" className="controle" disabled={ocupado || !pronto} title={pronto ? undefined : "Complete os itens marcados com ✗"}
+            onClick={() => agir("fechar")}>{bloco.fechamento === "alterado_apos_fechamento" ? "Conferir de novo" : "Conferir mês"}</button>
+        )}
+        {msg && <span className="text-xs" role="status">{msg}</span>}
+      </div>
+    </details>
+  );
+}
+
+const pct = (v: unknown) => (nulo(v) ? "—" : `${String(v).replace(".", ",")}%`);
+
+/** Até três ciclos do Dashboard Comercial lado a lado, alinhados pelo mês do ciclo. */
+function CompararCiclos({ ciclos, ultimo, fresh }: { ciclos: Livre[]; ultimo?: string; fresh: number }) {
+  const [sel, setSel] = useState<string[]>([]);
+  // começa nos dois ciclos mais recentes que já têm relatório (ciclo futuro não tem o que comparar)
+  useEffect(() => {
+    if (!sel.length && ciclos.length) setSel(ciclos.filter((c) => !ultimo || String(c.inicio) <= ultimo).slice(0, 2).map((c) => String(c.nome)));
+  }, [ciclos, ultimo]); // eslint-disable-line react-hooks/exhaustive-deps
+  const q = useQuery({
+    queryKey: ["financeiro", "ciclos", sel, fresh],
+    enabled: sel.length > 0,
+    queryFn: () => req(`${B}/ciclos/comparar?${new URLSearchParams({ ciclos: sel.join(","), ...(fresh ? { fresh: "1" } : {}) })}`).then((j) => j.data as Livre),
+  });
+  const cs: Livre[] = q.data?.ciclos || [];
+  const n = Number(q.data?.meses_comparaveis || 0);
+  const maxM = cs.length ? Math.max(...cs.map((c) => Number(c.meses))) : 0;
+  const rotM = Array.from({ length: maxM }, (_, k) => `Mês ${k + 1}`);
+  if (!ciclos.length) return null;
+  return (
+    <Cartao titulo="Comparar ciclos"
+      nota="Até três ciclos do Dashboard Comercial, alinhados pelo mês do ciclo (Mês 1 = primeiro mês). Resultado = comissão reportada − despesas. A coluna 'comparável' soma só os meses que estão completos em todos os ciclos escolhidos; o total de um ciclo incompleto não deve ser comparado.">
+      <div className="flex flex-wrap gap-2" role="group" aria-label="Ciclos para comparar">
+        {ciclos.map((c) => {
+          const k = String(c.nome), on = sel.includes(k);
+          return <button key={k} type="button" className="controle" aria-pressed={on} style={on ? { borderColor: "var(--primary)", color: "var(--primary)" } : undefined}
+            onClick={() => setSel((s) => (on ? s.filter((x) => x !== k) : [...s, k].slice(-3)))}>{String(c.rotulo || c.nome)}</button>;
+        })}
+      </div>
+      {!sel.length ? <Estado vazio="Escolha até três ciclos acima." /> : q.isLoading || q.isError ? (
+        <Estado carregando={q.isLoading} erro={q.isError ? textoErro(q.error) : null} />
+      ) : (
+        <div className="flex flex-col gap-4 mt-3">
+          {(q.data?.avisos || []).map((t: string) => <div key={t} className="caixa-aviso" data-tom="warn" role="status">{t}</div>)}
+          <Tabela<Livre> linhas={cs} chave={(c) => String(c.nome)} colunas={[
+            ["Ciclo", (c) => <b>{String(c.rotulo)}</b>],
+            ["Meses completos", (c) => <>{c.meses_completos} de {c.meses} {c.situacao === "completo" ? <Selo tom="ok">completo</Selo> : <Selo tom="warn">incompleto</Selo>}</>],
+            ["Conferidos", (c) => `${c.meses_conferidos} de ${c.meses}`],
+            ["Comissão reportada", (c) => centavos(c.total.repasse_centavos)],
+            ["Recebido", (c) => centavos(c.total.repasse_recebido_centavos)],
+            ["Despesas", (c) => centavos(c.total.despesas_centavos)],
+            ["Resultado (meses completos)", (c) => centavos(c.total.resultado_centavos)],
+            ["Margem", (c) => pct(c.total.margem_pct)],
+            [`Comparável (${n} ${n === 1 ? "mês" : "meses"})`, (c) => (n ? <>{centavos(c.comparavel.resultado_centavos)} · {pct(c.comparavel.margem_pct)}</> : "—")],
+          ]} />
+          {maxM > 0 && (
+            <div className="grid gap-5 xl:grid-cols-2">
+              <div><p className="rotulo mb-1">Resultado acumulado por mês do ciclo (R$)</p>
+                <GraficoFin descricao="Resultado acumulado de cada ciclo por mês do ciclo" rotulos={rotM}
+                  series={cs.map((c) => ({ rotulo: String(c.rotulo), dados: rotM.map((_, k) => emReais(c.serie[k]?.resultado_acumulado_centavos)) }))} /></div>
+              <div><p className="rotulo mb-1">Resultado mensal (R$)</p>
+                <GraficoFin tipo="bar" descricao="Resultado mensal de cada ciclo por mês do ciclo" rotulos={rotM}
+                  series={cs.map((c) => ({ rotulo: String(c.rotulo), dados: rotM.map((_, k) => emReais(c.serie[k]?.resultado_centavos)) }))} /></div>
+            </div>
+          )}
+          <p className="text-xs" style={{ color: "var(--text-muted)" }}>Mês sem relatório ou sem despesas fica vazio (não é zero) e interrompe o acumulado.</p>
         </div>
       )}
     </Cartao>
@@ -468,10 +602,10 @@ function AreaVida({ filtros, fresh, abrir }: PropsArea) {
   // comparação: coortes mensais ou semestres, cortadas na menor maturidade quando "mesma maturidade"
   const itens = modo === "coortes"
     ? cs.filter((c) => sel.includes(c.coorte)).map((c) => ({ nome: rot(c.coorte), n: c.matriculas_validas, serie: c.serie.map((s: Livre) => ({
-      mes: s.mes, perm: s[medida === "pagantes" ? "pagantes_por_mes_de_pagamento" : "permanencia_academica"], contrib: s.contribuicao_acumulada_por_aluno_centavos ?? s.entrada_acumulada_por_aluno_centavos,
+      mes: s.mes, perm: s[CAMPO[medida]], contrib: s.contribuicao_acumulada_por_aluno_centavos ?? s.entrada_acumulada_por_aluno_centavos,
       nat: s.natureza_entrada })) }))
     : sems.filter((s) => selSem.includes(s.semestre)).map((s) => ({ nome: s.semestre, n: s.matriculas, serie: s.serie.map((x: Livre) => ({
-      mes: x.mes, perm: x[medida === "pagantes" ? "pagantes_observados" : "permanencia_academica"], contrib: x.contribuicao_acumulada_por_aluno_centavos ?? x.entrada_acumulada_por_aluno_centavos,
+      mes: x.mes, perm: x[medida === "pagantes" ? "pagantes_observados" : CAMPO[medida]], contrib: x.contribuicao_acumulada_por_aluno_centavos ?? x.entrada_acumulada_por_aluno_centavos,
       nat: x.estimado ? "estimado" : "realizado" })) }));
   const tam = itens.length ? (mesma ? Math.min(...itens.map((x) => x.serie.length)) : Math.max(...itens.map((x) => x.serie.length))) : 0;
   const rotM = Array.from({ length: tam }, (_, k) => `M${k}`);
@@ -481,16 +615,16 @@ function AreaVida({ filtros, fresh, abrir }: PropsArea) {
       <Cobertura1 d={q.data} />
       <Cartao titulo="Mapa das coortes" nota="Cada linha é uma turma de matrícula; cada coluna, um mês de vida (M0 = mês da matrícula). Clique numa célula para ver a conta. Hachurado = sem dado (não é evasão)."
         acoes={<SeletorDim valor={medida} aoMudar={(k) => setMedida(k as Medida)} opcoes={[["pagantes", "Pagamentos observados"], ["academica", "Permanência acadêmica"], ["financeira", "Permanência financeira"]]} />}>
-        {medida === "financeira" && <p className="text-xs" style={{ color: "var(--text-muted)" }}>Permanência financeira = pagou o que devia no mês. Precisa do calendário de cobranças de cada turma; sem ele fica sem dado (veja a Central de preparação).</p>}
+        {medida === "financeira" && <p className="text-xs" style={{ color: "var(--text-muted)" }}>Permanência financeira = pagou a mensalidade esperada no mês, pelo calendário real da turma (a partir da data do 1º pagamento; rematrícula conta como pagamento). Quem cancelou continua devendo na conta (é a perda); quem concluiu sai. Matrícula sem turma ou turma sem 1º pagamento fica fora da base e a cobertura vira parcial.</p>}
         {medida === "pagantes" && <p className="text-xs" style={{ color: "var(--text-muted)" }}>Pagamentos observados = quem aparece pagando no relatório do mês. Não é retenção definitiva.</p>}
         <MapaCalor linhas={linhas} aoClicar={(co, m) => {
           const s = cs.find((c) => c.coorte === co)?.serie.find((x: Livre) => x.mes === m);
           abrir(`${rot(co)} · ${m}`, s?.[campo]);
         }} />
       </Cartao>
-      <Cartao titulo="Comparar turmas" nota="Até três coortes mensais ou três semestres (jan–jun = .1, jul–dez = .2). Com 'mesma maturidade', as curvas param no mês que todas já viveram."
+      <Cartao titulo="Comparar turmas" nota="Até três coortes mensais ou três ciclos do Dashboard Comercial (o ciclo de cada coorte vem do cadastro real; sem ciclo cadastrado, usa o semestre). Com 'mesma maturidade', as curvas param no mês que todas já viveram."
         acoes={<div className="flex flex-wrap items-center gap-2">
-          <SeletorDim valor={modo} aoMudar={(k) => setModo(k as "coortes" | "semestres")} opcoes={[["coortes", "Coortes mensais"], ["semestres", "Semestres"]]} />
+          <SeletorDim valor={modo} aoMudar={(k) => setModo(k as "coortes" | "semestres")} opcoes={[["coortes", "Coortes mensais"], ["semestres", "Ciclos"]]} />
           <label className="text-xs flex items-center gap-1"><input type="checkbox" checked={mesma} onChange={(e) => setMesma(e.target.checked)} /> mesma maturidade</label>
         </div>}>
         <div className="flex flex-wrap gap-2">
@@ -505,7 +639,7 @@ function AreaVida({ filtros, fresh, abrir }: PropsArea) {
         {itens.length && tam ? (
           <>
             <div className="grid gap-5 lg:grid-cols-2">
-              <div><p className="rotulo mb-1">{medida === "pagantes" ? "Pagaram no mês" : "Ativos (acadêmico)"} (%)</p>
+              <div><p className="rotulo mb-1">{medida === "pagantes" ? "Pagaram no mês" : medida === "financeira" ? "Pagaram a mensalidade esperada" : "Ativos (acadêmico)"} (%)</p>
                 <GraficoFin formato="numero" descricao="Curva de permanência por turma" rotulos={rotM}
                   series={itens.map((x) => ({ rotulo: x.nome, dados: corta(x.serie).map((s) => num(s?.perm?.valor)) }))} /></div>
               <div><p className="rotulo mb-1">Contribuição acumulada por aluno (R$; entrada quando faltam os custos recorrentes)</p>
@@ -522,7 +656,22 @@ function AreaVida({ filtros, fresh, abrir }: PropsArea) {
               <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>✓ caixa conferido · ◐ estimado pela comissão reportada · ⊘ sem dado</p>
             </div>
           </>
-        ) : <Estado vazio={modo === "semestres" && !sems.length ? "Sem semestres no período." : "Escolha ao menos uma turma acima."} />}
+        ) : <Estado vazio={modo === "semestres" && !sems.length ? "Sem ciclos no período." : "Escolha ao menos uma turma acima."} />}
+      </Cartao>
+      <Cartao titulo="Permanência financeira por turma"
+        nota="Turmas reais do calendário (Dashboard Comercial). M0 = mês do 1º pagamento da turma. Mensalidades esperadas até o último mês fechado × pagas.">
+        <Tabela<Livre> linhas={(q.data?.turmas || []) as Livre[]} chave={(t) => `${t.turma}-${t.primeiro_pagamento}`}
+          vazio="Nenhuma matrícula ligada a turma com data do 1º pagamento. Preencha o 1º pagamento das turmas em Administração → Calendário."
+          colunas={[
+            ["Turma", (t) => t.turma], ["1º pagamento", (t) => rot(String(t.primeiro_pagamento))], ["Matrículas", (t) => t.matriculas],
+            ["Meses vividos", (t) => t.meses_vividos],
+            ["Mensalidades pagas / esperadas", (t) => `${t.mensalidades_pagas} / ${t.mensalidades_esperadas}`],
+            ["Permanência financeira", (t) => <CelM m={t.permanencia_financeira_acumulada} t={`Permanência financeira · ${t.turma}`} abrir={abrir} />],
+            ["Último mês", (t) => { const u = t.serie[t.serie.length - 1]; return u ? <CelM m={u.permanencia_financeira} t={`${t.turma} · ${u.mes}`} abrir={abrir} /> : "—"; }],
+          ]} />
+        {Number(q.data?.turmas?.[0]?.sem_base_de_cobranca || 0) > 0 && (
+          <p className="text-xs mt-1" style={{ color: "var(--text-muted)" }}>{q.data?.turmas[0].sem_base_de_cobranca} matrícula(s) do período sem turma ou sem 1º pagamento ficam fora desta conta.</p>
+        )}
       </Cartao>
       <Cartao titulo="Situação e meses pagos por coorte" nota="Só entra o que está comprovado no SIAA; sem informação fica separado, nunca conta como saída.">
         <Tabela linhas={cs} colunas={[

@@ -398,3 +398,81 @@ def test_funil_traz_a_atribuicao():
 def test_funil_diz_desde_quando_conta():
     assert lp.funil(_Cur([]), date(2026, 12, 8))["desde"] == "2026-10-01"
     assert lp.funil(_Cur([]), date(2027, 3, 3))["desde"] == "2026-12-14"
+
+
+def test_indicacao_de_consultor_nao_e_site():
+    assert "LIKE 'comercial%%' THEN 'Indicação de consultor'" in lp._site_por("contact_source")
+
+
+def test_hoje_traz_mes_anterior():
+    cur = _Cur([])
+    r = lp.hoje(cur, datetime(2026, 10, 10, 9, 30, tzinfo=lp.BRT))
+    assert r["mes_anterior"]["disponivel"] is False and r["mes_anterior"]["dia"] == "2026-09-10"
+    assert "matriculas_por_origem" not in r
+    cur = _Cur([(") <= %s", [(42,)])])
+    r = lp.hoje(cur, datetime(2026, 12, 10, 9, 30, tzinfo=lp.BRT))
+    assert r["mes_anterior"] == {"disponivel": True, "dia": "2026-11-10", "total": 42}
+    r = lp.hoje(_Cur([]), datetime(2027, 3, 31, 9, 30, tzinfo=lp.BRT))
+    assert r["mes_anterior"]["dia"] == "2027-02-28"
+    r = lp.hoje(_Cur([]), datetime(2027, 1, 15, 9, 30, tzinfo=lp.BRT))
+    assert r["mes_anterior"]["dia"] == "2026-12-15"
+
+
+def test_indicacao_so_sem_campanha():
+    """Comercial com campanha (Google, Meta, Outras) não é indicação: o site sai do utm_source/referrer."""
+    assert "origem_lead IN ('google', 'meta', 'outras')" in lp._SITE
+    com = lp._SITE.split(" ELSE ")[0]
+    assert "NULLIF(trim(contact_source)" not in com and "form-cruzeiro" not in com.split("THEN", 1)[0]
+    assert "Indicação de consultor" in lp._SITE.split(" ELSE ")[1]
+
+
+def test_hoje_traz_evolucao_diaria_desde_o_inicio():
+    cur = _Cur([("SELECT matricula_em, count(DISTINCT rgm)", [(date(2026, 10, 2), 3)])])
+    r = lp.hoje(cur, datetime(2026, 10, 3, 9, 30, tzinfo=lp.BRT))
+    assert [e["dia"] for e in r["evolucao"]] == ["2026-10-01", "2026-10-02", "2026-10-03"]
+    assert r["evolucao"][1]["matriculas"] == 3 and all(e["leads"] == 0 for e in r["evolucao"])
+
+
+def test_funil_traz_leads_por_origem():
+    cur = _Cur([("SELECT COALESCE(origem_lead, 'pendente'), count(*) FROM leads_midia", [("google", 900), ("meta", 40)])])
+    r = lp.funil(cur, HOJE_M)
+    assert r["leads_por_origem"] == {"google": 900, "meta": 40}
+
+
+class _CurDetalhe(_Cur):
+    """Responde à consulta de detalhe conforme a origem passada como parâmetro."""
+
+    def __init__(self, por_origem):
+        super().__init__([])
+        self.por_origem = por_origem
+
+    def execute(self, sql, params=None):
+        super().execute(sql, params)
+        if "origem_lead = %s" in sql:
+            self._rows = self.por_origem.get(params[0], [])
+
+
+def test_funil_abre_outras_pela_fonte_real_e_google_pelo_site():
+    cur = _CurDetalhe({"outras": [("chatgpt.com", "Cruzeiro EAD", 40, 5), ("utm_medium: cpc", "(sem site)", 6, 0)], "google": [("Cruzeiro EAD", 900, 30)],
+                       "organico": [("Indicação de consultor", 300, 40), ("(sem informação)", 90, 2)]})
+    r = lp.funil(cur, HOJE_M)
+    assert r["outras_detalhe"] == [{"fonte": "chatgpt.com", "site": "Cruzeiro EAD", "leads": 40, "matriculas": 5},
+                                  {"fonte": "utm_medium: cpc", "site": "(sem site)", "leads": 6, "matriculas": 0}]
+    assert r["google_detalhe"] == [{"fonte": "Cruzeiro EAD", "leads": 900, "matriculas": 30}]
+    assert r["organico_detalhe"][0] == {"fonte": "Indicação de consultor", "leads": 300, "matriculas": 40}
+    sqls = [q for q in cur.sqls if "origem_lead = %s" in q]
+    assert any("lower(trim(utm_source))" in q and "(sem detalhe)" in q and "GROUP BY 1, 2 ORDER BY 3 DESC" in q for q in sqls)
+    assert any(lp._SITE in q for q in sqls)
+    assert any(lp._ENTRADA_ORGANICO in q for q in sqls)
+
+
+def test_entrada_do_organico_segue_a_ordem():
+    e = lp._ENTRADA_ORGANICO
+    pos = [e.index(x) for x in ("Indicação de consultor", "'Cruzeiro EAD'", "WhatsApp do site (sem campanha)", "'página: '", "'CRM: '", "(sem informação)")]
+    assert pos == sorted(pos)
+
+
+def test_campanha_traz_o_site_principal():
+    rows = [(date(2026, 11, 2), "camp", "c", "m", "Cruzeiro EAD", 10, 1), (date(2026, 11, 2), "camp", "c", "m", "Eduit", 3, 0)]
+    itens = lp._com_site(lp._agregar(rows, 1, HOJE_M), rows, 1, 4)
+    assert (itens[0]["site"], itens[0]["sites"]) == ("Cruzeiro EAD", 2)

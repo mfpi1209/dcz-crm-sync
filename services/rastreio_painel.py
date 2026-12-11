@@ -183,7 +183,7 @@ def _expr_cliques(cols: set[str]) -> dict[str, str]:
     }
 
 
-def cliques(cur, a: datetime, b: datetime) -> dict:
+def cliques(cur, a: datetime, b: datetime, tipo: str = "todos") -> dict:
     cols = _colunas(cur, "whatsapp_clique")
     if not {"ref", "criado_em"} <= cols:
         return {"disponivel": False, "motivo": "tabela whatsapp_clique não encontrada no banco google_ads"}
@@ -212,6 +212,8 @@ def cliques(cur, a: datetime, b: datetime) -> dict:
         n = int(n)
         src, camp = sem_repeticao(src), sem_repeticao(camp)
         canal = canal_clique(src, camp, bool(g), bool(f), bool(x))
+        if (tipo == "campanha" and canal == "organico") or (tipo == "organico" and canal != "organico"):
+            continue
         total += n
         conversaram += n if conv else 0
         por_canal[canal] += n
@@ -285,11 +287,18 @@ _DIA = f"(e.criado_em AT TIME ZONE '{TZ_SQL}')::date"
 _NO_CRM = "EXISTS (SELECT 1 FROM leads_midia l WHERE l.telefone_norm = e.telefone_norm AND NOT l.cancelado)"
 
 
-def rastreio(cur, hoje: date, dias: int = 30, ini_dia: date | None = None, fim_dia: date | None = None) -> dict:
+TIPOS = ("todos", "campanha", "organico")
+
+
+def rastreio(cur, hoje: date, dias: int = 30, ini_dia: date | None = None, fim_dia: date | None = None,
+             tipo: str = "todos") -> dict:
+    """tipo: todos | campanha (qualquer rastro) | organico (nenhum rastro). Vale para formulários e cliques."""
     escolhido = ini_dia is not None or fim_dia is not None
+    tipo = tipo if tipo in TIPOS else "todos"
     ini, fim = periodo(hoje, dias, ini_dia, fim_dia)
     a, b = _limites(ini, fim)
-    janela = "e.criado_em >= %s AND e.criado_em < %s"
+    janela = "e.criado_em >= %s AND e.criado_em < %s" + {
+        "todos": "", "campanha": " AND e.canal <> 'organico'", "organico": " AND e.canal = 'organico'"}[tipo]
 
     cur.execute(
         f"""
@@ -335,17 +344,6 @@ def rastreio(cur, hoje: date, dias: int = 30, ini_dia: date | None = None, fim_d
     )
     sites = cur.fetchall()
 
-    cur.execute(
-        f"""
-        SELECT COALESCE(e.utm_campaign, %s), e.canal, mode() WITHIN GROUP (ORDER BY e.site),
-               count(*), count(DISTINCT e.telefone_norm), count(*) FILTER (WHERE e.recadastro)
-        FROM entradas_site e WHERE {janela} AND e.canal <> 'organico'
-        GROUP BY 1, 2 ORDER BY 4 DESC LIMIT 60
-        """,
-        (SEM_CAMPANHA, a, b),
-    )
-    campanhas = cur.fetchall()
-
     # Matrículas do período e os toques de cada pessoa (qualquer data desde 01/10)
     cur.execute(
         """
@@ -384,21 +382,8 @@ def rastreio(cur, hoje: date, dias: int = 30, ini_dia: date | None = None, fim_d
         for tel, lista in cliques_das_pessoas(cur, tels).items():
             entradas_por_tel[tel] = sorted(entradas_por_tel[tel] + lista, key=lambda x: x[0])
     atrib = atribuir(matriculas, entradas_por_tel, negocios_por_tel)
-    mat_camp = atrib.pop("por_campanha")
+    atrib.pop("por_campanha")
     mat_site = atrib.pop("por_site")
-
-    linhas_camp = []
-    vistas = set()
-    for camp, canal, site, n, p, r in campanhas:
-        camp = _camp(camp)
-        vistas.add(camp)
-        linhas_camp.append({"campanha": camp, "canal": canal, "site": site, "entradas": int(n), "pessoas": int(p),
-                            "recadastros": int(r), "matriculas": mat_camp.get(camp, 0)})
-    for camp, m in mat_camp.items():
-        if camp not in vistas:  # converteu no período, entrou antes dele (ou pelo WhatsApp/Meta)
-            linhas_camp.append({"campanha": camp, "canal": None, "site": None, "entradas": 0, "pessoas": 0,
-                                "recadastros": 0, "matriculas": m})
-    linhas_camp.sort(key=lambda x: (-x["matriculas"], -x["entradas"], x["campanha"]))
 
     cur.execute("SELECT max(criado_em), max(sincronizado_em), min(criado_em) FILTER (WHERE origem IS NOT NULL) FROM entradas_site")
     ult_entrada, ult_sync, origem_desde = cur.fetchone()
@@ -422,13 +407,7 @@ def rastreio(cur, hoje: date, dias: int = 30, ini_dia: date | None = None, fim_d
              "pct_rastreadas": _taxa(int(n) - int(org), n), "matriculas": mat_site.get(s, 0)}
             for s, n, p, r, g, m, o, org in sites
         ],
-        "por_campanha": linhas_camp[:50],
         "atribuicao": atrib,
-        "cliques_whatsapp": cliques(cur, a, b),
-        "qualidade": {
-            "utm_repetida": int(dup), "sem_site": int(sem_site), "sem_telefone": int(sem_tel),
-            "google_sem_gclid": int(google_sem_gclid),
-            "pessoas_fora_do_crm": int(pessoas) - int(no_crm), "com_origem": int(com_origem),
-            "origem_desde": iso(origem_desde),
-        },
+        "cliques_whatsapp": cliques(cur, a, b, tipo),
+        "tipo": tipo,
     }

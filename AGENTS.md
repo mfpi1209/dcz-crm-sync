@@ -7,10 +7,103 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 ### 2026-12-10 — Aba Avaliação Acadêmica (serviço próprio: repo treinamento_acad)
 - **Modelos usados:** Claude Sonnet 5.5 (aba) e Claude Opus 5.5 (serviço separado).
 - **Pedido:** aba irmã da Avaliação Comercial, no grupo Acadêmico. O simulador acadêmico é um app próprio (repo privado `gustavonb011/treinamento_acad`, mesmo modelo do Treinamento comercial, com SQLite no volume do serviço); não usa o banco do painel nem o do Treinamento comercial.
-- **Regra:** página `simulador_academico` e permissão sem tela `simulador_academico_supervisor` ("Avaliação Acadêmica · Resultados"). `GET /api/simulador/academico/url` devolve `{url, avaliacao, resultados}` com `avaliacao = <SIMULADOR_ACADEMICO_URL>/05_avaliacao_academica.html?painel=1`. Resultados: `/simulador/academico/resultados` e o repasse `/simulador/academico/api/supervisor/*`, com a senha `SIMULADOR_ACADEMICO_SUPERVISOR_PASSWORD` (igual à `SUPERVISOR_PASSWORD` do serviço acadêmico). As permissões de resultados das duas áreas não se misturam. `routes/simulador.py` passou a ter a configuração por área (`AREAS`); as rotas e respostas da comercial ficaram iguais.
+- **Regra:** página `simulador_academico` e permissão sem tela `simulador_academico_supervisor` ("Avaliação Acadêmica · Resultados"). `GET /api/simulador/academico/url` devolve `{url, avaliacao, resultados}` com `avaliacao = <SIMULADOR_ACADEMICO_URL>/05_avaliacao_academica.html?painel=1`. Resultados: `/simulador/academico/resultados` e o repasse `/simulador/academico/api/supervisor/*`, com a senha `SIMULADOR_ACADEMICO_SUPERVISOR_PASSWORD` (igual à `SUPERVISOR_PASSWORD` do serviço acadêmico). As permissões de resultados das duas áreas não se misturam. As rotas e respostas da comercial ficaram como estão (o bloco acadêmico é separado, no fim de `routes/simulador.py`); a tela acadêmica vive em `frontend/src/paginas/SimuladorAcademico.tsx`, sem tocar em `Simulador.tsx`.
 - **Variáveis novas:** `SIMULADOR_ACADEMICO_URL` (sem padrão: vazia, a aba mostra o iframe vazio) e `SIMULADOR_ACADEMICO_SUPERVISOR_PASSWORD`.
 - **O que não muda:** a Avaliação Comercial (`SIMULADOR_URL`, `SIMULADOR_SUPERVISOR_PASSWORD`, `/simulador/resultados`).
 
+### 2026-12-11 — Campanhas: Orgânico aberto por onde a pessoa entrou
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** mostrar alguma informação dentro de Orgânico, como foi feito com Google Ads e Outras.
+- **Regra:** `/funil` devolve `organico_detalhe` (no máximo 15 linhas) com os leads de `origem_lead = 'organico'` da janela, agrupados por `_ENTRADA_ORGANICO`, nesta ordem: Comercial/Comercial 2 vira "Indicação de consultor" (orgânico não tem campanha); depois o site do formulário (`_site_por(contact_source)`, ou o `contact_source` cru); com `ref` preenchido vira "WhatsApp do site (sem campanha)"; depois "página: <domínio do referrer>", depois "CRM: <origem_bruta>" e, por último, "(sem informação)". A linha abre no mesmo accordion da tabela de atribuição.
+- **O que não muda:** o total de Orgânico e a regra de atribuição. Os formulários orgânicos só passaram a gravar a origem no começo de dezembro, então outubro e novembro caem quase todos em "(sem informação)".
+
+### 2026-12-11 — Campanhas: detalhe de Google Ads e Outras em accordion; Outras com o site
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido (Mikami):** abrir o detalhe com um clique (accordion) e mostrar o site também nas fontes de Outras (ex.: chatgpt.com).
+- **Regra:** as sub-linhas começam fechadas. Clicar em "Google Ads" ou "Outras" abre e fecha (`aria-expanded`). `outras_detalhe` agora agrupa por fonte **e** site (`_SITE`) e traz `site` em cada linha, mostrado como "chatgpt.com · Cruzeiro EAD". O Google continua só por site.
+
+### 2026-12-10 — Campanhas: Google Ads aberto por site no Detalhamento
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** fazer com o Google Ads o mesmo que foi feito com "Outras": mostrar os sites.
+- **Regra:** `/funil` devolve `google_detalhe` (no máximo 15 linhas): os leads com `origem_lead = 'google'` criados na janela, agrupados pelo `_SITE` (a mesma regra da aba Campanhas: formulário, utm_source, referrer; Comercial com campanha não vira indicação). Cada linha traz as matrículas desses leads. Aparece em sub-linhas "↳" abaixo de Google Ads. Junto com Outras, usa a função genérica `_detalhe_origem(origem, expr)`.
+
+### 2026-12-10 — Campanhas: "Outras" aberto pela fonte real; bloco "Recadastro" no Rastreio
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** mostrar o que "Outras" é de verdade no quadro "Matrículas por canal" (Detalhamento) e renomear "Formulários por site" para "Recadastro".
+- **Regra:** `/funil` devolve `outras_detalhe` (no máximo 15 linhas): os leads com `origem_lead = 'outras'` criados na janela, agrupados pela fonte. A fonte é o `utm_source` em minúsculas (chatgpt.com, bing…); sem ele, `utm_medium:`, `utm_content:`, `utm_term:` ou `anúncio:` com o valor; senão "(sem detalhe)". Cada linha traz os leads e as matrículas **desses leads** (RGMs distintos). Aparece em sub-linhas "↳" abaixo de Outras. As matrículas de Outras na linha principal continuam pelo último toque, então a soma das sub-linhas pode ser diferente.
+- **O que não muda:** a classificação em Outras e as outras abas.
+
+### 2026-12-10 — Campanhas: Dashboard sem "Leads por dia" e sem "Matrículas por origem"
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** tirar esses dois blocos do Dashboard.
+- **Regra:** os dois cards saíram. A rota `/hoje` não devolve mais `matriculas_por_origem` (a consulta foi retirada). O `por_dia` continua, porque alimenta o card "Leads no mês (D-30)". A série diária fica na Evolução.
+
+### 2026-12-10 — Campanhas: mês anterior, indicação só sem campanha e ajustes de leitura
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** Dashboard com "Mês anterior" no lugar de "Ano anterior". No Detalhamento: renomear "Matrículas por canal que converteu" para "Matrículas por canal", tirar o quadro "Funil" e deixar claro que cada barra é de leads POR semana. Na aba Campanhas, só a seta na conversão, sem o texto "acima/perto/abaixo da média". No Rastreio, o gráfico de formulários e WhatsApp em barras horizontais. "Indicação de consultor" aparecia em campanhas do Meta.
+- **Regra (indicação):** é indicação só o negócio criado pelo Comercial/Comercial 2 (contact_source `comercial%`) **sem campanha**. Se a origem é google, meta ou outras, o contact_source é ignorado e o site sai do utm_source ou do referrer (senão "(sem site)"). Ver `_COMERCIAL_COM_CAMPANHA` em `_SITE`.
+- **Mês anterior:** `/hoje` devolve `mes_anterior` (mesmo dia do mês anterior; dia 31 cai no último dia do mês; até a mesma hora quando é hoje), no lugar de `ano_anterior`. Antes de 01/10/2026 vem `disponivel: false`.
+- **Detalhamento:** cada semana aparece como "28/09 a 04/10", com o cabeçalho "Leads que entraram na semana · em verde, os que já se matricularam" e o texto "N leads na semana · M matrículas".
+- **Campanhas:** a seta ↑/–/↓ continua e o significado ficou no `title` e no `aria-label`.
+- **Rastreio:** `BarrasEmpilhadas` ganhou `horizontal` (`indexAxis: "y"`). A altura cresce com o número de semanas ou meses.
+
+### 2026-12-10 — Campanhas: abas renomeadas
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** Hoje vira **Dashboard**, Funil vira **Detalhamento** e Mídia vira **Campanhas**.
+- **O que não muda:** rotas (`/hoje`, `/funil`, `/midia`), arquivos (`AbaHoje`, `AbaFunil`, `AbaMidia`) e o conteúdo das abas. Só o nome que aparece na tela.
+
+### 2026-12-10 — Campanhas: Evolução por dia no Hoje e barra proporcional nas semanas do Funil
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** o gráfico do Hoje tem que ser de leads **por dia**, não acumulado ao longo do dia, seguindo a referência "Evolução" (métrica, granularidade, atual × período anterior). As barras de leads × matrículas das semanas no Funil estavam erradas: as matrículas apareciam quase do tamanho dos leads.
+- **Hoje:** a rota `/hoje` devolve `evolucao` (uma linha por dia desde 01/10/2026 até o dia mostrado). Os leads contam pelo dia de entrada em BRT e as matrículas pelo `matricula_em`, como RGMs distintos. O card "Evolução" (`Evolucao.tsx`) substitui o gráfico acumulado por hora e os botões Acumulado/Por hora. Métricas: Leads, Matrículas, Leads × Matrículas (dois painéis com o mouse sincronizado e eixo de largura fixa, para os pontos ficarem alinhados) e Conversão (matrículas ÷ leads do mesmo período, não por coorte). Granularidade: Dia (30), Semana (12) ou Mês (12), agrupada no navegador. O período anterior são os N períodos imediatamente antes, tracejados; antes de 01/10/2026 não há dado e a linha some. Quadros de resumo: total, média e pico, com a variação contra o período anterior. Os KPIs do topo (hoje × ontem até a mesma hora) continuam.
+- **Funil:** cada semana virou uma barra só, todas na mesma escala. O comprimento é o total de leads da semana e o trecho verde no começo é a fatia que se matriculou. Saíram as duas barras com escalas próprias, que enganavam.
+- **O que não muda:** "Leads por dia (30 dias)" por origem, maturação de 10 dias, cache de 3 min.
+
+### 2026-12-10 — Campanhas: segunda rodada da Mikami (Hoje, Funil, Mídia, Rastreio, aba Cursos e atendentes)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** reorganizar as abas de Campanhas conforme a lista da Mikami.
+- **Hoje:** a variação fica dentro do card "Ontem". Novos cards "Leads no mês (D-30)" (soma do `por_dia`) e "Ano anterior": a rota `/hoje` devolve `ano_anterior` (mesmo dia um ano antes, até a mesma hora). Antes de 01/10/2027 volta `disponivel: false`, porque o `leads_midia` começa em 01/10/2026. Saíram "Diferença", "Origem dos leads de hoje" e "Origem: hoje × ontem". Entrou "Matrículas por origem" (`matriculas_por_origem`: RGMs com `matricula_em` no dia, pela `origem_ultima`; sem ela, a `origem_lead`). "Conversão por canal" e "Google Ads por site" vieram da Mídia (`Conversao.tsx`, lendo `/midia` sem datas).
+- **Cursos e atendentes:** aba nova com os cards de cursos mais procurados e leads por atendente que saíram do Hoje. Usa a mesma rota `/hoje` e tem o seu próprio seletor de dia.
+- **Funil:** o quadro "Matrículas por canal que converteu" ganhou "Leads gerados" (`leads_por_origem`, pela origem do lead, criados no período) e "Conversão" (matrículas ÷ leads da mesma origem). As definições são diferentes (último toque × origem do lead), então a conversão de um canal pode passar de 100%; o texto do card avisa. O gráfico de barras das semanas virou linhas (barra de leads e barra de matrículas, cada uma na sua escala, mais a conversão), com destaque e dica ao passar o mouse.
+- **Mídia:** "Comercial", "Comercial 2" e "Comercial Cruzeiro" (contact_source `comercial%`) viram **"Indicação de consultor"**, não site (`_site_por`). As campanhas do Google e do Meta trazem `site` (o de mais leads) e `sites` (quantos), mostrados na coluna Site como "Cruzeiro EAD +1". A dimensão Site saiu do seletor.
+- **Rastreio:** filtro Todos, Só campanha e Só orgânico (`&tipo=campanha|organico`, aplicado no servidor aos formulários e aos cliques; clique sem utm nem ref = orgânico). Também vale a chave do cache. Não há mais visão diária: o gráfico agrupa por semana (começa na segunda) ou por mês no navegador. Formulários e cliques no WhatsApp ficaram num quadro só, em 4 séries: formulário e WhatsApp, cada um com campanha e orgânico. Saíram "Matrículas pelo último toque", "Por campanha", as colunas "Com campanha" e "Matrículas" do quadro por site, e "Qualidade do rastreio" (a resposta não traz mais `por_campanha` nem `qualidade`). "Quantos toques até a matrícula" continua e não sofre o filtro.
+- **O que não muda:** regra de rastro e orgânico, maturação de 10 dias, rotas e caches de 3 min.
+
+### 2026-12-10 — Financeiro: comparar ciclos, fechamento mensal, permanência por turma e conciliação parcial
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** comparar até três ciclos; margem, despesas, comissão reportada, resultado mensal e acumulado por ciclo; fechamento mensal com checklist (provisório × conferido); permanência financeira de verdade, pelas turmas e ciclos reais do Dashboard Comercial; conciliação parcial sem duplicar nem sumir receita; separar reportada, recebido e estimado; cobertura nas comparações. Histórico de 6 meses de repasses **não** é obrigatório.
+- **Conciliação parcial:** a estimativa (comissão reportada ainda não recebida) agora desconta só o valor conciliado do pagamento (`GREATEST(reportada − conciliado, 0)`); antes, qualquer conciliação tirava o pagamento inteiro e a diferença sumia. No resumo de conciliação, o que foi conciliado em lançamento reprocessado (não vigente) continua contando, uma vez, pelo pagamento.
+- **Resultado do mês:** cada mês traz `repasse_centavos` (comissão reportada), `repasse_recebido_centavos` (conciliado com caixa confirmado, pelo mês do pagamento), `repasse_a_receber_centavos`, `caixa_no_mes_centavos`, `margem_pct` (resultado ÷ reportada) e `fechamento` (provisorio | conferido | alterado_apos_fechamento). Total do período avisa quando há meses incompletos.
+- **Fechamento:** tabela `fin_fechamento_mes` (sem linha = provisório). `POST /api/financeiro/fechamento/fechar|reabrir` (permissão de regras, motivo, auditoria). Obrigatório: relatório importado, mídia Google+Meta lançada, outras despesas lançadas. Repasse recebido é opcional. A foto dos valores fica gravada; se algo mudar depois, o mês aparece "mudou após conferir".
+- **Comparar ciclos:** `GET /api/financeiro/ciclos/comparar?ciclos=a,b,c` (máx. 3, ciclos do `ciclos_comercial`). Alinha pelo mês do ciclo. O acumulado para no primeiro mês incompleto. A coluna "comparável" soma só os N primeiros meses completos em todos os ciclos.
+- **Permanência financeira:** esperada pelo calendário da turma a partir do 1º pagamento (semestral a cada 6 meses). O `fim_previsto` da turma do Dashboard Comercial é o fim da janela de entrada, não do curso: não encerra a cobrança; paga = pagamento com competência da parcela no mês (rematrícula conta). Cancelada/transferida continua esperada (é a perda); concluída sai. Matrícula sem turma/1º pagamento fica fora da base, com cobertura parcial. Nova tabela "Permanência financeira por turma". A comparação "Semestres" virou "Ciclos": o ciclo da coorte vem do cadastro real; sem ciclo cadastrado, cai no semestre.
+- **O que não muda:** visual e estrutura do módulo; resultado = comissão reportada − despesas; nulo continua desconhecido (nunca zero).
+
+### 2026-12-10 — Financeiro: editar custo e cancelar repasse
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** "tudo q eu colocar tem como excluir ou editar?". Faltavam Editar nos custos e Cancelar no repasse lançado.
+- **Editar custo** (`POST /api/financeiro/custos/<id>/editar`, permissão de regras, motivo obrigatório): corrige valor e/ou competência. Nada é sobrescrito: o custo antigo fica inativo, entra um novo com os mesmos dados e a correção, e a auditoria grava antes/depois. Gasto de mídia do mês (`fonte = midia_mensal`) corrige só o valor; trocar o mês é relançar no Gasto de mídia do mês.
+- **Cancelar repasse** (`POST /api/financeiro/repasses/<id>/cancelar`, permissão de conciliar, motivo obrigatório): situação vira `cancelado` (já prevista no schema) e sai das contas, que só leem `confirmado`. Com alocação ativa não cancela: desfazer a conciliação antes. O índice único de documento passou a ignorar cancelados (`uq_fin_repasse_doc_ativo`), para relançar o mesmo documento certo.
+- **O que não muda:** Desativar custo continua; nada é apagado de verdade no módulo.
+
+### 2026-12-10 — Avaliação Comercial vira o portal "Academia de Polos" (Trilha comercial + Simulações completas + Supervisão)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** juntar na aba Avaliação Comercial a trilha de 5 dias ("Academia Comercial", que estava num site do ChatGPT) e o simulador do Treinamento, **com o visual e as funções iguais** ao portal "Academia de Polos" que o GPT publicou (`academia-de-polos-cruzeiro…chatgpt.site` e `/supervisao.html`).
+- **Decisão (com o usuário):** a trilha passa a morar no **repo Treinamento** (serviço `treinmento`, branch `trilha-comercial`), não no painel. O servidor da trilha no ChatGPT não era acessível e foi refeito lá (`trilha/`, `trilha.py`): progresso por nome + navegador no SQLite, liberação dos dias pelo supervisor e "Atendimento com IA" usando a mesma `OPENAI_API_KEY` da AV03. O painel **não** ganhou chave da OpenAI.
+- **Portal no painel (`templates/simulador/academia.html` e `academia_supervisao.html`):** cópia do HTML/CSS do site do GPT, servida pelo painel (mesma origem), para a Supervisão abrir sem senha.
+  - `GET /simulador/academia` (`simulador_comercial`): cartões **Trilha comercial** ("Acessar treinamento" abre a trilha dentro do portal, com "Abrir trilha em outra aba") e **Simulações completas** ("Acessar simulador" abre a AV03 em outra aba). "Supervisão" no topo só com `simulador_comercial_supervisor`; sem ela, aparece "Cruzeiro do Sul".
+  - `GET /simulador/academia/supervisao` (`simulador_comercial_supervisor`): cartões **Progresso da trilha** (`/simulador/resultados?parte=trilha`) e **Resultados das simulações** (`?parte=simulacoes`), em outra aba como no GPT. Saíram as frases "use as credenciais…": no painel não pede senha.
+- **Tela (`Simulador.tsx`):** só o iframe de `/simulador/academia` ("Abrir em nova aba" abre o portal). As abas da primeira versão deste dia saíram.
+- **Rota (`routes/simulador.py`):** `GET /api/simulador/url` devolve também `trilha` = `<SIMULADOR_URL>/trilha/?nome=<nome do login>` e `academia`. O nome só preenche o campo quando ele está vazio: não é identificação segura. A central repassa também `GET /api/supervisor/trilha` e `POST /api/supervisor/trilha-release`, troca `src="/trilha/` pelo endereço do serviço e troca "Voltar à central" por "Voltar à Supervisão".
+- **O que não muda:** permissões, `SIMULADOR_URL`, `SIMULADOR_SUPERVISOR_PASSWORD` e a AV03. O progresso feito no site do ChatGPT **não** foi migrado. O painel da trilha do GPT (`/supervisao`, com login do ChatGPT) não pôde ser visto; o "Progresso da trilha" é o da central do Treinamento.
+- **Deploy:** primeiro o merge da `trilha-comercial` na `main` do Treinamento (rebuild do `treinmento`), depois o painel.
+- **Testes:** `tests/test_simulador_url.py` (portal, supervisão com/sem permissão, nome na URL, repasse da trilha) e `Simulador.test.tsx`. No Treinamento: `tests/test_trilha.py`.
+
+### 2026-12-10 — Todas as telas ocupam a largura toda (zoom reduzido)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** com zoom reduzido, as telas ficavam presas à esquerda com espaço vazio ao lado (Dashboard, Campanhas e as outras).
+- **Regra:** a largura é da estrutura, não de cada página. Uma regra em `estilo.css` (`.tela-entra :is(.max-w-4xl … .max-w-7xl):not([role="dialog"])`) tira esses limites dentro da área de conteúdo, inclusive nas sub-telas. Modais (`role="dialog"`) e limites pequenos (campos, colunas, avisos `max-w-xl`) ficam como estão.
+- **Página nova:** não precisa de `max-w-*` no container; se puser 4xl a 7xl, a regra anula.
 ### 2026-12-10 — Consultor interno: consultor que só existe no Bwipo ganha um número no lugar do Kommo ID
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** criar logins para consultores novos. Quem não tem conta no Kommo não tinha o que pôr no campo "Kommo user ID", e sem ele a Minha Performance, as metas, as equipes e o PIX não enxergam a pessoa. Em 10/12, 7 consultoras do Bwipo com vendas estavam sem vínculo (Thalyta 53 negócios, Marina 45, Ariadne 38, Luana 38, Jaqueline 37, Dayane 35, Karolaine 35).
