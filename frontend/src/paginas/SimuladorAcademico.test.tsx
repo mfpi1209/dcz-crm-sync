@@ -1,4 +1,4 @@
-import { cleanup, screen, waitFor } from "@testing-library/react";
+import { cleanup, fireEvent, screen, waitFor } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { abrirTela, json } from "../testeTela";
 
@@ -38,10 +38,19 @@ describe("Avaliação Acadêmica", () => {
     expect(quadro.getAttribute("src")).toBe(`${AC}&tema=escuro`);
   });
 
-  it("Resultados abre a central do serviço acadêmico", async () => {
+  it("Resultados abre nesta mesma aba, sem perder o treino, e dá para voltar", async () => {
     abrirAc();
-    const r = await screen.findByRole("link", { name: "Resultados" });
-    expect(r.getAttribute("href")).toBe("/simulador/academico/resultados");
+    const treino = (await screen.findByTitle("Avaliação Acadêmica")) as HTMLIFrameElement;
+    expect(screen.queryByTitle("Resultados da Avaliação Acadêmica")).toBeNull(); // não carrega antes de pedir
+    fireEvent.click(await screen.findByRole("button", { name: "Resultados" }));
+    const res = (await screen.findByTitle("Resultados da Avaliação Acadêmica")) as HTMLIFrameElement;
+    expect(res.getAttribute("src")).toBe("/simulador/academico/resultados?tema=claro");
+    expect(screen.queryByRole("link", { name: "Resultados" })).toBeNull(); // não é mais link para outra aba
+    expect(treino.parentElement?.parentElement?.style.display).toBe("none"); // treino escondido, mas montado
+    expect(document.contains(treino)).toBe(true);
+    fireEvent.click(screen.getByRole("button", { name: "Voltar ao simulador" }));
+    expect(treino.parentElement?.parentElement?.style.display).toBe("block");
+    expect(await screen.findByRole("button", { name: "Resultados" })).toBeTruthy();
   });
 
   it("Resultados só aparece com a permissão", async () => {

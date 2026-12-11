@@ -11,6 +11,8 @@ isto aqui só decide o que aparece no menu.
 """
 from __future__ import annotations
 
+import unicodedata
+
 from dataclasses import dataclass, field
 
 from flask import session
@@ -107,6 +109,19 @@ GRUPOS: dict[str, tuple[str, ...]] = {
 }
 
 
+PAGINAS_POR_CATEGORIA = frozenset({"simulador_academico", "simulador_academico_supervisor"})
+
+
+def paginas_por_categoria(categoria: str) -> set:
+    """Páginas liberadas pela categoria, sem checkbox (Avaliação Acadêmica, 10/12/2026)."""
+    n = unicodedata.normalize("NFD", categoria or "").encode("ascii", "ignore").decode("ascii").strip().lower()
+    if n == "supervisor academico":
+        return {"simulador_academico", "simulador_academico_supervisor"}
+    if n == "academico":
+        return {"simulador_academico"}
+    return set()
+
+
 def carregar_usuario() -> tuple[str, set, str]:
     """Retorna (role, set(pages), categoria) do usuário logado, com fallback seguro."""
     from permissoes import filtrar_financeiro
@@ -148,6 +163,9 @@ def _carregar_usuario() -> tuple[str, set, str]:
     # mesma página `chamados_ti` — lá só verá os chamados de Marketing.
     if "chamados_marketing" in pages:
         pages.add("chamados_ti")
+    # Avaliação Acadêmica (10/12/2026): liberada por categoria, sem marcar checkbox.
+    # Acadêmico e Supervisor Acadêmico veem a aba; só o supervisor vê Resultados.
+    pages |= paginas_por_categoria(categoria)
     # Financeiro: qualquer subpermissão mostra a página (cada aba confere a sua no servidor).
     if any(p.startswith("financeiro_") and p not in ("financeiro_dashboards", "financeiro_simulador") for p in pages):
         pages.add("financeiro")

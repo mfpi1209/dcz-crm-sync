@@ -48,7 +48,7 @@ def tem_alguma_pagina(*paginas: str) -> bool:
     uid = session.get("user_id")
     # Página só de admin (navegacao.SO_ADMIN) não vale para outro perfil, nem gravada
     # em user_permissions: o menu já a esconde e o servidor segue a mesma regra (03/12).
-    from navegacao import SO_ADMIN
+    from navegacao import SO_ADMIN, PAGINAS_POR_CATEGORIA, paginas_por_categoria
     paginas = tuple(p for p in paginas if p not in SO_ADMIN)
     if not uid or not paginas:
         return False
@@ -61,6 +61,11 @@ def tem_alguma_pagina(*paginas: str) -> bool:
             )
             if cur.fetchone() is not None:
                 return True
+            if set(paginas) & PAGINAS_POR_CATEGORIA:
+                cur.execute("SELECT categoria FROM app_users WHERE id = %s", (uid,))
+                r = cur.fetchone()
+                if r and paginas_por_categoria(r[0]) & set(paginas):
+                    return True
             return "dashboard" in paginas and _dashboard_pelo_menu(cur, uid)
     finally:
         conn.close()

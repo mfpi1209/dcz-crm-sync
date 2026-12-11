@@ -221,3 +221,10 @@ def test_repasse_academico_vai_para_o_servico_academico(monkeypatch):
         "/simulador/academico/api/supervisor/release", data=b'{"id":"x"}')
     assert r.status_code == 200
     assert enviados == [("https://acad.example/api/supervisor/release", _basic("segredo-acad"))]
+
+
+def test_paginas_por_categoria_academico():
+    from navegacao import paginas_por_categoria
+    assert paginas_por_categoria("Acadêmico") == {"simulador_academico"}
+    assert paginas_por_categoria("Supervisor Acadêmico") == {"simulador_academico", "simulador_academico_supervisor"}
+    assert paginas_por_categoria("Comercial") == set()
