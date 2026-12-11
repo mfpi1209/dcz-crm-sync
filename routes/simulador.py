@@ -22,6 +22,7 @@ login vai em ?nome= só para preencher o campo da trilha quando ele está vazio.
 """
 import base64
 import os
+from html import escape as html_escape
 from urllib.parse import quote
 
 import requests
@@ -180,6 +181,17 @@ PAGINA_AVALIACAO_ACADEMICA = "05_avaliacao_academica.html?painel=1"
 PERM_RESULTADOS_ACADEMICO = "simulador_academico_supervisor"
 
 
+def _aviso_ac(msg: str):
+    """Erro da central de Resultados como página comum (status 200). O proxy do EasyPanel troca
+    qualquer 502/503 do painel pela página "Service is not reachable" e esconderia o motivo real."""
+    html = ("<!doctype html><meta charset=utf-8><meta name=viewport content='width=device-width,initial-scale=1'>"
+            "<body style='font:16px system-ui,sans-serif;display:grid;place-items:center;min-height:90vh;margin:0;"
+            "background:#0b1623;color:#e6edf6'><div style='max-width:520px;padding:24px;text-align:center'>"
+            "<h2 style='margin:0 0 8px'>Não foi possível abrir os Resultados</h2>"
+            f"<p style='opacity:.85'>{html_escape(msg)}</p></div></body>")
+    return Response(html, content_type="text/html; charset=utf-8", headers={"Cache-Control": "no-store"})
+
+
 def _base_ac() -> str:
     return (current_app.config.get("SIMULADOR_ACADEMICO_URL") or "").rstrip("/")
 
@@ -217,18 +229,15 @@ def api_simulador_academico_url():
 def simulador_academico_resultados():
     erro = _sem_config_ac()
     if erro:
-        return Response(erro, status=503, content_type="text/plain; charset=utf-8")
+        return _aviso_ac(erro)
     try:
         r = requests.get(f"{_base_ac()}/supervisor.html", headers=_auth_ac(), timeout=_TIMEOUT)
     except requests.RequestException:
-        return Response("O simulador não respondeu. Tente de novo em instantes.", status=502,
-                        content_type="text/plain; charset=utf-8")
+        return _aviso_ac("O simulador não respondeu. Tente de novo em instantes.")
     if r.status_code == 401:
-        return Response("A senha do supervisor configurada no painel não confere com a do simulador.",
-                        status=502, content_type="text/plain; charset=utf-8")
+        return _aviso_ac("A senha do supervisor configurada no painel não confere com a do simulador.")
     if r.status_code != 200:
-        return Response("O simulador não entregou a central de resultados.", status=502,
-                        content_type="text/plain; charset=utf-8")
+        return _aviso_ac("O simulador não entregou a central de resultados.")
     html = r.content.decode("utf-8")
     # As chamadas da página vão para o painel, que repassa com a senha; os arquivos (tema, resultado) vêm do serviço.
     html = html.replace("'/api/supervisor/", "'/simulador/academico/api/supervisor/")
@@ -244,11 +253,11 @@ def simulador_academico_resultados():
 def simulador_academico_api_results():
     erro = _sem_config_ac()
     if erro:
-        return jsonify({"error": erro}), 503
+        return jsonify({"error": erro}), 424
     try:
         return _repasse(requests.get(f"{_base_ac()}/api/supervisor/results", headers=_auth_ac(), timeout=_TIMEOUT))
     except requests.RequestException:
-        return jsonify({"error": "O simulador não respondeu."}), 502
+        return jsonify({"error": "O simulador não respondeu."}), 424
 
 
 @simulador_bp.route("/simulador/academico/api/supervisor/<acao>", methods=["POST"])
@@ -258,7 +267,7 @@ def simulador_academico_api_supervisor_post(acao):
         return jsonify({"error": "Não encontrado"}), 404
     erro = _sem_config_ac()
     if erro:
-        return jsonify({"error": erro}), 503
+        return jsonify({"error": erro}), 424
     corpo = request.get_data(cache=False)
     if not corpo or len(corpo) > _MAX_IMPORT:
         return jsonify({"error": "Pedido inválido"}), 400
@@ -266,5 +275,5 @@ def simulador_academico_api_supervisor_post(acao):
         r = requests.post(f"{_base_ac()}/api/supervisor/{acao}", data=corpo, timeout=_TIMEOUT,
                           headers={**_auth_ac(), "Content-Type": "application/json"})
     except requests.RequestException:
-        return jsonify({"error": "O simulador não respondeu."}), 502
+        return jsonify({"error": "O simulador não respondeu."}), 424
     return _repasse(r)

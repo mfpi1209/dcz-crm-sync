@@ -205,7 +205,7 @@ def test_permissoes_de_resultados_nao_se_misturam(monkeypatch):
 
 def test_resultados_academicos_sem_senha_avisam(monkeypatch):
     r = _cliente_acad(monkeypatch, {"simulador_academico_supervisor"}, senha=None).get("/simulador/academico/resultados")
-    assert r.status_code == 503
+    assert r.status_code == 200   # nunca 502/503: o EasyPanel esconde o motivo atrás de "Service is not reachable"
     assert "SIMULADOR_ACADEMICO_SUPERVISOR_PASSWORD" in r.get_data(as_text=True)
 
 
@@ -228,3 +228,16 @@ def test_paginas_por_categoria_academico():
     assert paginas_por_categoria("Acadêmico") == {"simulador_academico"}
     assert paginas_por_categoria("Supervisor Acadêmico") == {"simulador_academico", "simulador_academico_supervisor"}
     assert paginas_por_categoria("Comercial") == set()
+
+
+def test_resultados_academicos_falha_do_servico_vira_pagina_legivel(monkeypatch):
+    monkeypatch.setattr(simulador.requests, "get", lambda *a, **k: _Resp(401, b"", "text/plain"))
+    r = _cliente_acad(monkeypatch, {"simulador_academico_supervisor"}).get("/simulador/academico/resultados")
+    assert r.status_code == 200 and "não confere" in r.get_data(as_text=True)
+
+    def cai(*a, **k):
+        raise simulador.requests.ConnectionError()
+
+    monkeypatch.setattr(simulador.requests, "get", cai)
+    r = _cliente_acad(monkeypatch, {"simulador_academico_supervisor"}).get("/simulador/academico/resultados")
+    assert r.status_code == 200 and "não respondeu" in r.get_data(as_text=True)
