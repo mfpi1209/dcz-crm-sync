@@ -131,9 +131,10 @@ const crosshair: Plugin<"line"> = {
  * Um painel da Evolução: período atual (linha cheia com área) e anterior (tracejada).
  * `foco` sincroniza o mouse entre os painéis: o painel ao lado mostra o mesmo ponto.
  */
-export function PainelEvolucao({ rotulos, atual, anterior, cor, nome, formato, rotulosAnteriores, foco, aoFocar, descricao }: {
+export function PainelEvolucao({ rotulos, atual, anterior, cor, nome, formato, formatoEixo, rotulosAnteriores, foco, aoFocar, descricao }: {
   rotulos: string[]; atual: (number | null)[]; anterior: (number | null)[]; cor: string; nome: string;
-  formato: (v: number) => string; rotulosAnteriores: (string | null)[]; foco: number | null; aoFocar: (i: number | null) => void; descricao: string;
+  /** formatoEixo: versão curta para o eixo (a largura do eixo é fixa para alinhar os painéis). */
+  formato: (v: number) => string; formatoEixo?: (v: number) => string; rotulosAnteriores: (string | null)[]; foco: number | null; aoFocar: (i: number | null) => void; descricao: string;
 }) {
   const tela = useRef<HTMLCanvasElement>(null);
   const grafico = useRef<Chart<"line"> | null>(null);
@@ -174,14 +175,14 @@ export function PainelEvolucao({ rotulos, atual, anterior, cor, nome, formato, r
           },
         },
         // Largura fixa do eixo: os painéis empilhados ficam alinhados ponto a ponto.
-        scales: { ...ax, y: { ...ax.y, afterFit: (e) => { e.width = 52; }, ticks: { ...ax.y.ticks, maxTicksLimit: 4, callback: (v) => formato(Number(v)) } } },
+        scales: { ...ax, y: { ...ax.y, afterFit: (e) => { e.width = 52; }, ticks: { ...ax.y.ticks, maxTicksLimit: 4, callback: (v) => (formatoEixo ?? formato)(Number(v)) } } },
       },
       plugins: [crosshair],
     });
     grafico.current = g;
     tela.current.onmouseleave = () => focar.current(null);
     return () => { g.destroy(); grafico.current = null; };
-  }, [rotulos, atual, anterior, cor, nome, formato, rotulosAnteriores, tema]);
+  }, [rotulos, atual, anterior, cor, nome, formato, formatoEixo, rotulosAnteriores, tema]);
   useEffect(() => {
     const g = grafico.current;
     if (!g || !g.setActiveElements) return;

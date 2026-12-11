@@ -179,11 +179,13 @@ def hoje(cur, agora: datetime, dia: date | None = None) -> dict:
          "matriculas": ev_mat.get(INICIO_DADOS + timedelta(days=i), 0)}
         for i in range(max((dia_hoje - INICIO_DADOS).days + 1, 0))
     ]
+    investimento = _investimento_dia(cur, evolucao, dia_hoje)
 
     return {
         "dia": dia_hoje.isoformat(),
         "mes_anterior": mes_anterior,
         "evolucao": evolucao,
+        "investimento_meta": investimento,
         "e_hoje": e_hoje,
         "por_hora": total,
         "por_dia": por_dia,
@@ -192,6 +194,129 @@ def hoje(cur, agora: datetime, dia: date | None = None) -> dict:
         "recebidos_por_atendente": recebidos,
         "fila": fila,
         "mediana_primeiro_contato": med,
+    }
+
+
+# ---------------------------------------------------------------------------
+# Investimento da Meta (tabela meta_ads_insights, job services.meta_ads)
+# ---------------------------------------------------------------------------
+
+SEM_INVESTIMENTO = {"disponivel": False, "motivo": "o gasto da Meta ainda não foi sincronizado (META_ADS_TOKEN)"}
+
+
+def _tem_meta_ads(cur) -> bool:
+    cur.execute("SELECT to_regclass('meta_ads_insights') IS NOT NULL")
+    r = cur.fetchone()
+    return bool(r and r[0])
+
+
+def _div(a, b) -> float | None:
+    return round(a / b, 2) if b else None
+
+
+def _investimento_dia(cur, evolucao: list[dict], dia: date) -> dict:
+    """Põe gasto_meta e leads_meta (leads do CRM com origem Meta) em cada dia da evolução; devolve o card do dia."""
+    if not _tem_meta_ads(cur):
+        return dict(SEM_INVESTIMENTO)
+    cur.execute(
+        "SELECT dia, sum(gasto), sum(conversas), max(sincronizado_em) FROM meta_ads_insights "
+        "WHERE dia BETWEEN %s AND %s GROUP BY dia",
+        (INICIO_DADOS, dia),
+    )
+    gasto, conversas, atualizado = {}, {}, None
+    for d, g, c, s in cur.fetchall():
+        gasto[d], conversas[d] = float(g or 0), int(c or 0)
+        atualizado = max(atualizado, s) if atualizado and s else (s or atualizado)
+    cur.execute(
+        f"""
+        SELECT {_LOCAL}::date AS dia, count(*) FROM leads_midia
+        WHERE NOT cancelado AND origem_lead = 'meta' AND {_LOCAL}::date BETWEEN %s AND %s
+        GROUP BY 1
+        """,
+        (INICIO_DADOS, dia),
+    )
+    leads = {d: int(n) for d, n in cur.fetchall()}
+    for e in evolucao:
+        d = date.fromisoformat(e["dia"])
+        e["gasto_meta"] = round(gasto.get(d, 0.0), 2)
+        e["leads_meta"] = leads.get(d, 0)
+    ontem = dia - timedelta(days=1)
+    g, l = gasto.get(dia, 0.0), leads.get(dia, 0)
+    return {
+        "disponivel": True, "dia": dia.isoformat(), "gasto": round(g, 2), "gasto_ontem": round(gasto.get(ontem, 0.0), 2),
+        "leads_meta": l, "conversas": conversas.get(dia, 0), "custo_lead": _div(g, l),
+        "atualizado_em": atualizado.isoformat() if atualizado else None,
+    }
+
+
+def _soma_inv(a: dict, b: dict) -> dict:
+    return {k: round(a.get(k, 0) + b.get(k, 0), 2) if k.startswith("gasto") else a.get(k, 0) + b.get(k, 0)
+            for k in ("gasto", "gasto_maduras", "impressoes", "cliques", "conversas", "leads_meta")}
+
+
+def _investimento_midia(cur, per: dict, meta: dict) -> dict:
+    """Gasto da Meta no período ligado às linhas da aba Campanhas (anúncio pelo id; conjunto e campanha pelo nome).
+
+    Custo por lead = gasto do período ÷ leads do período (maduras + maturando).
+    Custo por matrícula = gasto das semanas maduras ÷ matrículas dessas semanas (as recentes ainda não tiveram tempo).
+    Anúncio, conjunto ou campanha que gastou e não trouxe lead entra na lista com zero leads.
+    """
+    if not _tem_meta_ads(cur) or not per.get("ini"):
+        return dict(SEM_INVESTIMENTO)
+    cur.execute(
+        """
+        SELECT ad_id, (array_agg(ad_nome ORDER BY dia DESC))[1], (array_agg(conjunto_nome ORDER BY dia DESC))[1],
+               (array_agg(campanha_nome ORDER BY dia DESC))[1], sum(gasto),
+               COALESCE(sum(gasto) FILTER (WHERE dia BETWEEN %s::date AND %s::date), 0),
+               sum(impressoes), sum(cliques), sum(conversas), sum(leads_meta), max(sincronizado_em)
+        FROM meta_ads_insights WHERE dia BETWEEN %s AND %s
+        GROUP BY ad_id
+        """,
+        (per.get("maduras_ini"), per.get("maduras_fim"), per["ini"], per["fim"]),
+    )
+    por = {"por_anuncio": {}, "por_conjunto": {}, "por_campanha": {}}
+    nomes, total, atualizado = {}, {}, None
+    for ad, nome, conj, camp, g, gm, imp, cli, conv, lm, sinc in cur.fetchall():
+        inv = {"gasto": float(g or 0), "gasto_maduras": float(gm or 0), "impressoes": int(imp or 0),
+               "cliques": int(cli or 0), "conversas": int(conv or 0), "leads_meta": int(lm or 0)}
+        nomes[ad] = nome
+        for dim, chave in (("por_anuncio", ad), ("por_conjunto", conj or "(sem conjunto)"), ("por_campanha", camp or "(sem campanha)")):
+            por[dim][chave] = _soma_inv(por[dim].get(chave, {}), inv)
+        total = _soma_inv(total, inv)
+        atualizado = max(atualizado, sinc) if atualizado and sinc else (sinc or atualizado)
+
+    def _custos(item: dict, inv: dict) -> None:
+        leads = item["maduras"]["leads"] + item["maturando"]["leads"]
+        item["investimento"] = {**inv, "custo_lead": _div(inv["gasto"], leads),
+                                "custo_matricula": _div(inv["gasto_maduras"], item["maduras"]["matriculas"])}
+
+    for dim, mapa in por.items():
+        itens = meta.get(dim, [])
+        vistos = set()
+        for item in itens:
+            if dim == "por_anuncio" and nomes.get(item["chave"]):
+                item["nome"] = nomes[item["chave"]]
+            if item["chave"] in mapa:
+                vistos.add(item["chave"])
+                _custos(item, mapa[item["chave"]])
+        for chave, inv in mapa.items():
+            if chave not in vistos and inv["gasto"] > 0:
+                novo = {"chave": chave, "maduras": dict(_VAZIO), "maturando": dict(_VAZIO), "sem_lead": True}
+                if dim == "por_anuncio" and nomes.get(chave):
+                    novo["nome"] = nomes[chave]
+                _custos(novo, inv)
+                itens.append(novo)
+        meta[dim] = itens
+
+    camp = meta.get("por_campanha", [])
+    leads = sum(i["maduras"]["leads"] + i["maturando"]["leads"] for i in camp)
+    leads_mad = sum(i["maduras"]["leads"] for i in camp)
+    mat = sum(i["maduras"]["matriculas"] for i in camp)
+    return {
+        "disponivel": True, **{k: (round(v, 2) if isinstance(v, float) else v) for k, v in total.items()},
+        "leads_crm": leads, "leads_crm_maduras": leads_mad, "matriculas_maduras": mat,
+        "custo_lead": _div(total.get("gasto", 0), leads), "custo_matricula": _div(total.get("gasto_maduras", 0), mat),
+        "atualizado_em": atualizado.isoformat() if atualizado else None,
     }
 
 
@@ -597,6 +722,8 @@ def midia(cur, hoje: date, semanas: int = 12, ini_dia: date | None = None, fim_d
         "por_modalidade": _agregar(m, 6, hoje, _SEM_MODALIDADE),
         "por_site": _agregar(m, 7, hoje, _SEM_SITE),
     }
+    per = periodo(hoje, semanas, ini_dia, fim_dia)
+    meta["investimento"] = _investimento_midia(cur, per, meta)
 
     w = _consulta(cur, "ref IS NOT NULL AND ref <> ''", ("ref", curso, modal), ini, fim)
     whatsapp = {
@@ -610,5 +737,4 @@ def midia(cur, hoje: date, semanas: int = 12, ini_dia: date | None = None, fim_d
     }
     c = _consulta(cur, "TRUE", ("COALESCE(origem_lead, 'pendente')",), ini, fim)
     por_canal = _agregar(c, 1, hoje)
-    return {"google": google, "meta": meta, "whatsapp_site": whatsapp, "por_canal": por_canal,
-            "periodo": periodo(hoje, semanas, ini_dia, fim_dia)}
+    return {"google": google, "meta": meta, "whatsapp_site": whatsapp, "por_canal": por_canal, "periodo": per}

@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
 import {
+  fmtReais,
   agruparPorPeriodo, entradasPorDia, evolucaoPorGrao, inicioPeriodo, valorMetrica,
   filtrar, filtrarPorTexto, fmtDataHora, fmtPct, infoOrigem, linhasConversao, ordenar, ordenarConferencia, origensHoje, rankingCursos, resumoConferencia, resumoHoje, tomConversao, totaisCanal,
 } from "./calculo";
@@ -133,8 +134,23 @@ describe("Evolução da aba Hoje", () => {
     expect(curto.anterior[20]?.inicio).toBe("2026-10-01");
   });
   it("conversão em % sobre os leads do mesmo período", () => {
-    expect(valorMetrica({ rotulo: "", inicio: "", leads: 20, matriculas: 3 }, "conversao")).toBe(15);
-    expect(valorMetrica({ rotulo: "", inicio: "", leads: 0, matriculas: 3 }, "conversao")).toBeNull();
+    expect(valorMetrica({ rotulo: "", inicio: "", leads: 20, matriculas: 3, gasto: 0, leads_meta: 0 }, "conversao")).toBe(15);
+    expect(valorMetrica({ rotulo: "", inicio: "", leads: 0, matriculas: 3, gasto: 0, leads_meta: 0 }, "conversao")).toBeNull();
     expect(valorMetrica(null, "leads")).toBeNull();
+  });
+  it("custo por lead Meta = gasto ÷ leads Meta do período; o gasto soma por semana", () => {
+    expect(valorMetrica({ rotulo: "", inicio: "", leads: 50, matriculas: 1, gasto: 300, leads_meta: 12 }, "custo_lead")).toBe(25);
+    expect(valorMetrica({ rotulo: "", inicio: "", leads: 50, matriculas: 1, gasto: 300, leads_meta: 0 }, "custo_lead")).toBeNull();
+    const semanas = evolucaoPorGrao([
+      { dia: "2026-12-07", leads: 1, matriculas: 0, gasto_meta: 100.5, leads_meta: 2 },
+      { dia: "2026-12-08", leads: 1, matriculas: 0, gasto_meta: 50, leads_meta: 3 },
+    ], "semana").atual;
+    const sem = semanas[semanas.length - 1];
+    expect([sem.gasto, sem.leads_meta]).toEqual([150.5, 5]);
+  });
+  it("fmtReais", () => {
+    expect(fmtReais(1234.5)).toMatch(/1\.234,50/);
+    expect(fmtReais(1234.5, true)).toMatch(/1\.235$/);
+    expect(fmtReais(null)).toBe("—");
   });
 });

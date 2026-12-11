@@ -434,6 +434,8 @@ from services.leads_midia import register_leads_midia_job
 register_leads_midia_job(scheduler)
 from services.entradas_site import register_entradas_site_job
 register_entradas_site_job(scheduler)
+from services.meta_ads import register_meta_ads_job
+register_meta_ads_job(scheduler)
 from services.kommo_leads_dia import register_job as register_kommo_leads_dia_job
 register_kommo_leads_dia_job(scheduler)
 from services.leads_rgm import register_job as register_leads_rgm_job

@@ -79,11 +79,18 @@ export function tomConversao(taxa: number | null, media: number | null): Tom | n
   return "ruim";
 }
 
-export type Coluna = "chave" | "leads" | "matriculas" | "taxa" | "maturando";
+export type Coluna = "chave" | "leads" | "matriculas" | "taxa" | "maturando" | "gasto" | "custo_lead" | "custo_matricula";
+
+const REAIS = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL" });
+const REAIS_INTEIRO = new Intl.NumberFormat("pt-BR", { style: "currency", currency: "BRL", maximumFractionDigits: 0 });
+/** R$ com centavos; `inteiro` para valores grandes em cartões e eixos. null/undefined = "—". */
+export const fmtReais = (v: number | null | undefined, inteiro = false) =>
+  v == null || !Number.isFinite(v) ? "—" : (inteiro ? REAIS_INTEIRO : REAIS).format(v);
 
 function valor(i: ItemMidia, c: Coluna): number | string {
-  if (c === "chave") return i.chave;
+  if (c === "chave") return i.nome ?? i.chave;
   if (c === "maturando") return i.maturando.leads;
+  if (c === "gasto" || c === "custo_lead" || c === "custo_matricula") return i.investimento?.[c] ?? -1;
   return i.maduras[c] ?? -1;
 }
 
@@ -100,7 +107,7 @@ const semAcento = (s: string) => s.normalize("NFD").replace(/[̀-ͯ]/g, "").toLo
 
 export function filtrar(itens: ItemMidia[], busca: string): ItemMidia[] {
   const b = semAcento(busca.trim());
-  return b ? itens.filter((i) => semAcento(i.chave).includes(b)) : itens;
+  return b ? itens.filter((i) => semAcento(`${i.chave} ${i.nome ?? ""}`).includes(b)) : itens;
 }
 
 export function resumoConferencia(itens: { ok: boolean | null }[]) {
@@ -214,17 +221,23 @@ export function entradasPorDia(
 
 /** Evolução (aba Hoje): grão, quantos períodos mostrar e a série do período anterior alinhada. */
 export type GraoEvolucao = "dia" | "semana" | "mes";
-export type MetricaEvolucao = "leads" | "matriculas" | "leads_matriculas" | "conversao";
+export type MetricaEvolucao = "leads" | "matriculas" | "leads_matriculas" | "conversao" | "gasto" | "custo_lead";
+/** Métricas de cada ponto: gasto = investimento na Meta; custo_lead = gasto ÷ leads do CRM com origem Meta. */
+export type ValorEvolucao = "leads" | "matriculas" | "conversao" | "gasto" | "custo_lead";
 export const PERIODOS_EVOLUCAO: Record<GraoEvolucao, number> = { dia: 30, semana: 12, mes: 12 };
 
-export interface PontoEvolucao { rotulo: string; inicio: string; leads: number; matriculas: number }
+export interface PontoEvolucao { rotulo: string; inicio: string; leads: number; matriculas: number; gasto: number; leads_meta: number }
 
 /** Agrupa a série diária no grão e devolve os últimos N períodos e os N anteriores (null onde não há dado). */
-export function evolucaoPorGrao(dias: { dia: string; leads: number; matriculas: number }[], grao: GraoEvolucao) {
+export function evolucaoPorGrao(
+  dias: { dia: string; leads: number; matriculas: number; gasto_meta?: number; leads_meta?: number }[], grao: GraoEvolucao,
+) {
   const grupos: PontoEvolucao[] = grao === "dia"
-    ? dias.map((d) => ({ rotulo: `${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}`, inicio: d.dia, leads: d.leads, matriculas: d.matriculas }))
-    : agruparPorPeriodo(dias.map((d) => ({ dia: d.dia, valores: { leads: d.leads, matriculas: d.matriculas } })), grao)
-      .map((g) => ({ rotulo: g.rotulo, inicio: g.inicio, leads: g.valores.leads ?? 0, matriculas: g.valores.matriculas ?? 0 }));
+    ? dias.map((d) => ({ rotulo: `${d.dia.slice(8, 10)}/${d.dia.slice(5, 7)}`, inicio: d.dia, leads: d.leads, matriculas: d.matriculas,
+      gasto: d.gasto_meta ?? 0, leads_meta: d.leads_meta ?? 0 }))
+    : agruparPorPeriodo(dias.map((d) => ({ dia: d.dia, valores: { leads: d.leads, matriculas: d.matriculas, gasto: d.gasto_meta ?? 0, leads_meta: d.leads_meta ?? 0 } })), grao)
+      .map((g) => ({ rotulo: g.rotulo, inicio: g.inicio, leads: g.valores.leads ?? 0, matriculas: g.valores.matriculas ?? 0,
+        gasto: g.valores.gasto ?? 0, leads_meta: g.valores.leads_meta ?? 0 }));
   const n = PERIODOS_EVOLUCAO[grao];
   const atual = grupos.slice(-n);
   const fim = grupos.length - atual.length;
@@ -236,8 +249,9 @@ export function evolucaoPorGrao(dias: { dia: string; leads: number; matriculas: 
 }
 
 /** Valor da métrica num ponto (conversão em %: matrículas ÷ leads do mesmo período). */
-export function valorMetrica(p: PontoEvolucao | null, m: "leads" | "matriculas" | "conversao"): number | null {
+export function valorMetrica(p: PontoEvolucao | null, m: ValorEvolucao): number | null {
   if (!p) return null;
   if (m === "conversao") return p.leads ? (p.matriculas / p.leads) * 100 : null;
+  if (m === "custo_lead") return p.leads_meta ? p.gasto / p.leads_meta : null;
   return p[m];
 }

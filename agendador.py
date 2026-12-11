@@ -47,6 +47,7 @@ JOBS_DO_WORKER = frozenset({
     "assistente_referencias",         # tabela assistente_referencias (CSV gzip para a análise de planilhas)
     "bwipo_contact_ads",             # origem dos contatos (Meta/Google) → bwipo_contact_ads
     "leads_midia",                   # tabela leads_midia no banco google_ads (painel Campanhas)
+    "meta_ads",                      # gasto da Meta por dia e anúncio → meta_ads_insights (banco google_ads)
     "entradas_site",                 # copia campanhas_google (Supabase) para entradas_site, banco google_ads (aba Rastreio)
     "kommo_leads_dia",               # tabela kommo_leads_dia
     "mv_leads_rgm",                  # cria/refaz a cópia indexada (o site confere com mv_leads_rgm_site)

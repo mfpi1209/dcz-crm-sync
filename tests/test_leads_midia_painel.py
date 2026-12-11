@@ -476,3 +476,58 @@ def test_campanha_traz_o_site_principal():
     rows = [(date(2026, 11, 2), "camp", "c", "m", "Cruzeiro EAD", 10, 1), (date(2026, 11, 2), "camp", "c", "m", "Eduit", 3, 0)]
     itens = lp._com_site(lp._agregar(rows, 1, HOJE_M), rows, 1, 4)
     assert (itens[0]["site"], itens[0]["sites"]) == ("Cruzeiro EAD", 2)
+
+
+# ---------------------------------------------------------------- Investimento da Meta
+
+_INV_ROWS = [
+    # ad_id, ad_nome, conjunto, campanha, gasto, gasto_maduras, impressoes, cliques, conversas, leads_meta, sinc
+    ("ad1", "Vídeo ADM", "S1", "C1", 300.0, 200.0, 10000, 200, 40, 5, datetime(2026, 12, 9, 10, tzinfo=BRT)),
+    ("ad9", "Sem lead", "Conj Z", "Camp Z", 50.0, 50.0, 2000, 10, 0, 0, datetime(2026, 12, 9, 11, tzinfo=BRT)),
+]
+
+
+def test_midia_sem_tabela_da_meta_diz_que_nao_ha_investimento():
+    inv = lp.midia(_Cur([]), HOJE_M)["meta"]["investimento"]
+    assert inv["disponivel"] is False and "META_ADS_TOKEN" in inv["motivo"]
+
+
+def test_midia_liga_o_gasto_ao_anuncio_conjunto_e_campanha():
+    cur = _Cur([("to_regclass('meta_ads_insights')", [(True,)]), ("FROM meta_ads_insights WHERE dia BETWEEN", _INV_ROWS),
+                ("origem_lead = 'meta'", _meta_rows())])
+    meta = lp.midia(cur, HOJE_M)["meta"]
+    camp = {i["chave"]: i for i in meta["por_campanha"]}
+    x = camp["C1"]  # 18 leads maduros, 2 matrículas
+    assert x["maduras"]["leads"] == 18 and x["maduras"]["matriculas"] == 2
+    assert (x["investimento"]["gasto"], x["investimento"]["custo_lead"], x["investimento"]["custo_matricula"]) == (300.0, 16.67, 100.0)
+    assert {i["chave"]: i for i in meta["por_conjunto"]}["S1"]["investimento"]["gasto"] == 300.0
+    assert "investimento" not in {i["chave"]: i for i in meta["por_conjunto"]}["S2"]
+    # gastou e não trouxe lead: aparece com zero leads
+    z = camp["Camp Z"]
+    assert z["sem_lead"] and z["maduras"]["leads"] == 0 and z["investimento"]["custo_lead"] is None
+    anuncios = {i["chave"]: i for i in meta["por_anuncio"]}
+    assert anuncios["ad9"]["nome"] == "Sem lead" and anuncios["ad1"]["nome"] == "Vídeo ADM"
+    inv = meta["investimento"]
+    assert inv["disponivel"] and inv["gasto"] == 350.0 and inv["gasto_maduras"] == 250.0 and inv["conversas"] == 40
+    assert inv["leads_crm"] == 18 and inv["matriculas_maduras"] == 2
+    assert (inv["custo_lead"], inv["custo_matricula"]) == (19.44, 125.0)
+    assert inv["atualizado_em"].startswith("2026-12-09T11")
+
+
+def test_hoje_traz_gasto_por_dia_e_o_card_do_dia():
+    cur = _Cur([
+        ("to_regclass('meta_ads_insights')", [(True,)]),
+        ("FROM meta_ads_insights", [(date(2026, 10, 2), 100.0, 9, datetime(2026, 10, 3, 8, tzinfo=BRT)),
+                                    (date(2026, 10, 3), 40.0, 3, datetime(2026, 10, 3, 9, tzinfo=BRT))]),
+        ("origem_lead = 'meta' AND", [(date(2026, 10, 3), 8)]),
+    ])
+    r = lp.hoje(cur, datetime(2026, 10, 3, 9, 30, tzinfo=lp.BRT))
+    assert [e["gasto_meta"] for e in r["evolucao"]] == [0, 100.0, 40.0]
+    assert r["evolucao"][2]["leads_meta"] == 8
+    inv = r["investimento_meta"]
+    assert (inv["gasto"], inv["gasto_ontem"], inv["leads_meta"], inv["custo_lead"]) == (40.0, 100.0, 8, 5.0)
+
+
+def test_hoje_sem_tabela_da_meta():
+    r = lp.hoje(_Cur([]), datetime(2026, 10, 3, 9, 30, tzinfo=lp.BRT))
+    assert r["investimento_meta"]["disponivel"] is False and "gasto_meta" not in r["evolucao"][0]

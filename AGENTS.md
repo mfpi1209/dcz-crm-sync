@@ -4,6 +4,14 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-11 — Campanhas: investimento da Meta (gasto, custo por lead e por matrícula)
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** puxar da API da Meta (token `ads_read` da BM) o que dá sobre as campanhas e cruzar com leads e matrículas: tabela, colunas na aba Campanhas e card/gráfico no Dashboard. Sem job de "últimos 3 dias".
+- **Regra:** `services/meta_ads.py` copia da Marketing API (Graph, `META_GRAPH_VERSION`, padrão v27.0) os insights por **dia × anúncio** para `meta_ads_insights` (banco google_ads): gasto, impressões, alcance, cliques, cliques no link, conversas iniciadas (`onsite_conversion.messaging_conversation_started_7d`) e leads da Meta (`lead`), com ids e nomes de anúncio, conjunto e campanha. Job `meta_ads` (worker) de hora em hora: busca do último dia gravado até hoje (sem nada gravado, desde 01/10/2026, em blocos de 31 dias). Variáveis: `META_ADS_TOKEN` (só no EasyPanel/.env, enviado no cabeçalho Authorization, nunca em log), `META_AD_ACCOUNT_ID` (padrão `act_346197375123077`, aceita lista), `META_ADS_JOB=0` desliga. Sem token o job nem agenda e as telas escondem o investimento.
+  - **Aba Campanhas (Meta):** card "Investimento no período" e colunas Gasto, Custo/lead, Custo/matrícula em Campanha, Conjunto e Anúncio. Anúncio liga por `meta_ad_id`; conjunto e campanha, pelo nome. Custo/lead = gasto do período ÷ leads do período (maduros + maturando). Custo/matrícula = gasto das semanas maduras ÷ matrículas delas. O que gastou e não trouxe lead entra com "sem lead". Anúncio mostra o nome (busca acha por nome ou id).
+  - **Dashboard:** card "Investimento Meta hoje" (contra ontem, custo por lead do dia) e métricas "Investimento Meta" e "Custo por lead Meta" no gráfico Evolução (`evolucao[].gasto_meta` e `leads_meta`).
+- **O que não muda:** leads, matrículas e conversão (o gasto só é somado ao lado). Campanha renomeada na Meta depois do clique pode não casar pelo nome.
+
 ### 2026-12-11 — Campanhas: Orgânico aberto por onde a pessoa entrou
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** mostrar alguma informação dentro de Orgânico, como foi feito com Google Ads e Outras.

@@ -1,7 +1,7 @@
 import { useQuery } from "@tanstack/react-query";
 import { useMemo, useState } from "react";
 import { api } from "../../api";
-import { fmtNum, resumoHoje } from "./calculo";
+import { fmtNum, fmtReais, resumoHoje } from "./calculo";
 import { CartoesConversao } from "./Conversao";
 import { Evolucao } from "./Evolucao";
 import type { Hoje, Midia } from "./tipos";
@@ -33,6 +33,7 @@ export function AbaHoje() {
 
   const hora = Math.max((d.por_hora.hoje?.length ?? 1) - 1, 0);
   const mes = d.mes_anterior;
+  const inv = d.investimento_meta?.disponivel ? d.investimento_meta : null;
 
   const seletorDia = (
     <div className="flex flex-wrap items-center gap-3 text-sm" data-testid="hoje-seletor">
@@ -54,7 +55,7 @@ export function AbaHoje() {
   return (
     <div className="flex flex-col gap-4">
       {seletorDia}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className={`grid grid-cols-2 ${inv ? "lg:grid-cols-5" : "lg:grid-cols-4"} gap-4`}>
         <Kpi rotulo={passado ? `Leads em ${nomeDia}` : "Leads hoje"} icone="person_add" destaque="var(--grafico-novos)" valor={fmtNum(resumo.hoje)} testid="hoje-total" sub={passado ? "o dia inteiro" : `acumulado até as ${hora}h`} />
         <Kpi rotulo={nomeAntes} icone="history" valor={resumo.ontem == null ? "—" : fmtNum(resumo.ontem)} testid="hoje-ontem"
           sub={<span className="flex items-center gap-1.5"><Variacao pct={resumo.variacaoPct} compacta testid="hoje-variacao" /><span>{passado ? "contra o dia inteiro" : `contra ontem até as ${hora}h`}</span></span>} />
@@ -65,6 +66,14 @@ export function AbaHoje() {
           sub={mes?.disponivel
             ? <span className="flex items-center gap-1.5"><Variacao pct={mes.total ? ((resumo.hoje - mes.total) / mes.total) * 100 : null} compacta /><span>{`mesmo dia, ${ddmm(mes.dia)}${passado ? "" : ` até as ${hora}h`}`}</span></span>
             : (mes?.motivo ?? "sem dados do mês anterior")} />
+        {inv && (
+          <Kpi rotulo={passado ? `Investimento Meta em ${nomeDia}` : "Investimento Meta hoje"} icone="payments" destaque="var(--canal-meta)" testid="hoje-investimento"
+            valor={fmtReais(inv.gasto, inv.gasto >= 1000)}
+            sub={<span className="flex flex-col whitespace-normal" data-testid="hoje-investimento-sub">
+              <span className="flex items-center gap-1.5"><Variacao pct={inv.gasto_ontem ? ((inv.gasto - inv.gasto_ontem) / inv.gasto_ontem) * 100 : null} compacta /><span>contra {nomeAntes.toLowerCase()} ({fmtReais(inv.gasto_ontem, inv.gasto_ontem >= 1000)})</span></span>
+              <span>{inv.custo_lead != null ? `${fmtReais(inv.custo_lead)} por lead · ${fmtNum(inv.leads_meta)} leads Meta` : "sem lead Meta no CRM ainda"}</span>
+            </span>} />
+        )}
       </div>
 
       <Evolucao dias={d.evolucao ?? []} acao={!passado && <span className="text-xs" style={corTexto2}>Atualizado às {hhmm(q.dataUpdatedAt)} · a cada 15 min</span>} />

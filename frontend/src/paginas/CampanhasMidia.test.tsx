@@ -146,13 +146,32 @@ const RASTREIO = {
   tipo: "todos",
 };
 
-function abrir(admin = true) {
+const INV = (gasto: number, gm: number, cl: number | null, cm: number | null) => ({
+  gasto, gasto_maduras: gm, impressoes: 1000, cliques: 20, conversas: 5, leads_meta: 2, custo_lead: cl, custo_matricula: cm,
+});
+const HOJE_INV = {
+  ...HOJE,
+  evolucao: HOJE.evolucao.map((e, i) => ({ ...e, gasto_meta: 100 + i, leads_meta: 4 })),
+  investimento_meta: { disponivel: true, dia: "2026-12-10", gasto: 180.5, gasto_ontem: 150, leads_meta: 10, conversas: 12, custo_lead: 18.05, atualizado_em: "2026-12-10T12:00:00-03:00" },
+};
+const MIDIA_INV = {
+  ...MIDIA,
+  meta: {
+    ...MIDIA.meta,
+    por_anuncio: [{ ...it_("120001", 10, 1), nome: "Vídeo ADM", investimento: INV(300, 200, 30, 200) },
+      { ...it_("120009", 0, 0), nome: "Carrossel Pós", sem_lead: true, investimento: INV(50, 50, null, null) }],
+    por_campanha: [{ ...it_("meta-c", 10, 1), investimento: INV(350, 250, 35, 250) }],
+    investimento: { disponivel: true, ...INV(350, 250, 35, 250), leads_crm: 10, leads_crm_maduras: 10, matriculas_maduras: 1, atualizado_em: "2026-12-10T12:00:00-03:00" },
+  },
+};
+
+function abrir(admin = true, hoje: object = HOJE, midia: object = MIDIA) {
   return abrirTela(
     "campanhas_midia",
     (c: Chamada) => {
-      if (c.url.startsWith("/api/campanhas-midia/hoje")) return json(HOJE);
+      if (c.url.startsWith("/api/campanhas-midia/hoje")) return json(hoje);
       if (c.url.startsWith("/api/campanhas-midia/funil")) return json(FUNIL);
-      if (c.url.startsWith("/api/campanhas-midia/midia")) return json(MIDIA);
+      if (c.url.startsWith("/api/campanhas-midia/midia")) return json(midia);
       if (c.url.startsWith("/api/campanhas-midia/aceite")) return json(ACEITE);
       if (c.url.startsWith("/api/campanhas-midia/rastreio")) return json(RASTREIO);
       return undefined;
@@ -415,6 +434,47 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     fireEvent.click(screen.getByRole("button", { name: "Conversão" }));
     expect(screen.getByTestId("evolucao-painel-conversao")).toBeTruthy();
     expect(screen.getByText(/Ainda não há período anterior/)).toBeTruthy();
+  });
+
+  it("Dashboard: sem o gasto da Meta, nem card nem métricas de investimento", async () => {
+    abrir();
+    await screen.findByTestId("evolucao");
+    expect(screen.queryByTestId("hoje-investimento")).toBeNull();
+    expect(screen.queryByRole("button", { name: "Investimento Meta" })).toBeNull();
+  });
+
+  it("Dashboard: card do investimento do dia e evolução do gasto e do custo por lead", async () => {
+    abrir(true, HOJE_INV);
+    expect((await screen.findByTestId("hoje-investimento")).textContent).toMatch(/180,50/);
+    expect(screen.getByTestId("hoje-investimento-sub").textContent).toMatch(/18,05 por lead · 10 leads Meta/);
+    fireEvent.click(screen.getByRole("button", { name: "Investimento Meta" }));
+    expect(screen.getByTestId("evolucao-painel-gasto")).toBeTruthy();
+    expect(screen.getByText("Investido no período")).toBeTruthy();
+    expect(screen.getByTestId("evolucao-explica").textContent).toMatch(/Só Meta Ads/);
+    fireEvent.click(screen.getByRole("button", { name: "Custo por lead Meta" }));
+    expect(screen.getByTestId("evolucao-painel-custo_lead")).toBeTruthy();
+    // últimos 30 dias: gasto 140..169 (soma 4635), 4 leads Meta por dia (120) → R$ 38,63
+    expect(screen.getByTestId("evolucao-total").textContent).toMatch(/38,63/);
+  });
+
+  it("Campanhas: Meta com gasto, custo por lead e por matrícula; anúncio pelo nome; gastou sem lead", async () => {
+    abrir(true, HOJE, MIDIA_INV);
+    await aba("Campanhas");
+    await screen.findAllByTestId("ranking-linha");
+    expect(screen.queryByTestId("canal-investimento")).toBeNull(); // Google não tem gasto aqui
+    fireEvent.click(screen.getByRole("button", { name: "Meta Ads" }));
+    expect((await screen.findByTestId("canal-investimento")).textContent).toMatch(/350/);
+    expect(screen.getByTestId("canal-custos").textContent).toMatch(/35,00 por lead · R\$\s?250,00 por matrícula/);
+    expect(screen.getByTestId("linha-gasto").textContent).toMatch(/350,00/);
+    fireEvent.click(screen.getByRole("button", { name: "Anúncio" }));
+    expect(await screen.findByText("Vídeo ADM")).toBeTruthy();
+    expect(screen.getAllByTestId("linha-custo-matricula").map((c) => c.textContent)).toEqual([expect.stringMatching(/200,00/), "—"]);
+    expect(screen.getByTestId("sem-lead")).toBeTruthy();
+    expect(screen.getByTestId("explica-gasto").textContent).toMatch(/Custo\/matrícula = gasto das semanas maduras/);
+    fireEvent.change(screen.getByRole("searchbox"), { target: { value: "carrossel" } });
+    expect(screen.getAllByTestId("ranking-linha")).toHaveLength(1);
+    fireEvent.click(screen.getByRole("button", { name: "Curso" }));
+    expect(screen.queryByTestId("linha-gasto")).toBeNull();
   });
 
   it("Mídia: mostra o período considerado (data de entrada do lead)", async () => {

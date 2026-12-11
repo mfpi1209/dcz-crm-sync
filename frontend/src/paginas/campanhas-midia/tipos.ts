@@ -16,7 +16,9 @@ export interface Hoje {
   /** Leads do mesmo dia do mês anterior (31 → último dia do mês), até a mesma hora quando é hoje. */
   mes_anterior?: Indisponivel | { disponivel: true; dia: string; total: number };
   /** Leads (dia de entrada, BRT) e matrículas (dia da matrícula) por dia, desde 01/10/2026 até o dia mostrado. */
-  evolucao?: { dia: string; leads: number; matriculas: number }[];
+  /** gasto_meta e leads_meta (leads do CRM com origem Meta) só vêm quando o gasto da Meta está sincronizado. */
+  evolucao?: { dia: string; leads: number; matriculas: number; gasto_meta?: number; leads_meta?: number }[];
+  investimento_meta?: InvestimentoDia;
   recebidos_por_atendente: { atendente: string; recebidos: number; tocados: number | null }[];
   fila: Indisponivel | { disponivel: true; itens: { atendente: string; leads: number; espera_max_s: number }[] };
   mediana_primeiro_contato: Indisponivel | { disponivel: true; hoje_s: number | null; semanas_anteriores_s: Record<string, number> };
@@ -52,8 +54,25 @@ export interface Funil {
 }
 
 export interface Lado { leads: number; matriculas: number; taxa: number | null }
+/** Gasto da Meta ligado a uma linha (anúncio pelo id; conjunto e campanha pelo nome). */
+export interface InvestimentoItem {
+  gasto: number; gasto_maduras: number; impressoes: number; cliques: number; conversas: number; leads_meta: number;
+  /** gasto do período ÷ leads do período (maduras + maturando) */
+  custo_lead: number | null;
+  /** gasto das semanas maduras ÷ matrículas dessas semanas */
+  custo_matricula: number | null;
+}
+export type InvestimentoMeta = Indisponivel | (InvestimentoItem & {
+  disponivel: true; leads_crm: number; leads_crm_maduras: number; matriculas_maduras: number; atualizado_em: string | null;
+});
+export type InvestimentoDia = Indisponivel | {
+  disponivel: true; dia: string; gasto: number; gasto_ontem: number; leads_meta: number; conversas: number;
+  custo_lead: number | null; atualizado_em: string | null;
+};
 export interface ItemMidia {
   chave: string; maduras: Lado; maturando: Lado;
+  /** Meta: nome do anúncio (a chave é o id), gasto e custos; sem_lead = gastou e não trouxe lead no período. */
+  nome?: string; investimento?: InvestimentoItem; sem_lead?: boolean;
   /** Só nas campanhas: site de onde veio a maior parte dos leads e em quantos sites ela apareceu. */
   site?: string | null; sites?: number;
 }
@@ -66,7 +85,7 @@ export interface Periodo {
 }
 export interface Midia {
   google: Record<string, ItemMidia[]>;
-  meta: Record<string, ItemMidia[]>;
+  meta: { [dim: string]: ItemMidia[] | InvestimentoMeta | undefined; investimento?: InvestimentoMeta };
   whatsapp_site: Record<string, unknown> & { fonte: string; conversas_com_ref: number };
   /** Leads × matrículas por canal de origem (todas as origens). */
   por_canal?: ItemMidia[];
