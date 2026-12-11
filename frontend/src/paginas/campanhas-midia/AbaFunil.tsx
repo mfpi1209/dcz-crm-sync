@@ -84,6 +84,8 @@ function TabelaSemanas({ itens, testid }: { itens: Semana[]; testid: string }) {
 
 function QuadroAtribuicao({ a, leads, detalhe = {} }: { a: Atribuicao; leads: Record<string, number>; detalhe?: Record<string, Funil["outras_detalhe"]> }) {
   const outras = detalhe.outras;
+  const [abertos, setAbertos] = useState<Set<string>>(new Set());
+  const alternar = (o: string) => setAbertos((v) => { const n = new Set(v); if (n.has(o)) n.delete(o); else n.add(o); return n; });
   const max = Math.max(...a.por_origem.map((o) => o.matriculas), 1);
   const totalLeads = Object.values(leads).reduce((x, y) => x + y, 0);
   const faixas: [keyof Atribuicao["canais"], string][] = [["1", "1 canal"], ["2", "2 canais"], ["3+", "3 ou mais"], ["sem_origem", "Sem origem registrada"]];
@@ -111,7 +113,19 @@ function QuadroAtribuicao({ a, leads, detalhe = {} }: { a: Atribuicao; leads: Re
               return (
                 <Fragment key={o.origem}>
                 <tr data-testid="atrib-linha" className="border-t" style={{ borderColor: "var(--border)" }}>
-                  <td className="py-2"><span className="flex items-center gap-2"><span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: `var(${info.cor})` }} />{info.rotulo}</span></td>
+                  <td className="py-2">
+                    {(detalhe[o.origem]?.length ?? 0) > 0 ? (
+                      <button type="button" className="flex items-center gap-2 text-left" onClick={() => alternar(o.origem)}
+                        aria-expanded={abertos.has(o.origem)} data-testid={`atrib-abrir-${o.origem}`}
+                        title={abertos.has(o.origem) ? "Fechar" : o.origem === "google" ? "Ver por site" : "Ver a fonte de cada lead"}>
+                        <span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: `var(${info.cor})` }} />
+                        <span className="underline decoration-dotted underline-offset-4">{info.rotulo}</span>
+                        <span className="text-xs transition-transform" style={{ ...corTexto2, display: "inline-block", transform: abertos.has(o.origem) ? "rotate(90deg)" : "none" }}>▸</span>
+                      </button>
+                    ) : (
+                      <span className="flex items-center gap-2"><span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: `var(${info.cor})` }} />{info.rotulo}</span>
+                    )}
+                  </td>
                   <td className="text-right tabular-nums" data-testid="atrib-leads">{leads[o.origem] == null ? "—" : fmtNum(leads[o.origem])}</td>
                   <td className="text-right font-semibold tabular-nums">{fmtNum(o.matriculas)}</td>
                   <td className="text-right tabular-nums" style={corTexto2}>{fmtPct(leads[o.origem] ? o.matriculas / leads[o.origem] : null)}</td>
@@ -125,9 +139,11 @@ function QuadroAtribuicao({ a, leads, detalhe = {} }: { a: Atribuicao; leads: Re
                   </td>
                   <td className="text-right tabular-nums" style={corTexto2} data-testid="atrib-primeiro">{fmtNum(o.primeiro_toque)}</td>
                 </tr>
-                {(detalhe[o.origem] ?? []).map((x) => (
-                  <tr key={x.fonte} data-testid={`atrib-${o.origem}`} className="text-xs" style={corTexto2}>
-                    <td className="py-1 pl-5 truncate max-w-[14rem]" title={x.fonte}>↳ {x.fonte}</td>
+                {abertos.has(o.origem) && (detalhe[o.origem] ?? []).map((x) => (
+                  <tr key={`${x.fonte}|${x.site ?? ""}`} data-testid={`atrib-${o.origem}`} className="text-xs" style={corTexto2}>
+                    <td className="py-1 pl-5 truncate max-w-[16rem]" title={x.site ? `${x.fonte} · ${x.site}` : x.fonte}>
+                      ↳ <span style={{ color: "var(--text-primary)" }}>{x.fonte}</span>{x.site ? <> · {x.site}</> : null}
+                    </td>
                     <td className="text-right tabular-nums">{fmtNum(x.leads)}</td>
                     <td className="text-right tabular-nums">{fmtNum(x.matriculas)}</td>
                     <td className="text-right tabular-nums">{fmtPct(x.leads ? x.matriculas / x.leads : null)}</td>
@@ -141,7 +157,7 @@ function QuadroAtribuicao({ a, leads, detalhe = {} }: { a: Atribuicao; leads: Re
           </tbody>
         </table>
         <p className="text-xs" style={corTexto2}>
-          {((outras?.length ?? 0) > 0 || (detalhe.google?.length ?? 0) > 0) && <>Abaixo de Google Ads, o site; abaixo de Outras, a fonte real do rastro (utm_source; sem ele, outro campo de rastro). As sub-linhas trazem as matrículas desses leads. </>}
+          {((outras?.length ?? 0) > 0 || (detalhe.google?.length ?? 0) > 0) && <>Clique em Google Ads para ver por site, e em Outras para ver a fonte real do rastro (utm_source; sem ele, outro campo de rastro) e o site. As sub-linhas trazem as matrículas desses leads. </>}
           Cada nova entrada da pessoa (negócio novo no CRM) conta desde 01/10/2026. Uma nova entrada no mesmo negócio passou a ser registrada em 10/12/2026.
         </p>
       </Cartao>

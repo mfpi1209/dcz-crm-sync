@@ -337,24 +337,29 @@ _FONTE_OUTRAS = (
 )
 
 
-def _detalhe_origem(cur, ini, fim, origem: str, expr: str) -> list[dict]:
-    """Leads de uma origem criados na janela, abertos por `expr` (fonte ou site), com as matrículas desses leads."""
+def _detalhe_origem(cur, ini, fim, origem: str, expr: str, com_site: bool = False) -> list[dict]:
+    """Leads de uma origem criados na janela, abertos por `expr` (fonte ou site), com as matrículas desses leads.
+    Com `com_site`, cada fonte vem também separada pelo site (ex.: chatgpt.com · Cruzeiro EAD)."""
+    site = f", {_SITE} AS site" if com_site else ""
+    grupo = "1, 2" if com_site else "1"
     cur.execute(
         f"""
-        SELECT {expr} AS fonte, count(*),
+        SELECT {expr} AS fonte{site}, count(*),
                count(DISTINCT rgm) FILTER (WHERE matricula_em IS NOT NULL)
         FROM leads_midia
         WHERE NOT cancelado AND origem_lead = %s AND criado_em >= %s AND criado_em < %s
-        GROUP BY 1 ORDER BY 2 DESC, 1 LIMIT 15
+        GROUP BY {grupo} ORDER BY {len(grupo.split(',')) + 1} DESC, 1 LIMIT 15
         """,
         (origem, ini, fim),
     )
+    if com_site:
+        return [{"fonte": f, "site": st, "leads": int(n), "matriculas": int(m)} for f, st, n, m in cur.fetchall()]
     return [{"fonte": f, "leads": int(n), "matriculas": int(m)} for f, n, m in cur.fetchall()]
 
 
 def _outras_detalhe(cur, ini, fim) -> list[dict]:
-    """Outras pela fonte real do rastro (utm_source etc.)."""
-    return _detalhe_origem(cur, ini, fim, "outras", _FONTE_OUTRAS)
+    """Outras pela fonte real do rastro (utm_source etc.) e pelo site de onde o lead veio."""
+    return _detalhe_origem(cur, ini, fim, "outras", _FONTE_OUTRAS, com_site=True)
 
 
 def _google_detalhe(cur, ini, fim) -> list[dict]:

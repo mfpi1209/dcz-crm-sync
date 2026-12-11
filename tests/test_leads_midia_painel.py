@@ -453,12 +453,13 @@ class _CurDetalhe(_Cur):
 
 
 def test_funil_abre_outras_pela_fonte_real_e_google_pelo_site():
-    cur = _CurDetalhe({"outras": [("chatgpt.com", 40, 5), ("utm_medium: cpc", 6, 0)], "google": [("Cruzeiro EAD", 900, 30)]})
+    cur = _CurDetalhe({"outras": [("chatgpt.com", "Cruzeiro EAD", 40, 5), ("utm_medium: cpc", "(sem site)", 6, 0)], "google": [("Cruzeiro EAD", 900, 30)]})
     r = lp.funil(cur, HOJE_M)
-    assert r["outras_detalhe"] == [{"fonte": "chatgpt.com", "leads": 40, "matriculas": 5}, {"fonte": "utm_medium: cpc", "leads": 6, "matriculas": 0}]
+    assert r["outras_detalhe"] == [{"fonte": "chatgpt.com", "site": "Cruzeiro EAD", "leads": 40, "matriculas": 5},
+                                  {"fonte": "utm_medium: cpc", "site": "(sem site)", "leads": 6, "matriculas": 0}]
     assert r["google_detalhe"] == [{"fonte": "Cruzeiro EAD", "leads": 900, "matriculas": 30}]
     sqls = [q for q in cur.sqls if "origem_lead = %s" in q]
-    assert any("lower(trim(utm_source))" in q and "(sem detalhe)" in q for q in sqls)
+    assert any("lower(trim(utm_source))" in q and "(sem detalhe)" in q and "GROUP BY 1, 2 ORDER BY 3 DESC" in q for q in sqls)
     assert any(lp._SITE in q for q in sqls)
 
 

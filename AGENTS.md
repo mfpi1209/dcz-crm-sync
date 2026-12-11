@@ -4,6 +4,11 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-11 — Campanhas: detalhe de Google Ads e Outras em accordion; Outras com o site
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido (Mikami):** abrir o detalhe com um clique (accordion) e mostrar o site também nas fontes de Outras (ex.: chatgpt.com).
+- **Regra:** as sub-linhas começam fechadas. Clicar em "Google Ads" ou "Outras" abre e fecha (`aria-expanded`). `outras_detalhe` agora agrupa por fonte **e** site (`_SITE`) e traz `site` em cada linha, mostrado como "chatgpt.com · Cruzeiro EAD". O Google continua só por site.
+
 ### 2026-12-10 — Campanhas: Google Ads aberto por site no Detalhamento
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido:** fazer com o Google Ads o mesmo que foi feito com "Outras": mostrar os sites.
