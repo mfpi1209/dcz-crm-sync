@@ -4,6 +4,11 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-11 — Avaliação Acadêmica: Resultados na mesma aba + liberação por categoria
+- **Pedido:** Resultados abria outra aba (e dava erro); liberar a aba para o time Acadêmico e Resultados para Supervisor Acadêmico.
+- **Regra:** Resultados abre em um 2º iframe na mesma aba (botão "Voltar ao simulador"; o treino em andamento fica montado). A categoria `Acadêmico` ganha `simulador_academico`; `Supervisor Acadêmico` ganha também `simulador_academico_supervisor` (`navegacao.paginas_por_categoria`, aplicado em `carregar_usuario` e `tem_alguma_pagina`). Admin segue vendo tudo; checkbox continua valendo para outras categorias.
+- **O que não muda:** a Avaliação Comercial e as demais permissões.
+
 ### 2026-12-10 — Aba Avaliação Acadêmica (serviço próprio: repo treinamento_acad)
 - **Modelos usados:** Claude Sonnet 5.5 (aba) e Claude Opus 5.5 (serviço separado).
 - **Pedido:** aba irmã da Avaliação Comercial, no grupo Acadêmico. O simulador acadêmico é um app próprio (repo privado `gustavonb011/treinamento_acad`, mesmo modelo do Treinamento comercial, com SQLite no volume do serviço); não usa o banco do painel nem o do Treinamento comercial.

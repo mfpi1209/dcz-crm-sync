@@ -42,7 +42,24 @@ export function SimuladorAcademico() {
   const temaInicial = useRef(tema);
   const avaliacao = useMemo(() => comTema(base, temaInicial.current), [base]);
   const quadro = useRef<HTMLIFrameElement>(null);
+  // Resultados abrem nesta mesma aba, em cima do treino: os dois ficam montados (o treino em andamento
+  // não se perde) e só um aparece. A central é servida pelo próprio painel, então a origem é a daqui.
+  const quadroRes = useRef<HTMLIFrameElement>(null);
+  const [vista, setVista] = useState<"treino" | "resultados">("treino");
+  const [resKey, setResKey] = useState(0); // recarrega os resultados a cada vez que se abre
+  const [resAberto, setResAberto] = useState(false);
+  const urlResultados = `/simulador/academico/resultados?tema=${temaInicial.current}`;
+  const abrirResultados = () => {
+    setResKey((k) => k + 1);
+    setResAberto(true);
+    setVista("resultados");
+  };
   const avisarTema = () => {
+    try {
+      quadroRes.current?.contentWindow?.postMessage({ tipo: "tema", tema }, window.location.origin);
+    } catch {
+      /* sem quadro de resultados */
+    }
     if (!base) return;
     try {
       quadro.current?.contentWindow?.postMessage({ tipo: "tema", tema }, new URL(base).origin);
@@ -60,20 +77,22 @@ export function SimuladorAcademico() {
         </p>
         {avaliacao && (
           <div className="flex items-center gap-1 shrink-0">
-            {dados.data?.resultados && (
-              <a
-                href="/simulador/academico/resultados"
-                target="_blank"
-                rel="noopener"
-                className="botao-texto"
-                title="Central de resultados da avaliação"
-              >
-                Resultados
-              </a>
+            {vista === "resultados" ? (
+              <button type="button" className="botao-texto" onClick={() => setVista("treino")} title="Voltar ao treino (ele continua de onde estava)">
+                Voltar ao simulador
+              </button>
+            ) : (
+              <>
+                {dados.data?.resultados && (
+                  <button type="button" className="botao-texto" onClick={abrirResultados} title="Central de resultados da avaliação">
+                    Resultados
+                  </button>
+                )}
+                <a href={avaliacao} target="_blank" rel="noopener" className="botao-texto" title="Abrir a avaliação numa aba própria">
+                  Abrir em nova aba
+                </a>
+              </>
             )}
-            <a href={avaliacao} target="_blank" rel="noopener" className="botao-texto" title="Abrir a avaliação numa aba própria">
-              Abrir em nova aba
-            </a>
           </div>
         )}
       </div>
@@ -88,7 +107,22 @@ export function SimuladorAcademico() {
             {dados.error.message}
           </p>
         )}
-        {dados.data && <FerramentaIframe titulo="Avaliação Acadêmica" url={avaliacao} iframeRef={quadro} onCarregar={avisarTema} />}
+        {dados.data && (
+          <div className="h-full" style={{ display: vista === "treino" ? "block" : "none" }}>
+            <FerramentaIframe titulo="Avaliação Acadêmica" url={avaliacao} iframeRef={quadro} onCarregar={avisarTema} />
+          </div>
+        )}
+        {resAberto && (
+          <div className="h-full" style={{ display: vista === "resultados" ? "block" : "none" }}>
+            <FerramentaIframe
+              key={resKey}
+              titulo="Resultados da Avaliação Acadêmica"
+              url={urlResultados}
+              iframeRef={quadroRes}
+              onCarregar={avisarTema}
+            />
+          </div>
+        )}
       </div>
     </div>
   );
