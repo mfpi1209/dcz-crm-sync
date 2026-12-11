@@ -11,6 +11,8 @@ isto aqui só decide o que aparece no menu.
 """
 from __future__ import annotations
 
+import unicodedata
+
 from dataclasses import dataclass, field
 
 from flask import session
@@ -64,7 +66,7 @@ TELAS_FRONT_NOVO = frozenset({
     "materias_alunos", "mcp_conexoes", "mcp_gestao", "meta-campaigns", "campanhas_midia", "meus_atendimentos", "meus_chamados_ti",
     "minha_performance", "motor_ativacoes", "page_views", "pipeline", "precos_bwipo",
     "premiacao_admin", "premiacoes_internas", "profile", "recadastros", "recomendacao_cursos",
-    "rematricula", "repasse", "schedule", "search", "siaa_consulta", "siaa_sessao", "simulador_comercial",
+    "rematricula", "repasse", "schedule", "search", "siaa_consulta", "siaa_sessao", "simulador_academico", "simulador_comercial",
     "solicitacoes_ti", "subir_blog", "sync", "telas_aposentadas", "tracker_tarefas", "update",
     "vocacional",
 })
@@ -75,7 +77,7 @@ GRUPOS: dict[str, tuple[str, ...]] = {
     "academico": (
         "ativacoes", "motor_ativacoes", "distribuicao", "intelligence", "inadimplencia",
         "feedback", "macro_email", "meus_atendimentos", "rematricula",
-        "disparador_whatsapp", "academico_interacoes",
+        "disparador_whatsapp", "academico_interacoes", "simulador_academico",
     ),
     "ferramentas": (
         "comparar_cursos", "recomendacao_cursos", "localizacao_polos", "info_cursos",
@@ -105,6 +107,19 @@ GRUPOS: dict[str, tuple[str, ...]] = {
     "sistema_geral": ("config", "schedule", "kommo_dispatcher", "logs", "telas_aposentadas"),
     "premiacoes_internas": ("premiacoes_internas", "aprovacao_premiacoes"),
 }
+
+
+PAGINAS_POR_CATEGORIA = frozenset({"simulador_academico", "simulador_academico_supervisor"})
+
+
+def paginas_por_categoria(categoria: str) -> set:
+    """Páginas liberadas pela categoria, sem checkbox (Avaliação Acadêmica, 10/12/2026)."""
+    n = unicodedata.normalize("NFD", categoria or "").encode("ascii", "ignore").decode("ascii").strip().lower()
+    if n == "supervisor academico":
+        return {"simulador_academico", "simulador_academico_supervisor"}
+    if n == "academico":
+        return {"simulador_academico"}
+    return set()
 
 
 def carregar_usuario() -> tuple[str, set, str]:
@@ -148,6 +163,9 @@ def _carregar_usuario() -> tuple[str, set, str]:
     # mesma página `chamados_ti` — lá só verá os chamados de Marketing.
     if "chamados_marketing" in pages:
         pages.add("chamados_ti")
+    # Avaliação Acadêmica (10/12/2026): liberada por categoria, sem marcar checkbox.
+    # Acadêmico e Supervisor Acadêmico veem a aba; só o supervisor vê Resultados.
+    pages |= paginas_por_categoria(categoria)
     # Financeiro: qualquer subpermissão mostra a página (cada aba confere a sua no servidor).
     if any(p.startswith("financeiro_") and p not in ("financeiro_dashboards", "financeiro_simulador") for p in pages):
         pages.add("financeiro")

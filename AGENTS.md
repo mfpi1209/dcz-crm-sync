@@ -11,6 +11,22 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
   - **Aba Campanhas (Meta):** card "Investimento no período" e colunas Gasto, Custo/lead, Custo/matrícula em Campanha, Conjunto e Anúncio. Anúncio liga por `meta_ad_id`; conjunto e campanha, pelo nome. Custo/lead = gasto do período ÷ leads do período (maduros + maturando). Custo/matrícula = gasto das semanas maduras ÷ matrículas delas. O que gastou e não trouxe lead entra com "sem lead". Anúncio mostra o nome (busca acha por nome ou id).
   - **Dashboard:** card "Investimento Meta hoje" (contra ontem, custo por lead do dia) e métricas "Investimento Meta" e "Custo por lead Meta" no gráfico Evolução (`evolucao[].gasto_meta` e `leads_meta`).
 - **O que não muda:** leads, matrículas e conversão (o gasto só é somado ao lado). Campanha renomeada na Meta depois do clique pode não casar pelo nome.
+### 2026-12-11 — Avaliação Acadêmica: erro dos Resultados visível (EasyPanel esconde 502/503)
+- **Pedido:** supervisor clicava em Resultados e via "Service is not reachable".
+- **Regra:** o proxy do EasyPanel troca qualquer 502/503 do painel por essa página e esconde o motivo. A central de Resultados acadêmica agora devolve o erro (URL/senha não configurada, senha diferente, simulador fora) como página comum (200); as APIs JSON dela usam 424. Não usar 502/503 em rota do painel que vai dentro de iframe.
+- **O que não muda:** rotas da Avaliação Comercial.
+
+### 2026-12-11 — Avaliação Acadêmica: Resultados na mesma aba + liberação por categoria
+- **Pedido:** Resultados abria outra aba (e dava erro); liberar a aba para o time Acadêmico e Resultados para Supervisor Acadêmico.
+- **Regra:** Resultados abre em um 2º iframe na mesma aba (botão "Voltar ao simulador"; o treino em andamento fica montado). A categoria `Acadêmico` ganha `simulador_academico`; `Supervisor Acadêmico` ganha também `simulador_academico_supervisor` (`navegacao.paginas_por_categoria`, aplicado em `carregar_usuario` e `tem_alguma_pagina`). Admin segue vendo tudo; checkbox continua valendo para outras categorias.
+- **O que não muda:** a Avaliação Comercial e as demais permissões.
+
+### 2026-12-10 — Aba Avaliação Acadêmica (serviço próprio: repo treinamento_acad)
+- **Modelos usados:** Claude Sonnet 5.5 (aba) e Claude Opus 5.5 (serviço separado).
+- **Pedido:** aba irmã da Avaliação Comercial, no grupo Acadêmico. O simulador acadêmico é um app próprio (repo privado `gustavonb011/treinamento_acad`, mesmo modelo do Treinamento comercial, com SQLite no volume do serviço); não usa o banco do painel nem o do Treinamento comercial.
+- **Regra:** página `simulador_academico` e permissão sem tela `simulador_academico_supervisor` ("Avaliação Acadêmica · Resultados"). `GET /api/simulador/academico/url` devolve `{url, avaliacao, resultados}` com `avaliacao = <SIMULADOR_ACADEMICO_URL>/05_avaliacao_academica.html?painel=1`. Resultados: `/simulador/academico/resultados` e o repasse `/simulador/academico/api/supervisor/*`, com a senha `SIMULADOR_ACADEMICO_SUPERVISOR_PASSWORD` (igual à `SUPERVISOR_PASSWORD` do serviço acadêmico). As permissões de resultados das duas áreas não se misturam. As rotas e respostas da comercial ficaram como estão (o bloco acadêmico é separado, no fim de `routes/simulador.py`); a tela acadêmica vive em `frontend/src/paginas/SimuladorAcademico.tsx`, sem tocar em `Simulador.tsx`.
+- **Variáveis novas:** `SIMULADOR_ACADEMICO_URL` (sem padrão: vazia, a aba mostra o iframe vazio) e `SIMULADOR_ACADEMICO_SUPERVISOR_PASSWORD`.
+- **O que não muda:** a Avaliação Comercial (`SIMULADOR_URL`, `SIMULADOR_SUPERVISOR_PASSWORD`, `/simulador/resultados`).
 
 ### 2026-12-11 — Campanhas: Orgânico aberto por onde a pessoa entrou
 - **Modelo usado:** Claude Opus 5.5.

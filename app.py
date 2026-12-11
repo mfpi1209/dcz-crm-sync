@@ -272,6 +272,8 @@ app.register_blueprint(motor_reprise_bp)
 app.register_blueprint(motor_resultados_bp)
 # Simulador comercial (Treinamento Bwipo): roda no próprio serviço do EasyPanel; a aba só mostra.
 app.config["SIMULADOR_URL"] = os.getenv("SIMULADOR_URL", "https://banco-treinmento.6tqx2r.easypanel.host").rstrip("/")
+# Avaliação Acadêmica (08/12): serviço próprio (repo treinamento_acad); sem padrão até ser publicado.
+app.config["SIMULADOR_ACADEMICO_URL"] = os.getenv("SIMULADOR_ACADEMICO_URL", "").rstrip("/")
 
 # Front novo (React + TS) em /app/ — Fase 4, etapa 2. Ver routes/front_novo.py.
 from routes.front_novo import front_novo_bp

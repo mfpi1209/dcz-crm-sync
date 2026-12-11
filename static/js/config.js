@@ -406,6 +406,8 @@ const PAGE_LABELS = {
     motor_ativacoes: 'Motor de Ativações',
     simulador_comercial: 'Avaliação Comercial',
     simulador_comercial_supervisor: 'Avaliação Comercial · Resultados',
+    simulador_academico: 'Avaliação Acadêmica',
+    simulador_academico_supervisor: 'Avaliação Acadêmica · Resultados',
     intelligence: 'Inteligência', inadimplencia: 'Inadimplência',
     feedback: 'Feedback', config: 'Configurações', schedule: 'Agendamento',
     inscricao: 'Inscrições',
@@ -571,6 +573,7 @@ const PAGE_GROUPS_CONFIG = [
         pages: [
             'meus_atendimentos', 'academico_interacoes', 'ativacoes', 'motor_ativacoes', 'distribuicao', 'intelligence',
             'inadimplencia', 'feedback', 'macro_email', 'rematricula', 'disparador_whatsapp',
+            'simulador_academico', 'simulador_academico_supervisor',
             'disparador_whatsapp_painel', 'disparador_whatsapp_metas',
             'disparador_whatsapp_disparador', 'disparador_whatsapp_alunos',
             'disparador_whatsapp_calendario', 'disparador_whatsapp_bases',
