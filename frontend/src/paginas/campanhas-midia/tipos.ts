@@ -39,6 +39,8 @@ export interface Funil {
   outras_detalhe?: { fonte: string; site?: string | null; leads: number; matriculas: number }[];
   /** Google Ads aberto pelo site (mesma regra da aba Campanhas). */
   google_detalhe?: { fonte: string; leads: number; matriculas: number }[];
+  /** Orgânico por onde entrou: indicação de consultor, site do formulário, WhatsApp do site, página ou origem no CRM. */
+  organico_detalhe?: { fonte: string; leads: number; matriculas: number }[];
   /** Primeiro dia (AAAA-MM-DD) dos leads contados: início da janela de 12 semanas ou 01/10/2026. */
   desde?: string;
   /** Último dia (AAAA-MM-DD) dos leads contados. */

@@ -303,6 +303,7 @@ def funil(cur, hoje: date, semanas: int = 12, ini_dia: date | None = None, fim_d
         "leads_por_origem": _leads_por_origem(cur, ini, fim),
         "outras_detalhe": _outras_detalhe(cur, ini, fim),
         "google_detalhe": _google_detalhe(cur, ini, fim),
+        "organico_detalhe": _organico_detalhe(cur, ini, fim),
         "desde": max(ini.date(), INICIO_DADOS).isoformat(),
         "ate": (fim - timedelta(days=1)).date().isoformat(),
     }
@@ -360,6 +361,12 @@ def _detalhe_origem(cur, ini, fim, origem: str, expr: str, com_site: bool = Fals
 def _outras_detalhe(cur, ini, fim) -> list[dict]:
     """Outras pela fonte real do rastro (utm_source etc.) e pelo site de onde o lead veio."""
     return _detalhe_origem(cur, ini, fim, "outras", _FONTE_OUTRAS, com_site=True)
+
+
+def _organico_detalhe(cur, ini, fim) -> list[dict]:
+    """Orgânico por onde entrou: indicação de consultor, site do formulário, WhatsApp do site sem campanha,
+    página de origem (referrer) ou a origem do negócio no CRM (origem_bruta)."""
+    return _detalhe_origem(cur, ini, fim, "organico", _ENTRADA_ORGANICO)
 
 
 def _google_detalhe(cur, ini, fim) -> list[dict]:
@@ -477,6 +484,15 @@ _SITE = (
     f"THEN COALESCE({_site_por('utm_source')}, {_REFERRER}, '{_SEM_SITE}') "
     f"ELSE COALESCE({_site_por('contact_source')}, NULLIF(trim(contact_source), ''), {_site_por('utm_source')}, "
     f"{_REFERRER}, '{_SEM_SITE}') END"
+)
+# Orgânico não tem rastro de campanha; o que dá para mostrar é por onde a pessoa entrou.
+_ENTRADA_ORGANICO = (
+    # _site_por já devolve "Indicação de consultor" para Comercial / Comercial 2 (orgânico não tem campanha).
+    f"COALESCE({_site_por('contact_source')}, NULLIF(trim(contact_source), ''), "
+    "CASE WHEN NULLIF(trim(ref), '') IS NOT NULL THEN 'WhatsApp do site (sem campanha)' END, "
+    f"'página: ' || {_REFERRER}, "
+    "'CRM: ' || NULLIF(trim(origem_bruta), ''), "
+    "'(sem informação)')"
 )
 # leads_midia só tem negócios desde 01/10/2026 (services.leads_midia.CORTE).
 INICIO_DADOS = date(2026, 10, 1)

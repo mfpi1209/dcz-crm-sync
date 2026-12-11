@@ -117,7 +117,7 @@ function QuadroAtribuicao({ a, leads, detalhe = {} }: { a: Atribuicao; leads: Re
                     {(detalhe[o.origem]?.length ?? 0) > 0 ? (
                       <button type="button" className="flex items-center gap-2 text-left" onClick={() => alternar(o.origem)}
                         aria-expanded={abertos.has(o.origem)} data-testid={`atrib-abrir-${o.origem}`}
-                        title={abertos.has(o.origem) ? "Fechar" : o.origem === "google" ? "Ver por site" : "Ver a fonte de cada lead"}>
+                        title={abertos.has(o.origem) ? "Fechar" : o.origem === "google" ? "Ver por site" : o.origem === "organico" ? "Ver por onde entrou" : "Ver a fonte de cada lead"}>
                         <span className="inline-block w-2.5 h-2.5 rounded-full shrink-0" style={{ background: `var(${info.cor})` }} />
                         <span className="underline decoration-dotted underline-offset-4">{info.rotulo}</span>
                         <span className="text-xs transition-transform" style={{ ...corTexto2, display: "inline-block", transform: abertos.has(o.origem) ? "rotate(90deg)" : "none" }}>▸</span>
@@ -157,7 +157,7 @@ function QuadroAtribuicao({ a, leads, detalhe = {} }: { a: Atribuicao; leads: Re
           </tbody>
         </table>
         <p className="text-xs" style={corTexto2}>
-          {((outras?.length ?? 0) > 0 || (detalhe.google?.length ?? 0) > 0) && <>Clique em Google Ads para ver por site, e em Outras para ver a fonte real do rastro (utm_source; sem ele, outro campo de rastro) e o site. As sub-linhas trazem as matrículas desses leads. </>}
+          {((outras?.length ?? 0) > 0 || (detalhe.google?.length ?? 0) > 0 || (detalhe.organico?.length ?? 0) > 0) && <>Clique em Google Ads para ver por site; em Orgânico, por onde a pessoa entrou (indicação de consultor, site do formulário, WhatsApp do site, página ou origem no CRM); em Outras, a fonte real do rastro e o site. As sub-linhas trazem as matrículas desses leads. </>}
           Cada nova entrada da pessoa (negócio novo no CRM) conta desde 01/10/2026. Uma nova entrada no mesmo negócio passou a ser registrada em 10/12/2026.
         </p>
       </Cartao>
@@ -227,7 +227,7 @@ export function AbaFunil() {
         <Kpi rotulo="Tempo até a matrícula" icone="schedule" valor={mediana == null ? "—" : `${fmtNum(mediana, mediana % 1 ? 1 : 0)} ${mediana === 1 ? "dia" : "dias"}`} testid="funil-mediana" sub="mediana" />
       </div>
 
-      {d.atribuicao && <QuadroAtribuicao a={d.atribuicao} leads={d.leads_por_origem ?? {}} detalhe={{ outras: d.outras_detalhe, google: d.google_detalhe }} />}
+      {d.atribuicao && <QuadroAtribuicao a={d.atribuicao} leads={d.leads_por_origem ?? {}} detalhe={{ outras: d.outras_detalhe, google: d.google_detalhe, organico: d.organico_detalhe }} />}
 
       <Cartao titulo="Por que perdemos leads" icone="trending_down">
           {!motivos.length ? <p className="text-sm" style={corTexto2}>Nenhum lead perdido no período.</p> : (

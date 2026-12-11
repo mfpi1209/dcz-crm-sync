@@ -61,6 +61,7 @@ const FUNIL = {
   ],
   mediana_dias_entre_etapas: { criado_para_matricula: 6.5 },
   leads_por_origem: { google: 40, meta: 10, organico: 5, outras: 8 },
+  organico_detalhe: [{ fonte: "Indicação de consultor", leads: 4, matriculas: 1 }, { fonte: "(sem informação)", leads: 1, matriculas: 0 }],
   google_detalhe: [{ fonte: "Cruzeiro EAD", leads: 30, matriculas: 2 }, { fonte: "Eduit", leads: 10, matriculas: 0 }],
   outras_detalhe: [{ fonte: "chatgpt.com", site: "Cruzeiro EAD", leads: 6, matriculas: 1 }, { fonte: "utm_medium: cpc", site: "(sem site)", leads: 2, matriculas: 0 }],
   atribuicao: {
@@ -334,6 +335,11 @@ describe("Campanhas (Hoje, Funil, Mídia, Rastreio, Cursos e atendentes, Confer�
     ]);
     fireEvent.click(screen.getByTestId("atrib-abrir-google"));
     expect(screen.queryAllByTestId("atrib-google")).toHaveLength(0);
+    fireEvent.click(screen.getByTestId("atrib-abrir-organico"));
+    expect(screen.getAllByTestId("atrib-organico").map((l) => within(l).getAllByRole("cell").slice(0, 3).map((c) => c.textContent))).toEqual([
+      ["↳ Indicação de consultor", "4", "1"],
+      ["↳ (sem informação)", "1", "0"],
+    ]);
     expect(screen.getByTestId("atrib-caminho").textContent).toContain("Orgânico → Google Ads → Meta Ads");
   });
 

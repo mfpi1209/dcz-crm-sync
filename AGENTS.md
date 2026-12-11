@@ -4,6 +4,12 @@ Este arquivo registra decisões técnicas tomadas em conjunto com agentes Opus, 
 
 ## Decisões técnicas
 
+### 2026-12-11 — Campanhas: Orgânico aberto por onde a pessoa entrou
+- **Modelo usado:** Claude Opus 5.5.
+- **Pedido:** mostrar alguma informação dentro de Orgânico, como foi feito com Google Ads e Outras.
+- **Regra:** `/funil` devolve `organico_detalhe` (no máximo 15 linhas) com os leads de `origem_lead = 'organico'` da janela, agrupados por `_ENTRADA_ORGANICO`, nesta ordem: Comercial/Comercial 2 vira "Indicação de consultor" (orgânico não tem campanha); depois o site do formulário (`_site_por(contact_source)`, ou o `contact_source` cru); com `ref` preenchido vira "WhatsApp do site (sem campanha)"; depois "página: <domínio do referrer>", depois "CRM: <origem_bruta>" e, por último, "(sem informação)". A linha abre no mesmo accordion da tabela de atribuição.
+- **O que não muda:** o total de Orgânico e a regra de atribuição. Os formulários orgânicos só passaram a gravar a origem no começo de dezembro, então outubro e novembro caem quase todos em "(sem informação)".
+
 ### 2026-12-11 — Campanhas: detalhe de Google Ads e Outras em accordion; Outras com o site
 - **Modelo usado:** Claude Opus 5.5.
 - **Pedido (Mikami):** abrir o detalhe com um clique (accordion) e mostrar o site também nas fontes de Outras (ex.: chatgpt.com).
