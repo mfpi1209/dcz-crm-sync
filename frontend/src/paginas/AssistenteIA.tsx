@@ -23,8 +23,8 @@ export function AssistenteIA() {
   if (q.isPending) {
     return <p className="py-16 text-center text-sm" style={{ color: "var(--text-muted)" }}>Abrindo o assistente…</p>;
   }
-  if (q.isError) {
-    const e = q.error as ErroIA;
+  if (q.isError || !q.data) {
+    const e = (q.error as ErroIA | null) ?? new ErroIA(502, "O assistente não respondeu.");
     return (
       <div className="cartao p-6 max-w-xl" role="alert">
         <p className="font-headline font-bold">Assistente indisponível</p>
